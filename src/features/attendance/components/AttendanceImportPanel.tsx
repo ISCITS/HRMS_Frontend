@@ -5,6 +5,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DownloadIcon from "@mui/icons-material/Download";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
+import HistoryIcon from "@mui/icons-material/History";
 import {
   Alert,
   Box,
@@ -28,12 +29,14 @@ import {
 import { attendanceService } from "@/features/attendance/services/attendanceService";
 import type {
   AttendanceImportCommitRow,
+  AttendanceImportInvalidRow,
   AttendanceImportMapping,
   AttendanceImportPreviewResult,
   ScheduledImportRunResult,
 } from "@/features/attendance/types";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import BlockingLoader from "@/components/shared/BlockingLoader";
+import ImportHistoryDialog from "@/features/attendance/components/ImportHistoryDialog";
 import styles from "@/components/master/MasterScreen.module.css";
 
 type SkippedRow = { intRow: number; strCode: string; strDate: string; strMessage: string };
@@ -43,6 +46,7 @@ type ImportSummary = {
   intTotal: number;
   intCreated: number;
   intUpdated: number;
+  intExceptionsRecorded: number;
   lstSkipped: SkippedRow[];
 };
 
@@ -71,6 +75,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
   const [objReview, setObjReview] = useState<{ objPreview: AttendanceImportPreviewResult; strFileName: string } | null>(null);
   const [strReviewRows, setStrReviewRows] = useState<"valid" | "invalid" | null>(null);
   const [objScheduledResult, setObjScheduledResult] = useState<ScheduledImportRunResult | null>(null);
+  const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
 
   async function handleDownloadTemplate() {
     try {
@@ -160,12 +165,27 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
         intShiftID: objRow.intShiftID,
       }));
 
+      // Rejected rows are filed as Attendance Exceptions by the server instead of being dropped.
+      const lstInvalidRows: AttendanceImportInvalidRow[] = objPreview.lstRows
+        .filter((objRow) => !objRow.blnValid)
+        .map((objRow) => ({
+          intExcelRowNumber: objRow.intExcelRowNumber,
+          strEmployeeCode: objRow.strEmployeeCode || null,
+          strRawDate: objRow.strRawDate || null,
+          dtWorkDate: objRow.dtWorkDate,
+          intEmployeeID: objRow.intEmployeeID,
+          strStatus: objRow.strStatus || null,
+          strMessage: objRow.strErrorMessage ?? "Row is invalid.",
+        }));
+
       let intCreated = 0;
       let intUpdated = 0;
-      if (lstCommitRows.length > 0) {
-        const objCommit = await attendanceService.commitImport(lstCommitRows);
+      let intExceptionsRecorded = 0;
+      if (lstCommitRows.length > 0 || lstInvalidRows.length > 0) {
+        const objCommit = await attendanceService.commitImport(lstCommitRows, lstInvalidRows, objSource.name);
         intCreated = objCommit.intCreated;
         intUpdated = objCommit.intUpdated;
+        intExceptionsRecorded = objCommit.intExceptionsRecorded;
         const dicRowByNumber = new Map(lstValid.map((objRow) => [objRow.intExcelRowNumber, objRow]));
         for (const objFailure of objCommit.lstFailures) {
           const objRow = dicRowByNumber.get(objFailure.intExcelRowNumber);
@@ -178,7 +198,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
         }
       }
       lstSkipped.sort((objA, objB) => objA.intRow - objB.intRow);
-      setObjSummary({ strFileName: objSource.name, intTotal: objPreview.intTotal, intCreated, intUpdated, lstSkipped });
+      setObjSummary({ strFileName: objSource.name, intTotal: objPreview.intTotal, intCreated, intUpdated, intExceptionsRecorded, lstSkipped });
       setObjReview(null);
       setObjFile(null);
       if (intCreated + intUpdated > 0) {
@@ -199,6 +219,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
   return (
     <Box sx={{ position: "relative", display: "flex", flexDirection: "column", gap: 1 }}>
       <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
+      <ImportHistoryDialog blnOpen={blnHistoryOpen} onClose={() => setBlnHistoryOpen(false)} />
 
       <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", alignItems: "center" }}>
         <Button
@@ -211,6 +232,14 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
         </Button>
         {blnCanManage && (
           <>
+            <Button
+              data-control-id="attendance.daily.import.history.button"
+              className={styles.secondaryButton}
+              startIcon={<HistoryIcon />}
+              onClick={() => setBlnHistoryOpen(true)}
+            >
+              {t("import_history", "Import History")}
+            </Button>
             <Button
               data-control-id="attendance.daily.import.import-data.button"
               className={styles.primaryButton}
@@ -305,6 +334,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
           }
         >
           {objSummary.strFileName}: {t("import_commit_summary", "Import complete")} - {objSummary.intCreated} {t("created", "created")}, {objSummary.intUpdated} {t("updated", "updated")}, {objSummary.lstSkipped.length} {t("skipped", "skipped")} ({t("total", "Total")}: {objSummary.intTotal}).
+          {objSummary.intExceptionsRecorded > 0 && ` ${objSummary.intExceptionsRecorded} ${t("sent_to_exceptions", "skipped row(s) were sent to Attendance Exceptions.")}`}
         </Alert>
       )}
 
@@ -441,7 +471,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
         <DialogTitle>{`${t("skipped_rows", "Skipped rows")}: ${objSummary?.lstSkipped.length ?? 0}`}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-            {t("skipped_rows_hint", "These rows were not imported. Everything else in the file was imported.")}
+            {t("skipped_rows_hint", "These rows were not imported and are listed on the Attendance Exceptions screen. Everything else in the file was imported.")}
           </Typography>
           <Table size="small" stickyHeader>
             <TableHead>

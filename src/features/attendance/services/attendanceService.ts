@@ -14,6 +14,8 @@ import type {
 import type {
   AttendanceImportCommitResult,
   AttendanceImportCommitRow,
+  AttendanceImportInvalidRow,
+  ImportFileLogList,
   AttendanceImportMapping,
   AttendanceImportPreviewResult,
   ScheduledImportRunResult,
@@ -447,11 +449,28 @@ export const attendanceService = {
     }
   },
 
-  async commitImport(lstRows: AttendanceImportCommitRow[]): Promise<AttendanceImportCommitResult> {
+  // lstInvalidRows are rows the preview rejected; the server files them as Attendance Exceptions.
+  async commitImport(
+    lstRows: AttendanceImportCommitRow[],
+    lstInvalidRows: AttendanceImportInvalidRow[] = [],
+    strFileName?: string,
+  ): Promise<AttendanceImportCommitResult> {
     const objResult = await requestApi<AttendanceImportCommitResult>({
       strPath: "/attendance/import/commit",
       strMethod: ApiRequestMethod.Post,
-      objBody: { lstRows },
+      objBody: { lstRows, lstInvalidRows, strFileName },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  // Files uploaded to any bulk-import screen, newest first.
+  async listImportLog(strModule: string | undefined, intPage: number, intPageSize: number): Promise<ImportFileLogList> {
+    const objQuery = new URLSearchParams({ page: String(intPage), page_size: String(intPageSize) });
+    if (strModule) objQuery.set("module", strModule);
+    const objResult = await requestApi<ImportFileLogList>({
+      strPath: `/attendance/import/log?${objQuery}`,
+      strMethod: ApiRequestMethod.Get,
       strMenuAction: ATTENDANCE_MANAGE,
     });
     return objResult.Data;

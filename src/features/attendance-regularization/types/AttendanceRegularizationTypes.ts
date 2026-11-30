@@ -114,7 +114,8 @@ export type PreviewResult = {
 
 export type ExceptionRecord = {
   intID: number;
-  intEmployeeID: number;
+  // null for import-rejected rows whose employee code matched nobody.
+  intEmployeeID: number | null;
   strEmployeeCode?: string;
   strEmployeeName?: string;
   dtWorkDate: string;

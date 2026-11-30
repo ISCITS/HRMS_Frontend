@@ -225,6 +225,42 @@ export type AttendanceImportCommitRow = {
   intShiftID: number | null;
 };
 
+export type ImportFileLogItem = {
+  intID: number;
+  strModuleCode: string;
+  strFileName: string;
+  intFileSizeBytes: number | null;
+  strSourceCode: string;
+  strStatusCode: string;
+  intTotalRows: number | null;
+  intValidRows: number | null;
+  intInvalidRows: number | null;
+  intCreatedCount: number | null;
+  intUpdatedCount: number | null;
+  intSkippedCount: number | null;
+  strMessage: string | null;
+  strUploadedByName: string | null;
+  dtUploadedOn: string;
+  dtCompletedOn: string | null;
+};
+
+export type ImportFileLogList = {
+  lstItems: ImportFileLogItem[];
+  intTotal: number;
+  intPage: number;
+  intPageSize: number;
+};
+
+export type AttendanceImportInvalidRow = {
+  intExcelRowNumber: number;
+  strEmployeeCode: string | null;
+  strRawDate: string | null;
+  dtWorkDate: string | null;
+  intEmployeeID: number | null;
+  strStatus: string | null;
+  strMessage: string;
+};
+
 export type AttendanceImportCommitFailure = {
   intExcelRowNumber: number;
   intEmployeeID: number | null;
@@ -235,6 +271,7 @@ export type AttendanceImportCommitResult = {
   intCreated: number;
   intUpdated: number;
   intSkipped: number;
+  intExceptionsRecorded: number;
   lstFailures: AttendanceImportCommitFailure[];
 };
 

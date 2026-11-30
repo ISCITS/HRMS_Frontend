@@ -126,6 +126,11 @@ export default function AttendanceExceptionsPage() {
   useEffect(() => {
     void loadQueue();
   }, [loadQueue]);
+  // IMPORT_INVALID_ROW is created by the attendance import and is not part of the seeded lookup.
+  const typeFallback = (strCode: string) =>
+    strCode === "IMPORT_INVALID_ROW"
+      ? t("exception_type_import_invalid_row", "Import - Invalid Row")
+      : t("unavailable", "Unavailable");
   const lstTypes = objLookups["ATTENDANCE_EXCEPTION_TYPE"] ?? [];
   const lstStatuses = objLookups["ATTENDANCE_EXCEPTION_STATUS"] ?? [];
   const lstSeverities = objLookups["ATTENDANCE_EXCEPTION_SEVERITY"] ?? [];
@@ -254,7 +259,7 @@ export default function AttendanceExceptionsPage() {
     () =>
       (objList?.lstItems ?? []).map((objItem) => ({
         id: objItem.intID,
-        employeeText: objItem.strEmployeeName ?? objItem.strEmployeeCode ?? "",
+        employeeText: objItem.strEmployeeName ?? objItem.strEmployeeCode ?? t("unmatched_employee", "Unmatched employee"),
         employee: (
           <Link
             component="button"
@@ -268,11 +273,11 @@ export default function AttendanceExceptionsPage() {
             }}
             sx={dicMasterNameLinkSx}
           >
-            {objItem.strEmployeeName ?? objItem.strEmployeeCode}
+            {objItem.strEmployeeName ?? objItem.strEmployeeCode ?? t("unmatched_employee", "Unmatched employee")}
           </Link>
         ),
         date: objItem.dtWorkDate,
-        type: lookupLabel(lstTypes, objItem.strExceptionTypeCode, t("unavailable", "Unavailable")),
+        type: lookupLabel(lstTypes, objItem.strExceptionTypeCode, typeFallback(objItem.strExceptionTypeCode)),
         severity: (
           <LookupChip
             lstOptions={lstSeverities}
@@ -648,7 +653,9 @@ export default function AttendanceExceptionsPage() {
               ? lookupLabel(
                   lstTypes,
                   objSelected.strExceptionTypeCode,
-                  t("exception", "Exception"),
+                  objSelected.strExceptionTypeCode === "IMPORT_INVALID_ROW"
+                    ? typeFallback(objSelected.strExceptionTypeCode)
+                    : t("exception", "Exception"),
                 )
               : ""}
           </Typography>
@@ -747,7 +754,7 @@ export default function AttendanceExceptionsPage() {
           </Button>
           {objSelected ? (
             <>
-              {objSelected.intRequestID || blnCanCreateRequest ? (
+              {objSelected.intRequestID || (blnCanCreateRequest && objSelected.intEmployeeID) ? (
                 <Button
                   data-control-id="attendance-exceptions.detail.regularization.button"
                   onClick={() =>
