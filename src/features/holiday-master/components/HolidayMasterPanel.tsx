@@ -135,9 +135,9 @@ export default function HolidayMasterPanel() {
     canViewAny, canDoAny, isReadOnly, blnLoading: blnRightsLoading, strError: strRightsError,
   } = useModuleActionAccess(["HOLIDAY", "HOLIDAYS", "MASTER_HOLIDAY", "HOLIDAY_MASTER"]);
   const {
-    intYear, setIntYear, objFilters, setObjFilters, lstHolidays, objOptions,
-    blnLoading, strError, load,
-  } = useHolidayMaster();
+    intYear, objFilters, lstHolidays, objOptions,
+    blnLoading, blnOptionsLoading, strError, load, clear,
+  } = useHolidayMaster(!blnRightsLoading && canViewAny());
   const [objSearchDraft, setObjSearchDraft] = useState<HolidaySearchDraft>({ intYear, ...objFilters });
   const [strMode, setStrMode] = useState<HolidayMode>("add");
   const [blnDialogOpen, setBlnDialogOpen] = useState(false);
@@ -167,7 +167,7 @@ export default function HolidayMasterPanel() {
   const blnCanEdit = canDoAny("edit");
   const blnCanExport = canDoAny("export");
   const blnReadOnly = isReadOnly();
-  const blnSearchPanelFrozen = blnLoading || blnSubmitting || blnRightsLoading;
+  const blnSearchPanelFrozen = blnLoading || blnOptionsLoading || blnSubmitting || blnRightsLoading;
   const intActiveMoreFilters = (objFilters.dtFromDate ? 1 : 0) + (objFilters.dtToDate ? 1 : 0);
 
   // Discards unapplied date edits so the popover always reopens on the applied filters.
@@ -303,15 +303,10 @@ export default function HolidayMasterPanel() {
   }, focusFirstInvalidField);
 
   function applySearch() {
-    setIntYear(objSearchDraft.intYear);
-    setObjFilters({
-      strSearchName: objSearchDraft.strSearchName,
-      strSearchCode: objSearchDraft.strSearchCode,
-      strHolidayTypeCode: objSearchDraft.strHolidayTypeCode,
-      strStatus: objSearchDraft.strStatus,
-      dtFromDate: objSearchDraft.dtFromDate,
-      dtToDate: objSearchDraft.dtToDate,
-    });
+    if (blnSearchPanelFrozen || !blnCanView) return;
+
+    setLstSelectedIDs([]);
+    void load(objSearchDraft);
   }
 
   function clearSearch() {
@@ -319,9 +314,10 @@ export default function HolidayMasterPanel() {
     const objClearedFilters: HolidayFilters = {
       strSearchName: "", strSearchCode: "", strHolidayTypeCode: "", strStatus: "", dtFromDate: "", dtToDate: "",
     };
-    setObjSearchDraft({ intYear: intCurrentYear, ...objClearedFilters });
-    setIntYear(intCurrentYear);
-    setObjFilters(objClearedFilters);
+    const objCriteria = { intYear: intCurrentYear, ...objClearedFilters };
+    setObjSearchDraft(objCriteria);
+    setLstSelectedIDs([]);
+    clear(objCriteria);
   }
 
   async function updateSelectedStatus(blnIsActive: boolean) {
@@ -493,7 +489,7 @@ export default function HolidayMasterPanel() {
               if (blnRightsLoading || blnLoading || blnSubmitting || !blnCanView) return;
               void openHoliday(blnCanEdit ? "edit" : "view", Number(objRow.id));
             }}
-            toolbarLeft={blnCanAdd ? <Button data-control-id="holiday-master.list.add.button" className="app-btn app-btn-primary" startIcon={<AddRoundedIcon />} onClick={openAdd}>{t("add_button", "Add Holiday")}</Button> : null}
+            toolbarLeft={blnCanAdd ? <Button data-control-id="holiday-master.list.add.button" className="app-btn app-btn-primary" startIcon={<AddRoundedIcon />} onClick={openAdd} disabled={blnOptionsLoading}>{t("add_button", "Add Holiday")}</Button> : null}
             getRowSx={() => ({
               backgroundColor: "#fff",
               "&.MuiTableRow-hover:hover": { backgroundColor: "#f8fbff" },

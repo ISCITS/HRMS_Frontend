@@ -158,9 +158,10 @@ export default function DepartmentMasterPanel() {
   const [dicTextTranslationLoading, setDicTextTranslationLoading] = useState<Record<string, boolean>>({});
   const [dicLastTranslatedSourceByRow, setDicLastTranslatedSourceByRow] = useState<Record<string, string>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
   const [lstSelectedIds, setLstSelectedIds] = useState<string[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -423,7 +424,9 @@ export default function DepartmentMasterPanel() {
     await translateTextRow(dicSecondaryRow.strRowID, Number(dicSecondaryRow.intLanguageID));
   }
 
-  async function loadDepartments() {
+  async function loadDepartments(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     // Every mutation reloads from the backend so the grid stays aligned with the persisted DB state.
     if (!canViewDepartmentModule()) {
       setLstDepartments([]);
@@ -435,6 +438,7 @@ export default function DepartmentMasterPanel() {
     try {
       const objResult = await masterApiService.getDepartments();
       setLstDepartments(objResult.Data.map(mapDepartmentRecord));
+      if (objSearch) setDicSearchApplied(objSearch);
       setLstSelectedIds([]);
     } finally {
       setBlnLoading(false);
@@ -471,21 +475,6 @@ export default function DepartmentMasterPanel() {
     }
     setDicForm((dicPrevious) => ensureTenantLanguageRows(dicPrevious));
   }, [intDefaultLanguageID, intSecondaryLanguageID, objFormOptions.lstLanguages.length]);
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-
-    if (!canViewDepartmentModule()) {
-      setLstDepartments([]);
-      setLstSelectedIds([]);
-      setBlnLoading(false);
-      return;
-    }
-
-    loadDepartments().catch(() => undefined);
-  }, [blnRightsLoading]);
 
   const blnCanView = canViewDepartmentModule();
   const blnCanAdd = canDoDepartmentAction("add");
@@ -796,8 +785,8 @@ export default function DepartmentMasterPanel() {
             <MenuItem controlId="department-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem controlId="department-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button data-control-id="department-master.list.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => { setDicSearchApplied(dicSearchDraft); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button data-control-id="department-master.list.clear.button" className="app-btn app-btn-outline" size="small" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="department-master.list.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => { void loadDepartments(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicDepartmentLabels.requestFailed, "error")); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="department-master.list.clear.button" className="app-btn app-btn-outline" size="small" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstDepartments([]); setLstSelectedIds([]); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
         </Box>
 
         {!blnSubmitting && lstSelectedIds.length > 0 && !blnReadOnly && (blnCanChangeStatus || blnCanDelete) ? (

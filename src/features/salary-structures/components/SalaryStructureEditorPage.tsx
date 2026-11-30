@@ -74,6 +74,7 @@ type SalaryStructureEditorPageProps = {
   strMode: "add" | "edit";
   /** record_uuid from the URL; the internal id is never routed on. */
   strSalaryStructureID?: string;
+  strBackRoute?: string;
 };
 
 const lstSalaryStructureModuleCodes = ["SALARY_STRUCTURE", "SALARY_STRUCTURES", "MASTER_SALARY_STRUCTURE"];
@@ -420,8 +421,10 @@ function normalizeFormulaExpressionInput(strValue: string) {
 
 export default function SalaryStructureEditorPage({
   strMode,
-  strSalaryStructureID
+  strSalaryStructureID,
+  strBackRoute
 }: SalaryStructureEditorPageProps) {
+  const strResolvedBackRoute = strBackRoute?.startsWith("/salary-structures?") ? strBackRoute : "/salary-structures";
   const objRouter = useRouter();
   const { t } = useSalaryStructureLabels();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstSalaryStructureModuleCodes);
@@ -1681,7 +1684,7 @@ export default function SalaryStructureEditorPage({
       const dicRecord = await salaryStructureService.cloneSalaryStructure(objCloneSource.strRecordUUID, dicCloneForm);
       setBlnCloneOpen(false);
       setStrCloneError("");
-      objRouter.push(`/salary-structures/edit/${dicRecord.strRecordUUID}`);
+      objRouter.push(`/salary-structures/edit/${dicRecord.strRecordUUID}?backRoute=${encodeURIComponent(strResolvedBackRoute)}`);
     } catch (objError) {
       setStrCloneError(objError instanceof Error ? objError.message : "Unable to clone salary structure.");
     } finally {
@@ -1757,7 +1760,7 @@ export default function SalaryStructureEditorPage({
           : t("salary_structure_created", "Salary structure created successfully.")
       );
       if (strMode === "add") {
-        objRouter.push(`/salary-structures/edit/${dicSavedRecord.intID}`);
+        objRouter.push(`/salary-structures/edit/${dicSavedRecord.intID}?backRoute=${encodeURIComponent(strResolvedBackRoute)}`);
       }
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to save salary structure.");
@@ -1861,7 +1864,7 @@ export default function SalaryStructureEditorPage({
               <Button
                 className={styles.secondaryButton}
                 startIcon={<ArrowBackRoundedIcon />}
-                onClick={() => objRouter.push("/salary-structures")}
+                onClick={() => objRouter.push(strResolvedBackRoute)}
                 {...getAutomationProps("salary-structures.editor.back.button")}
                 sx={{
                   borderRadius: "14px",

@@ -75,8 +75,9 @@ export default function AllocationEntityMasterPanel() {
   const [dicForm, setDicForm] = useState<AllocationEntityFormValues>(createInitialAllocationEntityForm());
   const [dicErrors, setDicErrors] = useState<Partial<Record<FormErrorKey, string>>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [strSavedLogo, setStrSavedLogo] = useState<string | null>(null);
   const [blnLogoLoading, setBlnLogoLoading] = useState(false);
@@ -101,7 +102,9 @@ export default function AllocationEntityMasterPanel() {
     return dicMap;
   }, [lstEntityTypes]);
 
-  async function loadEntities() {
+  async function loadEntities(objSearch?: SearchForm) {
+    if (objAccess.blnLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!blnCanView) {
       setLstEntities([]);
       setBlnLoading(false);
@@ -111,6 +114,7 @@ export default function AllocationEntityMasterPanel() {
     try {
       const lstRecords = await allocationMasterService.listEntities(null, false);
       setLstEntities(lstRecords);
+      if (objSearch) setDicSearchApplied(objSearch);
     } catch (objError) {
       showToast(
         objError instanceof Error ? objError.message : t("request_failed", "Unable to load Allocation Entities."),
@@ -125,14 +129,12 @@ export default function AllocationEntityMasterPanel() {
     if (objAccess.blnLoading) {
       return;
     }
-    void loadEntities();
     // The Allocation Entity Type dropdown only ever offers active types, but the grid still
-    // resolves names for entities pointing at a now-inactive type, so both lists are loaded.
+    // resolves names for entities pointing at a now-inactive type, so the lookup includes inactive types.
     allocationMasterService
       .listEntityTypes(false)
       .then((lstRecords) => setLstEntityTypes(lstRecords))
       .catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objAccess.blnLoading]);
 
   const lstActiveEntityTypes = useMemo(
@@ -361,7 +363,7 @@ export default function AllocationEntityMasterPanel() {
 
         <Box
           className={styles.searchRow}
-          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) setDicSearchApplied(dicSearchDraft); })}
+          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) void loadEntities(dicSearchDraft); })}
           aria-busy={blnSearchPanelFrozen}
           sx={{
             alignItems: "center",
@@ -450,7 +452,7 @@ export default function AllocationEntityMasterPanel() {
               data-control-id="allocation-entity.list.search.button"
               className="app-btn app-btn-primary"
               startIcon={<SearchRoundedIcon />}
-              onClick={() => setDicSearchApplied(dicSearchDraft)}
+              onClick={() => { void loadEntities(dicSearchDraft); }}
               disabled={blnSearchPanelFrozen}
             >
               {t("search", "Search")}
@@ -463,7 +465,8 @@ export default function AllocationEntityMasterPanel() {
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
                 setDicSearchDraft(dicEmptySearch);
-                setDicSearchApplied(dicEmptySearch);
+                setDicSearchApplied(null);
+                setLstEntities([]);
               }}
               disabled={blnSearchPanelFrozen}
             >

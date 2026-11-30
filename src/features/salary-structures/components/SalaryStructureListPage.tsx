@@ -18,10 +18,11 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useSalaryStructureLabels } from "@/features/salary-structures/hooks/useSalaryStructureLabels";
@@ -143,6 +144,8 @@ function SalaryStructureGridSkeleton() {
   );
 }
 
+const objSearchOnReturn = createListSearchReturnState<{ strListRoute: string; lstRows: SalaryStructureListRecord[] }>();
+
 export default function SalaryStructureListPage() {
   const objRouter = useRouter();
   const strPathname = usePathname();
@@ -152,7 +155,8 @@ export default function SalaryStructureListPage() {
   const [lstStructures, setLstStructures] = useState<SalaryStructureListRecord[]>([]);
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
+  const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const strCurrentListRoute = useMemo(() => {
     const strQuery = objSearchParams.toString();
@@ -160,33 +164,42 @@ export default function SalaryStructureListPage() {
   }, [strPathname, objSearchParams]);
 
   async function loadStructures() {
+    if (blnRightsLoading) return false;
     if (!canViewAny()) {
       setLstStructures([]);
-      setBlnLoading(false);
-      return;
+      return false;
     }
     setBlnLoading(true);
     try {
       setLstStructures(await salaryStructureService.getSalaryStructures());
+      setBlnHasSearched(true);
+      return true;
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : "Unable to load salary structures.", "error");
+      return false;
     } finally {
       setBlnLoading(false);
     }
   }
 
   useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    loadStructures().catch(() => undefined);
-  }, [blnRightsLoading]);
-
-  useEffect(() => {
     const dicUrlSearch = buildSearchFromParams(objSearchParams);
     setDicSearchDraft(dicUrlSearch);
     setDicSearchApplied(dicUrlSearch);
-  }, [objSearchParams]);
+
+    const objSavedSearch = objSearchOnReturn.take();
+    if (objSavedSearch?.strListRoute === strCurrentListRoute) {
+      setLstStructures(objSavedSearch.lstRows);
+      setBlnHasSearched(true);
+    }
+  }, [objSearchParams, strCurrentListRoute]);
+
+  const openEditor = useCallback((strEditorRoute: string) => {
+    if (blnHasSearched) {
+      objSearchOnReturn.save({ strListRoute: strCurrentListRoute, lstRows: lstStructures });
+    }
+    objRouter.push(strEditorRoute + "?backRoute=" + encodeURIComponent(strCurrentListRoute));
+  }, [blnHasSearched, lstStructures, objRouter, strCurrentListRoute]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -223,7 +236,7 @@ export default function SalaryStructureListPage() {
           underline="none"
           data-controlid="salary-structures.list.row.name.link"
           data-row-key={String(dicRow.intID)}
-          onClick={() => objRouter.push(`/salary-structures/edit/${dicRow.strRecordUUID}?backRoute=${encodeURIComponent(strCurrentListRoute)}`)}
+          onClick={() => openEditor(`/salary-structures/edit/${dicRow.strRecordUUID}`)}
         >
           {dicRow.strStructureName}
         </Link>
@@ -242,7 +255,7 @@ export default function SalaryStructureListPage() {
       ),
       strStatusSort: dicRow.blnIsActive ? t("status_active", "Active") : t("status_inactive", "Inactive")
     })),
-    [lstFilteredRows, objRouter, strCurrentListRoute, t]
+    [lstFilteredRows, openEditor, t]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
@@ -267,14 +280,26 @@ export default function SalaryStructureListPage() {
     setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }));
   }
 
-  function applySearch(dicSearch: SearchForm) {
+  async function applySearch(dicSearch: SearchForm) {
+    if (blnLoading || blnRightsLoading || !blnCanView) return;
+
     const dicNextSearch = {
       ...dicSearch,
       query: dicSearch.query.trim(),
     };
+    if (!(await loadStructures())) return;
+
     setDicSearchDraft(dicNextSearch);
     setDicSearchApplied(dicNextSearch);
     objRouter.replace(buildSalaryStructureListUrl(dicNextSearch));
+  }
+
+  function clearSearch() {
+    setDicSearchDraft(dicEmptySearch);
+    setDicSearchApplied(dicEmptySearch);
+    setLstStructures([]);
+    setBlnHasSearched(false);
+    objRouter.replace(buildSalaryStructureListUrl(dicEmptySearch));
   }
 
   function handleSearchTextKeyDown(objEvent: KeyboardEvent<HTMLInputElement>) {
@@ -391,7 +416,7 @@ export default function SalaryStructureListPage() {
               className={styles.secondaryButton}
               size="small"
               startIcon={<ClearRoundedIcon />}
-              onClick={() => applySearch(dicEmptySearch)}
+              onClick={() => clearSearch()}
               disabled={blnLoading || blnRightsLoading}
             >
               {t("clear_button", "Clear")}
@@ -416,11 +441,11 @@ export default function SalaryStructureListPage() {
             exportFileName="salary_structures"
             showExportOptions={blnCanExport}
             showPaginationSummary
-            emptyMessage={t("no_salary_structures_found", "No salary structures found.")}
+            emptyMessage={blnHasSearched ? t("no_salary_structures_found", "No salary structures found.") : t("list_search_prompt", "Select Search to show records.")}
             toolbarLeft={(
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
                 {blnCanAdd ? (
-                  <Button data-controlid="salary-structures.list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => objRouter.push(`/salary-structures/add?backRoute=${encodeURIComponent(strCurrentListRoute)}`)} disabled={blnLoading || blnRightsLoading}>
+                  <Button data-controlid="salary-structures.list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => openEditor("/salary-structures/add")} disabled={blnLoading || blnRightsLoading}>
                     {t("add_salary_structure", "Add Salary Structure")}
                   </Button>
                 ) : null}
@@ -429,7 +454,7 @@ export default function SalaryStructureListPage() {
             testIdPrefix="salary-structures.list"
             onRowClick={(dicRow) => {
               if (!blnCanEdit && !blnCanView) return;
-              objRouter.push(`/salary-structures/edit/${dicRow.strRecordUUID}?backRoute=${encodeURIComponent(strCurrentListRoute)}`);
+              openEditor(`/salary-structures/edit/${dicRow.strRecordUUID}`);
             }}
             minTableWidth={1100}
             hideRowClickHint

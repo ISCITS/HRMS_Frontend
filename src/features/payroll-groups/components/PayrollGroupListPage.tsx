@@ -19,7 +19,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
@@ -92,8 +92,9 @@ export default function PayrollGroupListPage() {
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstPayrollGroupModuleCodes);
   const [lstGroups, setLstGroups] = useState<PayrollGroupListRecord[]>([]);
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting] = useState(false);
   const [dicDialog, setDicDialog] = useState<{ blnOpen: boolean; strMode: DialogMode; strPayrollGroupID?: string }>({
     blnOpen: false,
@@ -115,7 +116,9 @@ export default function PayrollGroupListPage() {
     setDicDialog((dicPrevious) => ({ ...dicPrevious, blnOpen: false }));
   }
 
-  async function loadPayrollGroups() {
+  async function loadPayrollGroups(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!canViewAny()) {
       setLstGroups([]);
       setBlnLoading(false);
@@ -124,20 +127,13 @@ export default function PayrollGroupListPage() {
     setBlnLoading(true);
     try {
       setLstGroups(await payrollGroupService.getPayrollGroups());
+      if (objSearch) setDicSearchApplied(objSearch);
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : t("group_load_list_failed", "Unable to load payroll groups."), "error");
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    loadPayrollGroups().catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blnRightsLoading]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -226,7 +222,7 @@ export default function PayrollGroupListPage() {
         ) : null}
         <Box
           className={`${styles.searchRow} ${styles.payrollGroupSearchRow} app-master-search-row-centered`}
-          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) setDicSearchApplied(dicSearchDraft); })}
+          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) void loadPayrollGroups(dicSearchDraft); })}
           aria-busy={blnSearchPanelFrozen}
         >
           <TextField
@@ -261,7 +257,7 @@ export default function PayrollGroupListPage() {
             <MenuItem value="Inactive">{t("inactive", "Inactive")}</MenuItem>
           </TextField>
           <Box className={styles.searchActions}>
-            <Button controlId="payroll-groups.list.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => { setDicSearchApplied(dicSearchDraft); }} disabled={blnSearchPanelFrozen}>
+            <Button controlId="payroll-groups.list.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => { void loadPayrollGroups(dicSearchDraft); }} disabled={blnSearchPanelFrozen}>
               {t("search", "Search")}
             </Button>
           </Box>
@@ -273,7 +269,8 @@ export default function PayrollGroupListPage() {
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
                 setDicSearchDraft(dicEmptySearch);
-                setDicSearchApplied(dicEmptySearch);
+                setDicSearchApplied(null);
+                setLstGroups([]);
               }}
               disabled={blnSearchPanelFrozen}
             >

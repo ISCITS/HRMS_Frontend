@@ -289,9 +289,11 @@ export default function UserMasterPanel() {
   const [dicForm, setDicForm] = useState<UserForm>(dicEmptyForm);
   const [dicErrors, setDicErrors] = useState<Partial<Record<keyof UserForm | "portalAccess", string>>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [lstSearchStatuses, setLstSearchStatuses] = useState<NonNullable<UserFormOptionsApiRecord["lstStatuses"]>>([]);
   const [lstSelectedIds, setLstSelectedIds] = useState<string[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -406,54 +408,19 @@ export default function UserMasterPanel() {
   };
   const strBreadcrumbParent = t("breadcrumb_administration", "Administration");
 
-  async function loadData() {
-    if (!canViewAny()) {
-      setLstUsers(lstDefaultUsers);
-      setObjFormOptions({ lstLanguages: [], lstUserGroups: [] });
-      setLstEmployeeOptions([]);
-      setLstSelectedIds([]);
-      setBlnLoading(false);
-      return;
-    }
+  async function loadData(dicSearch?: SearchForm) {
+    if (blnRightsLoading || !blnCanView || (!dicSearch && !objAppliedSearch)) return;
+
     setBlnLoading(true);
     try {
-      const [objUsers, objOptions, objEmployees] = await Promise.all([
-        masterApiService.getUsers(),
-        masterApiService.getUserFormOptions(),
-        masterApiService.getEmployees().catch(() => ({ Data: [] })),
-      ]);
-      const intResolvedTenantLanguageID = authHelpers.getLanguageID();
+      const objUsers = await masterApiService.getUsers();
       setLstUsers(objUsers.Data.map(mapUserRecord));
-      setObjFormOptions(objOptions.Data);
-      const dicLinkedUserByEmployeeID = new Map<number, number | null>(
-        (objOptions.Data.lstEmployees ?? []).map((dicOption) => [dicOption.intID, dicOption.intLinkedUserID ?? null]),
-      );
-      setLstEmployeeOptions(
-        objEmployees.Data
-          .filter((dicEmployee) => String(dicEmployee.strEmploymentStatus ?? "").toLowerCase() === "active")
-          .map((dicEmployee) => ({
-            intID: dicEmployee.intID,
-            strLabel: dicEmployee.strFullName,
-            strCode: dicEmployee.strEmployeeCode,
-            strEmail: dicEmployee.strWorkEmail,
-            strMobile: dicEmployee.strMobileNumber,
-            intPreferredLanguageID: null,
-            intLinkedUserID: dicLinkedUserByEmployeeID.get(dicEmployee.intID) ?? null,
-          })),
-      );
-      setIntTenantLanguageID(intResolvedTenantLanguageID);
+      if (dicSearch) setDicSearchApplied(dicSearch);
       setLstSelectedIds([]);
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    loadData().catch(() => undefined);
-  }, [blnRightsLoading]);
 
   const lstFilteredUsers = useMemo(() => lstUsers.filter((dicUser) => {
     const strLoginOrEmailSearch = dicSearchApplied.code.toLowerCase();
@@ -468,6 +435,17 @@ export default function UserMasterPanel() {
   const blnAllVisibleSelected = lstFilteredUsers.length > 0 && lstFilteredUsers.every((dicUser) => lstSelectedIds.includes(dicUser.id));
   const blnSomeVisibleSelected = !blnAllVisibleSelected && lstSelectedIds.some((strId) => lstFilteredUsers.some((dicUser) => dicUser.id === strId));
   const blnCanView = canViewAny();
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+
+    let blnActive = true;
+    masterApiService.getUserFormOptions().then(({ Data }) => {
+      if (blnActive) setLstSearchStatuses(Data.lstStatuses ?? []);
+    }).catch(() => {
+      if (blnActive) setLstSearchStatuses([]);
+    });
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading]);
   const blnCanAdd = canDoAny("add");
   const blnCanEdit = canDoAny("edit");
   const blnCanDelete = canDoAny("delete");
@@ -556,25 +534,36 @@ export default function UserMasterPanel() {
   ], [blnAllVisibleSelected, blnSomeVisibleSelected, dicModuleLabels.tableEmail, dicModuleLabels.tableLinkedEmployee, dicModuleLabels.tableLoginId, dicModuleLabels.tableLoginName, dicModuleLabels.tableMobile, dicModuleLabels.tableStatus, dicModuleLabels.tableUserGroup]);
 
   async function openDialog(strNextMode: UserMode, dicUser?: UserRecord) {
-    let objResolvedFormOptions = objFormOptions;
-    if (strNextMode === "add") {
-      setBlnLoading(true);
-      try {
-        const objDefaultOptions = await masterApiService.getUserFormOptions();
-        objResolvedFormOptions = objDefaultOptions.Data;
-        setObjFormOptions(objDefaultOptions.Data);
-      } finally {
-        setBlnLoading(false);
-      }
-    } else if (dicUser) {
-      setBlnLoading(true);
-      try {
-        const objScopedOptions = await masterApiService.getUserFormOptions(Number(dicUser.id));
-        objResolvedFormOptions = objScopedOptions.Data;
-        setObjFormOptions(objScopedOptions.Data);
-      } finally {
-        setBlnLoading(false);
-      }
+    let objResolvedFormOptions: UserFormOptionsApiRecord;
+    const intResolvedTenantLanguageID = authHelpers.getLanguageID();
+    setBlnLoading(true);
+    try {
+      const [objOptions, objEmployees] = await Promise.all([
+        masterApiService.getUserFormOptions(dicUser ? Number(dicUser.id) : undefined),
+        masterApiService.getEmployees().catch(() => ({ Data: [] })),
+      ]);
+      objResolvedFormOptions = objOptions.Data;
+      setObjFormOptions(objResolvedFormOptions);
+      setIntTenantLanguageID(intResolvedTenantLanguageID);
+      const dicLinkedUserByEmployeeID = new Map(
+        (objResolvedFormOptions.lstEmployees ?? []).map((dicOption) => [dicOption.intID, dicOption.intLinkedUserID ?? null] as const),
+      );
+      setLstEmployeeOptions(objEmployees.Data
+        .filter((dicEmployee) => dicEmployee.strEmploymentStatus?.toLowerCase() === "active")
+        .map((dicEmployee) => ({
+          intID: dicEmployee.intID,
+          strLabel: dicEmployee.strFullName,
+          strCode: dicEmployee.strEmployeeCode,
+          strEmail: dicEmployee.strWorkEmail,
+          strMobile: dicEmployee.strMobileNumber,
+          intPreferredLanguageID: null,
+          intLinkedUserID: dicLinkedUserByEmployeeID.get(dicEmployee.intID) ?? null,
+        })));
+    } catch (objError) {
+      showToast(objError instanceof Error ? objError.message : dicModuleLabels.requestFailed, "error");
+      return;
+    } finally {
+      setBlnLoading(false);
     }
     setStrMode(strNextMode);
     setStrEditingUserId(dicUser?.id ?? "");
@@ -592,7 +581,7 @@ export default function UserMasterPanel() {
       mfaEnabled: dicUser.mfaEnabled,
       loginAsEmployee: Boolean(dicUser.employeeID),
       ssoLoginMapping: dicUser.ssoLoginMapping,
-      preferredLanguageID: intTenantLanguageID ?? dicUser.preferredLanguageID ?? "",
+      preferredLanguageID: intResolvedTenantLanguageID ?? dicUser.preferredLanguageID ?? "",
       employeeID: dicUser.employeeID ?? "",
       essAccessEnabled: dicUser.essAccessEnabled,
       hrmsAccessEnabled: dicUser.hrmsAccessEnabled,
@@ -602,7 +591,7 @@ export default function UserMasterPanel() {
     } : {
       ...dicEmptyForm,
       mfaEnabled: objResolvedFormOptions.objMfaPolicy?.blnUserMfaDefaultEnabled ?? false,
-      preferredLanguageID: intTenantLanguageID ?? "",
+      preferredLanguageID: intResolvedTenantLanguageID ?? "",
     });
     setBlnDialogOpen(true);
   }
@@ -946,14 +935,24 @@ export default function UserMasterPanel() {
             onChange={(objEvent) => setDicSearchDraft((objPrevious) => ({ ...objPrevious, status: objEvent.target.value as SearchForm["status"] }))}
           >
             <MenuItem data-controlid="user-master.list.search-status.all.option" value="All">All</MenuItem>
-            <MenuItem data-controlid="user-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
-            <MenuItem data-controlid="user-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
+            {lstSearchStatuses.map((strStatus) => (
+              <MenuItem key={strStatus} data-controlid={`user-master.list.search-status.${strStatus.toLowerCase()}.option`} value={strStatus}>
+                {strStatus === "Active" ? dicCommonLabels.statusActive : dicCommonLabels.statusInactive}
+              </MenuItem>
+            ))}
           </TextField>
           <Box className={styles.searchActions}>
-            <Button data-controlid="user-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { setDicSearchApplied(dicSearchDraft); }} disabled={blnSearchPanelFrozen}>
+            <Button data-controlid="user-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => {
+              void loadData(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicModuleLabels.requestFailed, "error"));
+            }} disabled={blnSearchPanelFrozen || !blnCanView}>
               {dicCommonLabels.search}
             </Button>
-            <Button data-controlid="user-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnSearchPanelFrozen}>
+            <Button data-controlid="user-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => {
+              setDicSearchDraft(dicEmptySearch);
+              setDicSearchApplied(null);
+              setLstUsers([]);
+              setLstSelectedIds([]);
+            }} disabled={blnSearchPanelFrozen}>
               {dicCommonLabels.clear}
             </Button>
           </Box>
@@ -981,7 +980,7 @@ export default function UserMasterPanel() {
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            emptyMessage={dicModuleLabels.emptyMessage}
+            emptyMessage={objAppliedSearch ? dicModuleLabels.emptyMessage : t("list_search_prompt", "Select Search to show users.")}
             exportFileName="user-master"
             exportButtonClassName="app-btn app-btn-outline"
             showExportOptions={blnCanExport}

@@ -157,8 +157,9 @@ export default function CostCenterMasterPanel() {
   const [dicTextTranslationLoading, setDicTextTranslationLoading] = useState<Record<string, boolean>>({});
   const [dicLastTranslatedSourceByRow, setDicLastTranslatedSourceByRow] = useState<Record<string, string>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -243,7 +244,9 @@ export default function CostCenterMasterPanel() {
     validationNameDuplicate: t("validation_name_duplicate", dicConstant.costCenters.validation.nameDuplicate),
   };
 
-  async function loadCostCenters() {
+  async function loadCostCenters(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     // Reload from the backend after every mutation so pagination, selection, and DB state stay in sync.
     if (!canViewAny()) {
       setLstCostCenters([]);
@@ -254,22 +257,11 @@ export default function CostCenterMasterPanel() {
     try {
       const objResult = await masterApiService.getCostCenters();
       setLstCostCenters(objResult.Data.map(mapCostCenterRecord));
+      if (objSearch) setDicSearchApplied(objSearch);
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    if (!canViewAny()) {
-      setLstCostCenters([]);
-      setBlnLoading(false);
-      return;
-    }
-    loadCostCenters().catch(() => undefined);
-  }, [blnRightsLoading]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -676,8 +668,8 @@ export default function CostCenterMasterPanel() {
             <MenuItem controlId="cost-center-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem controlId="cost-center-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button controlId="cost-center-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button controlId="cost-center-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button controlId="cost-center-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadCostCenters(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicModuleLabels.requestFailed, "error")); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button controlId="cost-center-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstCostCenters([]); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
         </Box>
       </Box>
 

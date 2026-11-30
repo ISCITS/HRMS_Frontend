@@ -18,10 +18,11 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useEmployeeSalaryLabels } from "@/features/employee-salary/hooks/useEmployeeSalaryLabels";
@@ -120,14 +121,21 @@ function EmployeeSalaryGridSkeleton() {
   );
 }
 
+const objSearchOnReturn = createListSearchReturnState<{
+  lstRows: EmployeeSalaryListRecord[];
+  dicSearch: SearchForm;
+  dicAppliedSearch: SearchForm;
+}>();
+
 export default function EmployeeSalaryListPage() {
   const objRouter = useRouter();
   const { t } = useEmployeeSalaryLabels();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstEmployeeSalaryModuleCodes);
   const [lstEmployeeSalaries, setLstEmployeeSalaries] = useState<EmployeeSalaryListRecord[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [dicSearch, setDicSearch] = useState<SearchForm>(dicEmptySearch);
-  const [dicAppliedSearch, setDicAppliedSearch] = useState(dicSearch);
+  const [objAppliedSearch, setDicAppliedSearch] = useState<SearchForm | null>(null);
+  const dicAppliedSearch = objAppliedSearch ?? dicEmptySearch;
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const [objImportStatus, setObjImportStatus] = useState<SalaryImportStatus | null>(null);
   const [blnImportOpen, setBlnImportOpen] = useState(false);
@@ -149,7 +157,8 @@ export default function EmployeeSalaryListPage() {
   }
 
   function applySearch() {
-    setDicAppliedSearch(dicSearch);
+    if (blnLoading) return;
+    void loadEmployeeSalaries(dicSearch);
   }
 
   function handleSearchInputKeyDown(objEvent: KeyboardEvent<HTMLInputElement>) {
@@ -159,7 +168,9 @@ export default function EmployeeSalaryListPage() {
     }
   }
 
-  async function loadEmployeeSalaries() {
+  async function loadEmployeeSalaries(dicNextSearch?: SearchForm) {
+    if (blnRightsLoading || (!dicNextSearch && !objAppliedSearch)) return;
+
     if (!blnCanView) {
       setLstEmployeeSalaries([]);
       setBlnLoading(false);
@@ -170,6 +181,7 @@ export default function EmployeeSalaryListPage() {
       // CTC Annual / Gross Monthly arrive pre-computed by the list API with the same rules as
       // the detail summary card, so no per-row detail request is needed.
       setLstEmployeeSalaries(await employeeSalaryService.getEmployeeSalaries());
+      if (dicNextSearch) setDicAppliedSearch(dicNextSearch);
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : "Unable to load employee salary records.", "error");
     } finally {
@@ -178,11 +190,20 @@ export default function EmployeeSalaryListPage() {
   }
 
   useEffect(() => {
-    if (blnRightsLoading) {
-      return;
+    const objSavedSearch = objSearchOnReturn.take();
+    if (!objSavedSearch) return;
+
+    setLstEmployeeSalaries(objSavedSearch.lstRows);
+    setDicSearch(objSavedSearch.dicSearch);
+    setDicAppliedSearch(objSavedSearch.dicAppliedSearch);
+  }, []);
+
+  const openEmployee = useCallback((strEmployeeRecordUUID: string) => {
+    if (objAppliedSearch) {
+      objSearchOnReturn.save({ lstRows: lstEmployeeSalaries, dicSearch, dicAppliedSearch: objAppliedSearch });
     }
-    loadEmployeeSalaries().catch(() => undefined);
-  }, [blnRightsLoading, blnCanView]);
+    objRouter.push(`/employee-salary/${strEmployeeRecordUUID}`);
+  }, [dicSearch, lstEmployeeSalaries, objAppliedSearch, objRouter]);
 
   async function loadImportStatus() {
     try {
@@ -224,7 +245,7 @@ export default function EmployeeSalaryListPage() {
             underline="none"
             data-controlid="employee-salary.list.row.name.link"
             data-row-key={String(dicRow.intEmployeeID)}
-            onClick={() => objRouter.push(`/employee-salary/${dicRow.strEmployeeRecordUUID}`)}
+            onClick={() => openEmployee(dicRow.strEmployeeRecordUUID)}
           >
             {dicRow.strEmployeeName}
           </Link>
@@ -247,7 +268,7 @@ export default function EmployeeSalaryListPage() {
         decGrossMonthly: formatCurrency(dicRow.decGrossMonthly),
         decGrossMonthlySort: dicRow.decGrossMonthly ?? Number.NEGATIVE_INFINITY
       })),
-    [lstFilteredRows, objRouter, t]
+    [lstFilteredRows, openEmployee, t]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
@@ -351,7 +372,8 @@ export default function EmployeeSalaryListPage() {
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
                 setDicSearch(dicEmptySearch);
-                setDicAppliedSearch(dicEmptySearch);
+                setDicAppliedSearch(null);
+                setLstEmployeeSalaries([]);
               }}
               disabled={blnLoading || blnRightsLoading}
             >
@@ -381,7 +403,7 @@ export default function EmployeeSalaryListPage() {
             exportFileName="employee_salary"
             showExportOptions={blnCanExport}
             showPaginationSummary
-            emptyMessage={t("employee_salary_no_records_found", "No employee salary records found.")}
+            emptyMessage={objAppliedSearch ? t("employee_salary_no_records_found", "No employee salary records found.") : t("list_search_prompt", "Select Search to show records.")}
             toolbarLeft={(
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
                 {blnCanMutate ? (
@@ -389,10 +411,11 @@ export default function EmployeeSalaryListPage() {
                     data-controlid="employee-salary.list.open-employee.button"
                     className={styles.primaryButton}
                     startIcon={<AddRoundedIcon />}
+                    disabled={lstFilteredRows.length === 0}
                     onClick={() => {
                       const dicFirstUnassigned = lstFilteredRows.find((dicRow) => dicRow.strSalaryStatus === "Unassigned") ?? lstFilteredRows[0];
                       if (dicFirstUnassigned) {
-                        objRouter.push(`/employee-salary/${dicFirstUnassigned.strEmployeeRecordUUID}`);
+                        openEmployee(dicFirstUnassigned.strEmployeeRecordUUID);
                       }
                     }}
                   >
@@ -414,7 +437,7 @@ export default function EmployeeSalaryListPage() {
             testIdPrefix="employee-salary.list"
             onRowClick={(dicRow) => {
               if (!blnCanView) return;
-              objRouter.push(`/employee-salary/${dicRow.strEmployeeRecordUUID}`);
+              openEmployee(dicRow.strEmployeeRecordUUID);
             }}
             minTableWidth={980}
             hideRowClickHint

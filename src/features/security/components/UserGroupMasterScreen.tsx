@@ -26,10 +26,12 @@ import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authHelpers } from "@/lib/auth";
-import type { UserGroupFormPayload, UserGroupRecord, UserGroupRightSaveItem } from "@/models/SecurityModels";
+import type { UserGroupFormPayload, UserGroupRecord, UserGroupRightSaveItem, UserGroupType } from "@/models/SecurityModels";
 import { securityApiService } from "@/features/security/services/securityApiService";
 
 type FormMode = "add" | "edit" | "view";
+type SearchForm = { query: string; groupType: "All" | UserGroupType; status: "All" | "Active" | "Inactive" };
+const dicEmptySearch: SearchForm = { query: "", groupType: "All", status: "All" };
 type UserGroupTableRow = {
   intID: number;
   strGroupCode: string;
@@ -135,17 +137,14 @@ export default function UserGroupMasterScreen() {
     isReadOnly,
   } = useModuleActionAccess(["USERGROUP", "USER_GROUP", "USER_GROUPS"]);
   const [lstRecords, setLstRecords] = useState<UserGroupRecord[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSaving, setBlnSaving] = useState(false);
-  const [dicSearchDraft, setDicSearchDraft] = useState({
-    query: "",
-    groupType: "All" as "All" | "HR" | "ESS" | "BOTH",
-    status: "All" as "All" | "Active" | "Inactive",
-  });
-  const [dicSearchApplied, setDicSearchApplied] = useState({
-    query: "",
-    groupType: "All" as "All" | "HR" | "ESS" | "BOTH",
-    status: "All" as "All" | "Active" | "Inactive",
+  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [objSearchOptions, setObjSearchOptions] = useState<Awaited<ReturnType<typeof securityApiService.getUserGroupSearchOptions>>["Data"]>({
+    lstGroupTypes: [],
+    lstStatuses: [],
   });
   const [blnDialogOpen, setBlnDialogOpen] = useState(false);
   const [strMode, setStrMode] = useState<FormMode>("add");
@@ -173,7 +172,6 @@ export default function UserGroupMasterScreen() {
     accessUnavailableTitle: t("access_unavailable_title", "User group access is not available for your user group"),
     accessUnavailableMessage: t("access_unavailable_message", "Contact your administrator if you need user group visibility."),
     emptyTitle: t("empty_title", "No user groups found"),
-    emptyMessage: t("empty_message", "Add the first user group to start assigning dynamic menu and action rights from `tblmenu` and `tblaction`."),
     tableGroupName: t("table_group_name", "Group name"),
     tableGroupCode: t("table_group_code", "Group code"),
     tableDescription: t("table_description", "Description"),
@@ -195,12 +193,8 @@ export default function UserGroupMasterScreen() {
   };
   const strPageTitle = t("page_title", "User Group");
 
-  async function loadUserGroups() {
-    if (!canViewAny()) {
-      setLstRecords([]);
-      setBlnLoading(false);
-      return;
-    }
+  async function loadUserGroups(dicSearch?: SearchForm) {
+    if (blnRightsLoading || !blnCanView || (!dicSearch && !objAppliedSearch)) return;
 
     setBlnLoading(true);
 
@@ -208,6 +202,7 @@ export default function UserGroupMasterScreen() {
       fnAction: () => securityApiService.listUserGroups(),
       fnOnSuccess: (objResult) => {
         setLstRecords(objResult.Data);
+        if (dicSearch) setDicSearchApplied(dicSearch);
       },
       fnOnError: (objError) => setObjToast({
         open: true,
@@ -219,19 +214,19 @@ export default function UserGroupMasterScreen() {
     });
   }
 
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    if (!canViewAny()) {
-      setLstRecords([]);
-      setBlnLoading(false);
-      return;
-    }
-    void loadUserGroups();
-  }, [blnRightsLoading]);
-
   const blnCanView = canViewAny();
+  const blnSearchPanelFrozen = blnRightsLoading || blnLoading || blnSaving || !blnCanView;
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+
+    let blnActive = true;
+    securityApiService.getUserGroupSearchOptions().then(({ Data }) => {
+      if (blnActive) setObjSearchOptions(Data);
+    }).catch((objError: unknown) => {
+      if (blnActive) setObjToast({ open: true, message: objError instanceof Error ? objError.message : "Unable to load search options.", severity: "error" });
+    });
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading]);
   const blnCanAdd = hasRightAny("add");
   const blnCanEdit = hasRightAny("edit");
   const blnCanExport = hasRightAny("export");
@@ -436,9 +431,9 @@ export default function UserGroupMasterScreen() {
             fullWidth
           >
             <MenuItem value="All" data-control-id="security.user-group.search.group-type.all.option">{dicLabels.searchGroupTypeAll}</MenuItem>
-            <MenuItem value="HR" data-control-id="security.user-group.search.group-type.hr.option">HR</MenuItem>
-            <MenuItem value="ESS" data-control-id="security.user-group.search.group-type.ess.option">ESS</MenuItem>
-            <MenuItem value="BOTH" data-control-id="security.user-group.search.group-type.both.option">BOTH</MenuItem>
+            {objSearchOptions.lstGroupTypes.map((strType) => (
+              <MenuItem key={strType} value={strType} data-control-id={`security.user-group.search.group-type.${strType.toLowerCase()}.option`}>{strType}</MenuItem>
+            ))}
           </TextField>
           <TextField
             className="app-mui-text-field"
@@ -456,14 +451,18 @@ export default function UserGroupMasterScreen() {
             fullWidth
           >
             <MenuItem value="All" data-control-id="security.user-group.search.status.all.option">{dicLabels.searchStatusAll}</MenuItem>
-            <MenuItem value="Active" data-control-id="security.user-group.search.status.active.option">{dicLabels.searchStatusActive}</MenuItem>
-            <MenuItem value="Inactive" data-control-id="security.user-group.search.status.inactive.option">{dicLabels.searchStatusInactive}</MenuItem>
+            {objSearchOptions.lstStatuses.map((strStatus) => (
+              <MenuItem key={strStatus} value={strStatus} data-control-id={`security.user-group.search.status.${strStatus.toLowerCase()}.option`}>
+                {strStatus === "Active" ? dicLabels.searchStatusActive : dicLabels.searchStatusInactive}
+              </MenuItem>
+            ))}
           </TextField>
           <Box className={styles.searchActions}>
             <Button
               className="app-btn app-btn-primary"
               startIcon={<SearchRoundedIcon />}
-              onClick={() => setDicSearchApplied(dicSearchDraft)}
+              onClick={() => { void loadUserGroups(dicSearchDraft); }}
+              disabled={blnSearchPanelFrozen}
               data-control-id="security.user-group.search.button"
             >
               {dicLabels.searchButton}
@@ -474,10 +473,11 @@ export default function UserGroupMasterScreen() {
               className="app-btn app-btn-outline"
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
-                const dicEmpty = { query: "", groupType: "All" as const, status: "All" as const };
-                setDicSearchDraft(dicEmpty);
-                setDicSearchApplied(dicEmpty);
+                setDicSearchDraft(dicEmptySearch);
+                setDicSearchApplied(null);
+                setLstRecords([]);
               }}
+              disabled={blnSearchPanelFrozen}
               data-control-id="security.user-group.clear.button"
             >
               {dicLabels.clearButton}
@@ -495,17 +495,12 @@ export default function UserGroupMasterScreen() {
               <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{dicLabels.accessUnavailableTitle}</Typography>
               <Typography sx={{ color: "#64748b", textAlign: "center" }}>{dicLabels.accessUnavailableMessage}</Typography>
             </Box>
-          ) : lstFilteredRecords.length === 0 ? (
-            <Box className={styles.emptyState}>
-              <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{dicLabels.emptyTitle}</Typography>
-              <Typography sx={{ color: "#64748b", textAlign: "center" }}>{dicLabels.emptyMessage}</Typography>
-            </Box>
           ) : (
             <CommonTable
               columns={lstTableColumns}
               rows={lstTableRows}
               rowIdField="intID"
-              emptyMessage={dicLabels.emptyMessage}
+              emptyMessage={objAppliedSearch ? dicLabels.emptyTitle : t("list_search_prompt", "Select Search to show user groups.")}
               exportFileName={dicLabels.exportFileName}
               exportButtonClassName="app-btn app-btn-outline"
               showExportOptions={blnCanExport}

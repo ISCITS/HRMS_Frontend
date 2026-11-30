@@ -114,13 +114,14 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
   const { blnLoading: rightsLoading, strError: rightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(config.moduleCodes);
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [searchDraft, setSearchDraft] = useState<SearchForm>(emptySearch);
-  const [searchApplied, setSearchApplied] = useState<SearchForm>(emptySearch);
+  const [objAppliedSearch, setSearchApplied] = useState<SearchForm | null>(null);
+  const searchApplied = objAppliedSearch ?? emptySearch;
   const [form, setForm] = useState<FormState>(() => createEmptyForm());
   const [errors, setErrors] = useState<Partial<Record<"code" | "name", string>>>({});
   const [mode, setMode] = useState<Mode>("add");
   const [editingId, setEditingId] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [languages, setLanguages] = useState<LanguageOption[]>([]);
   const [translationLoading, setTranslationLoading] = useState<Record<string, boolean>>({});
@@ -206,7 +207,9 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
     setLanguages(response.Data.lstLanguages ?? []);
   }
 
-  async function loadRecords() {
+  async function loadRecords(objSearch?: SearchForm) {
+    if (rightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!canViewAny()) {
       setRecords([]);
       setLoading(false);
@@ -221,15 +224,11 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
         name: String(item[config.nameKey] ?? ""),
         status: item.blnIsActive ? "Active" : "Inactive",
       })));
+      if (objSearch) setSearchApplied(objSearch);
     } finally {
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (rightsLoading) return;
-    loadRecords().catch((error: unknown) => showToast(error instanceof Error ? error.message : "Unable to load records.", "error"));
-  }, [rightsLoading]);
 
   useEffect(() => {
     loadLanguages().catch(() => undefined);
@@ -446,8 +445,8 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
           <MenuItem controlId={`${config.testId}.list.search-status.active.option`} value="Active">Active</MenuItem>
           <MenuItem controlId={`${config.testId}.list.search-status.inactive.option`} value="Inactive">Inactive</MenuItem>
           </TextField>
-        <Box className={styles.searchActions}><Button controlId={`${config.testId}.list.search.button`} className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setSearchApplied(searchDraft)} disabled={searchFrozen}>Search</Button></Box>
-        <Box className={styles.searchActions}><Button controlId={`${config.testId}.list.clear.button`} className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setSearchDraft(emptySearch); setSearchApplied(emptySearch); }} disabled={searchFrozen}>Clear</Button></Box>
+        <Box className={styles.searchActions}><Button controlId={`${config.testId}.list.search.button`} className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadRecords(searchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : "Unable to load records.", "error")); }} disabled={searchFrozen}>Search</Button></Box>
+        <Box className={styles.searchActions}><Button controlId={`${config.testId}.list.clear.button`} className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setSearchDraft(emptySearch); setSearchApplied(null); setRecords([]); }} disabled={searchFrozen}>Clear</Button></Box>
       </Box>
     </Box>
 

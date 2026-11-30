@@ -151,6 +151,7 @@ export type UserFormOptionApiRecord = {
 export type UserFormOptionsApiRecord = {
   lstLanguages: UserFormOptionApiRecord[];
   lstUserGroups: UserFormOptionApiRecord[];
+  lstStatuses?: Array<"Active" | "Inactive">;
   lstEmployees?: UserFormOptionApiRecord[];
   objMfaPolicy?: {
     strTenantMfaFlag?: string | null;

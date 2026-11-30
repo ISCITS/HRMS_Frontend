@@ -21,11 +21,12 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useEffect, useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -201,6 +202,8 @@ function SalaryComponentGridSkeleton() {
   );
 }
 
+const objSearchOnReturn = createListSearchReturnState<{ strListRoute: string; lstRows: SalaryComponentListRecord[] }>();
+
 export default function SalaryComponentListPage() {
   const objRouter = useRouter();
   const strPathname = usePathname();
@@ -208,50 +211,61 @@ export default function SalaryComponentListPage() {
   const { t } = useSalaryComponentLabels();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstSalaryComponentModuleCodes);
   const [lstComponents, setLstComponents] = useState<SalaryComponentListRecord[]>([]);
+  const [dicCategoryLabels, setDicCategoryLabels] = useState<Map<string, string>>(() => new Map());
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
   const [lstSelectedIds, setLstSelectedIds] = useState<number[]>([]);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   const [objAddColumnsAnchor, setObjAddColumnsAnchor] = useState<HTMLElement | null>(null);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const strCurrentListRoute = useMemo(() => {
     const strQuery = objSearchParams.toString();
     return strQuery ? `${strPathname}?${strQuery}` : strPathname;
   }, [strPathname, objSearchParams]);
 
-  async function loadComponents() {
+  async function loadComponents(blnSearchRequested = false) {
+    if (blnRightsLoading || (!blnSearchRequested && !blnHasSearched)) return false;
     if (!canViewAny()) {
       setLstComponents([]);
       setLstSelectedIds([]);
-      setBlnLoading(false);
-      return;
+      return false;
     }
     setBlnLoading(true);
     try {
       setLstComponents(await salaryComponentService.getSalaryComponents());
       setLstSelectedIds([]);
+      setBlnHasSearched(true);
+      return true;
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : "Unable to load salary components.", "error");
+      return false;
     } finally {
       setBlnLoading(false);
     }
   }
 
   useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    loadComponents().catch(() => undefined);
-  }, [blnRightsLoading]);
-
-  useEffect(() => {
     const dicUrlSearch = buildSearchFromParams(objSearchParams);
     setDicSearchDraft(dicUrlSearch);
     setDicSearchApplied(dicUrlSearch);
-  }, [objSearchParams]);
+
+    const objSavedSearch = objSearchOnReturn.take();
+    if (objSavedSearch?.strListRoute === strCurrentListRoute) {
+      setLstComponents(objSavedSearch.lstRows);
+      setBlnHasSearched(true);
+    }
+  }, [objSearchParams, strCurrentListRoute]);
+
+  const openEditor = useCallback((strEditorRoute: string) => {
+    if (blnHasSearched) {
+      objSearchOnReturn.save({ strListRoute: strCurrentListRoute, lstRows: lstComponents });
+    }
+    objRouter.push(strEditorRoute + "?backRoute=" + encodeURIComponent(strCurrentListRoute));
+  }, [blnHasSearched, lstComponents, objRouter, strCurrentListRoute]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -260,20 +274,50 @@ export default function SalaryComponentListPage() {
   const blnCanExport = canDoAny("export");
   const blnReadOnly = isReadOnly();
 
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+
+    let blnActive = true;
+    salaryComponentService.getFormOptions().then(({ lstComponentCategoryLookups }) => {
+      if (blnActive) {
+        setDicCategoryLabels(new Map(lstComponentCategoryLookups?.flatMap((dicOption) => {
+          const strLabel = getCategoryLabel(dicOption.strDisplayName);
+          return [dicOption.strValueCode, dicOption.strLegacyValue ?? "", strLabel]
+            .filter(Boolean)
+            .map((strAlias) => [normalizeSelectToken(getCategoryLabel(strAlias)), strLabel] as const);
+        })));
+      }
+    }).catch(() => {
+      if (blnActive) setDicCategoryLabels(new Map());
+    });
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading]);
+
+  const getFilterCategory = useCallback((dicRow: SalaryComponentListRecord) => {
+    const strLabel = getCategoryLabel(dicRow.strComponentCategory);
+    return dicCategoryLabels.get(normalizeSelectToken(strLabel)) ?? strLabel;
+  }, [dicCategoryLabels]);
+
   const lstFilteredRows = useMemo(() => {
     return lstComponents.filter((dicRow) => {
       const strQuery = dicSearchApplied.query.trim().toLowerCase();
       const blnQueryMatch = !strQuery || dicRow.strComponentName.toLowerCase().includes(strQuery) || dicRow.strComponentCode.toLowerCase().includes(strQuery);
-      const blnCategoryMatch = dicSearchApplied.category === "All" || getCategoryLabel(dicRow.strComponentCategory) === dicSearchApplied.category;
+      const blnCategoryMatch = dicSearchApplied.category === "All" ||
+        getFilterCategory(dicRow) === dicSearchApplied.category ||
+        getCategoryLabel(dicRow.strComponentCategory) === dicSearchApplied.category;
       const blnStatusMatch =
         dicSearchApplied.status === "All" ||
         (dicSearchApplied.status === "Active" ? dicRow.blnIsActive : !dicRow.blnIsActive);
       return blnQueryMatch && blnCategoryMatch && blnStatusMatch;
     });
-  }, [dicSearchApplied, lstComponents]);
+  }, [dicSearchApplied, getFilterCategory, lstComponents]);
   const lstCategoryFilterOptions = useMemo(
-    () => Array.from(new Set(lstComponents.map((dicRow) => getCategoryLabel(dicRow.strComponentCategory)).filter(Boolean))).sort(),
-    [lstComponents]
+    () => Array.from(new Set([
+      ...dicCategoryLabels.values(),
+      ...lstComponents.map(getFilterCategory),
+      dicSearchDraft.category,
+    ].filter((strCategory) => strCategory && strCategory !== "All"))).sort(),
+    [dicCategoryLabels, dicSearchDraft.category, getFilterCategory, lstComponents]
   );
   const blnAllFilteredSelected = lstFilteredRows.length > 0 && lstFilteredRows.every((dicRow) => lstSelectedIds.includes(dicRow.intID));
   const blnSomeFilteredSelected = !blnAllFilteredSelected && lstFilteredRows.some((dicRow) => lstSelectedIds.includes(dicRow.intID));
@@ -294,14 +338,27 @@ export default function SalaryComponentListPage() {
     setObjConfirmDialog(null);
   }
 
-  function applySearch(dicSearch: SearchForm) {
+  async function applySearch(dicSearch: SearchForm) {
+    if (blnLoading || blnRightsLoading || !blnCanView) return;
+
     const dicNextSearch = {
       ...dicSearch,
       query: dicSearch.query.trim(),
     };
+    if (!(await loadComponents(true))) return;
+
     setDicSearchDraft(dicNextSearch);
     setDicSearchApplied(dicNextSearch);
     objRouter.replace(buildSalaryComponentListUrl(dicNextSearch));
+  }
+
+  function clearSearch() {
+    setDicSearchDraft(dicEmptySearch);
+    setDicSearchApplied(dicEmptySearch);
+    setLstComponents([]);
+    setLstSelectedIds([]);
+    setBlnHasSearched(false);
+    objRouter.replace(buildSalaryComponentListUrl(dicEmptySearch));
   }
 
   function handleSearchTextKeyDown(objEvent: KeyboardEvent<HTMLInputElement>) {
@@ -405,7 +462,7 @@ export default function SalaryComponentListPage() {
               underline="none"
               data-controlid="salary-components.list.row.name.link"
               data-row-key={String(dicRow.intID)}
-              onClick={() => objRouter.push(`/salary-components/${blnCanEdit ? "edit" : "view"}/${dicRow.strRecordUUID}?backRoute=${encodeURIComponent(strCurrentListRoute)}`)}
+              onClick={() => openEditor(`/salary-components/${blnCanEdit ? "edit" : "view"}/${dicRow.strRecordUUID}`)}
             >
               {dicRow.strComponentName}
             </Link>
@@ -426,7 +483,7 @@ export default function SalaryComponentListPage() {
           ),
         };
       }),
-    [blnCanEdit, lstFilteredRows, lstSelectedIds, objRouter, strCurrentListRoute, t]
+    [blnCanEdit, lstFilteredRows, lstSelectedIds, openEditor, t]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
@@ -601,7 +658,7 @@ export default function SalaryComponentListPage() {
               className={styles.secondaryButton}
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
-                applySearch(dicEmptySearch);
+                clearSearch();
               }}
               disabled={blnLoading || blnRightsLoading || blnSubmitting}
             >
@@ -641,17 +698,17 @@ export default function SalaryComponentListPage() {
             exportFileName="salary_components"
             showExportOptions={blnCanExport}
             showPaginationSummary
-            emptyMessage={t("no_salary_components_found", "No salary components found.")}
+            emptyMessage={blnHasSearched ? t("no_salary_components_found", "No salary components found.") : t("list_search_prompt", "Select Search to show records.")}
             toolbarLeft={(
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-                {blnCanAdd ? <Button data-controlid="salary-components.list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => objRouter.push(`/salary-components/add?backRoute=${encodeURIComponent(strCurrentListRoute)}`)} disabled={blnLoading || blnSubmitting || blnRightsLoading}>{t("add_component", "Add Component")}</Button> : null}
+                {blnCanAdd ? <Button data-controlid="salary-components.list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => openEditor("/salary-components/add")} disabled={blnLoading || blnSubmitting || blnRightsLoading}>{t("add_component", "Add Component")}</Button> : null}
               </Box>
             )}
             toolbarAfterExport={nodeAddColumnsControl}
             testIdPrefix="salary-components.list"
             onRowClick={(dicRow) => {
               if (blnSubmitting || (!blnCanEdit && !blnCanView)) return;
-              objRouter.push(`/salary-components/${blnCanEdit ? "edit" : "view"}/${dicRow.strRecordUUID}?backRoute=${encodeURIComponent(strCurrentListRoute)}`);
+              openEditor(`/salary-components/${blnCanEdit ? "edit" : "view"}/${dicRow.strRecordUUID}`);
             }}
             minTableWidth={1200}
             hideRowClickHint

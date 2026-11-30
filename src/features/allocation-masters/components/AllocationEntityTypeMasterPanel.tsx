@@ -6,7 +6,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Breadcrumbs, Button, IconButton, InputAdornment, Link, MenuItem, Snackbar, TextField, Typography } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
@@ -66,8 +66,9 @@ export default function AllocationEntityTypeMasterPanel() {
   const [dicForm, setDicForm] = useState<AllocationEntityTypeFormValues>(createInitialAllocationEntityTypeForm());
   const [dicErrors, setDicErrors] = useState<Partial<Record<"strTypeCode" | "strTypeName", string>>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
@@ -81,7 +82,9 @@ export default function AllocationEntityTypeMasterPanel() {
     setObjToast({ blnOpen: true, strMessage, strSeverity });
   }
 
-  async function loadEntityTypes() {
+  async function loadEntityTypes(objSearch?: SearchForm) {
+    if (objAccess.blnLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!blnCanView) {
       setLstEntityTypes([]);
       setBlnLoading(false);
@@ -91,6 +94,7 @@ export default function AllocationEntityTypeMasterPanel() {
     try {
       const lstRecords = await allocationMasterService.listEntityTypes(false);
       setLstEntityTypes(lstRecords);
+      if (objSearch) setDicSearchApplied(objSearch);
     } catch (objError) {
       showToast(
         objError instanceof Error
@@ -102,14 +106,6 @@ export default function AllocationEntityTypeMasterPanel() {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (objAccess.blnLoading) {
-      return;
-    }
-    void loadEntityTypes();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objAccess.blnLoading]);
 
   const lstFiltered = useMemo(
     () =>
@@ -268,7 +264,7 @@ export default function AllocationEntityTypeMasterPanel() {
 
         <Box
           className={styles.searchRow}
-          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) setDicSearchApplied(dicSearchDraft); })}
+          onKeyDown={onSearchEnter(() => { if (!blnSearchPanelFrozen) void loadEntityTypes(dicSearchDraft); })}
           aria-busy={blnSearchPanelFrozen}
           sx={{ alignItems: "center", "& .MuiButton-root": { alignSelf: "center" } }}
         >
@@ -328,7 +324,7 @@ export default function AllocationEntityTypeMasterPanel() {
               data-control-id="allocation-entity-type.list.search.button"
               className="app-btn app-btn-primary"
               startIcon={<SearchRoundedIcon />}
-              onClick={() => setDicSearchApplied(dicSearchDraft)}
+              onClick={() => { void loadEntityTypes(dicSearchDraft); }}
               disabled={blnSearchPanelFrozen}
             >
               {t("search", "Search")}
@@ -341,7 +337,8 @@ export default function AllocationEntityTypeMasterPanel() {
               startIcon={<ClearRoundedIcon />}
               onClick={() => {
                 setDicSearchDraft(dicEmptySearch);
-                setDicSearchApplied(dicEmptySearch);
+                setDicSearchApplied(null);
+                setLstEntityTypes([]);
               }}
               disabled={blnSearchPanelFrozen}
             >

@@ -130,9 +130,10 @@ export default function CountryMasterPanel() {
   const [dicTextTranslationLoading, setDicTextTranslationLoading] = useState<Record<string, boolean>>({});
   const [dicLastTranslatedSourceByRow, setDicLastTranslatedSourceByRow] = useState<Record<string, string>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
   const [lstSelectedIds, setLstSelectedIds] = useState<string[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -344,7 +345,9 @@ export default function CountryMasterPanel() {
     await translateTextRow(dicSecondaryRow.strRowID, Number(dicSecondaryRow.intLanguageID));
   }
 
-  async function loadCountries() {
+  async function loadCountries(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!canViewAny()) {
       setLstCountries([]);
       setLstSelectedIds([]);
@@ -358,6 +361,7 @@ export default function CountryMasterPanel() {
       fnAction: () => masterApiService.getCountries(),
       fnOnSuccess: (objResult) => {
         setLstCountries(objResult.Data.map(mapCountryRecord));
+        if (objSearch) setDicSearchApplied(objSearch);
         setLstSelectedIds([]);
       },
       fnOnError: (objError) => showToast(objError.message, "error"),
@@ -385,12 +389,6 @@ export default function CountryMasterPanel() {
       setDicForm((dicPrevious) => ensureTenantLanguageRows(dicPrevious));
     }
   }, [intDefaultLanguageID, intSecondaryLanguageID, objFormOptions.lstLanguages.length]);
-
-  useEffect(() => {
-    if (!blnRightsLoading) {
-      void loadCountries();
-    }
-  }, [blnRightsLoading, blnCanView]);
 
   const lstFiltered = useMemo(() => lstCountries.filter((dicCountry) => {
     const blnCodeMatch = !dicSearchApplied.code || dicCountry.code.toLowerCase().includes(dicSearchApplied.code.toLowerCase());
@@ -693,8 +691,8 @@ export default function CountryMasterPanel() {
             <MenuItem value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)} disabled={blnSearchPanelFrozen} controlId="country-master.search.button">{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnSearchPanelFrozen} controlId="country-master.clear.button">{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadCountries(dicSearchDraft); }} disabled={blnSearchPanelFrozen} controlId="country-master.search.button">{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstCountries([]); setLstSelectedIds([]); }} disabled={blnSearchPanelFrozen} controlId="country-master.clear.button">{dicCommonLabels.clear}</Button></Box>
         </Box>
 
         {!blnSubmitting && lstSelectedIds.length > 0 && !blnReadOnly && (blnCanChangeStatus || blnCanDelete) ? (

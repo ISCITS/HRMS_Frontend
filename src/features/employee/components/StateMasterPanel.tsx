@@ -93,9 +93,10 @@ export default function StateMasterPanel() {
   const [dicForm, setDicForm] = useState<StateFormValues>(createInitialStateForm());
   const [dicErrors, setDicErrors] = useState<Partial<Record<"countryId" | "code" | "name", string>>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
   const [lstSelectedIds, setLstSelectedIds] = useState<string[]>([]);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objConfirmDialog, setObjConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -292,7 +293,9 @@ export default function StateMasterPanel() {
     await translateTextRow(dicSecondaryRow.strRowID, Number(dicSecondaryRow.intLanguageID));
   }
 
-  async function loadData() {
+  async function loadData(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     if (!canViewAny()) {
       setLstStates([]);
       setLstSelectedIds([]);
@@ -305,17 +308,12 @@ export default function StateMasterPanel() {
       const objResult = await masterApiService.getStates();
       setObjFormOptions(objOptions);
       setLstStates(objResult.Data.map((dicRecord) => mapStateRecord(dicRecord, objOptions)));
+      if (objSearch) setDicSearchApplied(objSearch);
       setLstSelectedIds([]);
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (!blnRightsLoading) {
-      void loadData();
-    }
-  }, [blnRightsLoading]);
 
   useEffect(() => {
     if (objFormOptions.lstLanguages.length === 0) {
@@ -590,8 +588,8 @@ export default function StateMasterPanel() {
             <MenuItem controlId="state-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem controlId="state-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button data-control-id="state-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button data-control-id="state-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="state-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadData(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicLabels.requestFailed, "error")); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="state-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstStates([]); setLstSelectedIds([]); }} disabled={blnSearchPanelFrozen}>{dicCommonLabels.clear}</Button></Box>
         </Box>
         {!blnSubmitting && lstSelectedIds.length > 0 && !blnReadOnly && (blnCanChangeStatus || blnCanDelete) ? (
           <Box className={styles.bulkBar}><Typography className={styles.bulkCount}>{`${lstSelectedIds.length} ${dicLabels.bulkRowsSelected}`}</Typography>{blnCanChangeStatus ? <Button controlId="state-master.list.bulk-activate.button" className={styles.bulkActivate} onClick={() => bulkUpdateStatus("Active")} disabled={blnSubmitting}>{dicLabels.bulkActivate}</Button> : null}{blnCanChangeStatus ? <Button controlId="state-master.list.bulk-deactivate.button" className={styles.bulkDeactivate} onClick={() => bulkUpdateStatus("Inactive")} disabled={blnSubmitting}>{dicLabels.bulkDeactivate}</Button> : null}{blnCanDelete ? <Button controlId="state-master.list.bulk-delete.button" className={styles.bulkDelete} onClick={bulkDelete} disabled={blnSubmitting}>{dicLabels.bulkDelete}</Button> : null}</Box>

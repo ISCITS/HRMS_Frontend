@@ -178,8 +178,9 @@ export default function EmployeeCategoryMasterPanel() {
   const [dicTextTranslationLoading, setDicTextTranslationLoading] = useState<Record<string, boolean>>({});
   const [dicLastTranslatedSourceByRow, setDicLastTranslatedSourceByRow] = useState<Record<string, string>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
@@ -261,7 +262,9 @@ export default function EmployeeCategoryMasterPanel() {
     validationNameDuplicate: t("validation_name_duplicate", dicConstant.employeeCategories.validation.nameDuplicate),
   };
 
-  async function loadEmployeeCategories() {
+  async function loadEmployeeCategories(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     // Reload from the backend after every mutation so pagination, selection, and DB state stay in sync.
     if (!canViewAny()) {
       setLstEmployeeCategories([]);
@@ -272,22 +275,11 @@ export default function EmployeeCategoryMasterPanel() {
     try {
       const objResult = await masterApiService.getEmployeeCategories();
       setLstEmployeeCategories(objResult.Data.map(mapEmployeeCategoryRecord));
+      if (objSearch) setDicSearchApplied(objSearch);
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    if (!canViewAny()) {
-      setLstEmployeeCategories([]);
-      setBlnLoading(false);
-      return;
-    }
-    loadEmployeeCategories().catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicEmployeeCategoryLabels.requestFailed, "error"));
-  }, [blnRightsLoading]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -671,8 +663,8 @@ export default function EmployeeCategoryMasterPanel() {
             <MenuItem controlId="employee-category-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem controlId="employee-category-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button data-control-id="employee-category-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)} disabled={blnLoading || blnRightsLoading || blnSubmitting}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button data-control-id="employee-category-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnLoading || blnRightsLoading || blnSubmitting}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="employee-category-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadEmployeeCategories(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicEmployeeCategoryLabels.requestFailed, "error")); }} disabled={blnLoading || blnRightsLoading || blnSubmitting}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="employee-category-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstEmployeeCategories([]); }} disabled={blnLoading || blnRightsLoading || blnSubmitting}>{dicCommonLabels.clear}</Button></Box>
         </Box>
       </Box>
 

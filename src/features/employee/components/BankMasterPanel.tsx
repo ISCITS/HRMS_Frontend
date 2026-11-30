@@ -154,8 +154,9 @@ export default function BankMasterPanel() {
   const [dicTextTranslationLoading, setDicTextTranslationLoading] = useState<Record<string, boolean>>({});
   const [dicLastTranslatedSourceByRow, setDicLastTranslatedSourceByRow] = useState<Record<string, string>>({});
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnLoading, setBlnLoading] = useState(true);
+  const [objAppliedSearch, setDicSearchApplied] = useState<SearchForm | null>(null);
+  const dicSearchApplied = objAppliedSearch ?? dicEmptySearch;
+  const [blnLoading, setBlnLoading] = useState(false);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
@@ -197,7 +198,9 @@ export default function BankMasterPanel() {
     validationNameDuplicate: t("validation_name_duplicate"),
   };
 
-  async function loadBanks() {
+  async function loadBanks(objSearch?: SearchForm) {
+    if (blnRightsLoading || (!objSearch && !objAppliedSearch)) return;
+
     // Reload from the backend after every mutation so the grid and DB state stay in sync.
     if (!canViewAny()) {
       setLstBanks([]);
@@ -208,22 +211,11 @@ export default function BankMasterPanel() {
     try {
       const objResult = await masterApiService.getBanks();
       setLstBanks(objResult.Data.map(mapBankRecord));
+      if (objSearch) setDicSearchApplied(objSearch);
     } finally {
       setBlnLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-    if (!canViewAny()) {
-      setLstBanks([]);
-      setBlnLoading(false);
-      return;
-    }
-    loadBanks().catch(() => undefined);
-  }, [blnRightsLoading]);
 
   const blnCanView = canViewAny();
   const blnCanAdd = canDoAny("add");
@@ -588,8 +580,8 @@ export default function BankMasterPanel() {
             <MenuItem controlId="bank-master.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem controlId="bank-master.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button controlId="bank-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)} disabled={blnLoading || blnSubmitting}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button controlId="bank-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnLoading || blnSubmitting}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button controlId="bank-master.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { void loadBanks(dicSearchDraft).catch((objError: unknown) => showToast(objError instanceof Error ? objError.message : dicBankLabels.requestFailed, "error")); }} disabled={blnLoading || blnSubmitting || blnRightsLoading}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button controlId="bank-master.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setLstBanks([]); }} disabled={blnLoading || blnSubmitting || blnRightsLoading}>{dicCommonLabels.clear}</Button></Box>
         </Box>
       </Box>
 
