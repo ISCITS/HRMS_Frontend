@@ -7,6 +7,8 @@ import type {
   FNFBonusOverrideResponse,
   FNFBonusOverrideValues,
   FNFBulkCreateItem,
+  FNFLeaveEncashmentResponse,
+  FNFLeaveOverrideValues,
   FNFPayableDaysResponse,
   FNFPayableDaysRow,
   FNFBulkCreateResponse,
@@ -436,6 +438,41 @@ export const fnfSettlementService = {
     return objResult.Data;
   },
   /** Removes the bonus override; the calculated bonus applies after Calculate. */
+  /** Leave encashment per leave type: balance on the LWD, HR's override and what is paid. */
+  async getLeaveEncashment(strRecordUUID: string): Promise<FNFLeaveEncashmentResponse> {
+    const objResult = await requestApi<FNFLeaveEncashmentResponse>({
+      strPath: `/payroll/fnf-settlements/${strRecordUUID}/leave-encashment`,
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_FNF_VIEW",
+    });
+    return objResult.Data;
+  },
+  /** Sets HR's leave encashment (days or amount) for one leave type; the settlement then needs Calculate. */
+  async saveLeaveOverride(strRecordUUID: string, objValues: FNFLeaveOverrideValues): Promise<FNFLeaveEncashmentResponse> {
+    const objResult = await requestApi<FNFLeaveEncashmentResponse>({
+      strPath: `/payroll/fnf-settlements/${strRecordUUID}/leave-encashment-override`,
+      strMethod: "PUT",
+      objBody: {
+        strLeaveTypeCode: objValues.strLeaveTypeCode,
+        strLeaveTypeName: objValues.strLeaveTypeName || null,
+        strMode: objValues.strMode,
+        decDays: objValues.decDays,
+        decAmount: objValues.strMode === "AMOUNT" ? objValues.decAmount : null,
+        strReason: objValues.strReason.trim(),
+      },
+      strMenuAction: "PAYROLL_FNF_EDIT",
+    });
+    return objResult.Data;
+  },
+  /** Removes HR's override for a leave type; the leave balance applies after Calculate. */
+  async removeLeaveOverride(strRecordUUID: string, strLeaveTypeCode: string): Promise<FNFLeaveEncashmentResponse> {
+    const objResult = await requestApi<FNFLeaveEncashmentResponse>({
+      strPath: `/payroll/fnf-settlements/${strRecordUUID}/leave-encashment-override/${encodeURIComponent(strLeaveTypeCode)}`,
+      strMethod: "DELETE",
+      strMenuAction: "PAYROLL_FNF_EDIT",
+    });
+    return objResult.Data;
+  },
   async removeBonusOverride(strRecordUUID: string): Promise<FNFBonusOverrideResponse> {
     const objResult = await requestApi<FNFBonusOverrideResponse>({
       strPath: `/payroll/fnf-settlements/${strRecordUUID}/bonus-override`,

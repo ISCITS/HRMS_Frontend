@@ -619,6 +619,55 @@ export type FNFPayableDaysResponse = {
   strSettlementStatus: string;
 };
 
+export type FNFLeaveOverrideMode = "DAYS" | "AMOUNT";
+
+/** HR's leave encashment override for one leave type. */
+export type FNFLeaveOverride = {
+  strMode: FNFLeaveOverrideMode;
+  decDays: number | null;
+  decAmount: number | null;
+  strReason: string | null;
+  dtLastModifiedOn: string | null;
+};
+
+export type FNFLeaveEncashmentRow = {
+  strLeaveTypeCode: string;
+  strLeaveTypeName: string;
+  /** Balance on the last working date from the last calculation; null = no leave balance. */
+  decBalanceOnLwd: number | null;
+  blnEncashable: boolean | null;
+  decSystemDays: number | null;
+  decSystemAmount: number | null;
+  objOverride: FNFLeaveOverride | null;
+  /** What the settlement pays now (its stored line). */
+  objPaid: { decDays: number | null; decAmount: number } | null;
+};
+
+export type FNFLeaveEncashmentResponse = {
+  lstRows: FNFLeaveEncashmentRow[];
+  objSummary: {
+    enabled?: boolean;
+    basis?: number;
+    basis_type?: string;
+    basis_components?: string[];
+    divisor?: number;
+    per_day?: number;
+    plan_assigned?: boolean;
+  } | null;
+  lstLeaveTypes: { strCode: string; strLabel: string; blnEncashable: boolean }[];
+  blnEditable: boolean;
+  strSettlementStatus: string;
+};
+
+export type FNFLeaveOverrideValues = {
+  strLeaveTypeCode: string;
+  strLeaveTypeName?: string | null;
+  strMode: FNFLeaveOverrideMode;
+  decDays: number | null;
+  decAmount: number | null;
+  strReason: string;
+};
+
 /** One row of the F&F register (kept separate from the payroll salary register). */
 export type FNFRegisterRow = {
   strRecordUUID: string | null;

@@ -11,12 +11,12 @@ import BlockingLoader from "@/components/shared/BlockingLoader";
 import FNFActionBar from "@/features/payroll/components/FNFActionBar";
 import FNFAdjustmentsPanel from "@/features/payroll/components/FNFAdjustmentsPanel";
 import FNFBonusPanel from "@/features/payroll/components/FNFBonusPanel";
+import FNFLeaveEncashmentOverridePanel from "@/features/payroll/components/FNFLeaveEncashmentOverridePanel";
 import FNFPayableDaysPanel from "@/features/payroll/components/FNFPayableDaysPanel";
 import FNFSettlementLineEditor from "@/features/payroll/components/FNFSettlementLineEditor";
 import {
   FNFAuditTimeline,
   FNFGratuityPanel,
-  FNFLeaveEncashmentPanel,
   FNFNoticePayPanel,
   FNFReimbursementPanel,
   FNFRecoveryPanel,
@@ -313,7 +313,13 @@ export default function FNFSettlementDetailPage({ strSettlementID }: { /** recor
                 onSaved={async (strMessage) => { await loadSettlement(false); setStrSuccess(strMessage); }}
                 onError={setStrError}
               />
-              <FNFLeaveEncashmentPanel objSettlement={objSettlement} blnReadOnly={blnLinesReadOnly} onAdd={() => { setObjEditingLine(null); setBlnLineDialogOpen(true); }} onEdit={(line) => { setObjEditingLine(line); setBlnLineDialogOpen(true); }} onDelete={setObjLineToDelete} />
+              <FNFLeaveEncashmentOverridePanel
+                strSettlementID={strSettlementID}
+                strSettlementStatus={objSettlement.strSettlementStatus}
+                blnCanEdit={blnCanEditDetails}
+                onSaved={async (strMessage) => { await loadSettlement(false); setStrSuccess(strMessage); }}
+                onError={setStrError}
+              />
               <FNFNoticePayPanel objSettlement={objSettlement} />
               <FNFGratuityPanel objSettlement={objSettlement} />
               <FNFRecoveryPanel objSettlement={objSettlement} />
