@@ -21,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import FNFCollapsibleSection from "@/features/payroll/components/FNFCollapsibleSection";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
@@ -135,20 +136,25 @@ export default function FNFLeaveEncashmentOverridePanel({ strSettlementID, strSe
     : null;
   const decDaysPreview = objForm && objForm.strMode === "DAYS" ? previewFNFLeaveDaysAmount(objForm.strDays, decPerDay) : null;
 
-  return (
-    <Box sx={{ borderTop: "1px solid #d9e6ef", pt: 1.25 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75, minHeight: 32, gap: 1, flexWrap: "wrap" }}>
-        <Box>
-          <Typography sx={{ color: "#0f172a", fontWeight: 800, fontSize: "0.92rem" }}>Leave Encashment</Typography>
-          {strRate ? <Typography sx={{ color: "#64748b", fontSize: "0.78rem" }}>{strRate}</Typography> : null}
-        </Box>
-        {blnEditable ? (
-          <Button className={styles.secondaryButton} size="small" startIcon={<AddRoundedIcon />} onClick={() => openForm(null)} disabled={blnSaving} controlId="payroll.fnf-settlement.leave-override.add.button">
-            Override Leave
-          </Button>
-        ) : null}
-      </Stack>
+  const lstPaid = lstRows.filter((objRow) => objRow.objPaid);
+  const strSummary = !objData
+    ? null
+    : lstPaid.length
+      ? `${formatCurrency(lstPaid.reduce((decTotal, objRow) => decTotal + Number(objRow.objPaid?.decAmount || 0), 0))}${lstRows.some((objRow) => objRow.objOverride) ? " (overridden)" : ""}`
+      : "Nothing paid";
 
+  return (
+    <FNFCollapsibleSection
+      strTitle="Leave Encashment"
+      strSummary={strSummary}
+      controlId="payroll.fnf-settlement.leave-override.toggle.button"
+      action={blnEditable ? (
+        <Button className={styles.secondaryButton} size="small" startIcon={<AddRoundedIcon />} onClick={() => openForm(null)} disabled={blnSaving} controlId="payroll.fnf-settlement.leave-override.add.button">
+          Override Leave
+        </Button>
+      ) : null}
+    >
+      {strRate ? <Typography sx={{ color: "#64748b", fontSize: "0.78rem", mb: 0.75 }}>Rate: {strRate}</Typography> : null}
       {!objData ? null : !lstRows.length ? (
         <Typography sx={{ color: "#64748b", fontSize: "0.84rem" }}>
           {objSummary ? "No leave balance on the last working date. Use Override Leave to pay leave encashment (e.g. from the client's F&F sheet)." : "Calculate the settlement to see the leave balance."}
@@ -279,6 +285,6 @@ export default function FNFLeaveEncashmentOverridePanel({ strSettlementID, strSe
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </FNFCollapsibleSection>
   );
 }

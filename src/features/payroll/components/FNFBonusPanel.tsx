@@ -5,6 +5,7 @@ import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
+import FNFCollapsibleSection from "@/features/payroll/components/FNFCollapsibleSection";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
@@ -99,24 +100,28 @@ export default function FNFBonusPanel({ objSettlement, strSettlementID, blnCanEd
     ? `${objDetail.rate_percent ?? 0}% of wages${objDetail.wage_ceiling ? ` (cap ${formatCurrency(objDetail.wage_ceiling)})` : ""}`
     : `Salary structure${objDetail?.bonus_components?.length ? ` (${objDetail.bonus_components.join(", ")})` : ""}`;
 
-  return (
-    <Box sx={{ borderTop: "1px solid #d9e6ef", pt: 1.25 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75, minHeight: 32, gap: 1, flexWrap: "wrap" }}>
-        <Typography sx={{ color: "#0f172a", fontWeight: 800, fontSize: "0.92rem" }}>Bonus</Typography>
-        {blnEditable ? (
-          <Stack direction="row" spacing={1}>
-            {objOverrideLine ? (
-              <Button className={styles.secondaryButton} size="small" color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => void removeOverride()} disabled={blnSaving} controlId="payroll.fnf-settlement.bonus.remove-override.button">
-                Remove Override
-              </Button>
-            ) : null}
-            <Button className={styles.secondaryButton} size="small" startIcon={<EditRoundedIcon />} onClick={openOverride} disabled={blnSaving} controlId="payroll.fnf-settlement.bonus.override.button">
-              {objOverrideLine ? "Edit Override" : "Override Bonus"}
-            </Button>
-          </Stack>
-        ) : null}
-      </Stack>
+  const strSummary = objOverrideLine
+    ? `${formatCurrency(Number(objOverrideLine.decAmount || 0))} (overridden)`
+    : objDetail ? formatCurrency(decCalculated) : null;
 
+  return (
+    <FNFCollapsibleSection
+      strTitle="Bonus"
+      strSummary={strSummary}
+      controlId="payroll.fnf-settlement.bonus.toggle.button"
+      action={blnEditable ? (
+        <Stack direction="row" spacing={1}>
+          {objOverrideLine ? (
+            <Button className={styles.secondaryButton} size="small" color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => void removeOverride()} disabled={blnSaving} controlId="payroll.fnf-settlement.bonus.remove-override.button">
+              Remove Override
+            </Button>
+          ) : null}
+          <Button className={styles.secondaryButton} size="small" startIcon={<EditRoundedIcon />} onClick={openOverride} disabled={blnSaving} controlId="payroll.fnf-settlement.bonus.override.button">
+            {objOverrideLine ? "Edit Override" : "Override Bonus"}
+          </Button>
+        </Stack>
+      ) : null}
+    >
       {objOverrideLine ? (
         <Alert severity="warning" sx={{ py: 0, mb: 1 }}>
           Bonus overridden to <strong>{formatCurrency(Number(objOverrideLine.decAmount || 0))}</strong>
@@ -200,6 +205,6 @@ export default function FNFBonusPanel({ objSettlement, strSettlementID, blnCanEd
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </FNFCollapsibleSection>
   );
 }

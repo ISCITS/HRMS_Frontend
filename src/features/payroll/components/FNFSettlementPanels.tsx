@@ -8,6 +8,7 @@ import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import type { FNFAuditRecord, FNFSettlementLineRecord, FNFSettlementRecord, FNFStatementRecord } from "@/features/payroll/types";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
+import FNFCollapsibleSection from "@/features/payroll/components/FNFCollapsibleSection";
 import { isFNFAdjustmentLine } from "@/features/payroll/utils/fnfAdjustments";
 import { findFNFBonusOverrideLine } from "@/features/payroll/utils/fnfBonus";
 
@@ -114,5 +115,5 @@ export function FNFStatementPreview({ objStatement }: { objStatement: FNFStateme
 }
 
 export function FNFAuditTimeline({ lstAudit }: { lstAudit: FNFAuditRecord[] }) {
-  return <Section strTitle="Audit Timeline"><Stack spacing={0.75}>{lstAudit.length ? lstAudit.map((audit) => <Box key={audit.intID} sx={{ borderLeft: "3px solid #2563eb", pl: 1.25 }}><Typography sx={{ fontSize: "0.84rem" }}><strong>{audit.strActionCode.replace(/_/g, " ")}</strong> <Box component="span" sx={{ color: "#64748b" }}>{audit.strFromStatus || "-"} → {audit.strToStatus || "-"}{audit.dtActionOn ? ` · ${formatAuditDateTime(audit.dtActionOn)}` : ""}</Box></Typography>{audit.strRemarks ? <Typography sx={{ color: "#334155", fontSize: "0.8rem" }}>{audit.strRemarks}</Typography> : null}</Box>) : <Typography sx={{ color: "#64748b", fontSize: "0.84rem" }}>No audit entries yet.</Typography>}</Stack></Section>;
+  return <FNFCollapsibleSection strTitle="Audit Timeline" strSummary={lstAudit.length ? `${lstAudit.length} entr${lstAudit.length === 1 ? "y" : "ies"}` : null} controlId="payroll.fnf-settlement.audit.toggle.button"><Stack spacing={0.75}>{lstAudit.length ? lstAudit.map((audit) => <Box key={audit.intID} sx={{ borderLeft: "3px solid #2563eb", pl: 1.25 }}><Typography sx={{ fontSize: "0.84rem" }}><strong>{audit.strActionCode.replace(/_/g, " ")}</strong> <Box component="span" sx={{ color: "#64748b" }}>{audit.strFromStatus || "-"} → {audit.strToStatus || "-"}{audit.dtActionOn ? ` · ${formatAuditDateTime(audit.dtActionOn)}` : ""}</Box></Typography>{audit.strRemarks ? <Typography sx={{ color: "#334155", fontSize: "0.8rem" }}>{audit.strRemarks}</Typography> : null}</Box>) : <Typography sx={{ color: "#64748b", fontSize: "0.84rem" }}>No audit entries yet.</Typography>}</Stack></FNFCollapsibleSection>;
 }
