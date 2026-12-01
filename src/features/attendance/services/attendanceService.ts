@@ -34,6 +34,10 @@ import type {
   DailyAttendanceOverrideRequest,
   DailyAttendanceRow,
   DailyAttendanceSaveRow,
+  PolicyRosterCell,
+  PolicyRosterConfig,
+  PolicyRosterGrid,
+  PolicyRosterSaveResult,
 } from "@/features/attendance/types";
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import type {
@@ -186,6 +190,54 @@ export const attendanceService = {
   async assignAttendancePolicy(objPayload: AttendancePolicyAssignmentRequest): Promise<AttendancePolicyAssignmentResult> {
     const objResult = await requestApi<AttendancePolicyAssignmentResult>({
       strPath: "/attendance/policies/assignments",
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async getPolicyRosterConfig(): Promise<PolicyRosterConfig> {
+    const objResult = await requestApi<PolicyRosterConfig>({
+      strPath: "/attendance/policies/roster/config",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  async savePolicyRosterConfig(objPayload: PolicyRosterConfig): Promise<PolicyRosterConfig> {
+    const objResult = await requestApi<PolicyRosterConfig>({
+      strPath: "/attendance/policies/roster/config",
+      strMethod: ApiRequestMethod.Put,
+      objBody: objPayload,
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async getPolicyRoster(objFilters: {
+    strFrom: string;
+    strTo: string;
+    strSearch?: string;
+    intDepartmentID?: number;
+    strEmployeeStatus?: string;
+  }): Promise<PolicyRosterGrid> {
+    const objQuery = new URLSearchParams({ from: objFilters.strFrom, to: objFilters.strTo });
+    if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);
+    if (objFilters.intDepartmentID) objQuery.set("department_id", String(objFilters.intDepartmentID));
+    if (objFilters.strEmployeeStatus) objQuery.set("employee_status", objFilters.strEmployeeStatus);
+    const objResult = await requestApi<PolicyRosterGrid>({
+      strPath: `/attendance/policies/roster?${objQuery.toString()}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  async savePolicyRoster(objPayload: { lstCells: PolicyRosterCell[]; strAssignmentReason?: string | null }): Promise<PolicyRosterSaveResult> {
+    const objResult = await requestApi<PolicyRosterSaveResult>({
+      strPath: "/attendance/policies/roster",
       strMethod: ApiRequestMethod.Post,
       objBody: objPayload,
       strMenuAction: ATTENDANCE_MANAGE,

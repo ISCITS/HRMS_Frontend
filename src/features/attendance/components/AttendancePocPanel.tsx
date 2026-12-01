@@ -2,6 +2,7 @@
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 
 import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
@@ -45,6 +46,7 @@ import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader
 import styles from "@/components/master/MasterScreen.module.css";
 import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSx, MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill } from "@/components/master/MasterListUi";
 import AttendanceImportPanel from "@/features/attendance/components/AttendanceImportPanel";
+import AttendancePolicyRosterWorkspace from "@/features/attendance/components/AttendancePolicyRosterWorkspace";
 import { LATE_ARRIVAL_BADGE_COLOR } from "@/features/attendance/dto";
 import { useAttendancePoc } from "@/features/attendance/hooks/useAttendancePoc";
 import type { AttendancePolicyAssignmentEmployee, AttendancePolicyAssignmentHistory, AttendancePolicyFormValues, DailyAttendanceFinalizeResult, DailyAttendanceRow, DailyAttendanceSaveRow } from "@/features/attendance/types";
@@ -135,7 +137,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
   const { t } = useModuleLabels("attendance", "Unable to load attendance labels.");
   const { blnLoading: blnRightsLoading, objRights } = useModuleActionAccess(["ATTENDANCE_POLICY", "DAILY_ATTENDANCE", "ATTENDANCE", "ATTENDANCE_MANAGEMENT"]);
   const { objPolicyList, lstDailyRows, blnLoading, blnSaving, strError, loadPolicies, getPolicy, savePolicy, loadDaily, bulkFillRange, saveOverride, finalizeAttendance, listPolicyAssignmentEmployees, listPolicyAssignmentHistory, assignAttendancePolicy } = useAttendancePoc(strView === "policy");
-  const [strPolicyWorkspace, setStrPolicyWorkspace] = useState<"list" | "editor" | "assignment">("list");
+  const [strPolicyWorkspace, setStrPolicyWorkspace] = useState<"list" | "editor" | "assignment" | "roster">("list");
   const [intPolicyID, setIntPolicyID] = useState<number | null>(null);
   const [blnPolicyViewMode, setBlnPolicyViewMode] = useState(false);
   const [strPolicySearch, setStrPolicySearch] = useState(""); const [strPolicyStatus, setStrPolicyStatus] = useState("");
@@ -580,6 +582,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={intPolicyID ? (blnPolicyViewMode ? t("view_policy_title", "View Attendance Policy") : t("edit_policy_title", "Edit Attendance Policy")) : t("add_policy_title", "Add Attendance Policy")} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
       <Box className={styles.tableCard} sx={{ minHeight: 0 }}><Box className={styles.tableHeaderActions} style={{ justifyContent: "flex-end" }}><Button data-control-id="attendance.policy.editor.back.button" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />} onClick={() => setStrPolicyWorkspace("list")}>{t("back", "Back")}</Button>{!blnPolicyViewMode ? <Button data-control-id="attendance.policy.editor.save.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnSaving || blnReadOnly} onClick={() => void handleSubmit(submitPolicy)()}>{t("save", "Save")}</Button> : null}</Box><Box sx={{ flex: "1 1 auto", minHeight: 0, overflowX: "hidden", overflowY: "auto", pr: 0.5, scrollbarGutter: "stable" }}>{nodePolicyForm}</Box></Box>{nodeToast}</Box>;
+    if (strPolicyWorkspace === "roster") return <>{nodeActionLoader}<AttendancePolicyRosterWorkspace t={t} lstDepartments={lstDepartments} blnReadOnly={blnReadOnly} onBack={() => setStrPolicyWorkspace("list")} showToast={showToast} />{nodeToast}</>;
     if (strPolicyWorkspace === "assignment") return <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiInputBase-root": { minHeight: 48 }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
       {nodeActionLoader}
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_policy_assignment", "Attendance Policy Assignment")} />
@@ -648,6 +651,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
           toolbarLeft={<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
             <Button data-control-id="attendance.policy.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} disabled={blnReadOnly} onClick={() => void openPolicy(null)}>{t("add_policy", "Add Policy")}</Button>
             <Button data-control-id="attendance.policy.assign.button" className={styles.secondaryButton} startIcon={<GroupAddRoundedIcon />} disabled={blnReadOnly} onClick={() => void openAssignment(null)}>{t("assign_employees", "Assign Employees")}</Button>
+            <Button data-control-id="attendance.policy.roster.button" className={styles.secondaryButton} startIcon={<CalendarMonthRoundedIcon />} onClick={() => setStrPolicyWorkspace("roster")}>{t("policy_roster", "Roster")}</Button>
           </Box>}
           getRowSx={() => dicMasterRowSx}
           sx={{ p: 0, boxShadow: "none", background: "transparent" }}

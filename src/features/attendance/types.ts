@@ -79,6 +79,47 @@ export type AttendancePolicyAssignmentHistory = {
   strSourceType: string;
   strAssignmentReason: string | null;
   blnIsCurrent: boolean;
+  dtAddedOn?: string | null;
+  intAddedBy?: number | null;
+  dtLastModifiedOn?: string | null;
+};
+
+export type PolicyRosterPeriodType = "WEEKLY" | "MONTHLY";
+
+export type PolicyRosterConfig = {
+  strPeriodType: PolicyRosterPeriodType;
+  /** 0 = Monday ... 6 = Sunday. */
+  intWeekStartDay: number;
+};
+
+export type PolicyRosterEmployee = {
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  intDepartmentID: number | null;
+  strDepartmentName: string | null;
+  strEmployeeStatus: string;
+  /** ISO date -> assigned policy id; dates with no assignment are absent. */
+  dicDayPolicyIDs: Record<string, number>;
+};
+
+export type PolicyRosterGrid = {
+  dtFrom: string;
+  dtTo: string;
+  lstEmployees: PolicyRosterEmployee[];
+};
+
+export type PolicyRosterCell = {
+  intEmployeeID: number;
+  dtDate: string;
+  intAttendancePolicyID: number | null;
+};
+
+export type PolicyRosterSaveResult = {
+  intEmployeesAffected: number;
+  intRunsSaved: number;
+  intRunsCleared: number;
+  intFinalizedDaysInWindow: number;
 };
 
 export type AttendancePolicyAssignmentRequest = {

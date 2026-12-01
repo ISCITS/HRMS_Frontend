@@ -18,6 +18,10 @@ import type {
   DailyAttendanceOverrideRequest,
   DailyAttendanceRow,
   DailyAttendanceSaveRow,
+  PolicyRosterCell,
+  PolicyRosterConfig,
+  PolicyRosterGrid,
+  PolicyRosterSaveResult,
 } from "@/features/attendance/types";
 
 export function useAttendancePoc(blnLoadPolicies = true) {
@@ -82,5 +86,15 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   async function assignAttendancePolicy(objPayload: AttendancePolicyAssignmentRequest): Promise<AttendancePolicyAssignmentResult> {
     setBlnSaving(true); try { return await attendanceService.assignAttendancePolicy(objPayload); } finally { setBlnSaving(false); }
   }
-  return { objPolicyList, lstDailyRows, blnLoading, blnSaving, strError, loadPolicies, getPolicy, savePolicy, setPolicyStatus, deletePolicy, loadDaily, saveDaily, bulkFillRange, saveOverride, finalizeAttendance, listPolicyAssignmentEmployees, listPolicyAssignmentHistory, assignAttendancePolicy };
+  async function getPolicyRosterConfig(): Promise<PolicyRosterConfig> { return attendanceService.getPolicyRosterConfig(); }
+  async function savePolicyRosterConfig(objPayload: PolicyRosterConfig): Promise<PolicyRosterConfig> {
+    setBlnSaving(true); try { return await attendanceService.savePolicyRosterConfig(objPayload); } finally { setBlnSaving(false); }
+  }
+  async function getPolicyRoster(objFilters: { strFrom: string; strTo: string; strSearch?: string; intDepartmentID?: number; strEmployeeStatus?: string }): Promise<PolicyRosterGrid> {
+    return attendanceService.getPolicyRoster(objFilters);
+  }
+  async function savePolicyRoster(objPayload: { lstCells: PolicyRosterCell[]; strAssignmentReason?: string | null }): Promise<PolicyRosterSaveResult> {
+    setBlnSaving(true); try { return await attendanceService.savePolicyRoster(objPayload); } finally { setBlnSaving(false); }
+  }
+  return { objPolicyList, lstDailyRows, blnLoading, blnSaving, strError, loadPolicies, getPolicy, savePolicy, setPolicyStatus, deletePolicy, loadDaily, saveDaily, bulkFillRange, saveOverride, finalizeAttendance, listPolicyAssignmentEmployees, listPolicyAssignmentHistory, assignAttendancePolicy, getPolicyRosterConfig, savePolicyRosterConfig, getPolicyRoster, savePolicyRoster };
 }
