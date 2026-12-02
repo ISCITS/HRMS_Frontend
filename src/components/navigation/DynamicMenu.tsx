@@ -404,36 +404,6 @@ function removeRetiredMenus(lstItems: MenuItem[]): MenuItem[] {
     .map((objItem) => ({ ...objItem, lstChildren: removeRetiredMenus(objItem.lstChildren) }));
 }
 
-// Shift Assignment (Assign + Roster) is its own screen next to Shifts. The menu master only has the
-// old "Attendance Policies" row, so the entry is generated right after it and inherits its permissions.
-function insertShiftAssignmentAfterShifts(lstItems: MenuItem[]): MenuItem[] {
-  const intShiftsIndex = lstItems.findIndex((objItem) => resolveMenuRoute(objItem)?.trim().toLowerCase() === "/attendance/policies");
-  if (intShiftsIndex >= 0) {
-    const objShifts = lstItems[intShiftsIndex];
-    return [
-      ...lstItems.slice(0, intShiftsIndex + 1),
-      {
-        strModuleCode: `${objShifts.strModuleCode}_SHIFT_ASSIGNMENT`,
-        strModuleName: "Shift Assignment",
-        strRoute: "/attendance/shift-assignment",
-        strIconName: "EventRepeat",
-        lstPermissionCodes: objShifts.lstPermissionCodes,
-        blnIsHome: false,
-        lstChildren: [],
-      },
-      ...lstItems.slice(intShiftsIndex + 1),
-    ];
-  }
-  return lstItems.map((objItem) => {
-    const lstChildren = insertShiftAssignmentAfterShifts(objItem.lstChildren);
-    return lstChildren === objItem.lstChildren ? objItem : { ...objItem, lstChildren };
-  });
-}
-
-function appendGeneratedShiftAssignmentMenu(lstItems: MenuItem[]): MenuItem[] {
-  return hasRoute(lstItems, "/attendance/shift-assignment") ? lstItems : insertShiftAssignmentAfterShifts(lstItems);
-}
-
 function removeReportsFromPayrollBranches(lstItems: MenuItem[], blnInsidePayroll = false): MenuItem[] {
   return lstItems.reduce<MenuItem[]>((lstUpdatedItems, objItem) => {
     if (blnInsidePayroll && isReportMenuItem(objItem)) {
@@ -1027,7 +997,7 @@ function prepareMenuItems(lstItems: MenuItem[], blnEssOnly: boolean, canViewCtc:
           appendGeneratedPayslipMenu(
             appendGeneratedEssLoansAdvancesMenu(
               removeReportsFromPayrollBranches(
-                promoteDashboardMenu(appendGeneratedShiftAssignmentMenu(removeRetiredMenus(lstItems))),
+                promoteDashboardMenu(removeRetiredMenus(lstItems)),
               ),
             ),
           ),
