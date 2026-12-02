@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
@@ -61,6 +61,8 @@ type AttendanceImportPanelProps = {
   nodeRowStart?: ReactNode;
   /** Rendered at the end of the action row, after the Import menu (e.g. Generate / Finalize buttons). */
   nodeRowEnd?: ReactNode;
+  /** Reports when an import / template download is running so the screen can show its grid skeleton. */
+  onBusyChange?: (blnBusy: boolean) => void;
 };
 
 /**
@@ -69,7 +71,7 @@ type AttendanceImportPanelProps = {
  * Flow: pick a file -> columns are auto-mapped (or the user aligns them) -> every row that
  * maps cleanly is imported straight away, the rest are reported in a "skipped rows" list.
  */
-export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRowStart, nodeRowEnd }: AttendanceImportPanelProps) {
+export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRowStart, nodeRowEnd, onBusyChange }: AttendanceImportPanelProps) {
   const { t } = useModuleLabels("attendance", "Unable to load attendance labels.");
   const [objImportMenuAnchor, setObjImportMenuAnchor] = useState<HTMLElement | null>(null);
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -84,6 +86,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
   const [strReviewRows, setStrReviewRows] = useState<"valid" | "invalid" | null>(null);
   const [objScheduledResult, setObjScheduledResult] = useState<ScheduledImportRunResult | null>(null);
   const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
+  useEffect(() => { onBusyChange?.(blnBusy); }, [blnBusy, onBusyChange]);
 
   async function handleDownloadTemplate() {
     try {
@@ -226,7 +229,8 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
 
   return (
     <Box sx={{ position: "relative", display: "flex", flexDirection: "column", gap: 1 }}>
-      <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
+      {/* With no host grid to skeleton (standalone import page) keep the blocking overlay. */}
+      {!onBusyChange ? <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} /> : null}
       <ImportHistoryDialog blnOpen={blnHistoryOpen} onClose={() => setBlnHistoryOpen(false)} />
 
       <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", alignItems: "center" }}>

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
@@ -499,7 +499,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
           <Table size="small">
             <TableHead>
               <TableRow>
-                {["Policy", "From", "To", "Status", "Source", "Reason", "Changed on"].map((strLabel) => <TableCell key={strLabel}>{t(`roster_history_${strLabel.toLowerCase().replaceAll(" ", "_")}`, strLabel)}</TableCell>)}
+                {["Shift", "From", "To", "Status", "Source", "Reason", "Changed on"].map((strLabel) => <TableCell key={strLabel}>{t(`roster_history_${strLabel.toLowerCase().replaceAll(" ", "_")}`, strLabel)}</TableCell>)}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -514,7 +514,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
                   <TableCell>{formatDate(objRow.dtAddedOn)}</TableCell>
                 </TableRow>
               ))}
-              {!blnHistoryLoading && lstHistory.length === 0 ? <TableRow><TableCell colSpan={7} align="center">{t("roster_no_history", "No assignments yet. The company default policy applies.")}</TableCell></TableRow> : null}
+              {!blnHistoryLoading && lstHistory.length === 0 ? <TableRow><TableCell colSpan={7} align="center">{t("roster_no_history_shift", "No shifts assigned yet. The company default shift applies.")}</TableCell></TableRow> : null}
             </TableBody>
           </Table>
           {blnHistoryLoading ? <Box sx={{ p: 2, textAlign: "center", color: "text.secondary" }}>{t("loading", "Loading...")}</Box> : null}

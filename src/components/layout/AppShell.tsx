@@ -1201,6 +1201,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/allocation-entities",
     "/attendance/daily",
     "/attendance/policies",
+    "/attendance/shift-assignment",
     "/attendance/admin",
     "/attendance/import",
     "/attendance/exceptions",

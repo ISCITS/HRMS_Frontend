@@ -404,6 +404,36 @@ function removeRetiredMenus(lstItems: MenuItem[]): MenuItem[] {
     .map((objItem) => ({ ...objItem, lstChildren: removeRetiredMenus(objItem.lstChildren) }));
 }
 
+// Shift Assignment (Assign + Roster) is its own screen next to Shifts. The menu master only has the
+// old "Attendance Policies" row, so the entry is generated right after it and inherits its permissions.
+function insertShiftAssignmentAfterShifts(lstItems: MenuItem[]): MenuItem[] {
+  const intShiftsIndex = lstItems.findIndex((objItem) => resolveMenuRoute(objItem)?.trim().toLowerCase() === "/attendance/policies");
+  if (intShiftsIndex >= 0) {
+    const objShifts = lstItems[intShiftsIndex];
+    return [
+      ...lstItems.slice(0, intShiftsIndex + 1),
+      {
+        strModuleCode: `${objShifts.strModuleCode}_SHIFT_ASSIGNMENT`,
+        strModuleName: "Shift Assignment",
+        strRoute: "/attendance/shift-assignment",
+        strIconName: "EventRepeat",
+        lstPermissionCodes: objShifts.lstPermissionCodes,
+        blnIsHome: false,
+        lstChildren: [],
+      },
+      ...lstItems.slice(intShiftsIndex + 1),
+    ];
+  }
+  return lstItems.map((objItem) => {
+    const lstChildren = insertShiftAssignmentAfterShifts(objItem.lstChildren);
+    return lstChildren === objItem.lstChildren ? objItem : { ...objItem, lstChildren };
+  });
+}
+
+function appendGeneratedShiftAssignmentMenu(lstItems: MenuItem[]): MenuItem[] {
+  return hasRoute(lstItems, "/attendance/shift-assignment") ? lstItems : insertShiftAssignmentAfterShifts(lstItems);
+}
+
 function removeReportsFromPayrollBranches(lstItems: MenuItem[], blnInsidePayroll = false): MenuItem[] {
   return lstItems.reduce<MenuItem[]>((lstUpdatedItems, objItem) => {
     if (blnInsidePayroll && isReportMenuItem(objItem)) {
@@ -997,7 +1027,7 @@ function prepareMenuItems(lstItems: MenuItem[], blnEssOnly: boolean, canViewCtc:
           appendGeneratedPayslipMenu(
             appendGeneratedEssLoansAdvancesMenu(
               removeReportsFromPayrollBranches(
-                promoteDashboardMenu(removeRetiredMenus(lstItems)),
+                promoteDashboardMenu(appendGeneratedShiftAssignmentMenu(removeRetiredMenus(lstItems))),
               ),
             ),
           ),
@@ -1227,6 +1257,7 @@ export default function DynamicMenu({
   const { t: tCommon } = useModuleLabels("common");
   const { t: tDepartment } = useModuleLabels("department");
   const { t: tDesignation } = useModuleLabels("designation");
+  const { t: tAttendance } = useModuleLabels("attendance");
   const { t: tEmployee } = useModuleLabels("employee");
   const { t: tEmployeeCategory } = useModuleLabels("employee_category");
   const { t: tState } = useModuleLabels("state");
@@ -1296,6 +1327,14 @@ export default function DynamicMenu({
 
     if (objItem.blnIsHome || strRoute === "/dashboard" || strModuleCode === "dashboard") {
       return tCommon("dashboard", strModuleName || "Dashboard");
+    }
+
+    // "Attendance Policies" screen is now Shifts; the menu master still carries the old name.
+    if (strRoute === "/attendance/policies") {
+      return tAttendance("menu_shifts", "Shifts");
+    }
+    if (strRoute === "/attendance/shift-assignment") {
+      return tAttendance("menu_shift_assignment", "Shift Assignment");
     }
 
     if (strModuleCode.includes("department") || strRoute.includes("/departments")) {

@@ -10,6 +10,7 @@ export const appRoutes = {
   dashboard: "/dashboard",
   attendance: "/attendance",
   attendancePolicies: "/attendance/policies",
+  shiftAssignment: "/attendance/shift-assignment",
   dailyAttendance: "/attendance/daily",
   attendanceReview: "/attendance/review",
   attendanceImport: "/attendance/import",
