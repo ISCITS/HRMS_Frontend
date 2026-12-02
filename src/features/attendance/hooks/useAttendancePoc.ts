@@ -40,7 +40,7 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   }, []);
 
   useEffect(() => {
-    if (blnLoadPolicies) void loadPolicies({ intPage: 1, intPageSize: 10 });
+    if (blnLoadPolicies) void loadPolicies({ intPage: 1, intPageSize: 200 });
   }, [blnLoadPolicies, loadPolicies]);
 
   async function getPolicy(intPolicyID: number) { return attendanceService.getPolicy(intPolicyID); }

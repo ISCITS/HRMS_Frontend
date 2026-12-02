@@ -117,7 +117,8 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
       try {
         const [objLoadedConfig, objPolicyPage] = await Promise.all([
           attendanceService.getPolicyRosterConfig(),
-          attendanceService.listPolicies({ blnIsActive: true, intPage: 1, intPageSize: 200 }),
+          // All policies (not just active) so a cell holding a now-inactive policy still shows its name.
+          attendanceService.listPolicies({ intPage: 1, intPageSize: 200 }),
         ]);
         if (blnCancelled) return;
         setObjConfig(objLoadedConfig);
@@ -233,7 +234,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
 
   const nodePolicyOptions = [
     <option key="clear" value={STR_CLEAR}>{t("roster_company_default", "— (Company default)")}</option>,
-    ...lstPolicies.map((objPolicy) => <option key={objPolicy.intID} value={String(objPolicy.intID)}>{objPolicy.strPolicyName || objPolicy.strPolicyCode}</option>),
+    ...lstPolicies.filter((objPolicy) => objPolicy.blnIsActive).map((objPolicy) => <option key={objPolicy.intID} value={String(objPolicy.intID)}>{objPolicy.strPolicyName || objPolicy.strPolicyCode}</option>),
   ];
   const sxSelect = (blnEdited: boolean) => ({
     width: "100%", minWidth: 112, padding: "5px 4px", borderRadius: 6, fontSize: 12.5,
@@ -301,7 +302,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
                       <TableCell key={strDate} align="center" sx={{ p: "4px" }}>
                         <Tooltip title={objPolicy ? `${formatTime(objPolicy.strInTime)} - ${formatTime(objPolicy.strOutTime)}` : t("roster_company_default_hint", "Company default policy applies")} placement="top">
                           <Box component="select" data-control-id={`attendance.roster.cell.${objEmployee.intEmployeeID}.${strDate}`} value={intValue === null ? STR_CLEAR : String(intValue)} disabled={blnReadOnly} onChange={(objEvent: React.ChangeEvent<HTMLSelectElement>) => setCell(objEmployee, strDate, objEvent.target.value === STR_CLEAR ? null : Number(objEvent.target.value))} sx={sxSelect(blnEdited)}>
-                            {intValue !== null && !objPolicy ? <option value={String(intValue)}>{`#${intValue}`}</option> : null}
+                            {intValue !== null && (!objPolicy || !objPolicy.blnIsActive) ? <option value={String(intValue)}>{objPolicy ? `${objPolicy.strPolicyName || objPolicy.strPolicyCode} (${t("inactive", "Inactive")})` : `#${intValue}`}</option> : null}
                             {nodePolicyOptions}
                           </Box>
                         </Tooltip>

@@ -91,8 +91,9 @@ const objPolicySchema: yup.ObjectSchema<AttendancePolicyFormValues> = yup.object
     if (!objValue?.dtEffectiveTo || objValue.dtEffectiveTo >= objValue.dtEffectiveFrom) return true;
     return this.createError({ path: "dtEffectiveTo" });
   })
-  .test("in-out-time", "Out Time must be later than In Time.", function (objValue) {
-    if (!objValue?.strInTime || !objValue?.strOutTime || objValue.strOutTime > objValue.strInTime) return true;
+  // Out earlier than In is a valid overnight shift; only identical times are rejected.
+  .test("in-out-time", "Out Time must be different from In Time.", function (objValue) {
+    if (!objValue?.strInTime || !objValue?.strOutTime || objValue.strOutTime !== objValue.strInTime) return true;
     return this.createError({ path: "strOutTime" });
   })
   .test("late-deduction", "Number of late arrival days and deduction type are required when late deduction is enabled.", function (objValue) {
@@ -230,7 +231,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
       setBlnDetailLoading(false);
     }
   }
-  async function submitPolicy(objValues: AttendancePolicyFormValues) { try { await savePolicy(intPolicyID, { ...objValues, decOtMinHours: objValues.blnOtEnabled ? objValues.decOtMinHours : 0 }); setStrPolicyWorkspace("list"); await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 10 }); showToast(t("policy_saved", "Attendance policy saved."), "success"); } catch (objError) { showToast(objError instanceof Error ? objError.message : t("save_failed", "Save failed."), "error"); } }
+  async function submitPolicy(objValues: AttendancePolicyFormValues) { try { await savePolicy(intPolicyID, { ...objValues, decOtMinHours: objValues.blnOtEnabled ? objValues.decOtMinHours : 0 }); setStrPolicyWorkspace("list"); await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 200 }); showToast(t("policy_saved", "Attendance policy saved."), "success"); } catch (objError) { showToast(objError instanceof Error ? objError.message : t("save_failed", "Save failed."), "error"); } }
   async function openAssignment(intSelectedPolicyID: number | null) {
     setBlnDetailLoading(true);
     try {
@@ -267,17 +268,17 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
       showToast(t("assignment_saved", `${objResult.intAssignedCount} employee assignments saved.`), "success");
       setLstAssignmentHistory(objResult.lstAssignments ?? []);
       await loadAssignments();
-      await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 10 });
+      await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 200 });
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : t("assignment_failed", "Assignment failed."), "error");
     }
   }
-  async function searchPolicies() { await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 10 }); }
+  async function searchPolicies() { await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 200 }); }
   async function searchDaily() { await loadDaily({ strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, strSearch: strEmployeeSearch }); }
   async function clearPolicySearch() {
     setStrPolicySearch("");
     setStrPolicyStatus("");
-    await loadPolicies({ intPage: 1, intPageSize: 10 });
+    await loadPolicies({ intPage: 1, intPageSize: 200 });
   }
   async function clearDailySearch() {
     setIntDepartment("");
@@ -614,6 +615,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
         </Link>
       ),
       code: objPolicy.strPolicyCode,
+      timing: objPolicy.strInTime && objPolicy.strOutTime ? `${objPolicy.strInTime.slice(0, 5)} - ${objPolicy.strOutTime.slice(0, 5)}${objPolicy.strOutTime <= objPolicy.strInTime ? ` (${t("overnight", "overnight")})` : ""}` : (objPolicy.strDescription ?? ""),
       fullDay: objPolicy.decFullDayThresholdHours,
       halfDay: objPolicy.decHalfDayThresholdHours,
       effectiveFrom: objPolicy.dtEffectiveFrom,
@@ -624,6 +626,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
     const lstPolicyColumns: CommonTableColumn<(typeof lstPolicyRows)[number]>[] = [
       { field: "name", headerName: t("table_policy_name", "Policy Name"), width: 190, sortAccessor: (row) => row.nameText },
       { field: "code", headerName: t("table_code", "Code"), width: 120 },
+      { field: "timing", headerName: t("table_timing", "Timing"), width: 260 },
       { field: "fullDay", headerName: t("table_full_day", "Full Day"), width: 100 },
       { field: "halfDay", headerName: t("table_half_day", "Half Day"), width: 100 },
       { field: "effectiveFrom", headerName: t("table_effective_from", "Effective From"), width: 140 },
@@ -643,7 +646,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
         </Box>
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        {blnLoading && objPolicyList.lstItems.length === 0 ? <MasterGridSkeleton strControlId="attendance.policy.list.skeleton" intColumns={7} /> : <CommonTable
+        {blnLoading && objPolicyList.lstItems.length === 0 ? <MasterGridSkeleton strControlId="attendance.policy.list.skeleton" intColumns={8} /> : <CommonTable
           columns={lstPolicyColumns}
           rows={lstPolicyRows}
           rowIdField="id"
