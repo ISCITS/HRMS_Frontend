@@ -24,6 +24,14 @@ function toExportNumber(decValue: number | null | undefined): number | string | 
   return Math.round(decNumber * 100) / 100;
 }
 
+// Screen cell for an amount: same rules as the Excel cell, as text.
+function toScreenAmount(decValue: number | null | undefined): string {
+  if (decValue === null) return "-";
+  const decNumber = Number(decValue ?? 0);
+  if (!decNumber) return "";
+  return Number.isInteger(decNumber) ? String(decNumber) : decNumber.toFixed(2);
+}
+
 const LST_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // "2007-09-01" -> "01-Sep-2007" (the payslip style); anything unreadable -> "".
@@ -42,7 +50,109 @@ function toExportDate(strValue: string | null | undefined): Date | null {
   return new Date(Date.UTC(Number(objMatch[1]), Number(objMatch[2]) - 1, Number(objMatch[3])));
 }
 
-// Builds the Salary Register Excel workbook (column layout follows the arrear toggle).
+// Rows are listed alphabetically by Employee Name (Employee No breaks ties), on screen and in Excel.
+export function sortSalaryRegisterRows(lstRows: SalaryRegisterRow[]): SalaryRegisterRow[] {
+  return [...lstRows].sort((dicLeft, dicRight) =>
+    dicLeft.strEmployeeName.trim().localeCompare(dicRight.strEmployeeName.trim(), undefined, { sensitivity: "base" })
+    || dicLeft.strEmployeeCode.localeCompare(dicRight.strEmployeeCode, undefined, { numeric: true }));
+}
+
+export type SalaryRegisterColumnKind = "serial" | "text" | "date" | "amount";
+
+/** One Salary Register column, shared by the screen grid and the Excel export. */
+export type SalaryRegisterColumn = {
+  strKey: string;
+  strLabel: string;
+  strKind: SalaryRegisterColumnKind;
+  intScreenWidth: number;
+  intExcelWidth: number;
+  fnExcel: (dicRow: SalaryRegisterRow, intIndex: number) => string | number | Date | null;
+  fnScreen: (dicRow: SalaryRegisterRow, intIndex: number) => string;
+  /** Grand Total for amount columns; absent = blank. */
+  fnTotal?: (lstRows: SalaryRegisterRow[]) => number;
+};
+
+function textColumn(strKey: string, strLabel: string, fnValue: (dicRow: SalaryRegisterRow) => string | null | undefined, strFallback = "", intScreenWidth = 150, intExcelWidth = 22): SalaryRegisterColumn {
+  return {
+    strKey, strLabel, strKind: "text", intScreenWidth, intExcelWidth,
+    fnExcel: (dicRow) => fnValue(dicRow) ?? strFallback,
+    fnScreen: (dicRow) => fnValue(dicRow) ?? strFallback,
+  };
+}
+
+function amountColumn(
+  strKey: string,
+  strLabel: string,
+  fnValue: (dicRow: SalaryRegisterRow) => number | null | undefined,
+  objOptions: { blnPendingAware?: boolean; fnTotalValue?: (dicRow: SalaryRegisterRow) => number | null | undefined; intScreenWidth?: number } = {},
+): SalaryRegisterColumn {
+  const fnPending = (dicRow: SalaryRegisterRow) => Boolean(objOptions.blnPendingAware && dicRow.blnStatutoryPending);
+  const fnTotalValue = objOptions.fnTotalValue ?? fnValue;
+  return {
+    strKey, strLabel, strKind: "amount", intScreenWidth: objOptions.intScreenWidth ?? 140, intExcelWidth: 18,
+    fnExcel: (dicRow) => (fnPending(dicRow) ? "Not yet computed" : toExportNumber(fnValue(dicRow))),
+    fnScreen: (dicRow) => (fnPending(dicRow) ? "Not yet computed" : toScreenAmount(fnValue(dicRow))),
+    fnTotal: (lstRows) => lstRows.reduce((decTotal, dicRow) => decTotal + (Number(fnTotalValue(dicRow)) || 0), 0),
+  };
+}
+
+function negativeNet(dicRow: SalaryRegisterRow) {
+  // Only a processed, fully-computed negative net shows here; projected rows have no final net.
+  return !dicRow.blnStatutoryPending && dicRow.decNetEarning < 0 ? dicRow.decNetEarning : undefined;
+}
+
+/**
+ * The Salary Register columns, in order. The screen and the Excel sheet both use this list, so
+ * they always show the same columns. Arrear columns (toggle ON) sit just before the gross they
+ * belong to.
+ */
+export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout): SalaryRegisterColumn[] {
+  const { lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns, fnGrossEarning, fnGrossDeduction } = objLayout;
+  return [
+    {
+      strKey: "intSlNo", strLabel: "Sl No", strKind: "serial", intScreenWidth: 70, intExcelWidth: 8,
+      fnExcel: (_dicRow, intIndex) => intIndex + 1, fnScreen: (_dicRow, intIndex) => String(intIndex + 1),
+    },
+    textColumn("strEmployeeCode", "Employee No", (dicRow) => dicRow.strEmployeeCode, "", 120),
+    textColumn("strEmployeeName", "Employee Name", (dicRow) => dicRow.strEmployeeName, "", 190, 30),
+    {
+      strKey: "dtDateOfJoining", strLabel: "Date of Joining", strKind: "date", intScreenWidth: 130, intExcelWidth: 22,
+      fnExcel: (dicRow) => toExportDate(dicRow.dtDateOfJoining),
+      fnScreen: (dicRow) => formatDateOfJoining(dicRow.dtDateOfJoining) || "-",
+    },
+    textColumn("strEmploymentStatus", "Status", (dicRow) => dicRow.strEmploymentStatus, "", 110),
+    textColumn("strAllocationEntity", "Site", (dicRow) => dicRow.strAllocationEntity, "", 170),
+    textColumn("strCostCenter", "Cost Center", (dicRow) => dicRow.strCostCenter),
+    textColumn("strGrade", "Grade", (dicRow) => dicRow.strGrade, "", 110),
+    textColumn("strDepartment", "Department", (dicRow) => dicRow.strDepartment, "-"),
+    textColumn("strDesignation", "Designation", (dicRow) => dicRow.strDesignation, "-", 230),
+    textColumn("strLocation", "Location", (dicRow) => dicRow.strLocation, "-", 140),
+    textColumn("strEmployeeCategory", "Category", (dicRow) => dicRow.strEmployeeCategory),
+    textColumn("strPaymentMode", "Payment Mode", (dicRow) => dicRow.strPaymentMode, "", 130),
+    textColumn("strBankName", "Bank Name", (dicRow) => dicRow.strBankName, "", 170),
+    textColumn("strBranchName", "Branch Name", (dicRow) => dicRow.strBranchName, "", 170),
+    textColumn("strAccountNumber", "Bank Account No", (dicRow) => dicRow.strAccountNumber, "", 170),
+    textColumn("strIfscCode", "IFSC Code", (dicRow) => dicRow.strIfscCode, "", 130),
+    textColumn("strPanNumber", "PAN No", (dicRow) => dicRow.strPanNumber, "", 130),
+    amountColumn("decTotalPresentDays", "Payable Days", (dicRow) => dicRow.decTotalPresentDays, { intScreenWidth: 120 }),
+    amountColumn("decNegativeSalary", "Negative Salary Dtl", negativeNet),
+    ...lstPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
+    ...lstArrearPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
+    amountColumn("decGrossEarning", "Gross Earning", fnGrossEarning),
+    ...lstRecoveryColumns.map((strColumn) => amountColumn(`rec:${strColumn}`, strColumn, (dicRow) => dicRow.dicRecoveries[strColumn], { intScreenWidth: 150 })),
+    ...lstArrearRecoveryColumns.map((strColumn) => amountColumn(`rec:${strColumn}`, strColumn, (dicRow) => dicRow.dicRecoveries[strColumn], { intScreenWidth: 150 })),
+    amountColumn("decGrossDeduction", "Gross Deduction", fnGrossDeduction, { blnPendingAware: true }),
+    amountColumn("decNetEarning", "Net Earning", (dicRow) => dicRow.decNetEarning, { blnPendingAware: true }),
+    // System-calculated TDS: "-" when the row has none (e.g. not processed yet).
+    amountColumn("decSystemTds", "System TDS", (dicRow) => dicRow.decSystemTds ?? null, { fnTotalValue: (dicRow) => dicRow.decSystemTds ?? 0, intScreenWidth: 130 }),
+    textColumn("strTdsSource", "TDS Source", (dicRow) => dicRow.strTdsSource, "-", 170),
+    textColumn("strSalaryReleasedFor", "Salary Released For", () => ""), // no source data yet
+    textColumn("strUanNumber", "Employee UAN", (dicRow) => dicRow.strUanNumber, "", 150),
+    textColumn("strWorkgroup", "WorkGroup Name", (dicRow) => dicRow.strWorkgroup, "", 160),
+  ];
+}
+
+// Builds the Salary Register Excel workbook: the same columns, in the same order, as the screen.
 export async function buildSalaryRegisterWorkbook(
   lstRows: SalaryRegisterRow[],
   objLayout: SalaryRegisterArrearLayout,
@@ -50,36 +160,19 @@ export async function buildSalaryRegisterWorkbook(
   strMonthLabel: string
 ) {
   const { Workbook } = await import("exceljs");
-  const { lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns, fnGrossEarning, fnGrossDeduction } = objLayout;
   const strState = collapseValues(lstRows, (dicRow) => dicRow.strState, "All");
   const strAllocationEntity = collapseValues(lstRows, (dicRow) => dicRow.strAllocationEntity, "All");
   const strPayCycle = collapseValues(lstRows, (dicRow) => dicRow.strPayCycle, "Monthly");
   const strEmployeeCategory = collapseValues(lstRows, (dicRow) => dicRow.strEmployeeCategory, "All");
 
-  // Excel layout mirrors the client's salary register sheet (Employee No before Employee Name).
-  // Component columns keep our configured names. The on-screen grid is unchanged.
-  const lstLeadingLabels = [
-    "Sl No", "Employee No", "Employee Name", "Date of Joining", "Status", "Site", "Cost Center", "Grade", "Department",
-    "Designation", "Location", "Category", "Payment Mode", "Bank Name", "Branch Name", "Bank Account No",
-    "IFSC Code", "PAN No",
-  ];
-  const INT_DATE_OF_JOINING_COLUMN = lstLeadingLabels.indexOf("Date of Joining") + 1; // 1-based
-  const lstTrailingLabels =["Salary Released For", "Employee UAN", "WorkGroup Name"];
-  const lstColumnLabels = [
-    ...lstLeadingLabels, "Payable Days", "Negative Salary Dtl",
-    ...lstPaymentColumns, "Gross Earning", ...lstArrearPaymentColumns,
-    ...lstRecoveryColumns, "Gross Deduction", ...lstArrearRecoveryColumns, "Net Earning",
-    ...lstTrailingLabels,
-  ];
-  const intColumnCount = lstColumnLabels.length;
-  const intFirstNumericColumn = lstLeadingLabels.length + 1; // 1-based: Payable Days
-  const intLastNumericColumn = intColumnCount - lstTrailingLabels.length;
+  const lstColumns = buildSalaryRegisterColumns(objLayout);
+  const intColumnCount = lstColumns.length;
+  // Grand Total label spans every column before the first amount column.
+  const intLeadingCount = Math.max(1, lstColumns.findIndex((objColumn) => objColumn.strKind === "amount"));
 
   const objWorkbook = new Workbook();
   const objSheet = objWorkbook.addWorksheet("Salary Register");
-  objSheet.columns = lstColumnLabels.map((_, intIndex) => ({
-    width: intIndex === 0 ? 8 : intIndex === 2 ? 30 : intIndex < intFirstNumericColumn - 1 ? 22 : intIndex >= intLastNumericColumn ? 22 : 18,
-  }));
+  objSheet.columns = lstColumns.map((objColumn) => ({ width: objColumn.intExcelWidth }));
   const objThinBorder = { top: { style: "thin" as const }, left: { style: "thin" as const }, bottom: { style: "thin" as const }, right: { style: "thin" as const } };
 
   const fnTitleRow = (strText: string, intSize: number) => {
@@ -107,7 +200,7 @@ export async function buildSalaryRegisterWorkbook(
   fnMetaRow("Employee Category:", strEmployeeCategory);
   objSheet.addRow([]);
 
-  const objHeaderRow = objSheet.addRow(lstColumnLabels);
+  const objHeaderRow = objSheet.addRow(lstColumns.map((objColumn) => objColumn.strLabel));
   objHeaderRow.eachCell((objCell) => {
     objCell.font = { bold: true };
     objCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -116,79 +209,31 @@ export async function buildSalaryRegisterWorkbook(
   });
 
   const fnStyleDataRow = (objRow: ReturnType<typeof objSheet.addRow>, blnBold: boolean) => {
-    for (let intColumn = 1; intColumn <= intColumnCount; intColumn += 1) {
-      const objCell = objRow.getCell(intColumn);
+    lstColumns.forEach((objColumn, intIndex) => {
+      const objCell = objRow.getCell(intIndex + 1);
       objCell.border = objThinBorder;
       objCell.font = { bold: blnBold };
-      if (intColumn === 1) objCell.alignment = { horizontal: "center" };
-      else if (intColumn < intFirstNumericColumn || intColumn > intLastNumericColumn) objCell.alignment = { horizontal: "left" };
-      else {
+      if (objColumn.strKind === "serial") objCell.alignment = { horizontal: "center" };
+      else if (objColumn.strKind === "date") {
+        objCell.alignment = { horizontal: "center" };
+        objCell.numFmt = "dd-mmm-yyyy";
+      } else if (objColumn.strKind === "amount") {
         objCell.alignment = { horizontal: "right" };
         objCell.numFmt = "#,##0.00";
-      }
-    }
+      } else objCell.alignment = { horizontal: "left" };
+    });
   };
 
-  // Excel rows are listed alphabetically by Employee Name (Employee No breaks ties).
-  const lstSortedRows = [...lstRows].sort((dicLeft, dicRight) =>
-    dicLeft.strEmployeeName.trim().localeCompare(dicRight.strEmployeeName.trim(), undefined, { sensitivity: "base" })
-    || dicLeft.strEmployeeCode.localeCompare(dicRight.strEmployeeCode, undefined, { numeric: true }));
-
-  lstSortedRows.forEach((dicRow, intIndex) => {
-    const objRow = objSheet.addRow([
-      intIndex + 1,
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      toExportDate(dicRow.dtDateOfJoining),
-      dicRow.strEmploymentStatus ?? "",
-      dicRow.strAllocationEntity ?? "",
-      dicRow.strCostCenter ?? "",
-      dicRow.strGrade ?? "",
-      dicRow.strDepartment ?? "-",
-      dicRow.strDesignation ?? "-",
-      dicRow.strLocation ?? "-",
-      dicRow.strEmployeeCategory ?? "",
-      dicRow.strPaymentMode ?? "",
-      dicRow.strBankName ?? "",
-      dicRow.strBranchName ?? "",
-      dicRow.strAccountNumber ?? "",
-      dicRow.strIfscCode ?? "",
-      dicRow.strPanNumber ?? "",
-      toExportNumber(dicRow.decTotalPresentDays),
-      // Only a processed, fully-computed negative net shows here; projected rows have no final net.
-      !dicRow.blnStatutoryPending && dicRow.decNetEarning < 0 ? Math.round(dicRow.decNetEarning * 100) / 100 : null,
-      ...lstPaymentColumns.map((strColumn) => toExportNumber(dicRow.dicPayments[strColumn])),
-      toExportNumber(fnGrossEarning(dicRow)),
-      ...lstArrearPaymentColumns.map((strColumn) => toExportNumber(dicRow.dicPayments[strColumn])),
-      ...lstRecoveryColumns.map((strColumn) => toExportNumber(dicRow.dicRecoveries[strColumn])),
-      dicRow.blnStatutoryPending ? "Not yet computed" : toExportNumber(fnGrossDeduction(dicRow)),
-      ...lstArrearRecoveryColumns.map((strColumn) => toExportNumber(dicRow.dicRecoveries[strColumn])),
-      dicRow.blnStatutoryPending ? "Not yet computed" : toExportNumber(dicRow.decNetEarning),
-      "", // Salary Released For: no source data yet
-      dicRow.strUanNumber ?? "",
-      dicRow.strWorkgroup ?? "",
-    ]);
+  sortSalaryRegisterRows(lstRows).forEach((dicRow, intIndex) => {
+    const objRow = objSheet.addRow(lstColumns.map((objColumn) => objColumn.fnExcel(dicRow, intIndex)));
     fnStyleDataRow(objRow, false);
-    const objJoiningCell = objRow.getCell(INT_DATE_OF_JOINING_COLUMN);
-    objJoiningCell.numFmt = "dd-mmm-yyyy";
-    objJoiningCell.alignment = { horizontal: "center" };
   });
 
-  const fnSum = (fnValue: (dicRow: SalaryRegisterRow) => number | null) => lstRows.reduce((decTotal, dicRow) => decTotal + (fnValue(dicRow) || 0), 0);
-  const objTotalRow = objSheet.addRow([
-    "Grand Total", ...lstLeadingLabels.slice(1).map(() => ""),
-    fnSum((dicRow) => dicRow.decTotalPresentDays),
-    fnSum((dicRow) => (!dicRow.blnStatutoryPending && dicRow.decNetEarning < 0 ? dicRow.decNetEarning : 0)),
-    ...lstPaymentColumns.map((strColumn) => fnSum((dicRow) => dicRow.dicPayments[strColumn] || 0)),
-    fnSum(fnGrossEarning),
-    ...lstArrearPaymentColumns.map((strColumn) => fnSum((dicRow) => dicRow.dicPayments[strColumn] || 0)),
-    ...lstRecoveryColumns.map((strColumn) => fnSum((dicRow) => dicRow.dicRecoveries[strColumn] || 0)),
-    fnSum(fnGrossDeduction),
-    ...lstArrearRecoveryColumns.map((strColumn) => fnSum((dicRow) => dicRow.dicRecoveries[strColumn] || 0)),
-    fnSum((dicRow) => dicRow.decNetEarning),
-    ...lstTrailingLabels.map(() => ""),
-  ]);
-  objSheet.mergeCells(objTotalRow.number, 1, objTotalRow.number, lstLeadingLabels.length);
+  const objTotalRow = objSheet.addRow(lstColumns.map((objColumn, intIndex) => {
+    if (intIndex === 0) return "Grand Total";
+    return objColumn.fnTotal ? objColumn.fnTotal(lstRows) : "";
+  }));
+  objSheet.mergeCells(objTotalRow.number, 1, objTotalRow.number, intLeadingCount);
   fnStyleDataRow(objTotalRow, true);
   objTotalRow.getCell(1).alignment = { horizontal: "center" };
   return objWorkbook;

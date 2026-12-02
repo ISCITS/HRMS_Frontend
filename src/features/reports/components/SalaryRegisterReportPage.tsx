@@ -22,7 +22,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
-import { buildSalaryRegisterWorkbook, formatDateOfJoining } from "@/features/reports/utils/salaryRegisterExcel";
+import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, sortSalaryRegisterRows } from "@/features/reports/utils/salaryRegisterExcel";
 
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
 // Per-user browser preference for the "Arrear columns separately" toggle.
@@ -76,13 +76,6 @@ function getDefaultSearch(): SearchForm {
     strEmployeeCategoryIDs: "",
     strEmploymentStatus: "Active",
   };
-}
-
-function formatBodyAmount(decValue: number | null | undefined) {
-  if (decValue === null) return "-"; // explicitly unknown (e.g. Payable Days with no attendance source)
-  const decNumber = Number(decValue ?? 0); // undefined = component not present for this row
-  if (!decNumber) return "";
-  return Number.isInteger(decNumber) ? String(decNumber) : decNumber.toFixed(2);
 }
 
 async function downloadSalaryRegisterExcel(
@@ -229,12 +222,11 @@ export default function SalaryRegisterReportPage() {
   // hidden and the arrear amounts are added into Gross Earning / Gross Deduction.
   const [blnShowArrearColumns, setBlnShowArrearColumns] = useState(true);
   useEffect(() => { setBlnShowArrearColumns(readShowArrearColumnsPreference()); }, []);
-  // ON: arrear columns after Gross, Gross = regular salary only. OFF: arrears folded into Gross.
+  // ON: arrear columns just before Gross, Gross = regular salary only. OFF: arrears folded into Gross.
   const objArrearLayout = useMemo(
     () => buildSalaryRegisterArrearLayout(lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns, blnShowArrearColumns),
     [blnShowArrearColumns, lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns],
   );
-  const { lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns } = objArrearLayout;
   const [strCompanyName, setStrCompanyName] = useState("");
   const [strMonthLabel, setStrMonthLabel] = useState("");
   const blnPageLoading = blnRightsLoading || blnLoadingMasters || blnLoadingReport;
@@ -315,45 +307,21 @@ export default function SalaryRegisterReportPage() {
     setObjMoreFiltersAnchor(null);
   }
 
-  const lstColumns = useMemo<CommonTableColumn<Record<string, ReactNode>>[]>(() => [
-    { field: "strEmployeeName", headerName: "Employee Name", width: 190 },
-    { field: "strEmployeeCode", headerName: "Employee No", width: 120 },
-    { field: "strDateOfJoining", headerName: "Date of Joining", width: 130 },
-    { field: "strDepartment", headerName: "Department", width: 150 },
-    { field: "strDesignation", headerName: "Designation", width: 230 },
-    { field: "strLocation", headerName: "Location", width: 140 },
-    { field: "decTotalPresentDays", headerName: "Payable Days", width: 130, align: "right" },
-    ...lstPaymentColumns.map((strColumn): CommonTableColumn<Record<string, ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    { field: "decGrossEarning", headerName: "Gross Earning", width: 140, align: "right" },
-    ...lstArrearPaymentColumns.map((strColumn): CommonTableColumn<Record<string, ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    ...lstRecoveryColumns.map((strColumn): CommonTableColumn<Record<string, ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    { field: "decGrossDeduction", headerName: "Gross Deduction", width: 140, align: "right" },
-    ...lstArrearRecoveryColumns.map((strColumn): CommonTableColumn<Record<string, ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    { field: "decNetEarning", headerName: "Net Earning", width: 140, align: "right" },
-    { field: "decSystemTds", headerName: "System TDS", width: 130, align: "right" },
-    { field: "strTdsSource", headerName: "TDS Source", width: 170 },
-  ], [lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns]);
+  // Same columns, order and row order as the Excel export (shared definition).
+  const lstRegisterColumns = useMemo(() => buildSalaryRegisterColumns(objArrearLayout), [objArrearLayout]);
 
-  const lstDisplayRows = useMemo(() => lstRows.map((dicRow, intIndex) => {
-    const dicMapped: Record<string, ReactNode> = {
-      __rowid: String(dicRow.intEmployeeID || intIndex),
-      strEmployeeCode: dicRow.strEmployeeCode,
-      strEmployeeName: dicRow.strEmployeeName,
-      strDateOfJoining: formatDateOfJoining(dicRow.dtDateOfJoining) || "-",
-      strDepartment: dicRow.strDepartment ?? "-",
-      strDesignation: dicRow.strDesignation ?? "-",
-      strLocation: dicRow.strLocation ?? "-",
-      decTotalPresentDays: formatBodyAmount(dicRow.decTotalPresentDays),
-      decGrossEarning: formatBodyAmount(objArrearLayout.fnGrossEarning(dicRow)),
-      decGrossDeduction: dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(objArrearLayout.fnGrossDeduction(dicRow)),
-      decNetEarning: dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(dicRow.decNetEarning),
-      decSystemTds: dicRow.decSystemTds === null || dicRow.decSystemTds === undefined ? "-" : formatBodyAmount(dicRow.decSystemTds),
-      strTdsSource: dicRow.strTdsSource ?? "-",
-    };
-    [...lstPaymentColumns, ...lstArrearPaymentColumns].forEach((strColumn) => { dicMapped[strColumn] = formatBodyAmount(dicRow.dicPayments[strColumn]); });
-    [...lstRecoveryColumns, ...lstArrearRecoveryColumns].forEach((strColumn) => { dicMapped[strColumn] = formatBodyAmount(dicRow.dicRecoveries[strColumn]); });
+  const lstColumns = useMemo<CommonTableColumn<Record<string, ReactNode>>[]>(() => lstRegisterColumns.map((objColumn) => ({
+    field: objColumn.strKey,
+    headerName: objColumn.strLabel,
+    width: objColumn.intScreenWidth,
+    ...(objColumn.strKind === "amount" ? { align: "right" as const } : objColumn.strKind === "serial" ? { align: "center" as const } : {}),
+  })), [lstRegisterColumns]);
+
+  const lstDisplayRows = useMemo(() => sortSalaryRegisterRows(lstRows).map((dicRow, intIndex) => {
+    const dicMapped: Record<string, ReactNode> = { __rowid: String(dicRow.intEmployeeID || intIndex) };
+    lstRegisterColumns.forEach((objColumn) => { dicMapped[objColumn.strKey] = objColumn.fnScreen(dicRow, intIndex); });
     return dicMapped;
-  }), [lstRows, objArrearLayout, lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns]);
+  }), [lstRows, lstRegisterColumns]);
 
   function exportExcel() {
     downloadSalaryRegisterExcel(`salary-register-${dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel)

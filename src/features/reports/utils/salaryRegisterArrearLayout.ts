@@ -3,8 +3,8 @@ import type { SalaryRegisterRow } from "@/features/reports/services/salaryRegist
 /**
  * Column layout + gross figures for the Salary Register "Show arrear columns separately" toggle.
  *
- * ON  - arrear columns are shown on their own, AFTER the gross they belong to:
- *       [regular earnings] Gross Earning [arrear earnings] [regular deductions] Gross Deduction [arrear deductions] Net
+ * ON  - arrear columns are shown on their own, just BEFORE the gross they belong to:
+ *       [regular earnings] [arrear earnings] Gross Earning [regular deductions] [arrear deductions] Gross Deduction Net
  *       Gross Earning / Gross Deduction cover the regular (current-month) components only.
  * OFF - arrear columns are hidden and their amounts are added into Gross Earning / Gross Deduction.
  *
