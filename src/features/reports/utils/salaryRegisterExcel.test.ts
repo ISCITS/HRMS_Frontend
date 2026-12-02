@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
 
 import { buildSalaryRegisterArrearLayout } from "./salaryRegisterArrearLayout";
-import { buildSalaryRegisterWorkbook, formatDateOfJoining } from "./salaryRegisterExcel";
+import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, formatDateOfJoining } from "./salaryRegisterExcel";
 
 function makeRow(dicOverrides: Partial<SalaryRegisterRow>): SalaryRegisterRow {
   return {
@@ -61,11 +61,11 @@ function amountColumns(lstHeaders: string[]) {
 }
 
 describe("salary register Excel follows the arrear toggle", () => {
-  it("ON: arrear columns after their gross, gross = regular salary only", async () => {
+  it("ON: arrear columns just before their gross, gross = regular salary only", async () => {
     const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(true);
     expect(amountColumns(lstHeaders)).toEqual([
-      "Basic", "HRA", "Gross Earning", "Basic Arrear",
-      "PF", "Gross Deduction", "PF on Arrears", "Net Earning",
+      "Basic", "HRA", "Basic Arrear", "Gross Earning",
+      "PF", "PF on Arrears", "Gross Deduction", "Net Earning", "System TDS", "TDS Source",
     ]);
     expect(dicAsha["Employee Name"]).toBe("Asha");
     expect(dicAsha["Gross Earning"]).toBe(14000);
@@ -85,7 +85,7 @@ describe("salary register Excel follows the arrear toggle", () => {
   it("OFF: no arrear columns, arrear amounts added into gross", async () => {
     const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(false);
     expect(amountColumns(lstHeaders)).toEqual([
-      "Basic", "HRA", "Gross Earning", "PF", "Gross Deduction", "Net Earning",
+      "Basic", "HRA", "Gross Earning", "PF", "Gross Deduction", "Net Earning", "System TDS", "TDS Source",
     ]);
     expect(lstHeaders).not.toContain("Basic Arrear");
     expect(lstHeaders).not.toContain("PF on Arrears");
@@ -112,6 +112,34 @@ describe("salary register Excel follows the arrear toggle", () => {
     let intAshaRow = 0;
     objSheet.eachRow((objRow, intRowNumber) => { if (objRow.getCell(3).value === "Asha") intAshaRow = intRowNumber; });
     expect(objSheet.getRow(intAshaRow).getCell(4).numFmt).toBe("dd-mmm-yyyy");
+  });
+
+  it("exports System TDS and TDS Source, '-' when the row has none", async () => {
+    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
+    const lstTdsRows = [
+      makeRow({ intEmployeeID: 1, strEmployeeName: "Asha", decSystemTds: 1250, strTdsSource: "Automatic" }),
+      makeRow({ intEmployeeID: 2, strEmployeeCode: "E002", strEmployeeName: "Ben" }),
+    ];
+    const objWorkbook = await buildSalaryRegisterWorkbook(lstTdsRows, objLayout, "Acme", "October 2026");
+    const objSheet = objWorkbook.getWorksheet("Salary Register")!;
+    let intHeaderRow = 0;
+    objSheet.eachRow((objRow, intRowNumber) => { if (objRow.getCell(1).value === "Sl No") intHeaderRow = intRowNumber; });
+    const lstHeaders = (objSheet.getRow(intHeaderRow).values as unknown[]).slice(1).map(String);
+    const intTds = lstHeaders.indexOf("System TDS") + 1;
+    const intSource = lstHeaders.indexOf("TDS Source") + 1;
+    expect(objSheet.getRow(intHeaderRow + 1).getCell(intTds).value).toBe(1250);
+    expect(objSheet.getRow(intHeaderRow + 1).getCell(intSource).value).toBe("Automatic");
+    expect(objSheet.getRow(intHeaderRow + 2).getCell(intTds).value).toBe("-");
+    expect(objSheet.getRow(intHeaderRow + 2).getCell(intSource).value).toBe("-");
+    expect(objSheet.getRow(intHeaderRow + 3).getCell(intTds).value).toBe(1250); // Grand Total
+  });
+
+  it("screen and Excel share one column list", () => {
+    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
+    const lstLabels = buildSalaryRegisterColumns(objLayout).map((objColumn) => objColumn.strLabel);
+    expect(lstLabels).toContain("Bank Account No");
+    expect(lstLabels).toContain("Employee UAN");
+    expect(lstLabels.indexOf("Basic Arrear")).toBe(lstLabels.indexOf("Gross Earning") - 1);
   });
 
   it("formats the joining date for the screen", () => {
