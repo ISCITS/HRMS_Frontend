@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
+import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DownloadIcon from "@mui/icons-material/Download";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
@@ -15,6 +16,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  ListItemIcon,
+  Menu,
   MenuItem,
   Table,
   TableBody,
@@ -54,6 +57,10 @@ type AttendanceImportPanelProps = {
   blnCanManage: boolean;
   /** Called after rows were written to attendance (file import or folder import). */
   onImported?: (strLatestDate: string | null) => void;
+  /** Rendered at the start of the action row (e.g. the Generate / Review / Finalize stepper). */
+  nodeRowStart?: ReactNode;
+  /** Rendered at the end of the action row, after the Import menu (e.g. Generate / Finalize buttons). */
+  nodeRowEnd?: ReactNode;
 };
 
 /**
@@ -62,8 +69,9 @@ type AttendanceImportPanelProps = {
  * Flow: pick a file -> columns are auto-mapped (or the user aligns them) -> every row that
  * maps cleanly is imported straight away, the rest are reported in a "skipped rows" list.
  */
-export default function AttendanceImportPanel({ blnCanManage, onImported }: AttendanceImportPanelProps) {
+export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRowStart, nodeRowEnd }: AttendanceImportPanelProps) {
   const { t } = useModuleLabels("attendance", "Unable to load attendance labels.");
+  const [objImportMenuAnchor, setObjImportMenuAnchor] = useState<HTMLElement | null>(null);
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
   const [blnBusy, setBlnBusy] = useState(false);
   const [objFile, setObjFile] = useState<File | null>(null);
@@ -222,55 +230,77 @@ export default function AttendanceImportPanel({ blnCanManage, onImported }: Atte
       <ImportHistoryDialog blnOpen={blnHistoryOpen} onClose={() => setBlnHistoryOpen(false)} />
 
       <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", alignItems: "center" }}>
+        {nodeRowStart ? <Box sx={{ flex: "1 1 360px", minWidth: 0 }}>{nodeRowStart}</Box> : null}
+        {/* One "Import" menu replaces the four separate import buttons. */}
         <Button
-          data-control-id="attendance.daily.import.download-template.button"
+          id="attendance-daily-import-menu-button"
+          data-control-id="attendance.daily.import.menu.button"
           className={styles.secondaryButton}
-          startIcon={<DownloadIcon />}
-          onClick={handleDownloadTemplate}
+          startIcon={<UploadFileIcon />}
+          endIcon={<KeyboardArrowDownRoundedIcon />}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(objImportMenuAnchor)}
+          onClick={(objEvent) => setObjImportMenuAnchor(objEvent.currentTarget)}
         >
-          {t("download_template", "Download Template")}
+          {t("import_menu", "Import")}
         </Button>
-        {blnCanManage && (
-          <>
-            <Button
-              data-control-id="attendance.daily.import.history.button"
-              className={styles.secondaryButton}
-              startIcon={<HistoryIcon />}
-              onClick={() => setBlnHistoryOpen(true)}
-            >
-              {t("import_history", "Import History")}
-            </Button>
-            <Button
+        <Menu
+          anchorEl={objImportMenuAnchor}
+          open={Boolean(objImportMenuAnchor)}
+          onClose={() => setObjImportMenuAnchor(null)}
+          MenuListProps={{ "aria-labelledby": "attendance-daily-import-menu-button" }}
+        >
+          <MenuItem
+            data-control-id="attendance.daily.import.download-template.button"
+            onClick={() => { setObjImportMenuAnchor(null); void handleDownloadTemplate(); }}
+          >
+            <ListItemIcon><DownloadIcon fontSize="small" /></ListItemIcon>
+            {t("download_template", "Download Template")}
+          </MenuItem>
+          {blnCanManage ? (
+            <MenuItem
               data-control-id="attendance.daily.import.import-data.button"
-              className={styles.primaryButton}
-              startIcon={<UploadFileIcon />}
-              onClick={() => objFileInputRef.current?.click()}
+              onClick={() => { setObjImportMenuAnchor(null); objFileInputRef.current?.click(); }}
             >
+              <ListItemIcon><UploadFileIcon fontSize="small" /></ListItemIcon>
               {t("import_data", "Import Data")}
-            </Button>
-            <input
-              ref={objFileInputRef}
-              type="file"
-              accept=".xlsx,.xlsm,.xls,.csv"
-              hidden
-              onChange={handleFileSelected}
-              data-control-id="attendance.daily.import.file-input"
-            />
-            <Tooltip title={t("run_folder_import_hint", "Imports the files waiting in the configured inbox folder now - the same job that runs automatically every day at 11:00 AM.")}>
+            </MenuItem>
+          ) : null}
+          {blnCanManage ? (
+            <MenuItem
+              data-control-id="attendance.daily.import.history.button"
+              onClick={() => { setObjImportMenuAnchor(null); setBlnHistoryOpen(true); }}
+            >
+              <ListItemIcon><HistoryIcon fontSize="small" /></ListItemIcon>
+              {t("import_history", "Import History")}
+            </MenuItem>
+          ) : null}
+          {blnCanManage ? (
+            <Tooltip placement="left" title={t("run_folder_import_hint", "Imports the files waiting in the configured inbox folder now - the same job that runs automatically every day at 11:00 AM.")}>
               <span>
-                <Button
+                <MenuItem
                   data-control-id="attendance.daily.import.run-folder-import.button"
-                  className={styles.secondaryButton}
-                  startIcon={<FolderOpenIcon />}
-                  onClick={handleRunScheduledImport}
                   disabled={blnBusy}
+                  onClick={() => { setObjImportMenuAnchor(null); void handleRunScheduledImport(); }}
                 >
-                  {t("schedule_now", "Schedule Now")}
-                </Button>
+                  <ListItemIcon><FolderOpenIcon fontSize="small" /></ListItemIcon>
+                  {t("schedule_now", "Run folder import")}
+                </MenuItem>
               </span>
             </Tooltip>
-          </>
-        )}
+          ) : null}
+        </Menu>
+        {blnCanManage ? (
+          <input
+            ref={objFileInputRef}
+            type="file"
+            accept=".xlsx,.xlsm,.xls,.csv"
+            hidden
+            onChange={handleFileSelected}
+            data-control-id="attendance.daily.import.file-input"
+          />
+        ) : null}
+        {nodeRowEnd}
       </Box>
 
       {strError && (

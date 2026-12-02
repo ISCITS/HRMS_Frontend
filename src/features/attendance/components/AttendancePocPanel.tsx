@@ -2,7 +2,7 @@
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
-import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 
 import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
@@ -44,9 +44,10 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
-import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSx, MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill } from "@/components/master/MasterListUi";
+import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSx, MasterAddColumnsControl, MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill, type MasterOptionalColumn } from "@/components/master/MasterListUi";
 import AttendanceImportPanel from "@/features/attendance/components/AttendanceImportPanel";
 import AttendancePolicyRosterWorkspace from "@/features/attendance/components/AttendancePolicyRosterWorkspace";
+import ShiftAssignmentTabs from "@/features/attendance/components/ShiftAssignmentTabs";
 import { LATE_ARRIVAL_BADGE_COLOR } from "@/features/attendance/dto";
 import { useAttendancePoc } from "@/features/attendance/hooks/useAttendancePoc";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
@@ -113,6 +114,15 @@ function getEmptyPolicy(): AttendancePolicyFormValues {
     dtEffectiveFrom: strToday, dtEffectiveTo: null, blnIsActive: true, strRemarks: null, lstTexts: [] };
 }
 
+const lstMonthShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-04-01" -> "01 Apr 2026" (string split, no Date, so the day never shifts with timezone).
+function formatShiftDate(strIso?: string | null) {
+  if (!strIso) return "";
+  const [strYear, strMonth, strDay] = strIso.slice(0, 10).split("-");
+  const strMonthName = lstMonthShort[Number(strMonth) - 1];
+  return strMonthName ? `${strDay} ${strMonthName} ${strYear}` : strIso;
+}
+
 function formatWorkedDuration(decHours?: number | null) {
   const intTotalMinutes = Math.max(0, Math.round(Number(decHours ?? 0) * 60));
   const intHours = Math.floor(intTotalMinutes / 60);
@@ -130,6 +140,21 @@ function toSaveRow(objRow: DailyAttendanceRow): DailyAttendanceSaveRow {
 }
 
 const lstStatusLabels: Record<string, string> = { present: "Present", half_day: "Half Day", on_leave: "On Leave", on_duty: "On Duty", weekly_off: "Weekly Off", holiday: "Holiday", absent: "Absent", lwp: "LWP" };
+
+type DailyKpiKey = "all" | "present" | "half_day" | "on_leave" | "absent" | "off" | "attention";
+type DailyOptionalColumnKey = "location" | "lateMinutes" | "arrivalStatus" | "otHours" | "paidDay" | "remarks";
+// Days with these statuses never need review for punches: nothing is expected from the employee.
+const setNoReviewStatuses = new Set(["weekly_off", "holiday", "on_leave", "lwp", "on_duty"]);
+
+// Why a row needs a reviewer's attention before the day is finalized (null = nothing to review).
+function getAttentionReason(objRow: DailyAttendanceRow): { strKey: string; strDefault: string; strSuffix?: string } | null {
+  if (setNoReviewStatuses.has(objRow.strStatus ?? "")) return null;
+  const blnHasIn = Boolean(objRow.strFirstIn);
+  const blnHasOut = Boolean(objRow.strLastOut);
+  if (blnHasIn !== blnHasOut) return blnHasIn ? { strKey: "attention_missing_out", strDefault: "Missing out punch" } : { strKey: "attention_missing_in", strDefault: "Missing in punch" };
+  if (objRow.strArrivalStatus === "LATE") return { strKey: "attention_late", strDefault: "Late", strSuffix: ` ${objRow.intLateMinutes} min` };
+  return null;
+}
 
 type AttendancePocPanelProps = {
   strView: "policy" | "daily";
@@ -176,6 +201,10 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
   const [blnFinalizeConfirmOpen, setBlnFinalizeConfirmOpen] = useState(false); const [blnFinalizeSubmitting, setBlnFinalizeSubmitting] = useState(false);
   const [objFinalizeResult, setObjFinalizeResult] = useState<DailyAttendanceFinalizeResult | null>(null);
   const [blnDetailLoading, setBlnDetailLoading] = useState(false);
+  const [strKpiFilter, setStrKpiFilter] = useState<DailyKpiKey>("all");
+  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>([]);
+  // The API exposes no "day is finalized" flag, so the stepper only marks Finalize done after it runs here.
+  const [blnDayFinalized, setBlnDayFinalized] = useState(false);
   const blnActionWorking = blnSaving || blnDetailLoading || blnOverrideSubmitting || blnFinalizeSubmitting || blnFillSubmitting;
   const { control, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<AttendancePolicyFormValues>({ resolver: yupResolver(objPolicySchema) as Resolver<AttendancePolicyFormValues>, defaultValues: getEmptyPolicy() });
   const strPattern = watch("strWeeklyOffPattern"); const blnOtEnabled = watch("blnOtEnabled"); const blnLateDeductionEnabled = watch("blnLateDeductionEnabled");
@@ -201,6 +230,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
 
   useEffect(() => { setLstEditableRows(lstDailyRows); }, [lstDailyRows]);
   useEffect(() => { if (strView === "daily") void loadDaily({ strDate }); }, [loadDaily, strDate, strView]);
+  useEffect(() => { setBlnDayFinalized(false); setStrKpiFilter("all"); }, [strDate]);
 
   function showToast(strMessage: string, strSeverity: "success" | "error") { setObjToast({ blnOpen: true, strMessage, strSeverity }); }
   async function loadPolicyUsage(intID: number | null) {
@@ -317,6 +347,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
       const objResult = await finalizeAttendance({ dtWorkDate: strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation });
       setBlnFinalizeConfirmOpen(false);
       setObjFinalizeResult(objResult);
+      setBlnDayFinalized(true);
       await searchDaily();
     } catch (objError) {
       showToast(objError instanceof Error ? objError.message : t("finalize_failed", "Unable to finalize attendance for the selected date."), "error");
@@ -417,7 +448,7 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
   const blnCanView = ["view", "read", "list", "attendance_view"].some((strAction) => setManagementActions.has(strAction));
   const blnCanManage = ["manage", "add", "create", "edit", "update", "delete", "save", "attendance_manage"].some((strAction) => setManagementActions.has(strAction));
   const blnCanOverride = ["override", "attendance_correction"].some((strAction) => setManagementActions.has(strAction));
-  if (blnRightsLoading) return <Box className={styles.page}><MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={strView === "policy" ? t("breadcrumb_policies", "Attendance Policies") : t("breadcrumb_daily_attendance", "Daily Attendance")} /><MasterGridSkeleton strControlId={`attendance.${strView}.list.skeleton`} intColumns={strView === "policy" ? 7 : 9} /></Box>;
+  if (blnRightsLoading) return <Box className={styles.page}><MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={strView === "policy" ? t("breadcrumb_shifts", "Shifts") : t("breadcrumb_daily_attendance", "Daily Attendance")} /><MasterGridSkeleton strControlId={`attendance.${strView}.list.skeleton`} intColumns={strView === "policy" ? 6 : 8} /></Box>;
   if (!blnCanView) return <Alert severity="warning">{t("permission_denied", "Attendance Management access is not available for your user group. Sign in with an HR or Administrator account.")}</Alert>;
   const nodeActionLoader = <BlockingLoader blnOpen={blnActionWorking} strLabel={t("working", "Please wait...")} />;
   const blnReadOnly = !blnCanManage;
@@ -585,81 +616,102 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
     const nodeToast = <Snackbar data-control-id="attendance.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objCurrent) => ({ ...objCurrent, blnOpen: false }))}><Alert severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>;
     if (strPolicyWorkspace === "editor") return <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiInputBase-root": { minHeight: 48 }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
       {nodeActionLoader}
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={intPolicyID ? (blnPolicyViewMode ? t("view_policy_title", "View Attendance Policy") : t("edit_policy_title", "Edit Attendance Policy")) : t("add_policy_title", "Add Attendance Policy")} />
+      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={intPolicyID ? (blnPolicyViewMode ? t("view_shift_title", "View Shift") : t("edit_shift_title", "Edit Shift")) : t("add_shift_title", "Add Shift")} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
       <Box className={styles.tableCard} sx={{ minHeight: 0 }}><Box className={styles.tableHeaderActions} style={{ justifyContent: "flex-end" }}><Button data-control-id="attendance.policy.editor.back.button" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />} onClick={() => setStrPolicyWorkspace("list")}>{t("back", "Back")}</Button>{!blnPolicyViewMode ? <Button data-control-id="attendance.policy.editor.save.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnSaving || blnReadOnly} onClick={() => void handleSubmit(submitPolicy)()}>{t("save", "Save")}</Button> : null}</Box><Box sx={{ flex: "1 1 auto", minHeight: 0, overflowX: "hidden", overflowY: "auto", pr: 0.5, scrollbarGutter: "stable" }}>{nodePolicyForm}</Box></Box>{nodeToast}</Box>;
-    if (strPolicyWorkspace === "roster") return <>{nodeActionLoader}<AttendancePolicyRosterWorkspace t={t} lstDepartments={lstDepartments} blnReadOnly={blnReadOnly} onBack={() => setStrPolicyWorkspace("list")} showToast={showToast} />{nodeToast}</>;
+    if (strPolicyWorkspace === "roster") return <>{nodeActionLoader}<AttendancePolicyRosterWorkspace t={t} lstDepartments={lstDepartments} blnReadOnly={blnReadOnly} onBack={() => setStrPolicyWorkspace("list")} onOpenAssignment={() => void openAssignment(null)} showToast={showToast} />{nodeToast}</>;
     if (strPolicyWorkspace === "assignment") return <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiInputBase-root": { minHeight: 48 }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
       {nodeActionLoader}
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_policy_assignment", "Attendance Policy Assignment")} />
+      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_shift_assignment", "Shift Assignment")} />
+      <ShiftAssignmentTabs strActive="assignment" onChange={(strTab) => { if (strTab === "roster") setStrPolicyWorkspace("roster"); }} onManageShifts={() => setStrPolicyWorkspace("list")} t={t} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      <Box className={styles.controlsCard}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadAssignments())} sx={{ gridTemplateColumns: "minmax(220px,1fr) minmax(170px,.55fr) minmax(190px,.65fr) minmax(150px,.45fr) auto auto !important" }}><TextField data-control-id="attendance.assignment.search.input" value={strAssignmentSearch} onChange={(objEvent) => setStrAssignmentSearch(objEvent.target.value)} placeholder={t("search_employee", "Search Employee")} size="small" /><CommonSearchableSelect controlId="attendance.assignment.department.select" label={t("department", "Department")} value={intAssignmentDepartmentID} onChange={(intValue) => setIntAssignmentDepartmentID(intValue)} placeholder={t("all", "All")} options={lstDepartments.map(([intID, strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect controlId="attendance.assignment.current-policy.select" label={t("current_policy", "Current Policy")} value={intAssignmentCurrentPolicyID} onChange={(intValue) => setIntAssignmentCurrentPolicyID(intValue)} placeholder={t("all", "All")} options={lstAssignmentPolicies.map((objPolicy) => ({ intID: objPolicy.intID, strLabel: objPolicy.strPolicyName ?? "" }))} /><TextField data-control-id="attendance.assignment.status.select" select label={t("employee_status", "Employee Status")} value={strAssignmentStatus} onChange={(objEvent) => setStrAssignmentStatus(objEvent.target.value)} size="small">{["Active", "Inactive", "All"].map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{t(`employee_status_${strStatus.toLowerCase()}`, strStatus)}</MenuItem>)}</TextField><Button data-control-id="attendance.assignment.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void loadAssignments()}>{t("search", "Search")}</Button><Button data-control-id="attendance.assignment.back.button" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />} onClick={() => setStrPolicyWorkspace("list")}>{t("back", "Back")}</Button></Box></Box>
+      <Box className={styles.controlsCard}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadAssignments())} sx={{ gridTemplateColumns: "minmax(220px,1fr) minmax(170px,.55fr) minmax(190px,.65fr) minmax(150px,.45fr) auto !important" }}><TextField data-control-id="attendance.assignment.search.input" value={strAssignmentSearch} onChange={(objEvent) => setStrAssignmentSearch(objEvent.target.value)} placeholder={t("search_employee", "Search Employee")} size="small" /><CommonSearchableSelect controlId="attendance.assignment.department.select" label={t("department", "Department")} value={intAssignmentDepartmentID} onChange={(intValue) => setIntAssignmentDepartmentID(intValue)} placeholder={t("all", "All")} options={lstDepartments.map(([intID, strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect controlId="attendance.assignment.current-policy.select" label={t("current_policy", "Current Policy")} value={intAssignmentCurrentPolicyID} onChange={(intValue) => setIntAssignmentCurrentPolicyID(intValue)} placeholder={t("all", "All")} options={lstAssignmentPolicies.map((objPolicy) => ({ intID: objPolicy.intID, strLabel: objPolicy.strPolicyName ?? "" }))} /><TextField data-control-id="attendance.assignment.status.select" select label={t("employee_status", "Employee Status")} value={strAssignmentStatus} onChange={(objEvent) => setStrAssignmentStatus(objEvent.target.value)} size="small">{["Active", "Inactive", "All"].map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{t(`employee_status_${strStatus.toLowerCase()}`, strStatus)}</MenuItem>)}</TextField><Button data-control-id="attendance.assignment.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void loadAssignments()}>{t("search", "Search")}</Button></Box></Box>
       <Box className={styles.tableCard}><Box className={styles.tableHeaderActions}><CommonSearchableSelect controlId="attendance.assignment.policy.select" label={t("attendance_policy", "Attendance Policy")} value={intAssignmentPolicyID} onChange={(intValue) => setIntAssignmentPolicyID(intValue)} options={lstAssignmentPolicies.filter((objPolicy) => objPolicy.blnIsActive).map((objPolicy) => ({ intID: objPolicy.intID, strLabel: objPolicy.strPolicyName ?? "" }))} sx={{ flex: "0 1 300px", minWidth: 220, maxWidth: 340 }} /><TextField data-control-id="attendance.assignment.effective-from.input" type="date" label={t("effective_from", "Effective From")} InputLabelProps={{ shrink: true }} value={strAssignmentEffectiveFrom} onChange={(objEvent) => setStrAssignmentEffectiveFrom(objEvent.target.value)} size="small" sx={{ flex: "0 0 175px", minWidth: 175 }} /><TextField data-control-id="attendance.assignment.effective-to.input" type="date" label={t("effective_to_optional", "Effective To")} InputLabelProps={{ shrink: true }} value={strAssignmentEffectiveTo} onChange={(objEvent) => setStrAssignmentEffectiveTo(objEvent.target.value)} size="small" sx={{ flex: "0 0 175px", minWidth: 175 }} /><TextField data-control-id="attendance.assignment.reason.input" label={t("assignment_reason", "Assignment Reason")} value={strAssignmentReason} onChange={(objEvent) => setStrAssignmentReason(objEvent.target.value)} size="small" sx={{ flex: "1 1 200px", minWidth: 200 }} /><Button data-control-id="attendance.assignment.save.button" className={styles.primaryButton} startIcon={<GroupAddRoundedIcon />} disabled={blnReadOnly || blnSaving || lstSelectedEmployeeIDs.length === 0 || !intAssignmentPolicyID} onClick={() => void submitAssignment()}>{t("assign_employees", "Assign Employees")}</Button><Button data-control-id="attendance.assignment.history.button" className={styles.secondaryButton} startIcon={<HistoryRoundedIcon />} onClick={() => setBlnAssignmentHistoryOpen(true)}>{t("assignment_history", "Assignment History")}</Button></Box><Box className={styles.tableWrap}><Table size="small" className={styles.table} sx={{ minWidth: 1100 }}><TableHead><TableRow>{["Select","Employee Code","Employee Name","Department","Status","Current Policy","Current From","Current To"].map((strLabel, intIndex) => <TableCell key={strLabel}>{intIndex === 0 ? <Checkbox data-control-id="attendance.assignment.select-all.checkbox" checked={blnAllSelected} indeterminate={lstSelectedEmployeeIDs.length > 0 && !blnAllSelected} onChange={(objEvent) => setLstSelectedEmployeeIDs(objEvent.target.checked ? lstAssignmentEmployees.map((objEmployee) => objEmployee.intEmployeeID) : [])} /> : t(`table_${strLabel.toLowerCase().replaceAll(" ","_")}`, strLabel)}</TableCell>)}</TableRow></TableHead><TableBody>{lstAssignmentEmployees.map((objEmployee) => <TableRow key={objEmployee.intEmployeeID} hover><TableCell><Checkbox data-control-id={`attendance.assignment.employee.${objEmployee.intEmployeeID}.checkbox`} checked={lstSelectedEmployeeIDs.includes(objEmployee.intEmployeeID)} onChange={(objEvent) => setLstSelectedEmployeeIDs((lstCurrent) => objEvent.target.checked ? [...lstCurrent, objEmployee.intEmployeeID] : lstCurrent.filter((intID) => intID !== objEmployee.intEmployeeID))} /></TableCell><TableCell>{objEmployee.strEmployeeCode}</TableCell><TableCell>{objEmployee.strEmployeeName}</TableCell><TableCell>{objEmployee.strDepartmentName ?? ""}</TableCell><TableCell>{objEmployee.strEmployeeStatus}</TableCell><TableCell>{objEmployee.strCurrentPolicyName ?? t("company_default", "Company Default")}</TableCell><TableCell>{objEmployee.dtCurrentEffectiveFrom ?? ""}</TableCell><TableCell>{objEmployee.dtCurrentEffectiveTo ?? ""}</TableCell></TableRow>)}{!blnLoading && lstAssignmentEmployees.length === 0 ? <TableRow><TableCell colSpan={8} align="center">{t("no_assignment_employees", "No employees found.")}</TableCell></TableRow> : null}</TableBody></Table></Box>{blnLoading ? <Box sx={{ p: 3, textAlign: "center" }}><DottedLoader /></Box> : null}</Box><CommonMasterDialog blnOpen={blnAssignmentHistoryOpen} strTitle={t("assignment_history", "Assignment History")} nodeContent={nodeAssignmentHistoryContent} strSecondaryLabel={t("close", "Close")} onClose={() => setBlnAssignmentHistoryOpen(false)} blnHidePrimary maxWidth={false} paperSx={{ width: "calc(100vw - 120px)", maxWidth: "1440px", minWidth: { md: "1120px" }, height: "min(86vh, 860px)", borderRadius: "20px", overflow: "hidden" }} rootControlId="attendance.assignment.history.dialog" cancelButtonControlId="attendance.assignment.history.dialog.close.button" titleSx={{ px: 3, py: 2, fontWeight: 900, borderBottom: "1px solid #d9e6ef", backgroundColor: "#f8fbfe" }} contentSx={{ p: 0, overflow: "hidden", backgroundColor: "#fbfdff" }} />{nodeToast}</Box>;
     const lstPolicyRows = objPolicyList.lstItems.map((objPolicy) => ({
       id: objPolicy.intID,
       nameText: objPolicy.strPolicyName ?? "",
       name: (
-        <Link
-          component="button"
-          type="button"
-          underline="none"
-          className="app-master-first-column-link"
-          data-control-id={`attendance.policy.${objPolicy.intID}.name.button`}
-          onClick={(objEvent) => {
-            if (window.getSelection()?.toString()) { objEvent.stopPropagation(); return; }
-            void openPolicy(objPolicy.intID, blnReadOnly);
-          }}
-          sx={dicMasterNameLinkSx}
-        >
-          {objPolicy.strPolicyName}
-        </Link>
+        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
+          <Link
+            component="button"
+            type="button"
+            underline="none"
+            className="app-master-first-column-link"
+            data-control-id={`attendance.policy.${objPolicy.intID}.name.button`}
+            onClick={(objEvent) => {
+              if (window.getSelection()?.toString()) { objEvent.stopPropagation(); return; }
+              void openPolicy(objPolicy.intID, blnReadOnly);
+            }}
+            sx={dicMasterNameLinkSx}
+          >
+            {objPolicy.strPolicyName}
+          </Link>
+          {objPolicy.blnIsDefault ? <Chip size="small" label={t("default_badge", "Default")} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: "#e6f0ff", color: "#0b4fb3" }} /> : null}
+        </Box>
       ),
       code: objPolicy.strPolicyCode,
-      timing: objPolicy.strInTime && objPolicy.strOutTime ? `${objPolicy.strInTime.slice(0, 5)} - ${objPolicy.strOutTime.slice(0, 5)}${objPolicy.strOutTime <= objPolicy.strInTime ? ` (${t("overnight", "overnight")})` : ""}` : (objPolicy.strDescription ?? ""),
-      fullDay: objPolicy.decFullDayThresholdHours,
-      halfDay: objPolicy.decHalfDayThresholdHours,
-      effectiveFrom: objPolicy.dtEffectiveFrom,
-      isDefault: objPolicy.blnIsDefault ? t("yes", "Yes") : t("no", "No"),
+      timing: objPolicy.strInTime && objPolicy.strOutTime ? (
+        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
+          <span>{`${objPolicy.strInTime.slice(0, 5)} – ${objPolicy.strOutTime.slice(0, 5)}`}</span>
+          {objPolicy.strOutTime <= objPolicy.strInTime ? <Chip size="small" label={t("overnight_badge", "Overnight")} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: "#efeafd", color: "#4a2fa3" }} /> : null}
+        </Box>
+      ) : (objPolicy.strDescription ?? ""),
+      timingText: objPolicy.strInTime ?? "",
+      // Full-day / half-day thresholds shown together as one "Hours" column (e.g. 8h / 4h).
+      hours: `${objPolicy.decFullDayThresholdHours}h / ${objPolicy.decHalfDayThresholdHours}h`,
+      effectiveFrom: formatShiftDate(objPolicy.dtEffectiveFrom),
+      effectiveFromText: objPolicy.dtEffectiveFrom ?? "",
       statusText: objPolicy.blnIsActive ? "Active" : "Inactive",
       status: <MasterStatusPill blnActive={objPolicy.blnIsActive} strActiveLabel={t("active", "Active")} strInactiveLabel={t("inactive", "Inactive")} />,
     }));
+    // Warn when the only default shift is inactive: new joiners would otherwise get no shift at all.
+    const objDefaultInactiveShift = objPolicyList.lstItems.some((objPolicy) => objPolicy.blnIsDefault && objPolicy.blnIsActive)
+      ? undefined
+      : objPolicyList.lstItems.find((objPolicy) => objPolicy.blnIsDefault && !objPolicy.blnIsActive);
     const lstPolicyColumns: CommonTableColumn<(typeof lstPolicyRows)[number]>[] = [
-      { field: "name", headerName: t("table_policy_name", "Policy Name"), width: 190, sortAccessor: (row) => row.nameText },
-      { field: "code", headerName: t("table_code", "Code"), width: 120 },
-      { field: "timing", headerName: t("table_timing", "Timing"), width: 260 },
-      { field: "fullDay", headerName: t("table_full_day", "Full Day"), width: 100 },
-      { field: "halfDay", headerName: t("table_half_day", "Half Day"), width: 100 },
-      { field: "effectiveFrom", headerName: t("table_effective_from", "Effective From"), width: 140 },
-      { field: "isDefault", headerName: t("table_default", "Default"), width: 100 },
+      { field: "name", headerName: t("table_shift_name", "Shift Name"), width: 240, sortAccessor: (row) => row.nameText },
+      { field: "code", headerName: t("table_code", "Code"), width: 130 },
+      { field: "timing", headerName: t("table_timing", "Timing"), width: 240, sortAccessor: (row) => row.timingText },
+      { field: "hours", headerName: t("table_hours", "Full / Half Day"), width: 140 },
+      { field: "effectiveFrom", headerName: t("table_effective_from", "Effective From"), width: 140, sortAccessor: (row) => row.effectiveFromText },
       { field: "status", headerName: t("table_status", "Status"), filterable: false, width: 110, sortAccessor: (row) => row.statusText },
     ];
     return <Box className={styles.page} sx={{ position: "relative" }}>
       {nodeActionLoader}
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_policies", "Attendance Policies")} />
+      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_shifts", "Shifts")} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
+      {objDefaultInactiveShift ? (
+        <Alert
+          severity="warning"
+          data-control-id="attendance.policy.default-inactive.alert"
+          action={!blnReadOnly ? <Button color="inherit" size="small" onClick={() => void openPolicy(objDefaultInactiveShift.intID)}>{t("change_default", "Change default")}</Button> : undefined}
+        >
+          <strong>{objDefaultInactiveShift.strPolicyName}</strong> {t("default_shift_inactive", "is the default shift but it is inactive, so new joiners won't get a shift.")}
+        </Alert>
+      ) : null}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchPolicies())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "minmax(220px, 1.2fr) minmax(150px, 0.7fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}>
-          <TextField className="app-mui-text-field" data-control-id="attendance.policy.search.input" label={t("search_policy_label", "Policy Name / Code")} value={strPolicySearch} onChange={(objEvent) => setStrPolicySearch(objEvent.target.value)} placeholder={t("search_policy", "Search Code or Name")} size="small" InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} fullWidth />
+          <TextField className="app-mui-text-field" data-control-id="attendance.policy.search.input" label={t("search_shift_label", "Shift Name / Code")} value={strPolicySearch} onChange={(objEvent) => setStrPolicySearch(objEvent.target.value)} placeholder={t("search_shift", "Search Code or Name")} size="small" InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} fullWidth />
           <TextField className="app-mui-text-field" data-control-id="attendance.policy.status.select" select value={strPolicyStatus} onChange={(objEvent) => setStrPolicyStatus(objEvent.target.value)} label={t("status", "Status")} size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} fullWidth><MenuItem value="">{t("all", "All")}</MenuItem><MenuItem value="active">{t("active", "Active")}</MenuItem><MenuItem value="inactive">{t("inactive", "Inactive")}</MenuItem></TextField>
           <Box className={styles.searchActions}><Button data-control-id="attendance.policy.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchPolicies()}>{t("search", "Search")}</Button></Box>
           <Box className={styles.searchActions}><Button data-control-id="attendance.policy.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearPolicySearch()}>{t("clear", "Clear")}</Button></Box>
         </Box>
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        {blnLoading && objPolicyList.lstItems.length === 0 ? <MasterGridSkeleton strControlId="attendance.policy.list.skeleton" intColumns={8} /> : <CommonTable
+        {blnLoading && objPolicyList.lstItems.length === 0 ? <MasterGridSkeleton strControlId="attendance.policy.list.skeleton" intColumns={6} /> : <CommonTable
           columns={lstPolicyColumns}
           rows={lstPolicyRows}
           rowIdField="id"
           showPaginationSummary
           hideRowClickHint
-          minTableWidth={1000}
-          emptyMessage={t("no_policies", "No attendance policies found.")}
+          minTableWidth={900}
+          emptyMessage={t("no_shifts", "No shifts found.")}
           testIdPrefix="attendance.policy.list"
           onRowClick={(objRow) => void openPolicy(Number(objRow.id), blnReadOnly)}
           toolbarLeft={<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-            <Button data-control-id="attendance.policy.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} disabled={blnReadOnly} onClick={() => void openPolicy(null)}>{t("add_policy", "Add Policy")}</Button>
-            <Button data-control-id="attendance.policy.assign.button" className={styles.secondaryButton} startIcon={<GroupAddRoundedIcon />} disabled={blnReadOnly} onClick={() => void openAssignment(null)}>{t("assign_employees", "Assign Employees")}</Button>
-            <Button data-control-id="attendance.policy.roster.button" className={styles.secondaryButton} startIcon={<CalendarMonthRoundedIcon />} onClick={() => setStrPolicyWorkspace("roster")}>{t("policy_roster", "Roster")}</Button>
+            <Button data-control-id="attendance.policy.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} disabled={blnReadOnly} onClick={() => void openPolicy(null)}>{t("add_shift", "Add Shift")}</Button>
+            {/* Assign Employees and Roster now live together on the Shift Assignment screen (tabs). */}
+            <Button data-control-id="attendance.policy.assign.button" className={styles.secondaryButton} startIcon={<GroupAddRoundedIcon />} onClick={() => void openAssignment(null)}>{t("shift_assignment", "Shift Assignment")}</Button>
           </Box>}
           getRowSx={() => dicMasterRowSx}
           sx={{ p: 0, boxShadow: "none", background: "transparent" }}
@@ -682,8 +734,39 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
     }
   };
 
-  const lstDailyGridRows = lstEditableRows.map((objRow) => ({
+  // Summary cards double as filters: clicking one narrows the grid to that group.
+  const lstAttentionRows = lstEditableRows.filter((objRow) => getAttentionReason(objRow) !== null);
+  const dicKpiMatchers: Record<DailyKpiKey, (objRow: DailyAttendanceRow) => boolean> = {
+    all: () => true,
+    present: (objRow) => objRow.strStatus === "present",
+    half_day: (objRow) => objRow.strStatus === "half_day",
+    on_leave: (objRow) => objRow.strStatus === "on_leave" || objRow.strStatus === "lwp",
+    absent: (objRow) => objRow.strStatus === "absent",
+    off: (objRow) => objRow.strStatus === "weekly_off" || objRow.strStatus === "holiday",
+    attention: (objRow) => getAttentionReason(objRow) !== null,
+  };
+  const lstKpiCards: Array<{ strKey: DailyKpiKey; strLabel: string; strColor: string }> = [
+    { strKey: "all", strLabel: t("daily_summary_total_employees", "Total Employees"), strColor: "#1f4f8f" },
+    { strKey: "present", strLabel: t("daily_summary_present", "Present"), strColor: "#1b8a4b" },
+    { strKey: "half_day", strLabel: t("daily_summary_half_day", "Half Day"), strColor: "#c77d0a" },
+    { strKey: "on_leave", strLabel: t("daily_summary_leave", "Leave"), strColor: "#2b6fd6" },
+    { strKey: "absent", strLabel: t("daily_summary_absent", "Absent"), strColor: "#7b8794" },
+    { strKey: "off", strLabel: t("daily_summary_weekly_off_holiday", "Weekly Off / Holiday"), strColor: "#6a4fc9" },
+    { strKey: "attention", strLabel: t("daily_summary_attention", "Needs Attention"), strColor: "#c62828" },
+  ];
+  const lstVisibleRows = strKpiFilter === "all" ? lstEditableRows : lstEditableRows.filter(dicKpiMatchers[strKpiFilter]);
+  const blnGenerated = lstEditableRows.some((objRow) => objRow.intID != null);
+  // 1 = Generate, 2 = Review, 4 = every step done. Review is skipped to Finalize only by the user.
+  const intCurrentStep = !blnGenerated ? 1 : blnDayFinalized ? 4 : 2;
+
+  const lstDailyGridRows = lstVisibleRows.map((objRow) => ({
     intEmployeeID: objRow.intEmployeeID,
+    attention: (() => {
+      const objReason = getAttentionReason(objRow);
+      return objReason
+        ? <Typography variant="body2" sx={{ color: "#b45309", fontWeight: 600 }} data-control-id={`attendance.daily.${objRow.intEmployeeID}.attention.value`}>{`${t(objReason.strKey, objReason.strDefault)}${objReason.strSuffix ?? ""}`}</Typography>
+        : <Typography variant="body2" color="text.disabled">—</Typography>;
+    })(),
     employeeCode: objRow.strEmployeeCode,
     employeeName: objRow.strEmployeeName,
     department: objRow.strDepartmentName,
@@ -709,26 +792,68 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
     paidDay: <Chip size="small" data-control-id={`attendance.daily.${objRow.intEmployeeID}.paid.value`} label={objRow.blnIsPaid ? t("yes","Yes") : t("no","No")} title={t("paid_day_auto_hint","Derived automatically from status")} />,
     remarks: <Typography variant="body2" color={!isBlankRemark(objRow.strRemark) ? "text.primary" : "text.secondary"} data-control-id={`attendance.daily.${objRow.intEmployeeID}.remarks.value`}>{!isBlankRemark(objRow.strRemark) ? objRow.strRemark : (objRow.strLopReasonLabel || objRow.strRemark || "")}</Typography>,
   }));
-  const lstDailyColumns: CommonTableColumn<(typeof lstDailyGridRows)[number]>[] = [
+  // Core columns always show; the rest are opt-in through "Add columns" so the grid fits without side-scrolling.
+  const lstOptionalDailyColumns: MasterOptionalColumn<DailyOptionalColumnKey>[] = [
+    { strKey: "location", strLabel: t("table_location", "Location") },
+    { strKey: "lateMinutes", strLabel: t("table_late_minutes", "Late Minutes") },
+    { strKey: "arrivalStatus", strLabel: t("table_arrival_status", "Arrival Status") },
+    { strKey: "otHours", strLabel: t("table_ot_hours", "OT Hours") },
+    { strKey: "paidDay", strLabel: t("table_paid_day", "Paid Day") },
+    { strKey: "remarks", strLabel: t("table_remarks", "Remarks") },
+  ];
+  const lstAllDailyColumns: Array<CommonTableColumn<(typeof lstDailyGridRows)[number]> & { strOptionalKey?: DailyOptionalColumnKey }> = [
     { field: "employeeCode", headerName: t("table_employee_code", "Employee Code"), width: 130 },
-    { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 180 },
+    { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 190 },
     { field: "department", headerName: t("table_department", "Department"), width: 150 },
-    { field: "location", headerName: t("table_location", "Location"), width: 140 },
+    { field: "location", headerName: t("table_location", "Location"), width: 150, strOptionalKey: "location" },
     { field: "status", headerName: t("table_status", "Status"), sortable: false, width: 110 },
     { field: "firstIn", headerName: t("table_first_in", "First In"), width: 100 },
     { field: "lastOut", headerName: t("table_last_out", "Last Out"), width: 100 },
     { field: "workedHours", headerName: t("table_worked_hours", "Worked Hours"), width: 120 },
-    { field: "lateMinutes", headerName: t("table_late_minutes", "Late Minutes"), width: 120 },
-    { field: "arrivalStatus", headerName: t("table_arrival_status", "Arrival Status"), sortable: false, width: 160 },
-    { field: "otHours", headerName: t("table_ot_hours", "OT Hours"), width: 100 },
-    { field: "paidDay", headerName: t("table_paid_day", "Paid Day"), width: 100 },
-    { field: "remarks", headerName: t("table_remarks", "Remarks"), width: 180 },
+    { field: "lateMinutes", headerName: t("table_late_minutes", "Late Minutes"), width: 120, strOptionalKey: "lateMinutes" },
+    { field: "arrivalStatus", headerName: t("table_arrival_status", "Arrival Status"), sortable: false, width: 160, strOptionalKey: "arrivalStatus" },
+    { field: "otHours", headerName: t("table_ot_hours", "OT Hours"), width: 100, strOptionalKey: "otHours" },
+    { field: "paidDay", headerName: t("table_paid_day", "Paid Day"), width: 100, strOptionalKey: "paidDay" },
+    { field: "attention", headerName: t("table_needs_attention", "Needs Attention"), sortable: false, filterable: false, width: 170 },
+    { field: "remarks", headerName: t("table_remarks", "Remarks"), width: 180, strOptionalKey: "remarks" },
   ];
+  const lstDailyColumns: CommonTableColumn<(typeof lstDailyGridRows)[number]>[] = lstAllDailyColumns
+    .filter((objColumn) => !objColumn.strOptionalKey || lstVisibleDailyColumns.includes(objColumn.strOptionalKey))
+    .map(({ strOptionalKey: _strOptionalKey, ...objColumn }) => objColumn);
+
+  const dicStepSubtitles = [
+    blnGenerated ? t("step_generate_done", `${lstEditableRows.length} records`) : t("step_generate_pending", "Create the day's records"),
+    lstAttentionRows.length > 0 ? t("step_review_open", `${lstAttentionRows.length} need attention`) : t("step_review_clear", "Nothing pending"),
+    t("step_finalize_hint", "Locks the day for payroll"),
+  ];
+  const lstSteps = [t("step_generate", "Generate"), t("step_review", "Review"), t("step_finalize", "Finalize")];
+  const nodeDailyStepper = (
+    <Box data-control-id="attendance.daily.stepper" sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+      {lstSteps.map((strStepLabel, intIndex) => {
+        const intStepNumber = intIndex + 1;
+        const blnDone = intCurrentStep > intStepNumber;
+        const blnCurrent = intCurrentStep === intStepNumber;
+        return (
+          <Box key={strStepLabel} sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, flex: intIndex < lstSteps.length - 1 ? "1 1 auto" : "0 1 auto" }}>
+            <Box sx={{ width: 28, height: 28, flex: "0 0 28px", borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, border: "2px solid", borderColor: blnDone ? "#1b8a4b" : blnCurrent ? "#0b4fb3" : "#c3cfdc", bgcolor: blnDone ? "#1b8a4b" : blnCurrent ? "#0b4fb3" : "#fff", color: blnDone || blnCurrent ? "#fff" : "#64748b" }}>
+              {blnDone ? <CheckRoundedIcon sx={{ fontSize: 16 }} /> : intStepNumber}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 800, fontSize: 13.5, lineHeight: 1.2, color: blnDone ? "#1b6b3c" : blnCurrent ? "#0b3f8f" : "#475569" }}>{strStepLabel}</Typography>
+              <Typography noWrap sx={{ fontSize: 12, color: "text.secondary", lineHeight: 1.2 }}>{dicStepSubtitles[intIndex]}</Typography>
+            </Box>
+            {intIndex < lstSteps.length - 1 ? <Box sx={{ flex: "1 1 24px", minWidth: 16, height: 2, bgcolor: blnDone ? "#1b8a4b" : "#d5deea", borderRadius: 1 }} /> : null}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+  // Only the button for the current step is primary; the other stays available but quiet.
   const nodeDailyAttendanceActions = (
-    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-      {blnCanManage ? <Button data-control-id="attendance.daily.fill-month.button" className={styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
-      <Button data-control-id="attendance.daily.finalize.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnReadOnly || blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{t("finalize_attendance","Finalize Attendance")}</Button>
-    </Stack>
+    <>
+      {blnCanManage ? <Button data-control-id="attendance.daily.fill-month.button" className={intCurrentStep === 1 ? styles.primaryButton : styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
+      <Button data-control-id="attendance.daily.finalize.button" className={intCurrentStep === 2 ? styles.primaryButton : styles.secondaryButton} startIcon={<SaveRoundedIcon />} disabled={blnReadOnly || blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{lstAttentionRows.length > 0 && intCurrentStep === 2 ? t("finalize_with_open", `Finalize with ${lstAttentionRows.length} open`) : t("finalize_attendance","Finalize Attendance")}</Button>
+    </>
   );
 
   return <Box className={styles.page} sx={{ position: "relative" }}>
@@ -737,34 +862,43 @@ export default function AttendancePocPanel({ strView }: AttendancePocPanelProps)
     {strError ? <Alert severity="error">{strError}</Alert> : null}
     <>
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchDaily())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "165px minmax(170px,.65fr) minmax(170px,.65fr) minmax(220px,1fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}><TextField className="app-mui-text-field" data-control-id="attendance.daily.date.input" type="date" size="small" InputLabelProps={{ shrink: true }} label={t("date","Date")} value={strDate} onChange={(objEvent) => setStrDate(objEvent.target.value)} fullWidth /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.department.select" label={t("department","Department")} value={intDepartment} onChange={(intValue) => setIntDepartment(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstDepartments.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.location.select" label={t("location","Location")} value={intLocation} onChange={(intValue) => setIntLocation(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstLocations.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><TextField className="app-mui-text-field" data-control-id="attendance.daily.employee-search.input" label={t("employee_search_label","Employee")} placeholder={t("employee_search","Employee Code or Name")} size="small" InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} value={strEmployeeSearch} onChange={(objEvent) => setStrEmployeeSearch(objEvent.target.value)} fullWidth /><Box className={styles.searchActions}><Button data-control-id="attendance.daily.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchDaily()}>{t("search","Search")}</Button></Box><Box className={styles.searchActions}><Button data-control-id="attendance.daily.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearDailySearch()}>{t("clear","Clear")}</Button></Box></Box>
-        <Box sx={{ mt: 1.25 }}>
-          <AttendanceImportPanel
-            blnCanManage={blnCanManage}
-            onImported={(strLatestDate) => {
-              if (strLatestDate && strLatestDate !== strDate) setStrDate(strLatestDate);
-              else void searchDaily();
-            }}
-          />
-        </Box>
-        <Stack direction={{ xs: "column", lg: "row" }} spacing={1.5} alignItems={{ xs: "stretch", lg: "flex-end" }} justifyContent="space-between" sx={{ mt: 1, px: 0.5 }}>
-          <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-            {([
-              ["total_employees", "Total Employees", lstEditableRows.length],
-              ["present", "Present", lstEditableRows.filter((objRow) => objRow.strStatus === "present").length],
-              ["half_day", "Half Day", lstEditableRows.filter((objRow) => objRow.strStatus === "half_day").length],
-              ["leave", "Leave", lstEditableRows.filter((objRow) => objRow.strStatus === "on_leave" || objRow.strStatus === "lwp").length],
-              ["absent", "Absent", lstEditableRows.filter((objRow) => objRow.strStatus === "absent").length],
-              ["weekly_off_holiday", "Weekly Off / Holiday", lstEditableRows.filter((objRow) => objRow.strStatus === "weekly_off" || objRow.strStatus === "holiday").length],
-            ] as const).map(([strKey, strLabel, intCount]) => (
-              <Box key={strKey} sx={{ textAlign: "center", minWidth: 84 }}>
-                <Typography variant="body1" fontWeight={900} lineHeight={1.2}>{intCount}</Typography>
-                <Typography variant="caption" color="text.secondary">{t(`daily_summary_${strKey}`, strLabel)}</Typography>
-              </Box>
-            ))}
-          </Stack>
-        </Stack>
       </Box>
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{blnLoading ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={9} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarLeft={nodeDailyAttendanceActions} showPaginationSummary minTableWidth={1650} emptyMessage={t("load_daily_prompt","Select filters and load employees for the date.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowDoubleClick={blnCanOverride ? (objRow) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) { openOverrideDialog(objSourceRow); } } : undefined} />}</Box>
+      {/* Process row: Generate -> Review -> Finalize stepper, the Import menu and the step actions. */}
+      <Box className={styles.controlsCard} sx={{ p: "12px 16px !important", borderRadius: "10px !important", boxShadow: "none" }} data-control-id="attendance.daily.process">
+        <AttendanceImportPanel
+          blnCanManage={blnCanManage}
+          nodeRowStart={nodeDailyStepper}
+          nodeRowEnd={nodeDailyAttendanceActions}
+          onImported={(strLatestDate) => {
+            if (strLatestDate && strLatestDate !== strDate) setStrDate(strLatestDate);
+            else void searchDaily();
+          }}
+        />
+      </Box>
+      <Box data-control-id="attendance.daily.summary" sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))", xl: "repeat(7, minmax(0, 1fr))" } }}>
+        {lstKpiCards.map((objCard) => {
+          const blnSelected = strKpiFilter === objCard.strKey;
+          const intCount = lstEditableRows.filter(dicKpiMatchers[objCard.strKey]).length;
+          return (
+            <Box
+              key={objCard.strKey}
+              component="button"
+              type="button"
+              aria-pressed={blnSelected}
+              data-control-id={`attendance.daily.summary.${objCard.strKey}.card`}
+              onClick={() => setStrKpiFilter(blnSelected ? "all" : objCard.strKey)}
+              sx={{ textAlign: "left", cursor: "pointer", font: "inherit", p: "10px 14px", borderRadius: "10px", border: "1px solid", borderColor: blnSelected ? "#0b4fb3" : "#d9e3ee", boxShadow: blnSelected ? "0 0 0 2px rgba(11,79,179,.15)" : "none", bgcolor: "#fff", transition: "border-color .15s, box-shadow .15s", "&:hover": { borderColor: "#7aa7e0" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 2 } }}
+            >
+              <Typography sx={{ fontWeight: 900, fontSize: 22, lineHeight: 1.15, color: "#102a43" }}>{intCount}</Typography>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.25 }}>
+                <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: objCard.strColor, flex: "0 0 8px" }} />
+                <Typography noWrap sx={{ fontSize: 12.5, color: "text.secondary" }}>{objCard.strLabel}</Typography>
+              </Box>
+            </Box>
+          );
+        })}
+      </Box>
+      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{blnLoading ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={8} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="attendance.daily.list" lstColumns={lstOptionalDailyColumns} lstVisibleKeys={lstVisibleDailyColumns} onChange={setLstVisibleDailyColumns} strButtonLabel={t("add_columns", "Add columns")} />} showPaginationSummary minTableWidth={1100} emptyMessage={strKpiFilter === "all" ? t("load_daily_prompt","Select filters and load employees for the date.") : t("daily_filter_empty", "No employees in this group. Click the card again to clear the filter.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowDoubleClick={blnCanOverride ? (objRow) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) { openOverrideDialog(objSourceRow); } } : undefined} />}</Box>
     </>
     <CommonMasterDialog blnOpen={blnFillDialogOpen} strTitle={t("generate_attendance_title","Generate Attendance for a Date Range")} nodeContent={nodeFillDialogContent} strSecondaryLabel={t("cancel","Cancel")} onClose={() => setBlnFillDialogOpen(false)} strPrimaryLabel={t("generate_attendance_submit","Generate")} onPrimaryAction={() => void submitFillRange()} blnPrimaryDisabled={blnFillSubmitting || !intFillEmployeeID || !strFillStatus} maxWidth="sm" rootControlId="attendance.daily.fill-month.dialog" cancelButtonControlId="attendance.daily.fill-month.dialog.cancel.button" primaryButtonControlId="attendance.daily.fill-month.dialog.submit.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
     <CommonMasterDialog blnOpen={objOverrideRow !== null} strTitle={t("override_dialog_title", `Edit / Override Attendance${objOverrideRow ? ` — ${objOverrideRow.strEmployeeName}` : ""}`)} nodeContent={

@@ -1,6 +1,5 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
@@ -31,7 +30,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import styles from "@/components/master/MasterScreen.module.css";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
 import { onSearchEnter, MasterBreadcrumbs } from "@/components/master/MasterListUi";
+import ShiftAssignmentTabs from "@/features/attendance/components/ShiftAssignmentTabs";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
 import type {
   AttendancePolicy,
@@ -71,17 +72,38 @@ function shiftAnchor(strAnchor: string, objConfig: PolicyRosterConfig, intDirect
 }
 
 function formatTime(strTime: string | null | undefined) { return strTime ? strTime.slice(0, 5) : ""; }
+
+// Colour family per shift so the roster reads at a glance: blue = morning, green = general/office,
+// amber = afternoon, purple = night / overnight. Unassigned (company default) stays neutral.
+const dicShiftTones = {
+  morning: { bg: "#eaf3fe", border: "#b9d6fb", fg: "#1d4f91" },
+  office: { bg: "#e6f6ee", border: "#b5e3cb", fg: "#16643f" },
+  afternoon: { bg: "#fff4e0", border: "#f6d9a0", fg: "#8a5300" },
+  night: { bg: "#efeafd", border: "#d2c7f5", fg: "#4a2fa3" },
+  none: { bg: "#fff", border: "#cbd5e1", fg: "#0f172a" },
+} as const;
+function shiftTone(objPolicy: AttendancePolicy | undefined) {
+  if (!objPolicy?.strInTime || !objPolicy.strOutTime) return dicShiftTones.none;
+  const strIn = formatTime(objPolicy.strInTime);
+  if (formatTime(objPolicy.strOutTime) <= strIn || strIn >= "20:00") return dicShiftTones.night;
+  if (strIn < "09:00") return dicShiftTones.morning;
+  if (strIn < "11:00") return dicShiftTones.office;
+  return dicShiftTones.afternoon;
+}
 function formatDate(strIso: string | null | undefined) { if (!strIso) return ""; const dtValue = fromIso(strIso.slice(0, 10)); return `${pad(dtValue.getDate())} ${lstMonthShort[dtValue.getMonth()]} ${dtValue.getFullYear()}`; }
 
 type RosterProps = {
   t: (strKey: string, strDefault: string) => string;
   lstDepartments: [number, string][];
   blnReadOnly: boolean;
+  /** Back to the Shifts list. */
   onBack: () => void;
+  /** Switch to the Assign tab. */
+  onOpenAssignment: () => void;
   showToast: (strMessage: string, strSeverity: "success" | "error") => void;
 };
 
-export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, blnReadOnly, onBack, showToast }: RosterProps) {
+export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, blnReadOnly, onBack, onOpenAssignment, showToast }: RosterProps) {
   const [objConfig, setObjConfig] = useState<PolicyRosterConfig>(objDefaultConfig);
   const [blnConfigLoaded, setBlnConfigLoaded] = useState(false);
   const [strAnchor, setStrAnchor] = useState(() => toIso(new Date()));
@@ -236,22 +258,26 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
     <option key="clear" value={STR_CLEAR}>{t("roster_company_default", "— (Company default)")}</option>,
     ...lstPolicies.filter((objPolicy) => objPolicy.blnIsActive).map((objPolicy) => <option key={objPolicy.intID} value={String(objPolicy.intID)}>{objPolicy.strPolicyName || objPolicy.strPolicyCode}</option>),
   ];
-  const sxSelect = (blnEdited: boolean) => ({
-    width: "100%", minWidth: 112, padding: "5px 4px", borderRadius: 6, fontSize: 12.5,
-    border: `1px solid ${blnEdited ? "#f59e0b" : "#cbd5e1"}`, background: blnEdited ? "#fffbeb" : "#fff", color: "#0f172a",
-  });
+  const sxSelect = (blnEdited: boolean, objPolicy?: AttendancePolicy) => {
+    const objTone = shiftTone(objPolicy);
+    return {
+      width: "100%", minWidth: 112, padding: "6px 4px", borderRadius: "8px", fontSize: 12.5, fontWeight: objPolicy ? 700 : 500,
+      border: `1px solid ${blnEdited ? "#f59e0b" : objTone.border}`, background: blnEdited ? "#fffbeb" : objTone.bg, color: objTone.fg,
+      boxShadow: blnEdited ? "0 0 0 2px rgba(245,158,11,.25)" : "none",
+    };
+  };
 
   return (
     <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_policy_roster", "Attendance Policy Roster")} />
+      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_shift_assignment", "Shift Assignment")} />
+      <ShiftAssignmentTabs strActive="roster" onChange={(strTab) => { if (strTab === "assignment") onOpenAssignment(); }} onManageShifts={onBack} t={t} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
       <Box className={styles.controlsCard}>
-        <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadGrid())} sx={{ gridTemplateColumns: "minmax(220px,1fr) minmax(190px,.6fr) auto auto auto !important" }}>
+        <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadGrid())} sx={{ gridTemplateColumns: "minmax(220px,1fr) minmax(190px,.6fr) auto auto !important" }}>
           <TextField data-control-id="attendance.roster.search.input" value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_employee", "Search Employee")} size="small" />
           <CommonSearchableSelect controlId="attendance.roster.department.select" label={t("department", "Department")} value={intDepartmentID} onChange={(intValue) => setIntDepartmentID(intValue)} placeholder={t("all", "All")} options={lstDepartments.map(([intID, strName]) => ({ intID, strLabel: strName }))} />
           <Button data-control-id="attendance.roster.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void loadGrid()}>{t("search", "Search")}</Button>
           <Button data-control-id="attendance.roster.settings.button" className={styles.secondaryButton} startIcon={<SettingsRoundedIcon />} disabled={blnReadOnly} onClick={() => { setObjConfigDraft(objConfig); setBlnConfigOpen(true); }}>{t("roster_settings", "Roster Settings")}</Button>
-          <Button data-control-id="attendance.roster.back.button" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />} onClick={onBack}>{t("back", "Back")}</Button>
         </Box>
       </Box>
       <Box className={styles.tableCard}>
@@ -301,7 +327,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
                     return (
                       <TableCell key={strDate} align="center" sx={{ p: "4px" }}>
                         <Tooltip title={objPolicy ? `${formatTime(objPolicy.strInTime)} - ${formatTime(objPolicy.strOutTime)}` : t("roster_company_default_hint", "Company default policy applies")} placement="top">
-                          <Box component="select" data-control-id={`attendance.roster.cell.${objEmployee.intEmployeeID}.${strDate}`} value={intValue === null ? STR_CLEAR : String(intValue)} disabled={blnReadOnly} onChange={(objEvent: React.ChangeEvent<HTMLSelectElement>) => setCell(objEmployee, strDate, objEvent.target.value === STR_CLEAR ? null : Number(objEvent.target.value))} sx={sxSelect(blnEdited)}>
+                          <Box component="select" data-control-id={`attendance.roster.cell.${objEmployee.intEmployeeID}.${strDate}`} value={intValue === null ? STR_CLEAR : String(intValue)} disabled={blnReadOnly} onChange={(objEvent: React.ChangeEvent<HTMLSelectElement>) => setCell(objEmployee, strDate, objEvent.target.value === STR_CLEAR ? null : Number(objEvent.target.value))} sx={sxSelect(blnEdited, objPolicy)}>
                             {intValue !== null && (!objPolicy || !objPolicy.blnIsActive) ? <option value={String(intValue)}>{objPolicy ? `${objPolicy.strPolicyName || objPolicy.strPolicyCode} (${t("inactive", "Inactive")})` : `#${intValue}`}</option> : null}
                             {nodePolicyOptions}
                           </Box>
@@ -321,7 +347,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
             </TableBody>
           </Table>
         </Box>
-        {blnLoading ? <Box sx={{ p: 2, textAlign: "center", color: "text.secondary" }}>{t("loading", "Loading...")}</Box> : null}
+        {blnLoading ? <Box sx={{ p: 3, textAlign: "center" }}><DottedLoader /></Box> : null}
       </Box>
 
       <Dialog open={blnConfigOpen} onClose={() => setBlnConfigOpen(false)} maxWidth="xs" fullWidth>
