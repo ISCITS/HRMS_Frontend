@@ -4,14 +4,13 @@ import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataC
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Box, Breadcrumbs, Button, Checkbox, MenuItem, Stack, TextField, Typography } from "@mui/material";
-import { type InputHTMLAttributes, type ReactNode, useMemo, useState } from "react";
+import { Box, Button, MenuItem, TextField } from "@mui/material";
+import { useMemo, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
+import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import type { StatutoryReportCode, StatutoryReportRow } from "@/features/payroll/types";
 import { ReportMoreFilters, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
@@ -208,7 +207,6 @@ export default function StatutoryReportPage() {
   const [strError, setStrError] = useState("");
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [setSelectedRowIDs, setSetSelectedRowIDs] = useState<Set<number>>(new Set());
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
@@ -220,7 +218,6 @@ export default function StatutoryReportPage() {
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
       setLstRows([]);
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(false);
       return;
     }
@@ -230,7 +227,6 @@ export default function StatutoryReportPage() {
     try {
       // Remembers the figures' version so a later reprocess shows the Refresh notice.
       setLstRows(await objPayrollFreshness.trackLoad(() => payrollReportService.getStatutoryReportRows(objFilters), objFilters.strPayrollMonth, () => loadRows(objFilters)));
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(true);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load statutory report.");
@@ -260,18 +256,7 @@ export default function StatutoryReportPage() {
     decTotalEmployer: dicAccumulator.decTotalEmployer + dicRow.decTotalEmployer,
     decGrandTotal: dicAccumulator.decGrandTotal + dicRow.decGrandTotal,
   }), { decPfEmployee: 0, decPfEmployer: 0, decEsiEmployee: 0, decEsiEmployer: 0, decPtEmployee: 0, decLwfEmployee: 0, decGratuityEmployer: 0, decTotalEmployee: 0, decTotalEmployer: 0, decGrandTotal: 0 }), [lstSummaryRows]);
-  const lstExportRows = setSelectedRowIDs.size > 0 ? lstFilteredRows.filter((dicRow) => setSelectedRowIDs.has(dicRow.intID)) : lstFilteredRows;
-  const blnAllFilteredSelected = lstFilteredRows.length > 0 && lstFilteredRows.every((dicRow) => setSelectedRowIDs.has(dicRow.intID));
-  const blnSomeFilteredSelected = lstFilteredRows.some((dicRow) => setSelectedRowIDs.has(dicRow.intID));
   const dicReportMeta = getReportMeta(dicSearchApplied.strStatutoryCode);
-
-  function toggleFilteredRows(blnChecked: boolean) {
-    setSetSelectedRowIDs((setPrevious) => {
-      const setNext = new Set(setPrevious);
-      lstFilteredRows.forEach((dicRow) => blnChecked ? setNext.add(dicRow.intID) : setNext.delete(dicRow.intID));
-      return setNext;
-    });
-  }
 
   function applyFilters(dicFilters: SearchForm) {
     setDicSearchDraft(dicFilters);
@@ -288,6 +273,7 @@ export default function StatutoryReportPage() {
     setDicSearchApplied(dicEmptySearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
+    setStrError("");
     loadRows(dicEmptySearch).catch(() => undefined);
   }
 
@@ -299,24 +285,6 @@ export default function StatutoryReportPage() {
     () =>
       lstFilteredRows.map((dicRow) => ({
         intID: dicRow.intID,
-        select: (
-          <Checkbox
-            size="small"
-            checked={setSelectedRowIDs.has(dicRow.intID)}
-            onChange={(objEvent) =>
-              setSetSelectedRowIDs((setPrevious) => {
-                const setNext = new Set(setPrevious);
-                if (objEvent.target.checked) {
-                  setNext.add(dicRow.intID);
-                } else {
-                  setNext.delete(dicRow.intID);
-                }
-                return setNext;
-              })
-            }
-            inputProps={{ "controlId": "reports.statutory.row.select.checkbox", "data-row-key": dicRow.intID } as InputHTMLAttributes<HTMLInputElement>}
-          />
-        ),
         strPayrollPeriod: formatMonth(dicRow.dtPayrollMonth),
         strPayrollPeriodSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
         strEmployeeCode: dicRow.strEmployeeCode,
@@ -339,44 +307,26 @@ export default function StatutoryReportPage() {
         strCalculationMode: dicRow.strCalculationMode || "-",
         strStatus: dicRow.strStatus,
       })),
-    [lstFilteredRows, setSelectedRowIDs],
+    [lstFilteredRows],
   );
 
-  const lstDetailTableColumns = useMemo<CommonTableColumn<(typeof lstDetailTableRows)[number]>[]>(
-    () => [
-      {
-        field: "select",
-        headerName: (
-          <Checkbox
-            size="small"
-            checked={blnAllFilteredSelected}
-            indeterminate={!blnAllFilteredSelected && blnSomeFilteredSelected}
-            onChange={(objEvent) => toggleFilteredRows(objEvent.target.checked)}
-            inputProps={{ "controlId": "reports.statutory.select-all.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
-            disabled={lstFilteredRows.length === 0}
-          />
-        ),
-        sortable: false,
-        filterable: false,
-        exportable: false,
-        width: 56,
-      },
-      { field: "strEmployeeName", headerName: "Employee Name", width: 220 },
-      { field: "strEmployeeCode", headerName: "Employee Code", width: 140 },
-      { field: "strPayrollPeriod", headerName: "Payroll Period", width: 140, sortAccessor: (dicRow) => dicRow.strPayrollPeriodSortValue },
-      { field: "strStatutoryName", headerName: "Statutory", width: 170 },
-      { field: "decBasisAmount", headerName: "Basis", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decBasisAmountSortValue },
-      { field: "decEmployeeRatePercent", headerName: "Employee Rate", width: 130, align: "right", sortAccessor: (dicRow) => dicRow.decEmployeeRatePercentSortValue },
-      { field: "decEmployerRatePercent", headerName: "Employer Rate", width: 130, align: "right", sortAccessor: (dicRow) => dicRow.decEmployerRatePercentSortValue },
-      { field: "decEmployeeAmount", headerName: "Employee Amount", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decEmployeeAmountSortValue },
-      { field: "decEmployerAmount", headerName: "Employer Amount", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decEmployerAmountSortValue },
-      { field: "decTotalAmount", headerName: "Total", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decTotalAmountSortValue },
-      { field: "decCeilingAmount", headerName: "Ceiling", width: 130, align: "right", sortAccessor: (dicRow) => dicRow.decCeilingAmountSortValue },
-      { field: "strCalculationMode", headerName: "Mode", width: 140 },
-      { field: "strStatus", headerName: "Status", width: 120 },
-    ],
-    [blnAllFilteredSelected, blnSomeFilteredSelected, lstDetailTableRows, lstFilteredRows.length],
-  );
+  const lstDetailColumnGroups = ["Employee Information", "Contributions", "Calculation"];
+  const columnDetail = registerColumnsFor<(typeof lstDetailTableRows)[number]>();
+  const lstDetailTableColumns: RegisterViewerColumn<(typeof lstDetailTableRows)[number]>[] = [
+    columnDetail("Employee Information", "strEmployeeName", "Employee Name", 220),
+    columnDetail("Employee Information", "strEmployeeCode", "Employee Code", 140),
+    columnDetail("Employee Information", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    columnDetail("Contributions", "strStatutoryName", "Statutory", 170),
+    columnDetail("Contributions", "decBasisAmount", "Basis", 140, { fnSort: (row) => row.decBasisAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decBasis) }),
+    columnDetail("Contributions", "decEmployeeRatePercent", "Employee Rate", 130, { fnSort: (row) => row.decEmployeeRatePercentSortValue, strAlign: "right" }),
+    columnDetail("Contributions", "decEmployerRatePercent", "Employer Rate", 130, { fnSort: (row) => row.decEmployerRatePercentSortValue, strAlign: "right" }),
+    columnDetail("Contributions", "decEmployeeAmount", "Employee Amount", 150, { fnSort: (row) => row.decEmployeeAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployee) }),
+    columnDetail("Contributions", "decEmployerAmount", "Employer Amount", 150, { fnSort: (row) => row.decEmployerAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployer) }),
+    columnDetail("Contributions", "decTotalAmount", "Total", 140, { fnSort: (row) => row.decTotalAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decTotal) }),
+    columnDetail("Contributions", "decCeilingAmount", "Ceiling", 130, { fnSort: (row) => row.decCeilingAmountSortValue, strAlign: "right" }),
+    columnDetail("Calculation", "strCalculationMode", "Mode", 140),
+    columnDetail("Calculation", "strStatus", "Status", 120),
+  ];
 
   const lstSummaryTableRows = useMemo(
     () =>
@@ -411,143 +361,107 @@ export default function StatutoryReportPage() {
     [lstSummaryRows],
   );
 
-  const lstSummaryTableColumns = useMemo<CommonTableColumn<(typeof lstSummaryTableRows)[number]>[]>(
-    () => [
-      { field: "strEmployeeName", headerName: "Employee Name", width: 220 },
-      { field: "strEmployeeCode", headerName: "Employee Code", width: 140 },
-      { field: "strPayrollPeriod", headerName: "Payroll Period", width: 140, sortAccessor: (dicRow) => dicRow.strPayrollPeriodSortValue },
-      { field: "decPfEmployee", headerName: "PF Employee", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decPfEmployeeSortValue },
-      { field: "decPfEmployer", headerName: "PF Employer", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decPfEmployerSortValue },
-      { field: "decEsiEmployee", headerName: "ESI Employee", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decEsiEmployeeSortValue },
-      { field: "decEsiEmployer", headerName: "ESI Employer", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decEsiEmployerSortValue },
-      { field: "decPtEmployee", headerName: "PT", width: 110, align: "right", sortAccessor: (dicRow) => dicRow.decPtEmployeeSortValue },
-      { field: "decLwfEmployee", headerName: "LWF", width: 110, align: "right", sortAccessor: (dicRow) => dicRow.decLwfEmployeeSortValue },
-      { field: "decGratuityEmployer", headerName: "Gratuity Employer", width: 170, align: "right", sortAccessor: (dicRow) => dicRow.decGratuityEmployerSortValue },
-      { field: "decTotalEmployee", headerName: "Total Employee", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decTotalEmployeeSortValue },
-      { field: "decTotalEmployer", headerName: "Total Employer", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decTotalEmployerSortValue },
-      { field: "decGrandTotal", headerName: "Grand Total", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decGrandTotalSortValue },
-      { field: "strStatus", headerName: "Status", width: 120 },
-    ],
-    [lstSummaryTableRows],
-  );
+  const lstSummaryColumnGroups = ["Employee Information", "PF and ESI", "Other Contributions", "Summary"];
+  const columnSummary = registerColumnsFor<(typeof lstSummaryTableRows)[number]>();
+  const lstSummaryTableColumns: RegisterViewerColumn<(typeof lstSummaryTableRows)[number]>[] = [
+    columnSummary("Employee Information", "strEmployeeName", "Employee Name", 220),
+    columnSummary("Employee Information", "strEmployeeCode", "Employee Code", 140),
+    columnSummary("Employee Information", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    columnSummary("PF and ESI", "decPfEmployee", "PF Employee", 140, { fnSort: (row) => row.decPfEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decPfEmployee) }),
+    columnSummary("PF and ESI", "decPfEmployer", "PF Employer", 140, { fnSort: (row) => row.decPfEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decPfEmployer) }),
+    columnSummary("PF and ESI", "decEsiEmployee", "ESI Employee", 140, { fnSort: (row) => row.decEsiEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decEsiEmployee) }),
+    columnSummary("PF and ESI", "decEsiEmployer", "ESI Employer", 140, { fnSort: (row) => row.decEsiEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decEsiEmployer) }),
+    columnSummary("Other Contributions", "decPtEmployee", "PT", 110, { fnSort: (row) => row.decPtEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decPtEmployee) }),
+    columnSummary("Other Contributions", "decLwfEmployee", "LWF", 110, { fnSort: (row) => row.decLwfEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decLwfEmployee) }),
+    columnSummary("Other Contributions", "decGratuityEmployer", "Gratuity Employer", 170, { fnSort: (row) => row.decGratuityEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decGratuityEmployer) }),
+    columnSummary("Summary", "decTotalEmployee", "Total Employee", 150, { fnSort: (row) => row.decTotalEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decTotalEmployee) }),
+    columnSummary("Summary", "decTotalEmployer", "Total Employer", 150, { fnSort: (row) => row.decTotalEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decTotalEmployer) }),
+    columnSummary("Summary", "decGrandTotal", "Grand Total", 150, { fnSort: (row) => row.decGrandTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decGrandTotal) }),
+    columnSummary("Summary", "strStatus", "Status", 120),
+  ];
+
+  const objViewerProps = {
+    title: "Statutory Reports",
+    loading: blnPageLoading,
+    hasSearched: blnHasSearched,
+    error: strError,
+    exports: canDoAny("export") ? [
+      { label: "CSV (.csv)", controlId: "reports.statutory.export-excel.button", run: () => downloadCsv(`${dicReportMeta.strFile}.csv`, lstFilteredRows) },
+      { label: "Download PDF", controlId: "reports.statutory.download-pdf.button", run: () => exportPdf(dicReportMeta.strLabel, lstFilteredRows) },
+    ] : [],
+    pageSizes: lstRowsPerPageOptions,
+    pageResetKey: lstFilteredRows,
+    searchPrompt: strPayrollReportCriteriaMessage,
+    emptyMessage: "No statutory report rows found for the current filters.",
+    onRetry: () => void loadRows(dicSearchApplied),
+    controlPrefix: "reports.statutory",
+  };
 
   return (
-    <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Statutory Reports</Typography>
-        </Breadcrumbs>
-        <PageNotices
-          strControlId="reports.statutory.notices"
-          lstNotices={[
-            !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Statutory report view access is not available for your user group." } : null,
-            { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
-            { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
-          ]}
-        />
-      </Stack>
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField}>
-            <TextField className="app-mui-text-field" size="small" select label="Report Type" value={dicSearchDraft.strStatutoryCode} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatutoryCode: objEvent.target.value as StatutoryReportCode }))} disabled={blnPageLoading} fullWidth InputLabelProps={{ shrink: true }} controlId="reports.statutory.report-type.select">
-              {lstReportTypes.map((dicType) => <MenuItem key={dicType.strCode} value={dicType.strCode}>{dicType.strLabel}</MenuItem>)}
-            </TextField>
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "2 1 340px", minWidth: { xs: "100%", md: 320 } }}>
-            <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.statutory.employee-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.statutory.payroll-month.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 160, minWidth: 160 }}>
-            <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.statutory.status.select" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.searchActions}>
-            <ReportMoreFilters
-              strControlPrefix="reports.statutory"
-              intActiveCount={(dicSearchDraft.strSearchRun ? 1 : 0) + (dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
-              blnDisabled={blnPageLoading}
-              onOpen={() => setDicMoreFiltersDraft({ strSearchRun: dicSearchDraft.strSearchRun, strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
-              onApply={applyMoreFilters}
-              onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
-            >
-              <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicMoreFiltersDraft.strSearchRun} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.statutory.run-search.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.statutory.department.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.statutory.location.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.statutory.allocation-entity.input" blnDisabled={blnPageLoading} />
-            </ReportMoreFilters>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} controlId="reports.statutory.search.button">Search</Button>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} controlId="reports.statutory.clear.button">Clear</Button>
-          </Box>
+    <PayrollReportLayout title="Statutory Reports" category="Statutory">
+      <PayrollReportFilters>
+        <Box className={styles.reportSearchField}>
+          <TextField className="app-mui-text-field" size="small" select label="Report Type" value={dicSearchDraft.strStatutoryCode} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatutoryCode: objEvent.target.value as StatutoryReportCode }))} disabled={blnPageLoading} fullWidth InputLabelProps={{ shrink: true }} controlId="reports.statutory.report-type.select">
+            {lstReportTypes.map((dicType) => <MenuItem key={dicType.strCode} value={dicType.strCode}>{dicType.strLabel}</MenuItem>)}
+          </TextField>
         </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.statutory.employee-search.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.statutory.payroll-month.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.statutory.status.select" blnDisabled={blnPageLoading} />
+        </Box>
+        <PayrollReportActions>
+          <ReportMoreFilters
+            strControlPrefix="reports.statutory"
+            intActiveCount={(dicSearchDraft.strSearchRun ? 1 : 0) + (dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
+            blnDisabled={blnPageLoading}
+            onOpen={() => setDicMoreFiltersDraft({ strSearchRun: dicSearchDraft.strSearchRun, strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
+            onApply={applyMoreFilters}
+            onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
+          >
+            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicMoreFiltersDraft.strSearchRun} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.statutory.run-search.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.statutory.department.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.statutory.location.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.statutory.allocation-entity.input" blnDisabled={blnPageLoading} />
+          </ReportMoreFilters>
+          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} controlId="reports.statutory.search.button">Search</Button>
+          <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} controlId="reports.statutory.clear.button">Clear</Button>
+          <PageNotices
+            strControlId="reports.statutory.notices"
+            lstNotices={[
+              !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Statutory report view access is not available for your user group." } : null,
+              { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
+              { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+              { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
+            ]}
+          />
+        </PayrollReportActions>
+      </PayrollReportFilters>
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
+
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        {blnSummaryReport ? (
+          <RegisterViewer
+            {...objViewerProps}
+            columns={lstSummaryTableColumns}
+            rows={lstSummaryTableRows}
+            groups={lstSummaryColumnGroups}
+            rowKey={(row) => row.intID}
+          />
+        ) : (
+          <RegisterViewer
+            {...objViewerProps}
+            columns={lstDetailTableColumns}
+            rows={lstDetailTableRows}
+            groups={lstDetailColumnGroups}
+            rowKey={(row) => row.intID}
+          />
+        )}
       </Box>
-      <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
-        <CommonTable
-          columns={(blnSummaryReport ? lstSummaryTableColumns : lstDetailTableColumns) as unknown as CommonTableColumn<Record<string, ReactNode>>[]}
-          rows={(blnSummaryReport ? lstSummaryTableRows : lstDetailTableRows) as unknown as Record<string, ReactNode>[]}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage="No statutory report rows found for the current filters."
-          searchPromptMessage={blnHasSearched ? undefined : strPayrollReportCriteriaMessage}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.statutory"
-          loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={styles.listUtilityActions}>
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadCsv(`${dicReportMeta.strFile}.csv`, lstExportRows)} controlId="reports.statutory.export-excel.button">Export Excel</Button> : null}
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => exportPdf(dicReportMeta.strLabel, lstExportRows)} controlId="reports.statutory.download-pdf.button">Download PDF</Button> : null}
-              {!blnSummaryReport && setSelectedRowIDs.size > 0 ? <Typography sx={{ color: "#64748b", alignSelf: "center" }}>{setSelectedRowIDs.size} selected</Typography> : null}
-            </Box>
-          )}
-          footerContent={
-            blnSummaryReport ? (
-              lstSummaryRows.length > 0 ? (
-                <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0" }}>
-                  <Box sx={{ minWidth: 2030, display: "grid", gridTemplateColumns: "140px 140px 220px 140px 140px 140px 140px 110px 110px 170px 150px 150px 150px 120px", alignItems: "center" }}>
-                    <Typography sx={{ fontWeight: 700, gridColumn: "1 / span 3" }}>Total</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decPfEmployee)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decPfEmployer)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decEsiEmployee)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decEsiEmployer)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decPtEmployee)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decLwfEmployee)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decGratuityEmployer)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decTotalEmployee)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decTotalEmployer)}</Typography>
-                    <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicSummaryTotals.decGrandTotal)}</Typography>
-                    <Box />
-                  </Box>
-                </Box>
-              ) : null
-            ) : lstFilteredRows.length > 0 ? (
-              <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0" }}>
-                <Box sx={{ minWidth: 1936, display: "grid", gridTemplateColumns: "56px 140px 140px 220px 170px 140px 130px 130px 150px 150px 140px 130px 140px 120px", alignItems: "center" }}>
-                  <Typography sx={{ fontWeight: 700, gridColumn: "1 / span 5" }}>Total</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decBasis)}</Typography>
-                  <Box />
-                  <Box />
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decEmployee)}</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decEmployer)}</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decTotal)}</Typography>
-                  <Box />
-                  <Box />
-                  <Box />
-                </Box>
-              </Box>
-            ) : null
-          }
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
-        />
-      </Box>
-    </Box>
+    </PayrollReportLayout>
   );
 }

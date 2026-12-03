@@ -4,15 +4,14 @@ import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataC
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Box, Breadcrumbs, Button, Checkbox, Stack, Typography } from "@mui/material";
-import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
+import { Box, Button } from "@mui/material";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
+import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
@@ -109,7 +108,7 @@ function buildPayrollRegisterLabels(t: LabelFn): PayrollRegisterLabels {
     strEmployerContributions: t("employer_contributions", "Employer Contributions"),
     strNetPay: t("net_pay", "Net Pay"),
     strStatus: t("status", "Status"),
-    strTotal: t("total", "Total"),
+    strTotal: t("grand_total", "Grand Total"),
     strReportTitle: t("payroll_register", "Payroll Register"),
   };
 }
@@ -302,7 +301,7 @@ export default function PayrollRegisterReportPage() {
   const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>(dicEmptyMoreFilters);
   const [strError, setStrError] = useState("");
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicInitialSearch);
-  const [setSelectedRowIDs, setSetSelectedRowIDs] = useState<Set<number>>(new Set());
+  const [dicAppliedSearch, setDicAppliedSearch] = useState<SearchForm>(dicEmptySearch);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
@@ -314,17 +313,16 @@ export default function PayrollRegisterReportPage() {
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
       setLstRows([]);
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(false);
       return;
     }
+    setDicAppliedSearch(objFilters);
     setBlnShowCriteriaHint(false);
     setBlnLoading(true);
     setStrError("");
     try {
       // Remembers the figures' version so a later reprocess shows the Refresh notice.
       setLstRows(await objPayrollFreshness.trackLoad(() => payrollReportService.getPayrollRegisterRows(objFilters), objFilters.strPayrollMonth, () => loadRows(objFilters)));
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(true);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load payroll register.");
@@ -347,37 +345,6 @@ export default function PayrollRegisterReportPage() {
     }),
     { decOriginalSalary: 0, decLwpReduction: 0, decGross: 0, decDeduction: 0, decTax: 0, decEmployerContribution: 0, decNet: 0 },
   ), [lstFilteredRows]);
-  const lstExportRows = setSelectedRowIDs.size > 0
-    ? lstFilteredRows.filter((dicRow) => setSelectedRowIDs.has(dicRow.intID))
-    : lstFilteredRows;
-  const blnAllFilteredSelected = lstFilteredRows.length > 0 && lstFilteredRows.every((dicRow) => setSelectedRowIDs.has(dicRow.intID));
-  const blnSomeFilteredSelected = !blnAllFilteredSelected && lstFilteredRows.some((dicRow) => setSelectedRowIDs.has(dicRow.intID));
-
-  function toggleFilteredRows(blnChecked: boolean) {
-    setSetSelectedRowIDs((setPrevious) => {
-      const setNext = new Set(setPrevious);
-      lstFilteredRows.forEach((dicRow) => {
-        if (blnChecked) {
-          setNext.add(dicRow.intID);
-        } else {
-          setNext.delete(dicRow.intID);
-        }
-      });
-      return setNext;
-    });
-  }
-
-  function toggleRow(intRowID: number, blnChecked: boolean) {
-    setSetSelectedRowIDs((setPrevious) => {
-      const setNext = new Set(setPrevious);
-      if (blnChecked) {
-        setNext.add(intRowID);
-      } else {
-        setNext.delete(intRowID);
-      }
-      return setNext;
-    });
-  }
 
   function applyFilters(dicFilters: SearchForm) {
     setDicSearchDraft(dicFilters);
@@ -392,6 +359,7 @@ export default function PayrollRegisterReportPage() {
     setDicSearchDraft(dicEmptySearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
+    setStrError("");
     loadRows(dicEmptySearch).catch(() => undefined);
   }
 
@@ -410,14 +378,6 @@ export default function PayrollRegisterReportPage() {
     () =>
       lstFilteredRows.map((dicRow) => ({
         intID: dicRow.intID,
-        select: (
-          <Checkbox
-            inputProps={{ "controlId": "reports.payroll-register.row.select.checkbox", "data-row-key": String(dicRow.intID) } as InputHTMLAttributes<HTMLInputElement>}
-            size="small"
-            checked={setSelectedRowIDs.has(dicRow.intID)}
-            onChange={(objEvent) => toggleRow(dicRow.intID, objEvent.target.checked)}
-          />
-        ),
         strEmployeeCode: dicRow.strEmployeeCode,
         strEmployeeName: dicRow.strEmployeeName,
         strRegimeUsed: dicRow.strRegimeUsed || "-",
@@ -449,148 +409,104 @@ export default function PayrollRegisterReportPage() {
         decNetPayAmountSortValue: Number(dicRow.decNetPayAmount ?? 0),
         strStatus: dicRow.strStatus,
       })),
-    [lstFilteredRows, setSelectedRowIDs]
+    [lstFilteredRows]
   );
 
-  const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
-    () => [
-      {
-        field: "select",
-        headerName: (
-          <Checkbox
-            inputProps={{ "controlId": "reports.payroll-register.select-all.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
-            size="small"
-            checked={blnAllFilteredSelected}
-            indeterminate={blnSomeFilteredSelected}
-            onChange={(objEvent) => toggleFilteredRows(objEvent.target.checked)}
-            disabled={lstFilteredRows.length === 0}
-          />
-        ),
-        sortable: false,
-        filterable: false,
-        exportable: false,
-        width: 56,
-      },
-      { field: "strEmployeeName", headerName: dicLabels.strEmployeeName, width: 220 },
-      { field: "strEmployeeCode", headerName: dicLabels.strEmployeeCode, width: 150 },
-      { field: "strRegimeUsed", headerName: dicLabels.strTaxRegime, width: 140 },
-      { field: "strPayrollPeriod", headerName: dicLabels.strPayrollPeriod, width: 140, sortAccessor: (dicRow) => dicRow.strPayrollPeriodSortValue },
-      { field: "decCalendarDays", headerName: dicLabels.strCalendarDays, width: 120, align: "right" },
-      { field: "decPaidDays", headerName: dicLabels.strPaidDays, width: 110, align: "right" },
-      { field: "decLwpDays", headerName: dicLabels.strLwpDays, width: 110, align: "right" },
-      { field: "decLopDays", headerName: dicLabels.strLopDays, width: 110, align: "right" },
-      { field: "decOriginalSalaryAmount", headerName: dicLabels.strOriginalSalary, width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decOriginalSalaryAmountSortValue },
-      { field: "decLwpReductionAmount", headerName: dicLabels.strLwpReduction, width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decLwpReductionAmountSortValue },
-      { field: "decGrossEarningsAmount", headerName: dicLabels.strGrossEarnings, width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
-      { field: "decEmployeeDeductionTotal", headerName: dicLabels.strEmployeeDeductions, width: 170, align: "right", sortAccessor: (dicRow) => dicRow.decEmployeeDeductionTotalSortValue },
-      { field: "decTaxTotal", headerName: dicLabels.strTax, width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decTaxTotalSortValue },
-      { field: "decTaxableIncome", headerName: dicLabels.strTaxableIncome, width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decTaxableIncomeSortValue },
-      { field: "decAnnualTaxAmount", headerName: dicLabels.strAnnualTax, width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decAnnualTaxAmountSortValue },
-      { field: "decMonthlyTds", headerName: dicLabels.strMonthlyTds, width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decMonthlyTdsSortValue },
-      { field: "decEmployerContributionTotal", headerName: dicLabels.strEmployerContributions, width: 180, align: "right", sortAccessor: (dicRow) => dicRow.decEmployerContributionTotalSortValue },
-      { field: "decNetPayAmount", headerName: dicLabels.strNetPay, width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
-      { field: "strStatus", headerName: dicLabels.strStatus, width: 120 },
-    ],
-    [blnAllFilteredSelected, blnSomeFilteredSelected, dicLabels, lstFilteredRows.length]
-  );
+  const lstColumnGroups = ["Employee Information", "Payroll Details", "Attendance", "Earnings", "Deductions and Tax", "Payroll Summary"];
+  const column = registerColumnsFor<(typeof lstTableRows)[number]>();
+  const lstTableColumns: RegisterViewerColumn<(typeof lstTableRows)[number]>[] = [
+    column("Employee Information", "strEmployeeName", dicLabels.strEmployeeName, 220),
+    column("Employee Information", "strEmployeeCode", dicLabels.strEmployeeCode, 150),
+    column("Payroll Details", "strRegimeUsed", dicLabels.strTaxRegime, 140),
+    column("Payroll Details", "strPayrollPeriod", dicLabels.strPayrollPeriod, 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Attendance", "decCalendarDays", dicLabels.strCalendarDays, 120, { fnSort: (row) => row.decCalendarDays, strAlign: "right" }),
+    column("Attendance", "decPaidDays", dicLabels.strPaidDays, 110, { fnSort: (row) => row.decPaidDays, strAlign: "right" }),
+    column("Attendance", "decLwpDays", dicLabels.strLwpDays, 110, { fnSort: (row) => row.decLwpDays, strAlign: "right" }),
+    column("Attendance", "decLopDays", dicLabels.strLopDays, 110, { fnSort: (row) => row.decLopDays, strAlign: "right" }),
+    column("Earnings", "decOriginalSalaryAmount", dicLabels.strOriginalSalary, 150, { fnSort: (row) => row.decOriginalSalaryAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decOriginalSalary) }),
+    column("Earnings", "decLwpReductionAmount", dicLabels.strLwpReduction, 150, { fnSort: (row) => row.decLwpReductionAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decLwpReduction) }),
+    column("Earnings", "decGrossEarningsAmount", dicLabels.strGrossEarnings, 150, { fnSort: (row) => row.decGrossEarningsAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decGross) }),
+    column("Deductions and Tax", "decEmployeeDeductionTotal", dicLabels.strEmployeeDeductions, 170, { fnSort: (row) => row.decEmployeeDeductionTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decDeduction) }),
+    column("Deductions and Tax", "decTaxTotal", dicLabels.strTax, 140, { fnSort: (row) => row.decTaxTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decTax) }),
+    column("Deductions and Tax", "decTaxableIncome", dicLabels.strTaxableIncome, 150, { fnSort: (row) => row.decTaxableIncomeSortValue, strAlign: "right" }),
+    column("Deductions and Tax", "decAnnualTaxAmount", dicLabels.strAnnualTax, 140, { fnSort: (row) => row.decAnnualTaxAmountSortValue, strAlign: "right" }),
+    column("Deductions and Tax", "decMonthlyTds", dicLabels.strMonthlyTds, 140, { fnSort: (row) => row.decMonthlyTdsSortValue, strAlign: "right" }),
+    column("Payroll Summary", "decEmployerContributionTotal", dicLabels.strEmployerContributions, 180, { fnSort: (row) => row.decEmployerContributionTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployerContribution) }),
+    column("Payroll Summary", "decNetPayAmount", dicLabels.strNetPay, 140, { fnSort: (row) => row.decNetPayAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decNet) }),
+    column("Payroll Summary", "strStatus", dicLabels.strStatus, 120),
+  ];
+
+  const objViewerProps = {
+    title: dicLabels.strReportTitle,
+    loading: blnPageLoading,
+    hasSearched: blnHasSearched,
+    error: strError,
+    exports: canDoAny("export") ? [
+      { label: "CSV (.csv)", controlId: "reports.payroll-register.export-excel.button", run: () => downloadCsv("payroll-register.csv", lstFilteredRows, dicLabels) },
+      { label: "Download PDF", controlId: "reports.payroll-register.download-pdf.button", run: () => exportPdf(dicLabels.strReportTitle, lstFilteredRows, dicLabels) },
+    ] : [],
+    totalLabel: dicLabels.strTotal,
+    pageSizes: lstRowsPerPageOptions,
+    pageResetKey: lstFilteredRows,
+    searchPrompt: strPayrollReportCriteriaMessage,
+    emptyMessage: "No payroll register rows found for the current filters.",
+    onRetry: () => void loadRows(dicAppliedSearch),
+    controlPrefix: "reports.payroll-register",
+  };
 
   return (
-    <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Payroll Register</Typography>
-        </Breadcrumbs>
-        <PageNotices
-          strControlId="reports.payroll-register.notices"
-          lstNotices={[
-            !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Payroll register view access is not available for your user group." } : null,
-            { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
-            { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
-          ]}
-        />
-      </Stack>
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField} sx={{ flex: "2 1 340px", minWidth: { xs: "100%", md: 320 } }}>
-            <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.payroll-register.employee-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.payroll-register.run-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 160, minWidth: 160 }}>
-            <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.payroll-register.status.select" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.searchActions}>
-            <ReportMoreFilters
-              strControlPrefix="reports.payroll-register"
-              intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
-              blnDisabled={blnPageLoading}
-              onOpen={() => setDicMoreFiltersDraft({ strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
-              onApply={applyMoreFilters}
-              onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
-            >
-              <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.payroll-register.department.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.payroll-register.location.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.payroll-register.allocation-entity.input" blnDisabled={blnPageLoading} />
-            </ReportMoreFilters>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.payroll-register.search.button">Search</Button>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.payroll-register.clear.button">Clear</Button>
-          </Box>
+    <PayrollReportLayout title="Payroll Register">
+      <PayrollReportFilters>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.payroll-register.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
-      </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.payroll-register.run-search.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.payroll-register.status.select" blnDisabled={blnPageLoading} />
+        </Box>
+        <PayrollReportActions>
+          <ReportMoreFilters
+            strControlPrefix="reports.payroll-register"
+            intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
+            blnDisabled={blnPageLoading}
+            onOpen={() => setDicMoreFiltersDraft({ strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
+            onApply={applyMoreFilters}
+            onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
+          >
+            <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.payroll-register.department.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.payroll-register.location.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.payroll-register.allocation-entity.input" blnDisabled={blnPageLoading} />
+          </ReportMoreFilters>
+          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.payroll-register.search.button">Search</Button>
+          <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.payroll-register.clear.button">Clear</Button>
+          <PageNotices
+            strControlId="reports.payroll-register.notices"
+            lstNotices={[
+              !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Payroll register view access is not available for your user group." } : null,
+              { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
+              { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+              { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
+            ]}
+          />
+        </PayrollReportActions>
+      </PayrollReportFilters>
 
-      <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
-        <CommonTable
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
+
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        <RegisterViewer
+          {...objViewerProps}
           columns={lstTableColumns}
           rows={lstTableRows}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage="No payroll register rows found for the current filters."
-          searchPromptMessage={blnHasSearched ? undefined : strPayrollReportCriteriaMessage}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.payroll-register"
-          loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={styles.listUtilityActions}>
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadCsv("payroll-register.csv", lstExportRows, dicLabels)} data-controlid="reports.payroll-register.export-excel.button">Export Excel</Button> : null}
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => exportPdf(dicLabels.strReportTitle, lstExportRows, dicLabels)} data-controlid="reports.payroll-register.download-pdf.button">Download PDF</Button> : null}
-              {setSelectedRowIDs.size > 0 ? <Typography sx={{ color: "#64748b", alignSelf: "center" }}>{setSelectedRowIDs.size} selected</Typography> : null}
-            </Box>
-          )}
-          footerContent={lstFilteredRows.length > 0 ? (
-            <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0" }}>
-              <Box sx={{ minWidth: 2746, display: "grid", gridTemplateColumns: "56px 150px 220px 140px 140px 120px 110px 110px 110px 150px 150px 150px 170px 140px 150px 140px 140px 180px 140px 120px", alignItems: "center" }}>
-                <Typography sx={{ fontWeight: 700, gridColumn: "1 / span 9" }}>{dicLabels.strTotal}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decOriginalSalary)}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decLwpReduction)}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decGross)}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decDeduction)}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decTax)}</Typography>
-                <Box />
-                <Box />
-                <Box />
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decEmployerContribution)}</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decNet)}</Typography>
-                <Box />
-              </Box>
-            </Box>
-          ) : null}
-          getRowSx={(dicRow) => setSelectedRowIDs.has(dicRow.intID) ? { backgroundColor: "rgba(37, 99, 235, 0.08)" } : undefined}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          groups={lstColumnGroups}
+          rowKey={(row) => row.intID}
         />
       </Box>
-    </Box>
+    </PayrollReportLayout>
   );
 }

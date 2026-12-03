@@ -3,12 +3,11 @@
 import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 
-import type { CommonTableColumn } from "@/Common/components/CommonTable";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useReportFilterOptions } from "../hooks/useReportFilterOptions";
 
 import { leaveAttendanceReportService, type LeaveRegisterRow } from "../services/leaveAttendanceReportService";
-import ReportGridPage, { type ReportDisplayRow, type ReportFilterField } from "./ReportGridPage";
+import ReportGridPage, { type ReportDisplayRow, type ReportGridColumn, type ReportFilterField } from "./ReportGridPage";
 
 function normalizeQueryMonth(strValue: string | null) {
   const strTrimmed = String(strValue ?? "").trim();
@@ -44,19 +43,19 @@ export default function LeaveRegisterReportPage() {
   // Opened from payroll with ?month= / ?status=: show it straight away; otherwise wait for Search.
   const blnAutoLoad = Boolean(objSearchParams.get("month") || objSearchParams.get("status"));
 
-  const lstColumns = useMemo<CommonTableColumn<ReportDisplayRow>[]>(() => [
-    { field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
-    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
-    { field: "strReference", headerName: t("reference", "Reference"), width: 130 },
-    { field: "strLeaveType", headerName: t("leave_type", "Leave Type"), width: 150 },
-    { field: "dtFromDate", headerName: t("from_date", "From"), width: 120 },
-    { field: "dtToDate", headerName: t("to_date", "To"), width: 120 },
-    { field: "decDays", headerName: t("days", "Days"), width: 80, align: "right" },
-    { field: "strStatus", headerName: t("status", "Status"), width: 120 },
-    { field: "dtAppliedOn", headerName: t("submitted_on", "Submitted"), width: 120 },
-    { field: "strCurrentApprover", headerName: t("current_approver", "Current Approver"), width: 170 },
-    { field: "intAgeingDays", headerName: t("ageing_days", "Ageing (d)"), width: 100, align: "right" },
-    { field: "strReasonSummary", headerName: t("reason", "Reason"), width: 260 },
+  const lstColumns = useMemo<ReportGridColumn<ReportDisplayRow>[]>(() => [
+    { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
+    { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
+    { group: "Leave Application", field: "strReference", headerName: t("reference", "Reference"), width: 130 },
+    { group: "Leave Application", field: "strLeaveType", headerName: t("leave_type", "Leave Type"), width: 150 },
+    { group: "Leave Application", field: "dtFromDate", headerName: t("from_date", "From"), width: 120 },
+    { group: "Leave Application", field: "dtToDate", headerName: t("to_date", "To"), width: 120 },
+    { group: "Leave Application", field: "decDays", headerName: t("days", "Days"), width: 80, align: "right" },
+    { group: "Leave Application", field: "strStatus", headerName: t("status", "Status"), width: 120 },
+    { group: "Workflow", field: "dtAppliedOn", headerName: t("submitted_on", "Submitted"), width: 120 },
+    { group: "Workflow", field: "strCurrentApprover", headerName: t("current_approver", "Current Approver"), width: 170 },
+    { group: "Workflow", field: "intAgeingDays", headerName: t("ageing_days", "Ageing (d)"), width: 100, align: "right" },
+    { group: "Workflow", field: "strReasonSummary", headerName: t("reason", "Reason"), width: 260 },
   ], [t]);
 
   const lstFilters: ReportFilterField[] = [

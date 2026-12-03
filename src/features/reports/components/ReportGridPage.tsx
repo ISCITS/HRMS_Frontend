@@ -1,22 +1,38 @@
 "use client";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Breadcrumbs, Button, Checkbox, Chip, MenuItem, Stack, TextField, Typography } from "@mui/material";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Autocomplete, Box, Breadcrumbs, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import type { CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices, { type PageNoticeInput } from "@/Common/components/PageNotices";
-import { DottedLoader } from "@/components/shared/BlockingLoader";
-import { dicMasterRowSx } from "@/components/master/MasterListUi";
 import { ReportMoreFilters } from "@/features/reports/components/ReportFilterUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import payrollStyles from "@/features/payroll/components/PayrollScreen.module.css";
+import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import RegisterViewer, { type RegisterViewerColumn } from "./RegisterViewer";
 
 export type ReportDisplayRow = Record<string, ReactNode>;
+export type ReportGridColumn<Row extends ReportDisplayRow> = CommonTableColumn<Row> & {
+  field: Extract<keyof Row, string>;
+  headerName: string;
+  group: string;
+};
+
+export function toRegisterViewerColumns<Row extends ReportDisplayRow>(columns: ReportGridColumn<Row>[]): RegisterViewerColumn<Row>[] {
+  return columns.map((column) => ({
+    strKey: column.field,
+    strLabel: column.headerName,
+    strGroup: column.group,
+    intScreenWidth: column.width ?? 140,
+    strAlign: column.align,
+    fnCell: (row) => row[column.field],
+    fnSort: column.sortable === false ? undefined : column.sortAccessor ?? ((row) => row[column.field]),
+  }));
+}
 
 export type ReportSelectOption = { strValue: string; strLabel: string };
 export type ReportFilterOption = ReportSelectOption;
@@ -34,7 +50,7 @@ export type ReportFilterField = {
 export type ReportGridPageProps = {
   strTitle: string;
   strInfo?: string;
-  lstColumns: CommonTableColumn<ReportDisplayRow>[];
+  lstColumns: ReportGridColumn<ReportDisplayRow>[];
   lstFilters: ReportFilterField[];
   dicDefaultFilters?: Record<string, string>;
   /** Load straight away with dicDefaultFilters (e.g. opened from a deep link). Default: wait for Search. */
@@ -44,10 +60,6 @@ export type ReportGridPageProps = {
   strCsvFileName: string;
   lstRightsHints: string[];
   strEmptyMessage?: string;
-  // Opt-in: adds a checkbox column + selection-aware CSV export. Other reports are unaffected.
-  blnSelectable?: boolean;
-  /** Keep column labels on one line and allow horizontal scrolling when needed. */
-  blnWrapColumnHeaders?: boolean;
   blnAlignSearchActionsBottomRight?: boolean;
   blnEqualSearchFilterWidths?: boolean;
   blnUseMasterStyle?: boolean;
@@ -59,7 +71,6 @@ export type ReportGridPageProps = {
 };
 
 const lstRowsPerPageOptions = [10, 20, 50];
-const SELECT_FIELD = "__select";
 
 function csvTimestamp() {
   const objNow = new Date();
@@ -68,7 +79,7 @@ function csvTimestamp() {
 }
 
 async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<ReportDisplayRow>[], lstRows: ReportDisplayRow[]) {
-  const lstExportColumns = lstColumns.filter((objColumn) => objColumn.field && objColumn.field !== SELECT_FIELD && objColumn.exportable !== false);
+  const lstExportColumns = lstColumns.filter((objColumn) => objColumn.field && objColumn.exportable !== false);
   const { Workbook } = await import("exceljs");
   const objWorkbook = new Workbook();
   const objSheet = objWorkbook.addWorksheet("Report");
@@ -134,60 +145,22 @@ function ReportMultiSelect(objProps: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const setSelectedValues = useMemo(() => new Set(objProps.strValue ? objProps.strValue.split(",").filter(Boolean) : []), [objProps.strValue]);
-  const lstSelected = useMemo(() => lstOptions.filter((objOption) => setSelectedValues.has(objOption.strValue)), [lstOptions, setSelectedValues]);
-
   return (
-    <Autocomplete
-      multiple
-      size="small"
-      options={lstOptions}
-      value={lstSelected}
-      loading={blnLoading}
-      disableCloseOnSelect
-      limitTags={2}
-      getOptionLabel={(objOption) => objOption.strLabel}
-      isOptionEqualToValue={(objA, objB) => objA.strValue === objB.strValue}
-      onChange={(_objEvent, lstNext) => objProps.fnOnChange(lstNext.map((objOption) => objOption.strValue).join(","))}
-      renderTags={(lstValue, fnGetTagProps) =>
-        lstValue.map((objOption, intIndex) => {
-          const { key, ...objTagProps } = fnGetTagProps({ index: intIndex });
-          return <Chip key={key} size="small" label={objOption.strLabel} {...objTagProps} />;
-        })
-      }
-      renderInput={(objParams) => (
-        <TextField
-          {...objParams}
-          className="app-mui-text-field"
-          label={objProps.strLabel}
-          placeholder={`Search ${objProps.strLabel}...`}
-          error={Boolean(strError)}
-          helperText={strError || undefined}
-          InputLabelProps={{ shrink: true }}
-          inputProps={{ ...objParams.inputProps, "aria-label": objProps.strLabel, "data-controlid": objProps.strControlId }}
-          InputProps={{
-            ...objParams.InputProps,
-            startAdornment: (
-              <>
-                <SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />
-                {objParams.InputProps.startAdornment}
-              </>
-            ),
-            endAdornment: (
-              <>
-                {blnLoading ? <DottedLoader intSize={16} /> : null}
-                {objParams.InputProps.endAdornment}
-              </>
-            ),
-          }}
-        />
-      )}
-      sx={{ minWidth: 200, flex: "1 1 200px" }}
+    <CheckboxMultiSelectFilter
+      strLabel={objProps.strLabel}
+      strValue={objProps.strValue}
+      lstOptions={objProps.fnLoadOptions ? lstOptions : objProps.lstStaticOptions ?? []}
+      fnOnChange={objProps.fnOnChange}
+      blnDisabled={blnLoading}
+      blnError={Boolean(strError)}
+      strHelperText={blnLoading ? "Loading options..." : strError || undefined}
+      strControlId={objProps.strControlId}
     />
   );
 }
 
 export default function ReportGridPage(objProps: ReportGridPageProps) {
+  const { fnLoad } = objProps;
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(objProps.lstRightsHints);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const styles = objProps.blnUseMasterStyle ? masterStyles : payrollStyles;
@@ -197,31 +170,28 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
   const [blnLoading, setBlnLoading] = useState(false);
   const [blnHasLoaded, setBlnHasLoaded] = useState(false);
   const [strError, setStrError] = useState("");
-  const [lstSelectedIds, setLstSelectedIds] = useState<string[]>([]);
-  const [blnExporting, setBlnExporting] = useState(false);
   const [dicMoreDraft, setDicMoreDraft] = useState<Record<string, string>>({});
   const intRequestSeqRef = useRef(0);
+  const appliedFilters = useRef<Record<string, string>>({});
 
   const loadRows = useCallback(async (dicAppliedFilters: Record<string, string>) => {
     const intSeq = ++intRequestSeqRef.current;
+    appliedFilters.current = dicAppliedFilters;
     setBlnLoading(true);
     setStrError("");
     try {
-      const lstResult = await objProps.fnLoad(dicAppliedFilters);
+      const lstResult = await fnLoad(dicAppliedFilters);
       if (intSeq !== intRequestSeqRef.current) return; // a newer request superseded this one
       setLstRows(lstResult);
-      setLstSelectedIds([]); // a fresh result set invalidates prior selections
       setBlnHasLoaded(true);
     } catch (objError) {
       if (intSeq !== intRequestSeqRef.current) return;
       setStrError(objError instanceof Error ? objError.message : "Unable to load this report.");
       setLstRows([]);
-      setLstSelectedIds([]);
     } finally {
       if (intSeq === intRequestSeqRef.current) setBlnLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objProps.fnLoad]);
+  }, [fnLoad]);
 
   // Search-first: nothing loads on open; the user picks at least one filter and clicks Search.
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
@@ -253,7 +223,6 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
     intRequestSeqRef.current += 1; // drop any request still in flight
     setDicFilters(objProps.dicDefaultFilters ?? {});
     setDicMoreDraft({});
-    setLstSelectedIds([]);
     setLstRows([]);
     setBlnHasLoaded(false);
     setBlnLoading(false);
@@ -261,73 +230,9 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
     setStrError("");
   }
 
-  // ---- Row selection (over the full loaded result set; persists across client-side pages) ----
-  const setSelectedIds = useMemo(() => new Set(lstSelectedIds), [lstSelectedIds]);
-  const lstAllIds = useMemo(() => lstRows.map((dicRow) => String(dicRow[objProps.strRowIdField])), [lstRows, objProps.strRowIdField]);
-  const blnAllSelected = lstAllIds.length > 0 && lstAllIds.every((strId) => setSelectedIds.has(strId));
-  const blnSomeSelected = !blnAllSelected && lstSelectedIds.length > 0;
-
-  const toggleOne = useCallback((strId: string) => {
-    setLstSelectedIds((lstPrev) => (lstPrev.includes(strId) ? lstPrev.filter((strValue) => strValue !== strId) : [...lstPrev, strId]));
-  }, []);
-
-  function toggleAll() {
-    setLstSelectedIds(blnAllSelected ? [] : lstAllIds);
-  }
-
-  const lstColumns = useMemo<CommonTableColumn<ReportDisplayRow>[]>(() => {
-    if (!objProps.blnSelectable) return objProps.lstColumns;
-    const objSelectColumn: CommonTableColumn<ReportDisplayRow> = {
-      field: SELECT_FIELD,
-      headerName: (
-        <Checkbox
-          size="small"
-          checked={blnAllSelected}
-          indeterminate={blnSomeSelected}
-          onChange={toggleAll}
-          inputProps={{ "aria-label": "Select all rows" } as Record<string, string>}
-        />
-      ),
-      width: 52,
-      sortable: false,
-      exportable: false,
-    };
-    return [objSelectColumn, ...objProps.lstColumns];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objProps.blnSelectable, objProps.lstColumns, blnAllSelected, blnSomeSelected, lstAllIds]);
-
-  const lstDisplayRows = useMemo(() => {
-    if (!objProps.blnSelectable) return lstRows;
-    return lstRows.map((dicRow) => {
-      const strId = String(dicRow[objProps.strRowIdField]);
-      return {
-        ...dicRow,
-        [SELECT_FIELD]: (
-          <Checkbox
-            size="small"
-            checked={setSelectedIds.has(strId)}
-            onChange={() => toggleOne(strId)}
-            inputProps={{ "aria-label": `Select row ${strId}` } as Record<string, string>}
-          />
-        ),
-      };
-    });
-  }, [lstRows, objProps.blnSelectable, objProps.strRowIdField, setSelectedIds, toggleOne]);
-
-  async function exportCsv() {
-    if (blnExporting) return; // guard against duplicate export while running
-    setBlnExporting(true);
-    try {
-      const lstToExport = lstSelectedIds.length > 0
-        ? lstRows.filter((dicRow) => setSelectedIds.has(String(dicRow[objProps.strRowIdField])))
-        : lstRows;
-      await downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, lstToExport);
-    } catch (objError) {
-      setStrError(objError instanceof Error ? objError.message : "Unable to export this report.");
-    } finally {
-      setBlnExporting(false);
-    }
-  }
+  const lstColumns = toRegisterViewerColumns(objProps.lstColumns);
+  const lstColumnGroups = [...new Set(lstColumns.map((column) => column.strGroup))];
+  const strControlPrefix = `reports.${objProps.strCsvFileName}`;
 
   const blnPageLoading = blnRightsLoading || blnLoading;
 
@@ -477,39 +382,28 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
         </Box>
       ) : null}
 
-      <Box className={styles.tableCard} sx={objProps.blnUseMasterStyle || blnCompactLayout ? { p: "0 !important", borderRadius: "10px !important", boxShadow: "none" } : undefined}>
-        <CommonTable
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        <RegisterViewer
+          title={objProps.strTitle}
           columns={lstColumns}
-          rows={lstDisplayRows}
-          rowIdField={objProps.strRowIdField}
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage={objProps.strEmptyMessage ?? "No records found for the current filters."}
-          searchPromptMessage={blnHasLoaded ? undefined : "Select filters and click Search to view records."}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix={`reports.${objProps.strCsvFileName}`}
+          rows={lstRows}
+          groups={lstColumnGroups}
+          rowKey={(row) => String(row[objProps.strRowIdField])}
           loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          wrapColumnHeaders={objProps.blnWrapColumnHeaders ?? true}
-          getRowSx={objProps.blnUseMasterStyle ? () => dicMasterRowSx : objProps.blnSelectable ? (dicRow) => (setSelectedIds.has(String(dicRow[objProps.strRowIdField])) ? { backgroundColor: "rgba(37, 99, 235, 0.08)" } : {}) : undefined}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={payrollStyles.listUtilityActions} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              {canDoAny("export") ? (
-                <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} disabled={blnExporting} onClick={exportCsv} data-controlid={`reports.${objProps.strCsvFileName}.export.button`}>Export Excel</Button>
-              ) : null}
-              {objProps.blnSelectable && lstSelectedIds.length > 0 ? (
-                <>
-                  <Typography sx={{ fontSize: ".82rem", color: "#475569", fontWeight: 700 }}>{lstSelectedIds.length} selected</Typography>
-                  <Button size="small" onClick={() => setLstSelectedIds([])} data-controlid={`reports.${objProps.strCsvFileName}.clear-selection.button`}>Clear Selection</Button>
-                </>
-              ) : null}
-            </Box>
-          )}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          hasSearched={blnHasLoaded}
+          error={strError}
+          exports={canDoAny("export") ? [{
+            label: "Excel (.xlsx)",
+            controlId: `${strControlPrefix}.export.button`,
+            run: () => downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, lstRows),
+          }] : []}
+          pageSizes={lstRowsPerPageOptions}
+          pageResetKey={lstRows}
+          searchPrompt="Select filters and click Search to view records."
+          emptyMessage={objProps.strEmptyMessage ?? "No records found for the current filters."}
+          onRetry={() => void loadRows(appliedFilters.current)}
+          controlPrefix={strControlPrefix}
+          showTotals={false}
         />
       </Box>
     </Box>

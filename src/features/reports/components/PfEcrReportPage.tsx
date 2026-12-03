@@ -3,26 +3,25 @@
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import {
+  Alert,
   Box,
-  Breadcrumbs,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   MenuItem,
-  Stack,
   TextField,
   Typography,
 } from "@mui/material";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
+import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
+import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import {
   pfEcrReportService,
@@ -30,6 +29,7 @@ import {
   type PfEcrExportFormat,
   type PfEcrFilters,
   type PfEcrReport,
+  type PfEcrRow,
   type PfEcrReturnType,
   type PfEcrRunOption,
 } from "@/features/reports/services/pfEcrReportService";
@@ -64,23 +64,8 @@ const dicReturnColumns: Record<PfEcrReturnType, ReturnColumn[]> = {
   ],
 };
 
-const dicReturnTotals: Record<PfEcrReturnType, Array<{ strKey: string; strLabel: string }>> = {
-  PF: [
-    { strKey: "intGrossWages", strLabel: "Gross Wages" },
-    { strKey: "intEpfWages", strLabel: "EPF Wages" },
-    { strKey: "intEpsWages", strLabel: "EPS Wages" },
-    { strKey: "intEdliWages", strLabel: "EDLI Wages" },
-    { strKey: "intEeShare", strLabel: "EE Share" },
-    { strKey: "intEpsContribution", strLabel: "EPS Contribution" },
-    { strKey: "intErShare", strLabel: "ER Share" },
-    { strKey: "intNcpDays", strLabel: "NCP Days" },
-    { strKey: "intRefundOfAdvances", strLabel: "Refunds" },
-  ],
-  ESIC: [
-    { strKey: "intDays", strLabel: "Days Paid" },
-    { strKey: "intWages", strLabel: "Total Monthly Wages" },
-  ],
-};
+const lstColumnGroups = ["Employee Information", "Wages and Contributions", "Return Details"];
+const lstEmptyRows: PfEcrRow[] = [];
 
 // Upload files each return can be exported as, in the client's template layouts.
 const dicReturnExports: Record<PfEcrReturnType, Array<{ strFormat: PfEcrExportFormat; strLabel: string }>> = {
@@ -169,6 +154,7 @@ export default function PfEcrReportPage() {
   function clearReport() {
     intRequestSequence.current += 1;
     setObjReport(null);
+    setStrError("");
   }
 
   function handleMonthChange(strMonth: string) {
@@ -242,238 +228,206 @@ export default function PfEcrReportPage() {
     }
   }
 
-  function requestExport(strFormat: PfEcrExportFormat) {
+  async function requestExport(strFormat: PfEcrExportFormat) {
     if (objReport && objReport.dicIssueCounts.Blocking > 0) {
       setStrConfirmFormat(strFormat);
       return;
     }
-    exportFile(strFormat).catch(() => undefined);
+    await exportFile(strFormat);
   }
 
-  // The columns follow the return the shown report was generated for, not the selector.
-  const strShownReturnType: PfEcrReturnType = objReport?.strReturnType ?? strReturnType;
-  const lstReturnColumns = dicReturnColumns[strShownReturnType];
-
-  const lstTableRows = useMemo(
-    () =>
-      (objReport?.lstRows ?? []).map((dicRow) => ({
-        intID: dicRow.intEmployeeID,
-        strEmployeeCode: dicRow.strEmployeeCode,
-        ...Object.fromEntries(
-          lstReturnColumns.flatMap((dicColumn) => {
-            const objValue = dicRow[dicColumn.strKey];
-            return dicColumn.blnNumber
-              ? [[dicColumn.strKey, formatNumber(Number(objValue ?? 0))], [`${dicColumn.strKey}SortValue`, Number(objValue ?? 0)]]
-              : [[dicColumn.strKey, objValue ? String(objValue) : "-"]];
-          }),
-        ),
-      })),
-    [objReport, lstReturnColumns],
-  );
-
-  const lstTableColumns = useMemo<CommonTableColumn<Record<string, ReactNode>>[]>(
-    () => [
-      { field: "strEmployeeCode", headerName: "Employee Code", width: 130 },
-      ...lstReturnColumns.map((dicColumn) => ({
-        field: dicColumn.strKey,
-        headerName: dicColumn.strLabel,
-        width: dicColumn.intWidth,
-        ...(dicColumn.blnNumber
-          ? { align: "right" as const, sortAccessor: (dicRow: Record<string, ReactNode>) => Number(dicRow[`${dicColumn.strKey}SortValue`] ?? 0) }
-          : {}),
-      })),
-    ],
-    [lstReturnColumns],
-  );
+  const strShownReturnType = objReport?.strReturnType ?? strReturnType;
+  const lstTableRows = objReport?.lstRows ?? lstEmptyRows;
+  const lstTableColumns: RegisterViewerColumn<PfEcrRow>[] = [
+    {
+      strKey: "strEmployeeCode",
+      strLabel: "Employee Code",
+      strGroup: "Employee Information",
+      intScreenWidth: 130,
+      fnCell: (row) => row.strEmployeeCode,
+      fnSort: (row) => row.strEmployeeCode,
+    },
+    ...dicReturnColumns[strShownReturnType].map((column): RegisterViewerColumn<PfEcrRow> => {
+      const key = column.strKey;
+      const isName = key === "strMemberName" || key === "strIpName";
+      const isIdentifier = key === "strUan" || key === "strIpNumber";
+      const isReturnDetail = ["intNcpDays", "intRefundOfAdvances", "strReasonCode", "strLastWorkingDay"].includes(key);
+      const value = (row: PfEcrRow) => column.blnNumber ? Number(row[key] ?? 0) : String(row[key] || "-");
+      return {
+        strKey: isName ? "strEmployeeName" : key,
+        strLabel: column.strLabel,
+        strGroup: isName || isIdentifier ? "Employee Information" : isReturnDetail ? "Return Details" : "Wages and Contributions",
+        intScreenWidth: column.intWidth,
+        strAlign: column.blnNumber ? "right" : "left",
+        fnSort: value,
+        fnCell: (row) => column.blnNumber ? formatNumber(Number(value(row))) : value(row),
+        objTotal: objReport && column.blnNumber ? formatNumber(objReport.dicTotals[key] ?? 0) : undefined,
+      };
+    }),
+  ];
 
   const dicIssueCounts = objReport?.dicIssueCounts;
   // Only what stops a member from being filed is shown; warnings stay off this screen.
   const lstBlockingIssues = (objReport?.lstIssues ?? []).filter((dicIssue) => dicIssue.strSeverity === "Blocking");
 
-  return (
-    <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">PF / ESIC ECR Report</Typography>
-        </Breadcrumbs>
-        <PageNotices
-          strControlId="reports.pf-ecr.notices"
-          lstNotices={[
-            !blnRightsLoading && !blnCanView ? { strKey: "rights", strSeverity: "warning", objMessage: "PF ECR report view access is not available for your user group." } : null,
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
-            lstBlockingIssues.length > 0
-              ? {
-                  strKey: "blocking-issues",
-                  strSeverity: "error",
-                  strTitle: objReport?.intExcludedCount ? `${objReport.intExcludedCount} member(s) left out of the upload files` : "Needs attention before filing",
-                  objMessage: (
-                    <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5, maxHeight: 160, overflowY: "auto" }}>
-                      {lstBlockingIssues.map((dicIssue, intIndex) => (
-                        <Typography component="li" variant="body2" key={`${dicIssue.strEmployeeCode}-${intIndex}`}>
-                          {dicIssue.strEmployeeCode ? `${dicIssue.strEmployeeCode} ${dicIssue.strEmployeeName}: ` : ""}{dicIssue.strIssue}
-                        </Typography>
-                      ))}
-                    </Box>
-                  ),
-                  blnToast: false,
-                }
-              : null,
-          ]}
-        />
-      </Stack>
+  const objBlockingIssueList = (
+    <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5, maxHeight: 160, overflowY: "auto" }}>
+      {lstBlockingIssues.map((dicIssue, intIndex) => (
+        <Typography component="li" variant="body2" key={`${dicIssue.strEmployeeCode}-${intIndex}`}>
+          {dicIssue.strEmployeeCode ? `${dicIssue.strEmployeeCode} ${dicIssue.strEmployeeName}: ` : ""}{dicIssue.strIssue}
+        </Typography>
+      ))}
+    </Box>
+  );
 
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 150, minWidth: 140 }}>
-            <TextField
-              className="app-mui-text-field"
-              size="small"
-              select
-              label="Return"
-              value={strReturnType}
-              onChange={(objEvent) => handleReturnTypeChange(objEvent.target.value as PfEcrReturnType)}
-              disabled={blnBusy || !blnCanView}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              controlId="reports.pf-ecr.return-type.select"
-            >
-              <MenuItem value="PF">PF (EPFO)</MenuItem>
-              <MenuItem value="ESIC">ESIC</MenuItem>
-            </TextField>
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 180, minWidth: 170 }}>
-            <TextField
-              className="app-mui-text-field"
-              size="small"
-              type="month"
-              label="Payroll Month"
-              value={strPayrollMonth}
-              onChange={(objEvent) => handleMonthChange(objEvent.target.value)}
-              disabled={blnBusy || !blnCanView}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              controlId="reports.pf-ecr.payroll-month.input"
-            />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "1 1 240px", minWidth: 220 }}>
-            <TextField
-              className="app-mui-text-field"
-              size="small"
-              select
-              label="Entity"
-              value={strEntity}
-              onChange={(objEvent) => handleEntityChange(objEvent.target.value)}
-              disabled={blnBusy || !blnCanView}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              SelectProps={{ displayEmpty: true }}
-              controlId="reports.pf-ecr.entity.select"
-            >
-              <MenuItem value="" disabled>Select entity</MenuItem>
-              {lstEntities.map((dicEntity) => (
-                <MenuItem key={dicEntity.strValue} value={dicEntity.strValue}>{dicEntity.strLabel}</MenuItem>
-              ))}
-            </TextField>
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "1 1 280px", minWidth: 240 }}>
-            <TextField
-              className="app-mui-text-field"
-              size="small"
-              select
-              label="Payroll Run"
-              value={strPayrollRunID}
-              onChange={(objEvent) => handleRunChange(objEvent.target.value)}
-              disabled={blnBusy || !blnCanView || lstRuns.length === 0}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              SelectProps={{ displayEmpty: true }}
-              helperText={strPayrollMonth && !blnOptionsLoading && lstRuns.length === 0 ? "No processed payroll run for this month." : undefined}
-              controlId="reports.pf-ecr.payroll-run.select"
-            >
-              <MenuItem value="" disabled>Select payroll run</MenuItem>
-              {lstRuns.map((dicRun) => (
-                <MenuItem key={dicRun.strValue} value={dicRun.strValue}>
-                  {dicRun.strLabel} ({dicRun.strRunStatus}{dicRun.blnIsLocked ? ", Locked" : ""})
-                </MenuItem>
-              ))}
-            </TextField>
-          </Box>
-          <Box className={styles.searchActions}>
-            <Button className={styles.primaryButton} startIcon={<PlayArrowRoundedIcon />} onClick={() => generateReport().catch(() => undefined)} disabled={!blnCanGenerate} controlId="reports.pf-ecr.generate.button">
-              Generate
-            </Button>
-          </Box>
+  return (
+    <PayrollReportLayout title="PF / ESIC ECR Report" category="Statutory">
+      <PayrollReportFilters>
+        <Box className={styles.reportSearchField}>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            select
+            label="Return"
+            value={strReturnType}
+            onChange={(objEvent) => handleReturnTypeChange(objEvent.target.value as PfEcrReturnType)}
+            disabled={blnBusy || !blnCanView}
+            fullWidth
+            required
+            InputLabelProps={{ shrink: true }}
+            controlId="reports.pf-ecr.return-type.select"
+          >
+            <MenuItem value="PF">PF (EPFO)</MenuItem>
+            <MenuItem value="ESIC">ESIC</MenuItem>
+          </TextField>
         </Box>
-      </Box>
+        <Box className={styles.reportSearchField}>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            type="month"
+            label="Payroll Month"
+            value={strPayrollMonth}
+            onChange={(objEvent) => handleMonthChange(objEvent.target.value)}
+            disabled={blnBusy || !blnCanView}
+            fullWidth
+            required
+            InputLabelProps={{ shrink: true }}
+            controlId="reports.pf-ecr.payroll-month.input"
+          />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            select
+            label="Entity"
+            value={strEntity}
+            onChange={(objEvent) => handleEntityChange(objEvent.target.value)}
+            disabled={blnBusy || !blnCanView}
+            fullWidth
+            required
+            InputLabelProps={{ shrink: true }}
+            SelectProps={{ displayEmpty: true }}
+            controlId="reports.pf-ecr.entity.select"
+          >
+            <MenuItem value="" disabled>Select entity</MenuItem>
+            {lstEntities.map((dicEntity) => (
+              <MenuItem key={dicEntity.strValue} value={dicEntity.strValue}>{dicEntity.strLabel}</MenuItem>
+            ))}
+          </TextField>
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            select
+            label="Payroll Run"
+            value={strPayrollRunID}
+            onChange={(objEvent) => handleRunChange(objEvent.target.value)}
+            disabled={blnBusy || !blnCanView || lstRuns.length === 0}
+            fullWidth
+            required
+            InputLabelProps={{ shrink: true }}
+            SelectProps={{ displayEmpty: true }}
+            helperText={strPayrollMonth && !blnOptionsLoading && lstRuns.length === 0 ? "No processed payroll run for this month." : undefined}
+            controlId="reports.pf-ecr.payroll-run.select"
+          >
+            <MenuItem value="" disabled>Select payroll run</MenuItem>
+            {lstRuns.map((dicRun) => (
+              <MenuItem key={dicRun.strValue} value={dicRun.strValue}>
+                {dicRun.strLabel} ({dicRun.strRunStatus}{dicRun.blnIsLocked ? ", Locked" : ""})
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
+        <PayrollReportActions>
+          <Button className={styles.primaryButton} startIcon={<PlayArrowRoundedIcon />} onClick={() => generateReport().catch(() => undefined)} disabled={!blnCanGenerate} controlId="reports.pf-ecr.generate.button">
+            Generate
+          </Button>
+          <PageNotices
+            strControlId="reports.pf-ecr.notices"
+            lstNotices={[
+              !blnRightsLoading && !blnCanView ? { strKey: "rights", strSeverity: "warning", objMessage: "PF ECR report view access is not available for your user group." } : null,
+              { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+              lstBlockingIssues.length > 0
+                ? {
+                    strKey: "blocking-issues",
+                    strSeverity: "error",
+                    strTitle: objReport?.intExcludedCount ? `${objReport.intExcludedCount} member(s) left out of the upload files` : "Needs attention before filing",
+                    objMessage: objBlockingIssueList,
+                    blnToast: false,
+                  }
+                : null,
+            ]}
+          />
+        </PayrollReportActions>
+      </PayrollReportFilters>
 
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnReportLoading} />
 
-      <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <CommonTable
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        <RegisterViewer
+          title="PF / ESIC ECR Report"
+          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} ? ${objReport.dicSummary.strEntityLabel}` : undefined}
           columns={lstTableColumns}
-          rows={lstTableRows as unknown as Record<string, ReactNode>[]}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage={`No ${strShownReturnType} members for this entity in the selected run.`}
-          searchPromptMessage={objReport ? undefined : "Select return, payroll month, entity and payroll run, then Generate."}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.pf-ecr"
+          rows={lstTableRows}
+          groups={lstColumnGroups}
+          rowKey={(row) => row.intEmployeeID}
           loading={blnReportLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={styles.listUtilityActions}>
-              {blnCanExport && objReport
-                ? dicReturnExports[strShownReturnType].map((dicExport) => (
-                  <Button
-                    key={dicExport.strFormat}
-                    className={styles.secondaryButton}
-                    startIcon={<DownloadRoundedIcon />}
-                    onClick={() => requestExport(dicExport.strFormat)}
-                    disabled={blnBusy || objReport.intMemberCount === 0}
-                    controlId={`reports.pf-ecr.export-${strShownReturnType.toLowerCase()}-${dicExport.strFormat}.button`}
-                  >
-                    {dicExport.strLabel}
-                  </Button>
-                ))
-                : null}
-            </Box>
-          )}
-          footerContent={objReport && objReport.lstRows.length > 0 ? (
-            <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0", display: "flex", flexWrap: "wrap", columnGap: 3, rowGap: 0.75 }}>
-              <Typography sx={{ fontWeight: 700 }}>Total ({objReport.intMemberCount} members)</Typography>
-              {dicReturnTotals[strShownReturnType].map((dicColumn) => (
-                <Typography key={dicColumn.strKey} sx={{ fontWeight: 600 }}>
-                  {dicColumn.strLabel}: {formatNumber(objReport.dicTotals[dicColumn.strKey] ?? 0)}
-                </Typography>
-              ))}
-            </Box>
-          ) : null}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          loadingIndicator={<DottedLoader intSize={32} sx={{ mx: "auto" }} />}
+          hasSearched={Boolean(objReport)}
+          error={!objReport && blnCanGenerate ? strError : ""}
+          notice={objReport && strError ? <Alert severity="error">{strError}</Alert> : undefined}
+          exports={blnCanExport && objReport ? dicReturnExports[strShownReturnType].map((format) => ({
+            label: format.strLabel,
+            controlId: `reports.pf-ecr.export-${strShownReturnType.toLowerCase()}-${format.strFormat}.button`,
+            run: () => requestExport(format.strFormat),
+          })) : []}
+          exportsDisabled={blnBusy || objReport?.intMemberCount === 0}
+          pageSizes={lstRowsPerPageOptions}
+          pageResetKey={objReport}
+          searchPrompt="Select return, payroll month, entity and payroll run, then Generate."
+          emptyMessage={`No ${strShownReturnType} members for this entity in the selected run.`}
+          totalLabel={objReport ? `Grand Total (${objReport.intMemberCount} members)` : undefined}
+          onRetry={blnCanGenerate ? () => void generateReport() : undefined}
+          controlPrefix="reports.pf-ecr"
         />
       </Box>
 
-      <Dialog open={Boolean(strConfirmFormat)} onClose={() => setStrConfirmFormat("")}>
+      <Dialog open={Boolean(strConfirmFormat)} onClose={() => setStrConfirmFormat("")} sx={{ zIndex: registerViewerZIndex + 2 }}>
         <DialogTitle>Export with issues?</DialogTitle>
         <DialogContent>
           <Typography>
             {dicIssueCounts?.Blocking ?? 0} issue(s) need attention (listed above). Members without a valid UAN / IP number are left out of the file.
           </Typography>
+          {objBlockingIssueList}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setStrConfirmFormat("")} controlId="reports.pf-ecr.export-cancel.button">Cancel</Button>
           <Button variant="contained" onClick={() => { if (strConfirmFormat) { exportFile(strConfirmFormat).catch(() => undefined); } }} controlId="reports.pf-ecr.export-confirm.button">Export anyway</Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </PayrollReportLayout>
   );
 }

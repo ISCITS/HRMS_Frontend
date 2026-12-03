@@ -2,21 +2,20 @@
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, Box, Breadcrumbs, Button, Divider, IconButton, Popover, Stack, TextField, Typography } from "@mui/material";
 import { type ReactNode, useMemo, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useReportFilterOptions } from "../hooks/useReportFilterOptions";
 import { leaveAttendanceReportService, type AttendanceExceptionRow } from "../services/leaveAttendanceReportService";
-import type { ReportFilterOption } from "./ReportGridPage";
+import { toRegisterViewerColumns, type ReportFilterOption, type ReportGridColumn } from "./ReportGridPage";
+import RegisterViewer from "./RegisterViewer";
 
 type SearchForm = {
   strFromDate: string;
@@ -134,6 +133,7 @@ export default function AttendanceExceptionReportPage() {
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(["REPORTS_ATTENDANCE_EXCEPTION", "REPORTS"]);
   const { lstEmployees, lstDepartments, lstExceptionTypes } = useReportFilterOptions();
   const [dicSearch, setDicSearch] = useState<SearchForm>(dicDefaultSearch);
+  const [dicAppliedSearch, setDicAppliedSearch] = useState<SearchForm>(dicDefaultSearch);
   const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>({ strExceptionType: "", strEmployeeID: "", strDepartmentID: "" });
   const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
   const [lstRows, setLstRows] = useState<AttendanceExceptionRow[]>([]);
@@ -176,22 +176,23 @@ export default function AttendanceExceptionReportPage() {
     strResolutionCode: dicRow.strResolutionCode ?? "-",
   })), [lstRows]);
 
-  const lstColumns = useMemo<CommonTableColumn<DisplayRow>[]>(() => [
-    { field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 190 },
-    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
-    { field: "dtWorkDate", headerName: t("date", "Date"), width: 120 },
-    { field: "strExceptionType", headerName: t("exception_type", "Type"), width: 190 },
-    { field: "strSeverity", headerName: t("severity", "Severity"), width: 110 },
-    { field: "strStatus", headerName: t("status", "Status"), width: 130 },
-    { field: "strMessage", headerName: t("message", "Message"), width: 280 },
-    { field: "dtDetectedOn", headerName: t("detected_on", "Detected"), width: 120 },
-    { field: "strAssignedTo", headerName: t("assigned_to", "Assigned To"), width: 160 },
-    { field: "intAgeingDays", headerName: t("ageing_days", "Ageing (d)"), width: 100, align: "right" },
-    { field: "intRegularizationRequestID", headerName: t("regularization_ref", "Reg. Ref"), width: 100, align: "right" },
-    { field: "strResolutionCode", headerName: t("resolution", "Resolution"), width: 150 },
+  const lstColumns = useMemo<ReportGridColumn<DisplayRow>[]>(() => [
+    { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 190 },
+    { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
+    { group: "Exception Details", field: "dtWorkDate", headerName: t("date", "Date"), width: 120 },
+    { group: "Exception Details", field: "strExceptionType", headerName: t("exception_type", "Type"), width: 190 },
+    { group: "Exception Details", field: "strSeverity", headerName: t("severity", "Severity"), width: 110 },
+    { group: "Exception Details", field: "strStatus", headerName: t("status", "Status"), width: 130 },
+    { group: "Exception Details", field: "strMessage", headerName: t("message", "Message"), width: 280 },
+    { group: "Exception Details", field: "dtDetectedOn", headerName: t("detected_on", "Detected"), width: 120 },
+    { group: "Resolution", field: "strAssignedTo", headerName: t("assigned_to", "Assigned To"), width: 160 },
+    { group: "Resolution", field: "intAgeingDays", headerName: t("ageing_days", "Ageing (d)"), width: 100, align: "right" },
+    { group: "Resolution", field: "intRegularizationRequestID", headerName: t("regularization_ref", "Reg. Ref"), width: 100, align: "right" },
+    { group: "Resolution", field: "strResolutionCode", headerName: t("resolution", "Resolution"), width: 150 },
   ], [t]);
 
   async function loadRows(dicFilters: SearchForm) {
+    setDicAppliedSearch(dicFilters);
     setBlnLoading(true);
     setStrError("");
     setBlnHasSearched(true);
@@ -332,28 +333,28 @@ export default function AttendanceExceptionReportPage() {
         </Popover>
       </Box>
 
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <CommonTable
-          columns={lstColumns}
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        <RegisterViewer
+          title={t("attendance_exceptions", "Attendance Exception Report")}
+          columns={toRegisterViewerColumns(lstColumns)}
           rows={lstTableRows}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage={t("attendance_exceptions_empty", "No attendance exceptions found for the current filters.")}
-          searchPromptMessage={blnHasSearched ? undefined : "Select filters and click Search to view records."}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.attendance-exceptions"
+          groups={[...new Set(lstColumns.map((column) => column.group))]}
+          rowKey={(row) => row.intID}
           loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          wrapColumnHeaders
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={canDoAny("export") ? (
-            <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadCsv(`attendance-exceptions_${csvTimestamp()}.csv`, lstRows)} disabled={!lstRows.length} data-controlid="reports.attendance-exceptions.export.button">Export CSV</Button>
-          ) : null}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          hasSearched={blnHasSearched}
+          error={strError}
+          exports={canDoAny("export") ? [{
+            label: "CSV (.csv)",
+            controlId: "reports.attendance-exceptions.export.button",
+            run: () => downloadCsv(`attendance-exceptions_${csvTimestamp()}.csv`, lstRows),
+          }] : []}
+          pageSizes={lstRowsPerPageOptions}
+          pageResetKey={lstRows}
+          searchPrompt="Select filters and click Search to view records."
+          emptyMessage={t("attendance_exceptions_empty", "No attendance exceptions found for the current filters.")}
+          onRetry={() => void loadRows(dicAppliedSearch)}
+          controlPrefix="reports.attendance-exceptions"
+          showTotals={false}
         />
       </Box>
     </Box>

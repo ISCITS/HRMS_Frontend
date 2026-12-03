@@ -66,19 +66,29 @@ function buildQuery(dicFilters: Record<string, string | number | undefined | nul
   return strQuery ? `?${strQuery}` : "";
 }
 
-// A generous single-page fetch; the grid paginates client-side, matching the other report pages.
+// Fetch all matching pages so client pagination, export and totals use the same dataset.
 // Must stay <= the backend route's page_size cap (see getSalaryRegisterReport in ReportRoutes.py).
 const REPORT_PAGE_SIZE = 1000;
 
 export const salaryRegisterReportService = {
   async getSalaryRegister(dicFilters: Record<string, string | number | undefined>): Promise<SalaryRegisterEnvelope> {
-    const strQuery = buildQuery({ ...dicFilters, page: 1, page_size: REPORT_PAGE_SIZE });
-    const objResult = await requestEncryptedApi<SalaryRegisterEnvelope>({
-      strPath: `${ApiRoutePrefix.ApiV1}/reports/salary/register${strQuery}`,
-      strMethod: ApiRequestMethod.Get,
-      strMenuAction: "SALARY_REGISTER",
-      blnUseAuthHeader: true,
-    });
-    return objResult.Data;
+    async function fetchPage(page: number) {
+      const strQuery = buildQuery({ ...dicFilters, page, page_size: REPORT_PAGE_SIZE });
+      const result = await requestEncryptedApi<SalaryRegisterEnvelope>({
+        strPath: `${ApiRoutePrefix.ApiV1}/reports/salary/register${strQuery}`,
+        strMethod: ApiRequestMethod.Get,
+        strMenuAction: "SALARY_REGISTER",
+        blnUseAuthHeader: true,
+      });
+      return result.Data;
+    }
+    const first = await fetchPage(1);
+    const items = [...first.lstItems];
+    for (let page = 2; items.length < first.intTotal; page += 1) {
+      const next = await fetchPage(page);
+      if (!next.lstItems.length) throw new Error("The report changed while loading. Please search again.");
+      items.push(...next.lstItems);
+    }
+    return { ...first, lstItems: items };
   },
 };

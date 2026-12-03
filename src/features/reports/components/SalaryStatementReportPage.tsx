@@ -1,15 +1,13 @@
 "use client";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
-import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Breadcrumbs, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 
+import ReportViewerFramework from "./ReportViewerFramework";
 import PageNotices from "@/Common/components/PageNotices";
-import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
+import BlockingLoader from "@/components/shared/BlockingLoader";
 import { employeeService } from "@/features/employee/services/employeeService";
 import type { EmployeeListRecord } from "@/features/employee/types";
 import { payrollResultService } from "@/features/payroll/services/payrollResultService";
@@ -341,72 +339,59 @@ export default function SalaryStatementReportPage() {
   }
 
   return (
-    <Box className={screen.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Salary Statement</Typography>
-        </Breadcrumbs>
+    <ReportViewerFramework
+      mode="formatted"
+      title="Salary Statement"
+      category="Payroll"
+      busy={blnLoadingReport}
+      notices={
         <PageNotices
           strControlId="reports.salary-statement.notices"
           lstNotices={[
             !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Salary statement view access is not available for your user group." } : null,
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
             { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
           ]}
         />
-      </Stack>
-
-      <Box className={screen.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow}>
-          <Box className={styles.reportSearchField} sx={{ flex: "1 1 320px", minWidth: 260 }}>
-            <Autocomplete
-              options={lstEmployees}
-              value={dicSelectedEmployee ?? null}
-              getOptionLabel={(dicEmployee) => `${dicEmployee.strEmployeeCode} - ${dicEmployee.strFullName}`}
-              onChange={(_, dicEmployee) => setDicSearch((dicPrevious) => ({ ...dicPrevious, intEmployeeID: dicEmployee?.intID ?? "" }))}
-              renderInput={(objParams) => <TextField {...objParams} InputLabelProps={{ shrink: true }} label="Employee Name" placeholder="Search employee..."
-                InputProps={{ ...objParams.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{objParams.InputProps.startAdornment}</>) }} />}
-            />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
-            <TextField select label="Financial Year" value={dicSearch.intFinancialYearStart} onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, intFinancialYearStart: Number(objEvent.target.value) }))} fullWidth>
-              {lstFinancialYears.map((intYear) => <MenuItem key={intYear} value={intYear}>{intYear}-{String(intYear + 1).slice(-2)}</MenuItem>)}
-            </TextField>
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
-            <TextField select label="Status" value={dicSearch.strStatus} onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value }))} fullWidth>
-              {lstStatusOptions.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus === "All" ? "All statuses" : strStatus}</MenuItem>)}
-            </TextField>
-          </Box>
-          <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>
-            <Button className={screen.primaryButton} startIcon={<SearchRoundedIcon />} onClick={loadReport} disabled={blnLoadingReport} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }}>Search</Button>
-            <Button className={screen.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnLoadingReport} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }}>Clear</Button>
+      }
+      status={blnLoadingReport ? { state: "loading" } : strError
+        ? { state: strError.startsWith("No payroll results") ? "empty" : "error", detail: strError }
+        : { state: "ready", detail: "Select an employee and financial year, then click Search." }}
+      parameters={
+        <Box className={screen.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+          <Box className={styles.reportSearchPanelRow}>
+            <Box className={styles.reportSearchField} sx={{ flex: "1 1 320px", minWidth: 260 }}>
+              <Autocomplete
+                options={lstEmployees}
+                value={dicSelectedEmployee ?? null}
+                getOptionLabel={(dicEmployee) => `${dicEmployee.strEmployeeCode} - ${dicEmployee.strFullName}`}
+                disabled={blnLoadingReport || !blnCanView}
+                onChange={(_, dicEmployee) => { setLstDetails([]); setStrError(""); setDicSearch((dicPrevious) => ({ ...dicPrevious, intEmployeeID: dicEmployee?.intID ?? "" })); }}
+                renderInput={(objParams) => <TextField {...objParams} InputLabelProps={{ shrink: true }} label="Employee Name" placeholder="Search employee..."
+                  InputProps={{ ...objParams.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{objParams.InputProps.startAdornment}</>) }} />}
+              />
+            </Box>
+            <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
+              <TextField select label="Financial Year" value={dicSearch.intFinancialYearStart} disabled={blnLoadingReport || !blnCanView} onChange={(objEvent) => { setLstDetails([]); setStrError(""); setDicSearch((dicPrevious) => ({ ...dicPrevious, intFinancialYearStart: Number(objEvent.target.value) })); }} fullWidth>
+                {lstFinancialYears.map((intYear) => <MenuItem key={intYear} value={intYear}>{intYear}-{String(intYear + 1).slice(-2)}</MenuItem>)}
+              </TextField>
+            </Box>
+            <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
+              <TextField select label="Status" value={dicSearch.strStatus} disabled={blnLoadingReport || !blnCanView} onChange={(objEvent) => { setLstDetails([]); setStrError(""); setDicSearch((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value })); }} fullWidth>
+                {lstStatusOptions.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus === "All" ? "All statuses" : strStatus}</MenuItem>)}
+              </TextField>
+            </Box>
+            <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>
+              <Button className={screen.primaryButton} startIcon={<SearchRoundedIcon />} onClick={loadReport} disabled={blnLoadingReport || !blnCanView} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }}>Search</Button>
+              <Button className={screen.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnLoadingReport} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }}>Clear</Button>
+            </Box>
           </Box>
         </Box>
-      </Box>
-
-      <Box className={screen.tableCard} sx={{ position: "relative", p: "10px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box sx={{ alignItems: "center", display: "flex", flex: "0 0 auto", justifyContent: "space-between", gap: 2, mb: 1 }}>
-          <Typography sx={{ fontWeight: 700 }}>Salary Statement</Typography>
-          <Box sx={{ display: "flex", flexWrap: "nowrap", gap: 1 }}>
-            {canDoAny("export") ? <Button className={screen.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadExcel(`salary-statement-${strFinancialYearLabel}.xls`, strReportMarkup)} disabled={!lstStatementLines.length} sx={{ whiteSpace: "nowrap" }}>Export Excel</Button> : null}
-            {canDoAny("export") ? <Button className={screen.secondaryButton} startIcon={<PrintRoundedIcon />} onClick={() => printReport(strReportMarkup)} disabled={!lstStatementLines.length} sx={{ whiteSpace: "nowrap" }}>Download PDF</Button> : null}
-          </Box>
-        </Box>
-
-        <Box sx={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", pr: 0.5, scrollbarGutter: "stable" }}>
-          {blnLoadingReport ? (
-            <Box sx={{ alignItems: "center", display: "flex", flexDirection: "column", gap: 1, justifyContent: "center", minHeight: 220 }}>
-              <DottedLoader />
-              <Typography>Building salary statement...</Typography>
-            </Box>
-          ) : lstDetails.length === 0 ? (
-            <Box data-controlid="reports.salary-statement.select-criteria" sx={{ alignItems: "center", display: "flex", flexDirection: "column", gap: 1, justifyContent: "center", minHeight: 220, textAlign: "center" }}>
-              <SearchRoundedIcon sx={{ fontSize: 40, color: "#94a3b8" }} />
-              <Typography sx={{ fontWeight: 600, color: "#334155" }}>Select an employee and financial year, then click Search to view the salary statement.</Typography>
-            </Box>
-          ) : (
+      }
+      document={blnCanView && lstDetails.length ? {
+        id: `${dicSearch.intEmployeeID}-${strFinancialYearLabel}-${dicSearch.strStatus}`,
+        width: 1320, height: 794, context: strFinancialYearLabel,
+        pages: [
+          <Box key="statement" sx={{ p: 2 }}>
             <Box sx={{ border: "1px solid #4b5563", minWidth: 1280 }}>
               <Typography sx={{ fontSize: 24, fontWeight: 800, textAlign: "center", py: 1 }}>Salary Statement</Typography>
               <Typography sx={{ fontSize: 18, fontWeight: 700, textAlign: "center", mt: 2, pb: 1 }}>YTD Salary Statement as on March {dicSearch.intFinancialYearStart + 1}</Typography>
@@ -441,9 +426,16 @@ export default function SalaryStatementReportPage() {
                 </tbody>
               </Box>
             </Box>
-          )}
-        </Box>
-      </Box>
-    </Box>
+          </Box>,
+        ],
+      } : undefined}
+      canPrint={canDoAny("export")}
+      onPrint={() => printReport(strReportMarkup)}
+      exports={canDoAny("export") ? [
+        { label: "Excel (.xls)", description: "Spreadsheet output", format: "xls",
+          run: () => downloadExcel(`salary-statement-${strFinancialYearLabel}.xls`, strReportMarkup) },
+        { label: "PDF (.pdf)", description: "Save from the print dialog", format: "pdf", run: () => printReport(strReportMarkup) },
+      ] : undefined}
+    />
   );
 }

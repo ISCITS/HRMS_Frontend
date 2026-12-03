@@ -5,14 +5,13 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Breadcrumbs, Button, Checkbox, Divider, FormControlLabel, IconButton, Popover, Stack, TextField, Typography } from "@mui/material";
-import { type InputHTMLAttributes, type ReactNode, useMemo, useState } from "react";
+import { Alert, Autocomplete, Box, Breadcrumbs, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
+import { type InputHTMLAttributes, useMemo, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
 import PageNotices from "@/Common/components/PageNotices";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import type { TdsReportRow } from "@/features/payroll/types";
@@ -23,6 +22,9 @@ import {
 } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+
+import RegisterViewer, { registerColumnsFor } from "./RegisterViewer";
+import { ReportsHubBreadcrumb } from "./ReportsHubBreadcrumb";
 
 type SearchForm = {
   strSearchEmployee: string;
@@ -44,6 +46,7 @@ const dicEmptySearch: SearchForm = {
   strPayrollMonth: "",
 };
 const lstRowsPerPageOptions = [10, 20, 50];
+const lstColumnGroups = ["Employee Information", "Payroll Details", "Income Tax", "TDS Deductions", "Status"];
 type MoreFiltersForm = Pick<SearchForm, "strDepartment" | "strLocation" | "strAllocationEntity">;
 const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "", strAllocationEntity: "" };
 
@@ -167,6 +170,7 @@ export default function TdsReportPage() {
   const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
   const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>(dicEmptyMoreFilters);
   const [strError, setStrError] = useState("");
+  const [objAppliedFilters, setObjAppliedFilters] = useState<SearchForm | null>(null);
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   // Variance view: only rows where the TDS deducted differs from the system-calculated TDS.
   const [blnOnlyDifferences, setBlnOnlyDifferences] = useState(false);
@@ -182,10 +186,13 @@ export default function TdsReportPage() {
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
       setLstRows([]);
+      setStrError("");
+      setObjAppliedFilters(null);
       setBlnHasSearched(false);
       return;
     }
     setBlnShowCriteriaHint(false);
+    setObjAppliedFilters(objFilters);
     setBlnLoading(true);
     setStrError("");
     try {
@@ -269,45 +276,35 @@ export default function TdsReportPage() {
     [lstVisibleRows],
   );
 
-  const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
-    () => [
-      { field: "strEmployeeName", headerName: "Employee Name", width: 220 },
-      { field: "strEmployeeCode", headerName: "Employee Code", width: 140 },
-      { field: "strPayrollPeriod", headerName: "Payroll Period", width: 140, sortAccessor: (dicRow) => dicRow.strPayrollPeriodSortValue },
-      { field: "strFinancialYearCode", headerName: "Financial Year", width: 130 },
-      { field: "strRegimeUsed", headerName: "Regime", width: 110 },
-      { field: "decNetTaxableIncome", headerName: "Net Taxable Income", width: 170, align: "right", sortAccessor: (dicRow) => dicRow.decNetTaxableIncomeSortValue },
-      { field: "decTotalTaxLiability", headerName: "Total Tax Liability", width: 170, align: "right", sortAccessor: (dicRow) => dicRow.decTotalTaxLiabilitySortValue },
-      { field: "decMonthlyTds", headerName: "TDS This Month", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decMonthlyTdsSortValue },
-      { field: "decSystemTds", headerName: "System TDS", width: 140, align: "right", sortAccessor: (dicRow) => dicRow.decSystemTdsSortValue },
-      { field: "decTdsDifference", headerName: "Difference", width: 130, align: "right", sortAccessor: (dicRow) => dicRow.decTdsDifferenceSortValue },
-      { field: "strTdsSource", headerName: "TDS Source", width: 170 },
-      { field: "decTaxDeductedYtd", headerName: "TDS Deducted YTD", width: 160, align: "right", sortAccessor: (dicRow) => dicRow.decTaxDeductedYtdSortValue },
-      { field: "strStatus", headerName: "Status", width: 120 },
-    ],
-    [],
-  );
+  const column = registerColumnsFor<(typeof lstTableRows)[number]>();
+  const lstTableColumns = [
+    column("Employee Information", "strEmployeeName", "Employee Name", 220),
+    column("Employee Information", "strEmployeeCode", "Employee Code", 140),
+    column("Payroll Details", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Payroll Details", "strFinancialYearCode", "Financial Year", 130),
+    column("Income Tax", "strRegimeUsed", "Regime", 110),
+    column("Income Tax", "decNetTaxableIncome", "Net Taxable Income", 170, { strAlign: "right", fnSort: (row) => row.decNetTaxableIncomeSortValue }),
+    column("Income Tax", "decTotalTaxLiability", "Total Tax Liability", 170, { strAlign: "right", fnSort: (row) => row.decTotalTaxLiabilitySortValue, objTotal: formatCurrency(dicTotals.decTotalTaxLiability) }),
+    column("TDS Deductions", "decMonthlyTds", "TDS This Month", 150, { strAlign: "right", fnSort: (row) => row.decMonthlyTdsSortValue, objTotal: formatCurrency(dicTotals.decMonthlyTds) }),
+    column("TDS Deductions", "decSystemTds", "System TDS", 140, { strAlign: "right", fnSort: (row) => row.decSystemTdsSortValue, objTotal: formatCurrency(dicTotals.decSystemTds) }),
+    column("TDS Deductions", "decTdsDifference", "Difference", 130, { strAlign: "right", fnSort: (row) => row.decTdsDifferenceSortValue, objTotal: formatCurrency(dicTotals.decTdsDifference) }),
+    column("TDS Deductions", "strTdsSource", "TDS Source", 170),
+    column("TDS Deductions", "decTaxDeductedYtd", "TDS Deducted YTD", 160, { strAlign: "right", fnSort: (row) => row.decTaxDeductedYtdSortValue, objTotal: formatCurrency(dicTotals.decTaxDeductedYtd) }),
+    column("Status", "strStatus", "Status", 120),
+  ];
+  const blnFiltersChanged = objAppliedFilters !== null &&
+    Object.entries(objAppliedFilters).some(([strKey, strValue]) => dicSearchDraft[strKey as keyof SearchForm] !== strValue);
 
   return (
-    <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">TDS Register</Typography>
-        </Breadcrumbs>
-        <PageNotices
-          strControlId="reports.tds.notices"
-          lstNotices={[
-            !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "TDS report view access is not available for your user group." } : null,
-            { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
-            { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
-          ]}
-        />
-      </Stack>
+    <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
+      <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} aria-label="breadcrumb" sx={{ flexShrink: 0 }}>
+        <ReportsHubBreadcrumb />
+        <Typography className="app-breadcrumb-label">Payroll</Typography>
+        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">TDS Register</Typography>
+      </Breadcrumbs>
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField} sx={{ flex: "2 1 340px", minWidth: { xs: "100%", md: 320 } }}>
+        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
+          <Box className={styles.reportSearchField}>
             <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.tds.employee-search.input" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField}>
@@ -316,10 +313,10 @@ export default function TdsReportPage() {
           <Box className={styles.reportSearchField}>
             <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.tds.payroll-month.input" blnDisabled={blnPageLoading} />
           </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 160, minWidth: 160 }}>
+          <Box className={styles.reportSearchField}>
             <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.tds.status.select" blnDisabled={blnPageLoading} />
           </Box>
-          <Box className={styles.searchActions}>
+          <Box className={styles.searchActions} sx={{ gridColumn: { xs: "1 / -1", lg: "auto" }, ml: "auto", flexWrap: "wrap" }}>
             <Button
               className={styles.secondaryButton}
               startIcon={<FilterListRoundedIcon />}
@@ -334,8 +331,16 @@ export default function TdsReportPage() {
             >
               More filters
             </Button>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} controlId="reports.tds.search.button">Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading || !blnCanView} controlId="reports.tds.search.button">Search</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} controlId="reports.tds.clear.button">Clear</Button>
+            <PageNotices
+              strControlId="reports.tds.notices"
+              lstNotices={[
+                !blnRightsLoading && !blnCanView ? { strKey: "rights", strSeverity: "warning", objMessage: "TDS report view access is not available for your user group." } : null,
+                { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
+                { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
+              ]}
+            />
           </Box>
         </Box>
         <Popover
@@ -377,66 +382,51 @@ export default function TdsReportPage() {
               </Button>
               <Box sx={{ display: "flex", gap: 1.25 }}>
                 <Button className={styles.secondaryButton} onClick={() => setObjMoreFiltersAnchor(null)} disabled={blnPageLoading} data-controlid="reports.tds.more-filters.cancel.button">Cancel</Button>
-                <Button className={styles.primaryButton} onClick={applyMoreFilters} disabled={blnPageLoading} data-controlid="reports.tds.more-filters.apply.button">Apply</Button>
+                <Button className={styles.primaryButton} onClick={applyMoreFilters} disabled={blnPageLoading || !blnCanView} data-controlid="reports.tds.more-filters.apply.button">Apply</Button>
               </Box>
             </Box>
           </Box>
         </Popover>
       </Box>
-      <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
-        <CommonTable
-          columns={lstTableColumns as unknown as CommonTableColumn<Record<string, ReactNode>>[]}
-          rows={lstTableRows as unknown as Record<string, ReactNode>[]}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage="No TDS report rows found for the current filters."
-          searchPromptMessage={blnHasSearched ? undefined : strPayrollReportCriteriaMessage}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.tds"
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
+      {blnFiltersChanged && <Alert severity="info" sx={{ flexShrink: 0 }}>Filters have changed. Click Search to update the report.</Alert>}
+
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px", minWidth: 0 }}>
+        <RegisterViewer
+          title="TDS Register"
+          columns={lstTableColumns}
+          rows={lstTableRows}
+          groups={lstColumnGroups}
+          rowKey={(row) => row.intID}
           loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={styles.listUtilityActions}>
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadCsv("tds-deduction-summary.csv", lstVisibleRows)} controlId="reports.tds.export-excel.button">Export Excel</Button> : null}
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => exportPdf("TDS / Income Tax Deduction Summary", lstVisibleRows)} controlId="reports.tds.download-pdf.button">Download PDF</Button> : null}
-              <FormControlLabel
-                sx={{ ml: 1 }}
-                control={(
-                  <Checkbox
-                    size="small"
-                    checked={blnOnlyDifferences}
-                    onChange={(objEvent) => setBlnOnlyDifferences(objEvent.target.checked)}
-                    inputProps={{ "data-controlid": "reports.tds.only-differences.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
-                  />
-                )}
-                label={`Only TDS different from system (${intDifferenceCount})`}
-              />
-            </Box>
-          )}
-          footerContent={
-            lstVisibleRows.length > 0 ? (
-              <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0" }}>
-                <Box sx={{ minWidth: 1840, display: "grid", gridTemplateColumns: "140px 140px 220px 130px 110px 170px 170px 150px 140px 130px 170px 160px 120px", alignItems: "center" }}>
-                  <Typography sx={{ fontWeight: 700, gridColumn: "1 / span 5" }}>Total</Typography>
-                  <Box />
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decTotalTaxLiability)}</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decMonthlyTds)}</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decSystemTds)}</Typography>
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decTdsDifference)}</Typography>
-                  <Box />
-                  <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(dicTotals.decTaxDeductedYtd)}</Typography>
-                  <Box />
-                </Box>
-              </Box>
-            ) : null
+          loadingIndicator={<DottedLoader intSize={32} sx={{ mx: "auto" }} />}
+          hasSearched={blnHasSearched}
+          error={strError}
+          exports={canDoAny("export") ? [
+            { label: "CSV (Excel)", controlId: "reports.tds.export-excel.button", run: () => downloadCsv("tds-deduction-summary.csv", lstVisibleRows) },
+            { label: "PDF", controlId: "reports.tds.download-pdf.button", run: () => exportPdf("TDS / Income Tax Deduction Summary", lstVisibleRows) },
+          ] : []}
+          pageSizes={lstRowsPerPageOptions}
+          pageResetKey={lstVisibleRows}
+          searchPrompt={strPayrollReportCriteriaMessage}
+          emptyMessage="No TDS report rows found for the current filters."
+          totalLabel="Total"
+          onRetry={objAppliedFilters && blnCanView ? () => void loadRows(objAppliedFilters) : undefined}
+          controlPrefix="reports.tds"
+          toolbarContent={
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={blnOnlyDifferences}
+                  onChange={(objEvent) => setBlnOnlyDifferences(objEvent.target.checked)}
+                  inputProps={{ "data-controlid": "reports.tds.only-differences.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
+                />
+              }
+              label={`Only TDS different from system (${intDifferenceCount})`}
+              sx={{ m: 0, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
+            />
           }
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
         />
       </Box>
     </Box>

@@ -1,9 +1,7 @@
 "use client";
 
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
-import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import { Box, Breadcrumbs, Button, MenuItem, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import PageNotices from "@/Common/components/PageNotices";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
+import { FormattedViewer } from "./ReportViewerFramework";
 import Form12ConfigDialog from "@/features/reports/components/Form12ConfigDialog";
 import { Form12PayableGrid, Form12RegisterGrid } from "@/features/reports/components/Form12Grids";
 import Form14IssueSummary from "@/features/reports/components/Form14IssueSummary";
@@ -29,6 +28,17 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 const lstMonthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type TabKey = "register" | "payable";
+
+function registerPages(register: Form12Register) {
+  const rowsPerPage = 18;
+  const pages: Form12Register["lstGroups"][] = [];
+  for (const group of register.lstGroups) {
+    for (let offset = 0; offset < group.lstRows.length; offset += rowsPerPage) {
+      pages.push([{ ...group, lstRows: group.lstRows.slice(offset, offset + rowsPerPage) }]);
+    }
+  }
+  return pages;
+}
 
 export default function Form12ReportPage() {
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(["FORM12_REPORT", "FORM12"]);
@@ -147,6 +157,7 @@ export default function Form12ReportPage() {
   }, [objRegister]);
 
   const dicConfig = objOptions?.dicConfig;
+  const pages = useMemo(() => objRegister ? registerPages(objRegister) : [], [objRegister]);
   const dicSummary = objRegister?.dicSummary;
   const strSubtitle = dicConfig
     ? `Factories Act, 1948 · ${dicConfig.strSectionReference} · ${dicConfig.strRuleReference}${dicConfig.strState ? ` (${dicConfig.strState} Factories Rules)` : ""}`
@@ -245,37 +256,41 @@ export default function Form12ReportPage() {
 
       <Form14IssueSummary lstGroups={lstIssueGroups} strControlId="reports.form12.validations" />
 
-      <Box className={styles.tableCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Stack direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
+      <FormattedViewer
+        title="Form 12"
+        busy={blnBusy}
+        status={blnReportLoading ? { state: "loading" } : strError ? { state: "error", detail: strError } : objRegister
+          ? { state: "empty" }
+          : { state: "ready", detail: "Select the month and filters, then Generate register." }}
+        document={blnCanView && objRegister && pages.length ? {
+          id: `${intRequestSequence.current}-${strTab}`,
+          width: strTab === "register" ? 2700 : 1250, height: 794,
+          context: objRegister.dicHeader.strMonthLabel,
+          pages: pages.map((lstGroups, index) => {
+            const page = { ...objRegister, lstGroups };
+            return <Box key={index} sx={{ p: 2, "& th, & td": { color: "#111" }, "& .MuiTableContainer-root": { maxHeight: "none" } }}>
+              {strTab === "register" ? <Form12RegisterGrid dicRegister={page} /> : <Form12PayableGrid dicRegister={page} />}
+            </Box>;
+          }),
+        } : undefined}
+        canPrint={blnCanExport}
+        onPrint={() => void runExport("pdf", "both")}
+        exports={blnCanExport ? [{ label: "Excel (.xlsx)", description: "Both register sheets", format: "xlsx",
+          testId: "reports.form12.export-xlsx.button", run: () => void runExport("xlsx", "both") }] : undefined}
+        toolbar={<>
           <Tabs value={strTab} onChange={(_objEvent, strValue: TabKey) => setStrTab(strValue)} controlId="reports.form12.tabs">
             <Tab value="register" label="Daily attendance register" controlId="reports.form12.tab.register" />
             <Tab value="payable" label="Payable days" controlId="reports.form12.tab.payable" />
           </Tabs>
           {blnCanExport ? (
-            <Box className={styles.listUtilityActions}>
               <TextField className="app-mui-text-field" size="small" select label="Page size" value={strPageSize} sx={{ minWidth: 100 }} InputLabelProps={{ shrink: true }}
                 onChange={(objEvent) => setStrPageSize(objEvent.target.value as Form12PageSize)} disabled={blnBusy} controlId="reports.form12.page-size.select">
                 <MenuItem value="A3">A3</MenuItem>
                 <MenuItem value="A4">A4</MenuItem>
               </TextField>
-              <Button className={styles.secondaryButton} startIcon={<PrintRoundedIcon />} onClick={() => runExport("pdf", "both").catch(() => undefined)}
-                disabled={blnBusy || !objRegister} controlId="reports.form12.export-pdf.button">
-                Print (PDF)
-              </Button>
-              <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => runExport("xlsx", "both").catch(() => undefined)}
-                disabled={blnBusy || !objRegister} controlId="reports.form12.export-xlsx.button">
-                Export Excel
-              </Button>
-            </Box>
           ) : null}
-        </Stack>
-        {blnReportLoading ? <Typography sx={{ color: "text.secondary", py: 2 }}>Generating register…</Typography> : null}
-        {!blnReportLoading && !objRegister ? (
-          <Typography sx={{ color: "text.secondary", py: 2 }}>Select the month and filters, then Generate register.</Typography>
-        ) : null}
-        {objRegister && strTab === "register" ? <Form12RegisterGrid dicRegister={objRegister} /> : null}
-        {objRegister && strTab === "payable" ? <Form12PayableGrid dicRegister={objRegister} /> : null}
-      </Box>
+        </>}
+      />
 
       {blnConfigOpen ? (
         <Form12ConfigDialog

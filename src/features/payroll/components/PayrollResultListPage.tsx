@@ -7,6 +7,7 @@ import {
   Alert,
   Box,
   Button,
+  Dialog,
   Drawer,
   IconButton,
   InputAdornment,
@@ -32,7 +33,8 @@ import BlockingLoader from "@/components/shared/BlockingLoader";
 import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobProgressDialog";
 import { usePayslipGenerationProgress } from "@/features/payroll/hooks/usePayslipGenerationProgress";
 import { payslipService, type PayslipDocumentView } from "@/features/payroll/services/payslipService";
-import { getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
+import { FormattedPayslipPreview } from "./PayslipHtmlPreview";
+import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
@@ -282,6 +284,8 @@ export default function PayrollResultListPage({
     useState<SearchForm>(dicInitialSearch);
   const [objPreviewRecord, setObjPreviewRecord] =
     useState<PayrollResultDetailRecord | null>(null);
+  const [payslipPreview, setPayslipPreview] = useState<{ row: PayrollResultListRecord; html: string; view: PayslipDocumentView } | null>(null);
+  const [payslipPreviewError, setPayslipPreviewError] = useState("");
   const [intPayslipActionID, setIntPayslipActionID] = useState<number | null>(null);
   const [intSelfEmployeeID, setIntSelfEmployeeID] = useState<number | null>(null);
   const blnCanAccessResults =
@@ -487,12 +491,15 @@ export default function PayrollResultListPage({
     [objPreviewRecord]
   );
 
-  async function openPayslipDocument(dicRow: PayrollResultListRecord, blnPrint: boolean) {
+  async function openPayslipDocument(dicRow: PayrollResultListRecord, blnPrint: boolean, nextView?: PayslipDocumentView) {
+    if (intPayslipActionID !== null) return;
+    const formatted = blnPayslipScreen && !blnEssMode && blnPrint;
     setStrError("");
+    setPayslipPreviewError("");
     // First ask the format, and Monthly or Detailed - only the views the user's group holds.
     let strPayslipView: PayslipDocumentView | null;
     try {
-      strPayslipView = await choosePayslipView({ blnClientFormat: true });
+      strPayslipView = nextView ?? await choosePayslipView({ blnClientFormat: true });
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to open payslip.");
       return;
@@ -510,12 +517,14 @@ export default function PayrollResultListPage({
         payslipService.getPayslipDocument(
           dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
           dicRow.intEmployeeID,
-          blnPrint ? getPayslipTabRequestView(strPayslipView, blnCanSwitchPayslipView) : strPayslipView,
+          blnPrint && !formatted ? getPayslipTabRequestView(strPayslipView, blnCanSwitchPayslipView) : strPayslipView,
           "export",
         )
       );
       const strFileName = buildPayslipFileName("payslip", dicRow.strPayslipNumber, dicRow.strEmployeeCode, dicRow.dtPayrollMonth?.slice(0, 7));
-      if (blnPrint) {
+      if (formatted) {
+        setPayslipPreview({ row: dicRow, html: strHtml, view: strPayslipView });
+      } else if (blnPrint) {
         // Same tax page the Payroll Results "i" opens; ESS goes through the payslip report route.
         const strListRoute = blnEssMode ? "/ess/my-payslips" : blnPayslipScreen ? "/reports/payslips" : "/payroll/results";
         const strTaxBase = blnPayslipScreen ? "/reports/payslips" : "/payroll/results";
@@ -530,9 +539,9 @@ export default function PayrollResultListPage({
         downloadPayslipHtml(strHtml, strFileName);
       }
     } catch (objError) {
-      setStrError(
-        objError instanceof Error ? objError.message : "Unable to download payslip document."
-      );
+      const message = objError instanceof Error ? objError.message : "Unable to open payslip document.";
+      if (nextView) setPayslipPreviewError(message);
+      else setStrError(message);
     } finally {
       setIntPayslipActionID(null);
     }
@@ -707,7 +716,7 @@ export default function PayrollResultListPage({
 
   return (
     <Box className={masterStyles.page}>
-      <BlockingLoader blnOpen={intPayslipActionID !== null} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
+      <BlockingLoader blnOpen={intPayslipActionID !== null && !payslipPreview} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
       <PayrollJobProgressDialog
         objJob={objPayslipProgress}
         strTitle={t("preparing_latest_payslip", "Preparing latest payslip...")}
@@ -749,14 +758,14 @@ export default function PayrollResultListPage({
             {/* ESS: the list is already scoped to the logged-in employee, so only the month filter is meaningful. */}
             {!blnEssMode ? (
               <>
-                <ReportMultiSelectField blnCompact disabled={blnBusy} label={t("employee", "Employee")} value={dicSearchDraft.strSearchEmployee} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} options={dicPayslipFilterOptions.lstEmployees} placeholder={t("employee_search_placeholder", "Search by employee code or name")} controlId="payroll-results.list.employee-search.input" />
-                <ReportMultiSelectField blnCompact disabled={blnBusy} label={t("payroll_run", "Payroll Run")} value={dicSearchDraft.strSearchRun} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} options={dicPayslipFilterOptions.lstRuns} placeholder={t("run_search_placeholder", "Search by payroll run")} />
+                <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} disabled={blnBusy} label={t("employee", "Employee")} value={dicSearchDraft.strSearchEmployee} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} options={dicPayslipFilterOptions.lstEmployees} placeholder={t("employee_search_placeholder", "Search by employee code or name")} controlId="payroll-results.list.employee-search.input" />
+                <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} disabled={blnBusy} label={t("payroll_run", "Payroll Run")} value={dicSearchDraft.strSearchRun} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} options={dicPayslipFilterOptions.lstRuns} placeholder={t("run_search_placeholder", "Search by payroll run")} />
               </>
             ) : null}
-            <ReportMultiSelectField blnCompact disabled={blnBusy} value={dicSearchDraft.strPayrollMonth} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} options={dicPayslipFilterOptions.lstMonths} label={t("payroll_month", "Payroll Month")} placeholder={t("payroll_month", "Payroll Month")} />
+            <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} disabled={blnBusy} value={dicSearchDraft.strPayrollMonth} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} options={dicPayslipFilterOptions.lstMonths} label={t("payroll_month", "Payroll Month")} placeholder={t("payroll_month", "Payroll Month")} />
             {!blnEssMode ? (
             <>
-            <ReportMultiSelectField blnCompact disabled={blnBusy} label={t("status", "Status")} value={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} options={dicPayslipFilterOptions.lstStatuses.length ? dicPayslipFilterOptions.lstStatuses : ["Processed", "Finalized"]} placeholder={t("status_all", "All")} />
+            <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} disabled={blnBusy} label={t("status", "Status")} value={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} options={dicPayslipFilterOptions.lstStatuses.length ? dicPayslipFilterOptions.lstStatuses : ["Processed", "Finalized"]} placeholder={t("status_all", "All")} />
             <MasterMoreFilters
               strControlPrefix="payroll-results.list"
               intActiveCount={intActiveMoreFilters}
@@ -765,8 +774,8 @@ export default function PayrollResultListPage({
               onClearAll={() => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: "", strLocation: "" }))}
               onCancel={() => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: dicSearchApplied.strDepartment, strLocation: dicSearchApplied.strLocation }))}
             >
-              <ReportMultiSelectField blnCompact label={t("department", "Department")} value={dicSearchDraft.strDepartment} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} options={dicPayslipFilterOptions.lstDepartments} placeholder={t("department", "Department")} />
-              <ReportMultiSelectField blnCompact label={t("location", "Location")} value={dicSearchDraft.strLocation} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} options={dicPayslipFilterOptions.lstLocations} placeholder={t("location", "Location")} />
+              <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} label={t("department", "Department")} value={dicSearchDraft.strDepartment} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} options={dicPayslipFilterOptions.lstDepartments} placeholder={t("department", "Department")} />
+              <ReportMultiSelectField blnCompact blnCheckboxDropdown={!blnEssMode} label={t("location", "Location")} value={dicSearchDraft.strLocation} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} options={dicPayslipFilterOptions.lstLocations} placeholder={t("location", "Location")} />
             </MasterMoreFilters>
             </>
             ) : null}
@@ -877,6 +886,30 @@ export default function PayrollResultListPage({
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} onRefresh={() => { if (!blnResultsSearchFirst || blnHasLoadedRows) void loadResults(); }} blnRefreshing={blnBusy} />
 
       {objPayslipViewChooser}
+      {payslipPreview && (() => {
+        const { row, html, view } = payslipPreview;
+        const switchView = getPayslipSwitchView(view, blnCanSwitchPayslipView);
+        const fileName = buildPayslipFileName("payslip", row.strPayslipNumber, row.strEmployeeCode, row.dtPayrollMonth?.slice(0, 7));
+        const taxUrl = `/reports/payslips/${row.strRecordUUID}/tax-information?backRoute=%2Freports%2Fpayslips`;
+        const busy = intPayslipActionID !== null;
+        return <Dialog open fullWidth maxWidth="lg" onClose={() => { if (!busy) setPayslipPreview(null); }} aria-label="Payslip">
+          <Box sx={{ height: "85vh", display: "flex", flexDirection: "column", gap: 1, p: 2 }}>
+            <FormattedPayslipPreview
+              unframedPreview
+              documentId={row.strRecordUUID}
+              documentView={view}
+              fileName={fileName}
+              strHtml={html}
+              strTaxInformationUrl={taxUrl}
+              strView={switchView}
+              onViewChange={next => void openPayslipDocument(row, true, next)}
+              blnViewChanging={busy}
+              outputError={payslipPreviewError}
+            />
+            <Button sx={{ alignSelf: "flex-end" }} disabled={busy} onClick={() => setPayslipPreview(null)}>Close</Button>
+          </Box>
+        </Dialog>;
+      })()}
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnBusy ? (

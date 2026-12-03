@@ -4,14 +4,13 @@ import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataC
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Box, Breadcrumbs, Button, Checkbox, Stack, Typography } from "@mui/material";
-import { useMemo, useState, type InputHTMLAttributes } from "react";
+import { Box, Button } from "@mui/material";
+import { useMemo, useState } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
+import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { ReportMoreFilters, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
@@ -172,7 +171,7 @@ export default function BankFileReportPage() {
   const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>(dicEmptyMoreFilters);
   const [strError, setStrError] = useState("");
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [setSelectedRowIDs, setSetSelectedRowIDs] = useState<Set<number>>(new Set());
+  const [dicAppliedSearch, setDicAppliedSearch] = useState<SearchForm>(dicEmptySearch);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
@@ -184,17 +183,16 @@ export default function BankFileReportPage() {
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
       setLstRows([]);
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(false);
       return;
     }
+    setDicAppliedSearch(objFilters);
     setBlnShowCriteriaHint(false);
     setBlnLoading(true);
     setStrError("");
     try {
       // Remembers the figures' version so a later reprocess shows the Refresh notice.
       setLstRows(await objPayrollFreshness.trackLoad(() => payrollReportService.getBankFileRows(objFilters), objFilters.strPayrollMonth, () => loadRows(objFilters)));
-      setSetSelectedRowIDs(new Set());
       setBlnHasSearched(true);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load bank file rows.");
@@ -210,37 +208,6 @@ export default function BankFileReportPage() {
       ["Approved", "Published", "Paid", "Generated", "Calculated"].includes(strStatus)),
   }), [dicLookupOptions]);
   const decNetTotal = lstFilteredRows.reduce((decTotal, dicRow) => decTotal + (dicRow.decNetPayAmount || 0), 0);
-  const lstExportRows = setSelectedRowIDs.size > 0
-    ? lstFilteredRows.filter((dicRow) => setSelectedRowIDs.has(dicRow.intID))
-    : lstFilteredRows;
-  const blnAllFilteredSelected = lstFilteredRows.length > 0 && lstFilteredRows.every((dicRow) => setSelectedRowIDs.has(dicRow.intID));
-  const blnSomeFilteredSelected = !blnAllFilteredSelected && lstFilteredRows.some((dicRow) => setSelectedRowIDs.has(dicRow.intID));
-
-  function toggleFilteredRows(blnChecked: boolean) {
-    setSetSelectedRowIDs((setPrevious) => {
-      const setNext = new Set(setPrevious);
-      lstFilteredRows.forEach((dicRow) => {
-        if (blnChecked) {
-          setNext.add(dicRow.intID);
-        } else {
-          setNext.delete(dicRow.intID);
-        }
-      });
-      return setNext;
-    });
-  }
-
-  function toggleRow(intRowID: number, blnChecked: boolean) {
-    setSetSelectedRowIDs((setPrevious) => {
-      const setNext = new Set(setPrevious);
-      if (blnChecked) {
-        setNext.add(intRowID);
-      } else {
-        setNext.delete(intRowID);
-      }
-      return setNext;
-    });
-  }
 
   function applyFilters(dicFilters: SearchForm) {
     setDicSearchDraft(dicFilters);
@@ -256,6 +223,7 @@ export default function BankFileReportPage() {
     setDicSearchDraft(dicEmptySearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
+    setStrError("");
     loadRows(dicEmptySearch).catch(() => undefined);
   }
 
@@ -267,14 +235,6 @@ export default function BankFileReportPage() {
     () =>
       lstFilteredRows.map((dicRow) => ({
         intID: dicRow.intID,
-        select: (
-          <Checkbox
-            inputProps={{ "controlId": "reports.bank-file.row.select.checkbox", "data-row-key": String(dicRow.intID) } as InputHTMLAttributes<HTMLInputElement>}
-            size="small"
-            checked={setSelectedRowIDs.has(dicRow.intID)}
-            onChange={(objEvent) => toggleRow(dicRow.intID, objEvent.target.checked)}
-          />
-        ),
         strEmployeeCode: dicRow.strEmployeeCode,
         strEmployeeName: dicRow.strEmployeeName,
         strPayrollPeriod: formatMonth(dicRow.dtPayrollMonth),
@@ -286,128 +246,92 @@ export default function BankFileReportPage() {
         decNetPayAmountSortValue: Number(dicRow.decNetPayAmount ?? 0),
         strPaymentStatus: dicRow.strStatus === "Paid" ? "Paid" : "Payment Required",
       })),
-    [lstFilteredRows, setSelectedRowIDs]
+    [lstFilteredRows]
   );
 
-  const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
-    () => [
-      {
-        field: "select",
-        headerName: (
-          <Checkbox
-            inputProps={{ "controlId": "reports.bank-file.select-all.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
-            size="small"
-            checked={blnAllFilteredSelected}
-            indeterminate={blnSomeFilteredSelected}
-            onChange={(objEvent) => toggleFilteredRows(objEvent.target.checked)}
-            disabled={lstFilteredRows.length === 0}
-          />
-        ),
-        sortable: false,
-        filterable: false,
-        exportable: false,
-        width: 56,
-      },
-      { field: "strEmployeeName", headerName: "Employee Name", width: 220 },
-      { field: "strEmployeeCode", headerName: "Employee Code", width: 150 },
-      { field: "strPayrollPeriod", headerName: "Payroll Period", width: 140, sortAccessor: (dicRow) => dicRow.strPayrollPeriodSortValue },
-      { field: "strBankName", headerName: "Bank Name", width: 180 },
-      { field: "strBankAccountMasked", headerName: "Account Number", width: 180 },
-      { field: "strIfscCode", headerName: "IFSC/Routing Code", width: 160 },
-      { field: "decNetPayAmount", headerName: "Net Pay", width: 150, align: "right", sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
-      { field: "strPaymentStatus", headerName: "Payment Status", width: 160 },
-    ],
-    [blnAllFilteredSelected, blnSomeFilteredSelected, lstFilteredRows.length]
-  );
+  const lstColumnGroups = ["Employee Information", "Bank Details", "Payment"];
+  const column = registerColumnsFor<(typeof lstTableRows)[number]>();
+  const lstTableColumns: RegisterViewerColumn<(typeof lstTableRows)[number]>[] = [
+    column("Employee Information", "strEmployeeName", "Employee Name", 220),
+    column("Employee Information", "strEmployeeCode", "Employee Code", 150),
+    column("Employee Information", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Bank Details", "strBankName", "Bank Name", 180),
+    column("Bank Details", "strBankAccountMasked", "Account Number", 180),
+    column("Bank Details", "strIfscCode", "IFSC/Routing Code", 160),
+    column("Payment", "decNetPayAmount", "Net Pay", 150, { fnSort: (row) => row.decNetPayAmountSortValue, strAlign: "right", objTotal: formatCurrency(decNetTotal) }),
+    column("Payment", "strPaymentStatus", "Payment Status", 160),
+  ];
+
+  const objViewerProps = {
+    title: "Bank File",
+    loading: blnPageLoading,
+    hasSearched: blnHasSearched,
+    error: strError,
+    exports: canDoAny("export") ? [
+      { label: "Generate Bank File", controlId: "reports.bank-file.generate.button", run: () => downloadCsv("bank-file.csv", lstFilteredRows) },
+      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: () => exportPdf("Bank File", lstFilteredRows) },
+    ] : [],
+    pageSizes: lstRowsPerPageOptions,
+    pageResetKey: lstFilteredRows,
+    searchPrompt: strPayrollReportCriteriaMessage,
+    emptyMessage: "No eligible bank file rows found for the current filters.",
+    onRetry: () => void loadRows(dicAppliedSearch),
+    controlPrefix: "reports.bank-file",
+  };
 
   return (
-    <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Bank File</Typography>
-        </Breadcrumbs>
-        <PageNotices
-          strControlId="reports.bank-file.notices"
-          lstNotices={[
-            !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Bank file view access is not available for your user group." } : null,
-            { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
-            { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
-            { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
-          ]}
-        />
-      </Stack>
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField} sx={{ flex: "2 1 340px", minWidth: { xs: "100%", md: 320 } }}>
-            <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.bank-file.employee-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.bank-file.run-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.bank-file.payroll-month.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 160, minWidth: 160 }}>
-            <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.bank-file.status.select" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.searchActions}>
-            <ReportMoreFilters
-              strControlPrefix="reports.bank-file"
-              intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
-              blnDisabled={blnPageLoading}
-              onOpen={() => setDicMoreFiltersDraft({ strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
-              onApply={applyMoreFilters}
-              onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
-            >
-              <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.bank-file.department.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.bank-file.location.input" blnDisabled={blnPageLoading} />
-              <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.bank-file.allocation-entity.input" blnDisabled={blnPageLoading} />
-            </ReportMoreFilters>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.bank-file.search.button">Search</Button>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.bank-file.clear.button">Clear</Button>
-          </Box>
+    <PayrollReportLayout title="Bank File">
+      <PayrollReportFilters>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.bank-file.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
-      </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.bank-file.run-search.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.bank-file.payroll-month.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.bank-file.status.select" blnDisabled={blnPageLoading} />
+        </Box>
+        <PayrollReportActions>
+          <ReportMoreFilters
+            strControlPrefix="reports.bank-file"
+            intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
+            blnDisabled={blnPageLoading}
+            onOpen={() => setDicMoreFiltersDraft({ strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
+            onApply={applyMoreFilters}
+            onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
+          >
+            <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.bank-file.department.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.bank-file.location.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.bank-file.allocation-entity.input" blnDisabled={blnPageLoading} />
+          </ReportMoreFilters>
+          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.bank-file.search.button">Search</Button>
+          <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.bank-file.clear.button">Clear</Button>
+          <PageNotices
+            strControlId="reports.bank-file.notices"
+            lstNotices={[
+              !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Bank file view access is not available for your user group." } : null,
+              { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
+              { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+              { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
+            ]}
+          />
+        </PayrollReportActions>
+      </PayrollReportFilters>
 
-      <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
-        <CommonTable
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
+
+      <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
+        <RegisterViewer
+          {...objViewerProps}
           columns={lstTableColumns}
           rows={lstTableRows}
-          rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
-          pageSizeOptions={lstRowsPerPageOptions}
-          emptyMessage="No eligible bank file rows found for the current filters."
-          searchPromptMessage={blnHasSearched ? undefined : strPayrollReportCriteriaMessage}
-          showPaginationSummary
-          withPaper={false}
-          testIdPrefix="reports.bank-file"
-          loading={blnPageLoading}
-          loadingHeaderSkeleton
-          skeletonRowCount={10}
-          hideRowClickHint
-          onRowClick={() => undefined}
-          toolbarLeft={(
-            <Box className={styles.listUtilityActions}>
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => downloadCsv("bank-file.csv", lstExportRows)} data-controlid="reports.bank-file.generate.button">Generate Bank File</Button> : null}
-              {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => exportPdf("Bank File", lstExportRows)} data-controlid="reports.bank-file.download-pdf.button">Download PDF</Button> : null}
-              {setSelectedRowIDs.size > 0 ? <Typography sx={{ color: "#64748b", alignSelf: "center" }}>{setSelectedRowIDs.size} selected</Typography> : null}
-            </Box>
-          )}
-          footerContent={lstFilteredRows.length > 0 ? (
-            <Box sx={{ px: 1.5, py: 1.25, borderTop: "1px solid #e2e8f0" }}>
-              <Box sx={{ minWidth: 1256, display: "grid", gridTemplateColumns: "56px 150px 220px 140px 180px 180px 160px 150px 160px", alignItems: "center" }}>
-                <Typography sx={{ fontWeight: 700, gridColumn: "1 / span 7" }}>Total</Typography>
-                <Typography sx={{ fontWeight: 700, textAlign: "right" }}>{formatCurrency(decNetTotal)}</Typography>
-                <Box />
-              </Box>
-            </Box>
-          ) : null}
-          getRowSx={(dicRow) => setSelectedRowIDs.has(dicRow.intID) ? { backgroundColor: "rgba(37, 99, 235, 0.08)" } : undefined}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          groups={lstColumnGroups}
+          rowKey={(row) => row.intID}
         />
       </Box>
-    </Box>
+    </PayrollReportLayout>
   );
 }

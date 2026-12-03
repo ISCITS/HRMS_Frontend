@@ -19,8 +19,8 @@ function formatExportTimestamp(objDate: Date) {
 // so Excel can sum/format it.
 function toExportNumber(decValue: number | null | undefined): number | string | null {
   if (decValue === null) return "-";
-  const decNumber = Number(decValue ?? 0);
-  if (!decNumber) return null;
+  if (decValue === undefined) return null;
+  const decNumber = Number(decValue);
   return Math.round(decNumber * 100) / 100;
 }
 
@@ -224,7 +224,7 @@ export async function buildSalaryRegisterWorkbook(
         objCell.numFmt = "dd-mmm-yyyy";
       } else if (objColumn.strKind === "amount") {
         objCell.alignment = { horizontal: "right" };
-        objCell.numFmt = "#,##0.00";
+        objCell.numFmt = "#,##,##0.00";
       } else objCell.alignment = { horizontal: "left" };
     });
   };
@@ -236,7 +236,11 @@ export async function buildSalaryRegisterWorkbook(
 
   const objTotalRow = objSheet.addRow(lstColumns.map((objColumn, intIndex) => {
     if (intIndex === 0) return "Grand Total";
-    return objColumn.fnTotal ? objColumn.fnTotal(lstRows) : "";
+    if (!objColumn.fnTotal) return "";
+    const values = lstRows.map((row, index) => objColumn.fnExcel(row, index));
+    if (values.includes("Not yet computed")) return "Not yet computed";
+    if (!values.some((value) => typeof value === "number")) return "-";
+    return objColumn.fnTotal(lstRows);
   }));
   objSheet.mergeCells(objTotalRow.number, 1, objTotalRow.number, intLeadingCount);
   fnStyleDataRow(objTotalRow, true);

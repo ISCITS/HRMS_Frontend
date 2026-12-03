@@ -113,7 +113,7 @@ export default function PayslipDocumentPage({ strPayslipID, strBackRoute }: Pays
         >
           {t("back_button", "Back")}
         </Button>
-        {strHtml ? (
+        {strHtml && strBackRoute !== "/reports/payslips" ? (
           // The client format saves as a PDF, the default format as the page.
           <Button
             className={styles.secondaryButton}
@@ -137,6 +137,9 @@ export default function PayslipDocumentPage({ strPayslipID, strBackRoute }: Pays
       ) : (
         <PayslipHtmlPreview
           strHtml={strHtml}
+          formatted={strBackRoute === "/reports/payslips" ? {
+            documentId: strPayslipID, documentView: strView, fileName: buildPayslipFileName("payslip", strPayslipID),
+          } : undefined}
           strView={getPayslipSwitchView(strView, blnCanSwitchView)}
           blnViewChanging={blnChangingView}
           onViewChange={getPayslipSwitchView(strView, blnCanSwitchView) ? (strNext) => {

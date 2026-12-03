@@ -936,6 +936,7 @@ export default function PayrollResultDetailPage({
               </Stack>
               <PayslipHtmlPreview
                 strHtml={strPayslipPreviewHtml}
+                formatted={blnPayslipScreen && !blnEssRoute ? { documentId: strResultID, documentView: strPayslipView } : undefined}
                 strTaxInformationUrl={strTaxInformationHref}
                 strView={getPayslipSwitchView(strPayslipView, blnCanSwitchPayslipView)}
                 onViewChange={getPayslipSwitchView(strPayslipView, blnCanSwitchPayslipView) ? setStrPayslipView : undefined}

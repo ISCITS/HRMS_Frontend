@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   // Empty means hosted at the domain root; any other value is a subpath such
   // as "/example". See src/lib/basePath.ts for normalization rules.
   basePath: getBasePath(),
+  // Release inactive Webpack entries sooner when browsing multiple reports in dev.
+  onDemandEntries: {
+    maxInactiveAge: 25 * 1000,
+    pagesBufferLength: 2,
+  },
   typescript: {
     ignoreBuildErrors: true,
   },

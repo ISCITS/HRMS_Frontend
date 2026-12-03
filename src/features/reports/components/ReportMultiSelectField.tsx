@@ -3,6 +3,8 @@
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, TextField } from "@mui/material";
 
+import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+
 type ReportMultiSelectFieldProps = {
   label?: string;
   placeholder?: string;
@@ -13,6 +15,7 @@ type ReportMultiSelectFieldProps = {
   // Compact variant for list-screen search rows: common input style, small height, floating label.
   blnCompact?: boolean;
   disabled?: boolean;
+  blnCheckboxDropdown?: boolean;
 };
 
 function splitValue(strValue: string) {
@@ -41,7 +44,22 @@ export default function ReportMultiSelectField({
   controlId,
   blnCompact = false,
   disabled = false,
+  blnCheckboxDropdown = false,
 }: ReportMultiSelectFieldProps) {
+  if (blnCheckboxDropdown) {
+    return (
+      <CheckboxMultiSelectFilter
+        strLabel={label ?? ""}
+        strValue={value}
+        lstOptions={options.map((option) => ({ strValue: option, strLabel: option }))}
+        fnOnChange={onChange}
+        blnDisabled={disabled}
+        strPlaceholder={placeholder}
+        strControlId={controlId}
+      />
+    );
+  }
+
   return (
     <Autocomplete<string, true, false, true>
       multiple

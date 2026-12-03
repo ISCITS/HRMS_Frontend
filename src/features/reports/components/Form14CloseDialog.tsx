@@ -82,7 +82,7 @@ export default function Form14CloseDialog({ objFilters, onClose, onClosed }: For
   const intWillClose = dicPlan?.lstEmployees.filter((dicRow) => dicRow.strOutcome === "dry_run").length ?? 0;
 
   return (
-    <Dialog open onClose={blnSaving ? undefined : onClose} fullWidth maxWidth="lg" controlId="reports.form14.close.dialog">
+    <Dialog open onClose={blnSaving ? undefined : onClose} fullWidth maxWidth="lg" sx={{ zIndex: 1800 }} controlId="reports.form14.close.dialog">
       <DialogTitle>Year-end close · {objFilters.intYear}</DialogTitle>
       <DialogContent dividers>
         {strError ? <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setStrError("")}>{strError}</Alert> : null}

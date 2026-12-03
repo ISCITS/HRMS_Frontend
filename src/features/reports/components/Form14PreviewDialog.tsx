@@ -1,7 +1,5 @@
 "use client";
 
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import {
   Alert,
   Box,
@@ -21,6 +19,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Form14IssueSummary from "@/features/reports/components/Form14IssueSummary";
 import Form14RegisterSheet from "@/features/reports/components/Form14RegisterSheet";
 import { form14ReportService, type Form14Register } from "@/features/reports/services/form14ReportService";
+
+import { FormattedViewer } from "./ReportViewerFramework";
 
 type Form14PreviewDialogProps = {
   intEmployeeID: number;
@@ -167,7 +167,7 @@ export default function Form14PreviewDialog({
   const lstIssues = dicRegister?.lstIssues ?? [];
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xl" scroll="paper" controlId="reports.form14.preview.dialog">
+    <Dialog open onClose={onClose} fullWidth maxWidth="xl" scroll="paper" sx={{ zIndex: 1800 }} controlId="reports.form14.preview.dialog">
       <DialogTitle>
         Form 14{dicRegister ? ` – ${dicRegister.dicHeader.strName} (${dicRegister.dicHeader.strEmployeeCode})` : ""} · {intYear}
       </DialogTitle>
@@ -175,12 +175,44 @@ export default function Form14PreviewDialog({
         <Stack spacing={1.5}>
           {strError ? <Alert severity="error" onClose={() => setStrError("")}>{strError}</Alert> : null}
           {strInfo ? <Alert severity="success" onClose={() => setStrInfo("")}>{strInfo}</Alert> : null}
-          {blnLoading ? <Typography>Loading register…</Typography> : null}
 
+          <Box sx={{ display: "flex", flexDirection: "column", height: "min(65vh, 760px)" }}>
+            <FormattedViewer
+              title="Form 14"
+              busy={blnBusy}
+              status={blnLoading ? { state: "loading" } : strError ? { state: "error", detail: strError } : { state: "empty" }}
+              document={dicRegister && !blnLoading ? {
+                id: `${intEmployeeID}-${intYear}`,
+                width: blnShowAdditional ? 1560 : 1160, height: 794,
+                context: dicRegister.dicHeader.strName,
+                pages: [<Box sx={{ p: 2 }}><Form14RegisterSheet dicRegister={dicRegister} blnShowAdditional={blnShowAdditional} /></Box>],
+              } : undefined}
+              canPrint={blnCanExport}
+              onPrint={() => {
+                setBlnBusy(true);
+                setStrError("");
+                form14ReportService.printPdf(dicFilters, { strPageSize: "A4", blnShowAdditional }, `${strFallbackName}.pdf`)
+                  .catch((error) => setStrError(messageOf(error, "Unable to open the PDF.")))
+                  .finally(() => setBlnBusy(false));
+              }}
+              exports={blnCanExport ? (["pdf", "xlsx"] as const).map(strFormat => ({
+                label: strFormat === "pdf" ? "Download PDF" : "Download Excel",
+                description: strFormat === "pdf" ? "Formatted document" : "Spreadsheet output",
+                format: strFormat,
+                testId: `reports.form14.preview.download-${strFormat}.button`,
+                run: () => {
+                  setBlnBusy(true);
+                  setStrError("");
+                  form14ReportService.downloadExport(dicFilters, { strFormat, strPageSize: "A4", blnShowAdditional }, `${strFallbackName}.${strFormat}`)
+                    .catch((error) => setStrError(messageOf(error, "Unable to download the file.")))
+                    .finally(() => setBlnBusy(false));
+                },
+              })) : undefined}
+            />
+          </Box>
           {dicRegister ? (
             <>
               <Form14IssueSummary lstGroups={[{ strKey: "register", lstItems: lstIssues }]} strControlId="reports.form14.preview.validations" />
-              <Form14RegisterSheet dicRegister={dicRegister} blnShowAdditional={blnShowAdditional} />
 
               {blnCanClose ? (
                 <Box sx={{ borderTop: "1px solid #e2e8f0", pt: 1.5 }}>
@@ -239,32 +271,6 @@ export default function Form14PreviewDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        {blnCanExport ? (
-          <>
-            <Button startIcon={<PrintRoundedIcon />} disabled={blnBusy || !dicRegister} controlId="reports.form14.preview.print.button"
-              onClick={() => {
-                setBlnBusy(true);
-                setStrError("");
-                form14ReportService.printPdf(dicFilters, { strPageSize: "A4", blnShowAdditional }, `${strFallbackName}.pdf`)
-                  .catch((objError) => setStrError(messageOf(objError, "Unable to open the PDF.")))
-                  .finally(() => setBlnBusy(false));
-              }}>
-              Print
-            </Button>
-            {(["pdf", "xlsx"] as const).map((strFormat) => (
-              <Button key={strFormat} startIcon={<DownloadRoundedIcon />} disabled={blnBusy || !dicRegister} controlId={`reports.form14.preview.download-${strFormat}.button`}
-                onClick={() => {
-                  setBlnBusy(true);
-                  setStrError("");
-                  form14ReportService.downloadExport(dicFilters, { strFormat, strPageSize: "A4", blnShowAdditional }, `${strFallbackName}.${strFormat}`)
-                    .catch((objError) => setStrError(messageOf(objError, "Unable to download the file.")))
-                    .finally(() => setBlnBusy(false));
-                }}>
-                {strFormat === "pdf" ? "Download PDF" : "Download Excel"}
-              </Button>
-            ))}
-          </>
-        ) : null}
         <Button onClick={onClose} controlId="reports.form14.preview.close.button">Close</Button>
       </DialogActions>
     </Dialog>

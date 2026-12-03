@@ -143,7 +143,7 @@ export default function Form14ConfigDialog({ onClose, onSaved }: Form14ConfigDia
   }
 
   return (
-    <Dialog open onClose={blnSaving ? undefined : onClose} fullWidth maxWidth="md" controlId="reports.form14.config.dialog">
+    <Dialog open onClose={blnSaving ? undefined : onClose} fullWidth maxWidth="md" sx={{ zIndex: 1800 }} controlId="reports.form14.config.dialog">
       <DialogTitle>Form 14 configuration</DialogTitle>
       <DialogContent dividers>
         {strError ? <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setStrError("")}>{strError}</Alert> : null}
@@ -169,6 +169,7 @@ export default function Form14ConfigDialog({ onClose, onSaved }: Form14ConfigDia
                   className="app-mui-text-field"
                   size="small"
                   select={dicField.strKind === "select"}
+                  SelectProps={dicField.strKind === "select" ? { MenuProps: { sx: { zIndex: 1801 } } } : undefined}
                   type={dicField.strKind === "int" || dicField.strKind === "decimal" ? "number" : "text"}
                   label={dicField.strLabel}
                   value={String(dicDraft[dicField.strKey] ?? "")}
