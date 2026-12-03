@@ -134,6 +134,20 @@ describe("salary register Excel follows the arrear toggle", () => {
     expect(objSheet.getRow(intHeaderRow + 3).getCell(intTds).value).toBe(1250); // Grand Total
   });
 
+  it("marks projected figures (no payroll processed) on the sheet, and only then", async () => {
+    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
+    const fnFiguresRow = async (lstSheetRows: SalaryRegisterRow[]) => {
+      const objWorkbook = await buildSalaryRegisterWorkbook(lstSheetRows, objLayout, "Acme", "November 2026");
+      let strFigures: unknown = null;
+      objWorkbook.getWorksheet("Salary Register")!.eachRow((objRow) => {
+        if (objRow.getCell(1).value === "Figures:") strFigures = objRow.getCell(4).value;
+      });
+      return strFigures;
+    };
+    expect(await fnFiguresRow([makeRow({ strDataSource: "Configured" })])).toMatch(/Projected from salary structures/);
+    expect(await fnFiguresRow(lstRows)).toBeNull();
+  });
+
   it("screen and Excel share one column list", () => {
     const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
     const lstLabels = buildSalaryRegisterColumns(objLayout).map((objColumn) => objColumn.strLabel);

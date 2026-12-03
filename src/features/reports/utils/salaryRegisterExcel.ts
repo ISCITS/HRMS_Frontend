@@ -198,6 +198,11 @@ export async function buildSalaryRegisterWorkbook(
   fnMetaRow("Allocation Entity:", strAllocationEntity);
   fnMetaRow("Pay Cycle:", strPayCycle);
   fnMetaRow("Employee Category:", strEmployeeCategory);
+  // Month without a processed payroll: the figures are a projection, said so on the sheet itself.
+  if (lstRows.some((dicRow) => dicRow.strDataSource === "Configured")) {
+    fnMetaRow("Figures:", "Projected from salary structures - no payroll processed for this month");
+    objSheet.lastRow!.getCell(4).font = { bold: true, color: { argb: "FFC00000" } };
+  }
   objSheet.addRow([]);
 
   const objHeaderRow = objSheet.addRow(lstColumns.map((objColumn) => objColumn.strLabel));

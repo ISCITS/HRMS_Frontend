@@ -230,6 +230,9 @@ export default function SalaryRegisterReportPage() {
   const [strCompanyName, setStrCompanyName] = useState("");
   const [strMonthLabel, setStrMonthLabel] = useState("");
   const blnPageLoading = blnRightsLoading || blnLoadingMasters || blnLoadingReport;
+  // No salary run processed for the month: the backend projects each employee's salary structure
+  // instead (rows marked "Configured"), which must not be mistaken for payroll results.
+  const blnProjectedFigures = lstRows.some((dicRow) => dicRow.strDataSource === "Configured");
   const blnMoreFiltersOpen = Boolean(objMoreFiltersAnchor);
 
   useEffect(() => {
@@ -410,6 +413,13 @@ export default function SalaryRegisterReportPage() {
               strControlId="reports.salary-register.notices"
               lstNotices={[
                 !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Salary register view access is not available for your user group." } : null,
+                blnProjectedFigures
+                  ? {
+                      strKey: "projected",
+                      strSeverity: "warning",
+                      objMessage: `No payroll has been processed for ${strMonthLabel || "this month"}. These figures are projected from the employees' salary structures, not payroll results.`,
+                    }
+                  : null,
                 { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
               ]}
             />
