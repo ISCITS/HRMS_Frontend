@@ -256,7 +256,7 @@ export default function EmployeeSalaryImportDialog({ blnOpen, objStatus, t, onCl
                     <Box component="ul" sx={{ m: 0, pl: 2.5, "& li": { mb: 0.5 } }}>
                       <li>{t("employee_salary_import_rule_code", "Employee Code: one row per employee; do not repeat a code.")}</li>
                       <li>{t("employee_salary_import_rule_structure", "Salary Structure Code: pre-filled with the current structure. Change it to move the employee (codes are on the Structures sheet).")}</li>
-                      <li>{t("employee_salary_import_rule_from", "Effective From: blank means the 1st of the salary month. An earlier date is a backdated change and needs confirmation.")}</li>
+                      <li>{t("employee_salary_import_rule_from", "Effective From: blank means the 1st of the salary month, or the joining date for someone who joins during the month. An earlier date is a backdated change and needs confirmation.")}</li>
                       <li>{t("employee_salary_import_rule_amounts", "Green amount columns are monthly amounts. Pre-filled values are today's fixed amounts; a blank cell lets the salary structure calculate it.")}</li>
                       <li>{t("employee_salary_import_rule_nochange", "Rows that are the same as today's salary are skipped, so you can upload the whole template.")}</li>
                       <li>{t("employee_salary_import_rule_format", "Only .xlsx files made from this template (max 5 MB). Do not rename sheets or column headers.")}</li>
