@@ -12,6 +12,7 @@ import type {
   UserGroupAssignmentSaveItem,
   UserGroupFormPayload,
   UserGroupRecord,
+  UserGroupType,
   UserGroupRightSaveItem,
 } from "@/models/SecurityModels";
 
@@ -34,6 +35,13 @@ async function requestApi<TData>(
 }
 
 export const securityApiService = {
+  async getUserGroupSearchOptions() {
+    return requestApi<{ lstGroupTypes: UserGroupType[]; lstStatuses: Array<"Active" | "Inactive"> }>(
+      "/security/user-groups/search-options",
+      "GET",
+    );
+  },
+
   async listUserGroups(objFilters?: {
     strSearchName?: string;
     strSearchCode?: string;

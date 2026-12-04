@@ -79,6 +79,47 @@ export type AttendancePolicyAssignmentHistory = {
   strSourceType: string;
   strAssignmentReason: string | null;
   blnIsCurrent: boolean;
+  dtAddedOn?: string | null;
+  intAddedBy?: number | null;
+  dtLastModifiedOn?: string | null;
+};
+
+export type PolicyRosterPeriodType = "WEEKLY" | "MONTHLY";
+
+export type PolicyRosterConfig = {
+  strPeriodType: PolicyRosterPeriodType;
+  /** 0 = Monday ... 6 = Sunday. */
+  intWeekStartDay: number;
+};
+
+export type PolicyRosterEmployee = {
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  intDepartmentID: number | null;
+  strDepartmentName: string | null;
+  strEmployeeStatus: string;
+  /** ISO date -> assigned policy id; dates with no assignment are absent. */
+  dicDayPolicyIDs: Record<string, number>;
+};
+
+export type PolicyRosterGrid = {
+  dtFrom: string;
+  dtTo: string;
+  lstEmployees: PolicyRosterEmployee[];
+};
+
+export type PolicyRosterCell = {
+  intEmployeeID: number;
+  dtDate: string;
+  intAttendancePolicyID: number | null;
+};
+
+export type PolicyRosterSaveResult = {
+  intEmployeesAffected: number;
+  intRunsSaved: number;
+  intRunsCleared: number;
+  intFinalizedDaysInWindow: number;
 };
 
 export type AttendancePolicyAssignmentRequest = {
@@ -184,12 +225,30 @@ export type AttendanceImportRow = {
   strStatus: string;
   strFirstIn: string | null;
   strLastOut: string | null;
+  strRawShift: string | null;
+  intShiftID: number | null;
+  intLateMinutes: number;
+  intEarlyMinutes: number;
+  blnClientLate: boolean | null;
+  blnClientEarly: boolean | null;
+  strWarning: string | null;
   blnValid: boolean;
   strErrorMessage: string | null;
   blnWillOverwrite: boolean;
 };
 
+export type AttendanceImportSourceColumn = { intIndex: number; strName: string };
+export type AttendanceImportField = { strKey: string; strLabel: string; blnRequired: boolean };
+export type AttendanceImportMapping = Record<string, number | null>;
+export type AttendanceImportMappingIssue = { strFieldKey: string; strMessage: string };
+
 export type AttendanceImportPreviewResult = {
+  lstSourceColumns: AttendanceImportSourceColumn[];
+  lstFields: AttendanceImportField[];
+  dicMapping: AttendanceImportMapping;
+  intHeaderRowNumber: number;
+  lstMappingIssues: AttendanceImportMappingIssue[];
+  blnNeedsMapping: boolean;
   lstRows: AttendanceImportRow[];
   intTotal: number;
   intValid: number;
@@ -204,6 +263,43 @@ export type AttendanceImportCommitRow = {
   strStatus: string;
   tmFirstIn: string | null;
   tmLastOut: string | null;
+  intShiftID: number | null;
+};
+
+export type ImportFileLogItem = {
+  intID: number;
+  strModuleCode: string;
+  strFileName: string;
+  intFileSizeBytes: number | null;
+  strSourceCode: string;
+  strStatusCode: string;
+  intTotalRows: number | null;
+  intValidRows: number | null;
+  intInvalidRows: number | null;
+  intCreatedCount: number | null;
+  intUpdatedCount: number | null;
+  intSkippedCount: number | null;
+  strMessage: string | null;
+  strUploadedByName: string | null;
+  dtUploadedOn: string;
+  dtCompletedOn: string | null;
+};
+
+export type ImportFileLogList = {
+  lstItems: ImportFileLogItem[];
+  intTotal: number;
+  intPage: number;
+  intPageSize: number;
+};
+
+export type AttendanceImportInvalidRow = {
+  intExcelRowNumber: number;
+  strEmployeeCode: string | null;
+  strRawDate: string | null;
+  dtWorkDate: string | null;
+  intEmployeeID: number | null;
+  strStatus: string | null;
+  strMessage: string;
 };
 
 export type AttendanceImportCommitFailure = {
@@ -216,7 +312,30 @@ export type AttendanceImportCommitResult = {
   intCreated: number;
   intUpdated: number;
   intSkipped: number;
+  intExceptionsRecorded: number;
   lstFailures: AttendanceImportCommitFailure[];
+};
+
+export type ScheduledImportFileResult = {
+  strFile: string;
+  strOutcome: "processed" | "failed" | "deferred";
+  strMessage?: string;
+  intTotal?: number;
+  intCreated?: number;
+  intUpdated?: number;
+  intSkipped?: number;
+};
+
+export type ScheduledImportRunResult = {
+  intFilesFound: number;
+  intFilesProcessed: number;
+  intFilesFailed: number;
+  intFilesDeferred: number;
+  intCreated: number;
+  intUpdated: number;
+  intSkipped: number;
+  strNote?: string;
+  lstFiles: ScheduledImportFileResult[];
 };
 
 export type DailyAttendanceFinalizeResult = {

@@ -1,10 +1,20 @@
 "use client";
 
-import { Box } from "@mui/material";
+import { Box, Button, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+
+import type { PayslipDocumentView, PayslipView } from "@/features/payroll/services/payslipService";
+import { downloadPayslipHtml, printPayslipHtml } from "@/features/payroll/utils/payslipDocument";
+import ReportHtmlPage from "@/features/reports/components/ReportHtmlPage";
+import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 
 type PayslipHtmlPreviewProps = {
   strHtml: string;
   strTaxInformationUrl?: string;
+  /** With onViewChange: shows the Monthly / Detailed switch above the payslip. */
+  strView?: PayslipView;
+  onViewChange?: (strView: PayslipView) => void;
+  blnViewChanging?: boolean;
+  formatted?: { documentId: string; documentView?: PayslipDocumentView | null; fileName?: string };
 };
 
 const TAX_SUMMARY_HEADING = "<h3>Tax Summary</h3>";
@@ -17,18 +27,119 @@ function injectTaxInformationIcon(strHtml: string, strTaxInformationUrl?: string
   return strHtml.replace(TAX_SUMMARY_HEADING, strReplacement);
 }
 
-export default function PayslipHtmlPreview({ strHtml, strTaxInformationUrl }: PayslipHtmlPreviewProps) {
+export function FormattedPayslipPreview({
+  strHtml,
+  strTaxInformationUrl,
+  strView,
+  onViewChange,
+  blnViewChanging,
+  documentId,
+  documentView,
+  fileName,
+  outputError,
+  unframedPreview,
+}: PayslipHtmlPreviewProps & {
+  documentId: string;
+  documentView?: PayslipDocumentView | null;
+  fileName?: string;
+  outputError?: string;
+  unframedPreview?: boolean;
+}) {
+  const id = `${documentId}-${documentView ?? "default"}`;
+  const pdf = /type="application\/pdf;base64"/.test(strHtml);
+
+  return <FormattedViewer
+    title="Payslip"
+    busy={blnViewChanging}
+    outputError={outputError}
+    unframedPreview={unframedPreview}
+    document={{
+      id,
+      width: documentView === "format3" ? 1280 : 1000,
+      height: documentView === "format3" ? 794 : 1123,
+      context: "Payslip",
+      pages: [<ReportHtmlPage key={id} html={strHtml} title="Payslip" transparentBackground={unframedPreview} />],
+    }}
+    toolbar={<>
+      {strView && onViewChange && <PayslipViewSwitch strView={strView} onViewChange={onViewChange} blnDisabled={blnViewChanging} />}
+      {strTaxInformationUrl && (
+        <Button className="app-btn app-btn-outline" href={strTaxInformationUrl} target="_blank" rel="noopener noreferrer">
+          Tax Information
+        </Button>
+      )}
+    </>}
+    exports={fileName ? [{ label: "Download payslip", description: pdf ? "PDF document" : "HTML document",
+      format: pdf ? "pdf" : "html", run: () => downloadPayslipHtml(strHtml, fileName) }] : undefined}
+    canPrint={Boolean(fileName)}
+    onPrint={fileName ? () => printPayslipHtml(strHtml, fileName, strTaxInformationUrl, documentView ?? undefined, false) : undefined}
+  />;
+}
+
+/** Monthly / Detailed switch for a payslip (also usable on its own, e.g. next to print buttons). */
+export function PayslipViewSwitch({
+  strView,
+  onViewChange,
+  blnDisabled = false,
+}: {
+  strView: PayslipView;
+  onViewChange: (strView: PayslipView) => void;
+  blnDisabled?: boolean;
+}) {
   return (
-    <Box
-      component="iframe"
-      srcDoc={injectTaxInformationIcon(strHtml, strTaxInformationUrl)}
-      title="Payslip Preview"
-      sx={{
-        border: 0,
-        display: "block",
-        height: { xs: "72vh", md: "78vh" },
-        width: "100%",
-      }}
-    />
+    <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        value={strView}
+        disabled={blnDisabled}
+        onChange={(_, strNext: PayslipView | null) => {
+          if (strNext && strNext !== strView) {
+            onViewChange(strNext);
+          }
+        }}
+        aria-label="Payslip view"
+        data-testid="payslip.view"
+      >
+        <ToggleButton value="monthly" sx={{ px: 1.5, textTransform: "none", fontWeight: 700 }}>Monthly</ToggleButton>
+        <ToggleButton value="detailed" sx={{ px: 1.5, textTransform: "none", fontWeight: 700 }}>Detailed (YTD &amp; annual)</ToggleButton>
+      </ToggleButtonGroup>
+      <Typography variant="caption" color="text.secondary">
+        {strView === "monthly" ? "This month's earnings, deductions and net pay." : "Adds year-to-date totals and the annual tax summary."}
+      </Typography>
+    </Box>
+  );
+}
+
+export default function PayslipHtmlPreview({
+  strHtml,
+  strTaxInformationUrl,
+  strView,
+  onViewChange,
+  blnViewChanging = false,
+  formatted,
+}: PayslipHtmlPreviewProps) {
+  if (formatted) return <FormattedPayslipPreview {...formatted} strHtml={strHtml} strTaxInformationUrl={strTaxInformationUrl}
+    strView={strView} onViewChange={onViewChange} blnViewChanging={blnViewChanging} />;
+  return (
+    <Box>
+      {strView && onViewChange ? (
+        <Box sx={{ mb: 1 }}>
+          <PayslipViewSwitch strView={strView} onViewChange={onViewChange} blnDisabled={blnViewChanging} />
+        </Box>
+      ) : null}
+      <Box
+        component="iframe"
+        srcDoc={injectTaxInformationIcon(strHtml, strTaxInformationUrl)}
+        title="Payslip Preview"
+        sx={{
+          border: 0,
+          display: "block",
+          height: { xs: "72vh", md: "78vh" },
+          opacity: blnViewChanging ? 0.5 : 1,
+          transition: "opacity 120ms ease",
+          width: "100%",
+        }}
+      />
+    </Box>
   );
 }

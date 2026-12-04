@@ -12,6 +12,7 @@ import type {
   ActionRightsResponse,
   AuthSuccessData,
   ChangePasswordResponse,
+  ForgotPasswordResponse,
   GoogleMfaChallengeData,
   CurrentUserContext,
   MenuResponse,
@@ -195,11 +196,17 @@ export async function proxyCurrentUser(
 export async function proxyMenu(
   strAccessToken: string,
   objRequestHeaders?: Headers,
-  intLanguageID?: number | null
+  intLanguageID?: number | null,
+  blnIncludeHiddenReports = false
 ) {
-  const strQuery = Number.isFinite(intLanguageID) && Number(intLanguageID) > 0
-    ? `?language_id=${encodeURIComponent(String(intLanguageID))}`
-    : "";
+  const objQuery = new URLSearchParams();
+  if (Number.isFinite(intLanguageID) && Number(intLanguageID) > 0) {
+    objQuery.set("language_id", String(intLanguageID));
+  }
+  if (blnIncludeHiddenReports) {
+    objQuery.set("include_hidden_reports", "true");
+  }
+  const strQuery = objQuery.size ? `?${objQuery}` : "";
 
   return callBackendApi<ApiEnvelope<MenuResponse>>(`/api/v1/auth/menu${strQuery}`, {
     method: "GET",
@@ -247,6 +254,14 @@ export async function proxyChangePassword(
     method: "POST",
     objJsonBody: objBody,
     headers: buildProtectedProxyHeaders(strAccessToken, "AUTH_CHANGE_PASSWORD", objRequestHeaders)
+  });
+}
+
+export async function proxyForgotPassword(objBody: unknown) {
+  return callBackendApi<ApiEnvelope<ForgotPasswordResponse>>("/api/v1/auth/forgot-password", {
+    method: "POST",
+    objJsonBody: objBody,
+    headers: buildPublicProxyHeaders("AUTH_FORGOT_PASSWORD")
   });
 }
 

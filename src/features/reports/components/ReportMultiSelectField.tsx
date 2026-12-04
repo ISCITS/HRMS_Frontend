@@ -3,6 +3,8 @@
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, TextField } from "@mui/material";
 
+import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+
 type ReportMultiSelectFieldProps = {
   label?: string;
   placeholder?: string;
@@ -10,6 +12,10 @@ type ReportMultiSelectFieldProps = {
   options: string[];
   onChange: (strValue: string) => void;
   controlId?: string;
+  // Compact variant for list-screen search rows: common input style, small height, floating label.
+  blnCompact?: boolean;
+  disabled?: boolean;
+  blnCheckboxDropdown?: boolean;
 };
 
 function splitValue(strValue: string) {
@@ -36,19 +42,41 @@ export default function ReportMultiSelectField({
   options,
   onChange,
   controlId,
+  blnCompact = false,
+  disabled = false,
+  blnCheckboxDropdown = false,
 }: ReportMultiSelectFieldProps) {
+  if (blnCheckboxDropdown) {
+    return (
+      <CheckboxMultiSelectFilter
+        strLabel={label ?? ""}
+        strValue={value}
+        lstOptions={options.map((option) => ({ strValue: option, strLabel: option }))}
+        fnOnChange={onChange}
+        blnDisabled={disabled}
+        strPlaceholder={placeholder}
+        strControlId={controlId}
+      />
+    );
+  }
+
   return (
     <Autocomplete<string, true, false, true>
       multiple
       freeSolo
       forcePopupIcon
+      size={blnCompact ? "small" : undefined}
+      disabled={disabled}
       options={options}
       value={splitValue(value)}
       onChange={(_, lstSelected) => onChange(joinValue(lstSelected))}
       renderInput={(objParams) => (
         <TextField
           {...objParams}
+          className={blnCompact ? "app-mui-text-field" : undefined}
+          size={blnCompact ? "small" : undefined}
           label={label}
+          InputLabelProps={{ shrink: true }}
           placeholder={splitValue(value).length ? "Search..." : placeholder || "Search..."}
           fullWidth
           inputProps={{ ...objParams.inputProps, "data-controlid": controlId }}

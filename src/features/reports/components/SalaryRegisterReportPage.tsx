@@ -1,22 +1,47 @@
-﻿"use client";
+"use client";
+
+import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
+import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
+import SalaryRegisterViewer from "./SalaryRegisterViewer";
+import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Button, Checkbox, Chip, CircularProgress, ListItemText, ListSubheader, MenuItem, TextField, Typography } from "@mui/material";
-import type { SelectChangeEvent } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { Alert, Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
+import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import type { CommonTableColumn } from "@/Common/components/CommonTable";
-import CommonTable from "@/Common/components/CommonTable";
-import BlockingLoader from "@/components/shared/BlockingLoader";
+import PageNotices from "@/Common/components/PageNotices";
 import { employeeService } from "@/features/employee/services/employeeService";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { salaryRegisterReportService, type SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { useActionRights } from "@/features/security/hooks/useActionRights";
+import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
+import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
+import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook } from "@/features/reports/utils/salaryRegisterExcel";
 
-type SelectOption = { strValue: string; strLabel: string };
+const ARREAR_REGISTER_RIGHT = "report_arrear_register";
+// Per-user browser preference for the "Arrear columns separately" toggle.
+const SHOW_ARREAR_COLUMNS_STORAGE_KEY = "hrms.salaryRegister.showArrearColumns";
+
+function readShowArrearColumnsPreference() {
+  try {
+    return window.localStorage.getItem(SHOW_ARREAR_COLUMNS_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function writeShowArrearColumnsPreference(blnValue: boolean) {
+  try {
+    window.localStorage.setItem(SHOW_ARREAR_COLUMNS_STORAGE_KEY, String(blnValue));
+  } catch {
+    // Storage unavailable: the toggle still works for this visit.
+  }
+}
 
 type SearchForm = {
   strPeriod: string;
@@ -24,11 +49,13 @@ type SearchForm = {
   strDepartmentIDs: string;
   strDesignationIDs: string;
   strLocationIDs: string;
-  strCostCenterIDs: string;
+  strAllocationEntityIDs: string;
+  strEmployeeCategoryIDs: string;
   strEmploymentStatus: string;
 };
 
 const lstEmploymentStatusOptions = ["Active", "Inactive", "All"];
+type MoreFiltersForm = Pick<SearchForm, "strDesignationIDs" | "strLocationIDs">;
 
 function getCurrentPeriod() {
   const objDate = new Date();
@@ -42,148 +69,22 @@ function getDefaultSearch(): SearchForm {
     strDepartmentIDs: "",
     strDesignationIDs: "",
     strLocationIDs: "",
-    strCostCenterIDs: "",
+    strAllocationEntityIDs: "",
+    strEmployeeCategoryIDs: "",
     strEmploymentStatus: "Active",
   };
 }
 
-function formatBodyAmount(decValue: number | null | undefined) {
-  if (decValue === null) return "-"; // explicitly unknown (e.g. Total Present Days with no attendance source)
-  const decNumber = Number(decValue ?? 0); // undefined = component not present for this row
-  if (!decNumber) return "";
-  return Number.isInteger(decNumber) ? String(decNumber) : decNumber.toFixed(2);
-}
-
-function formatTotalAmount(decValue: number) {
-  return decValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-// Columns hidden from the on-screen grid only (kept in the Excel export, which shows full
-// detail) — a curated subset for at-a-glance viewing, per an explicit ask to declutter the list.
-const SET_HIDDEN_GRID_COLUMNS = new Set(["hra payment", "bonus / ex gratia payment", "hostel fee payment"]);
-
-function isColumnHiddenOnGrid(strColumnLabel: string) {
-  const strLower = strColumnLabel.trim().toLowerCase();
-  return strLower.includes("reimbursement") || SET_HIDDEN_GRID_COLUMNS.has(strLower);
-}
-
-function collapseValues(lstRows: SalaryRegisterRow[], fnGetValue: (dicRow: SalaryRegisterRow) => string | null | undefined, strFallback: string) {
-  const setValues = new Set(lstRows.map((dicRow) => (fnGetValue(dicRow) || "").trim()).filter(Boolean));
-  if (setValues.size === 1) return Array.from(setValues)[0];
-  return strFallback;
-}
-
-function formatExportTimestamp(objDate: Date) {
-  const fnPad = (intValue: number) => String(intValue).padStart(2, "0");
-  let intHours = objDate.getHours();
-  const strMeridiem = intHours >= 12 ? "PM" : "AM";
-  intHours = intHours % 12 || 12;
-  return `${fnPad(objDate.getMonth() + 1)}/${fnPad(objDate.getDate())}/${objDate.getFullYear()} ${fnPad(intHours)}:${fnPad(objDate.getMinutes())}:${fnPad(objDate.getSeconds())} ${strMeridiem}`;
-}
-
-function escapeHtml(strValue: string) {
-  return strValue.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-function buildExportHtml(
+async function downloadSalaryRegisterExcel(
+  strFileName: string,
   lstRows: SalaryRegisterRow[],
-  lstPaymentColumns: string[],
-  lstRecoveryColumns: string[],
+  objLayout: SalaryRegisterArrearLayout,
   strCompanyName: string,
   strMonthLabel: string
 ) {
-  const strState = collapseValues(lstRows, (dicRow) => dicRow.strState, "All");
-  const strCostCentre = collapseValues(lstRows, (dicRow) => dicRow.strCostCenter, "All");
-  const strSite = collapseValues(lstRows, (dicRow) => dicRow.strLocation, "All");
-  const strPayCycle = collapseValues(lstRows, (dicRow) => dicRow.strPayCycle, "Monthly");
-  const strEmployeeCategory = collapseValues(lstRows, (dicRow) => dicRow.strEmployeeCategory, "All");
-
-  // A single table (not separate meta/data tables) so Excel keeps one consistent set of column
-  // widths across the header block and the data grid - two stacked tables share physical
-  // spreadsheet columns anyway, but only a single table lets us size them deliberately via one
-  // <colgroup> instead of Excel falling back to a default width that clips long labels.
-  const lstColumnLabels = [
-    "Sl No", "Employee No", "Employee Name", "Status", "Total Present Days",
-    ...lstPaymentColumns, "Gross Earning",
-    ...lstRecoveryColumns, "Gross Deduction", "Net Earning",
-  ];
-  const intColumnCount = lstColumnLabels.length;
-  const strColGroup = lstColumnLabels.map((_, intIndex) => {
-    const intWidth = intIndex === 0 ? 150 : intIndex === 1 ? 130 : intIndex === 2 ? 190 : 140;
-    return `<col style="width:${intWidth}px" />`;
-  }).join("");
-
-  const strHeaderCells = lstColumnLabels.map((strLabel) => `<th>${escapeHtml(strLabel)}</th>`).join("");
-
-  const strBodyRows = lstRows.map((dicRow, intIndex) => `<tr>
-      <td>${intIndex + 1}</td><td>${escapeHtml(dicRow.strEmployeeCode)}</td><td class="text">${escapeHtml(dicRow.strEmployeeName)}</td>
-      <td class="text">${dicRow.strDataSource === "Processed" ? "Processed" : "Projected"}</td>
-      <td>${formatBodyAmount(dicRow.decTotalPresentDays)}</td>
-      ${lstPaymentColumns.map((strColumn) => `<td>${formatBodyAmount(dicRow.dicPayments[strColumn])}</td>`).join("")}
-      <td>${formatBodyAmount(dicRow.decGrossEarning)}</td>
-      ${lstRecoveryColumns.map((strColumn) => `<td>${formatBodyAmount(dicRow.dicRecoveries[strColumn])}</td>`).join("")}
-      <td class="text">${dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(dicRow.decGrossDeduction)}</td>
-      <td class="text">${dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(dicRow.decNetEarning)}</td>
-    </tr>`).join("");
-
-  const fnSum = (fnValue: (dicRow: SalaryRegisterRow) => number | null) => lstRows.reduce((decTotal, dicRow) => decTotal + (fnValue(dicRow) || 0), 0);
-  const strTotalRow = `<tr class="total">
-    <td colspan="4" style="text-align:center">Grand Total</td>
-    <td>${formatTotalAmount(fnSum((dicRow) => dicRow.decTotalPresentDays))}</td>
-    ${lstPaymentColumns.map((strColumn) => `<td>${formatTotalAmount(fnSum((dicRow) => dicRow.dicPayments[strColumn] || 0))}</td>`).join("")}
-    <td>${formatTotalAmount(fnSum((dicRow) => dicRow.decGrossEarning))}</td>
-    ${lstRecoveryColumns.map((strColumn) => `<td>${formatTotalAmount(fnSum((dicRow) => dicRow.dicRecoveries[strColumn] || 0))}</td>`).join("")}
-    <td>${formatTotalAmount(fnSum((dicRow) => dicRow.decGrossDeduction))}</td>
-    <td>${formatTotalAmount(fnSum((dicRow) => dicRow.decNetEarning))}</td>
-  </tr>`;
-
-  const fnMetaRow = (strLabel: string, strValue: string) =>
-    `<tr class="meta-row"><td class="label">${escapeHtml(strLabel)}</td><td colspan="${intColumnCount - 1}">${escapeHtml(strValue)}</td></tr>`;
-
-  return `
-    <html>
-      <head>
-        <title>Salary Register</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 16px; color: #111827; }
-          table.report { border-collapse: collapse; table-layout: fixed; }
-          table.report td, table.report th { padding: 4px 6px; font-size: 12px; }
-          .company td, .title td { text-align: center; border: none; }
-          .company td { font-size: 18px; font-weight: 800; padding-top: 8px; }
-          .title td { font-size: 15px; font-weight: 800; padding-bottom: 10px; }
-          tr.meta-row td { border: none; vertical-align: top; }
-          tr.meta-row td.label { font-weight: 700; white-space: nowrap; }
-          tr.spacer td { border: none; padding: 4px; }
-          thead th { border: 1px solid #000; text-align: center; font-weight: 700; background: #f3f4f6; }
-          tbody td { border: 1px solid #000; text-align: right; }
-          tbody td.text { text-align: left; }
-          tr.total td { font-weight: 800; }
-        </style>
-      </head>
-      <body>
-        <table class="report">
-          <colgroup>${strColGroup}</colgroup>
-          <tbody>
-            <tr class="company"><td colspan="${intColumnCount}">${escapeHtml(strCompanyName)}</td></tr>
-            <tr class="title"><td colspan="${intColumnCount}">Salary register for the month ${escapeHtml(strMonthLabel)}</td></tr>
-            ${fnMetaRow("Date And Time:", formatExportTimestamp(new Date()))}
-            ${fnMetaRow("State Name:", strState)}
-            ${fnMetaRow("Cost Centre:", strCostCentre)}
-            ${fnMetaRow("Site:", strSite)}
-            ${fnMetaRow("Pay Cycle:", strPayCycle)}
-            ${fnMetaRow("Employee Category:", strEmployeeCategory)}
-            <tr class="spacer"><td colspan="${intColumnCount}"></td></tr>
-          </tbody>
-          <thead><tr>${strHeaderCells}</tr></thead>
-          <tbody>${strBodyRows}${strTotalRow}</tbody>
-        </table>
-      </body>
-    </html>
-  `;
-}
-
-function downloadExcel(strFileName: string, strHtml: string) {
-  const objBlob = new Blob([strHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel);
+  const objBuffer = await objWorkbook.xlsx.writeBuffer();
+  const objBlob = new Blob([objBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const strUrl = URL.createObjectURL(objBlob);
   const objLink = document.createElement("a");
   objLink.href = strUrl;
@@ -192,114 +93,67 @@ function downloadExcel(strFileName: string, strHtml: string) {
   URL.revokeObjectURL(strUrl);
 }
 
-const SELECT_ALL_SENTINEL = "__ALL__";
-
-// A checkbox dropdown (search box + Select All + checkbox list) whose CLOSED field stays a
-// fixed single line showing a comma-joined summary, unlike a Chip-based Autocomplete which grows
-// taller as more items are selected.
-function CheckboxMultiSelectFilter(objProps: {
-  strLabel: string;
-  strValue: string;
-  lstOptions: SelectOption[];
-  fnOnChange: (strValue: string) => void;
-}) {
-  const [strSearch, setStrSearch] = useState("");
-  const lstSelectedValues = useMemo(() => (objProps.strValue ? objProps.strValue.split(",").filter(Boolean) : []), [objProps.strValue]);
-  const mapLabelByValue = useMemo(() => new Map(objProps.lstOptions.map((objOption) => [objOption.strValue, objOption.strLabel])), [objProps.lstOptions]);
-  const lstFilteredOptions = useMemo(() => {
-    const strNeedle = strSearch.trim().toLowerCase();
-    if (!strNeedle) return objProps.lstOptions;
-    return objProps.lstOptions.filter((objOption) => objOption.strLabel.toLowerCase().includes(strNeedle));
-  }, [objProps.lstOptions, strSearch]);
-  const blnAllFilteredSelected = lstFilteredOptions.length > 0 && lstFilteredOptions.every((objOption) => lstSelectedValues.includes(objOption.strValue));
-  const blnSomeFilteredSelected = !blnAllFilteredSelected && lstFilteredOptions.some((objOption) => lstSelectedValues.includes(objOption.strValue));
-
-  function handleChange(objEvent: SelectChangeEvent<string[]>) {
-    const lstNext = (typeof objEvent.target.value === "string" ? objEvent.target.value.split(",") : objEvent.target.value) as string[];
-    if (lstNext.includes(SELECT_ALL_SENTINEL)) {
-      const setFilteredValues = new Set(lstFilteredOptions.map((objOption) => objOption.strValue));
-      if (blnAllFilteredSelected) {
-        objProps.fnOnChange(lstSelectedValues.filter((strValue) => !setFilteredValues.has(strValue)).join(","));
-      } else {
-        objProps.fnOnChange(Array.from(new Set([...lstSelectedValues, ...setFilteredValues])).join(","));
-      }
-      return;
-    }
-    objProps.fnOnChange(lstNext.join(","));
-  }
-
-  return (
-    <TextField
-      select
-      size="small"
-      label={objProps.strLabel}
-      value={lstSelectedValues}
-      onChange={handleChange as unknown as React.ChangeEventHandler<HTMLInputElement>}
-      fullWidth
-      InputLabelProps={{ shrink: true }}
-      SelectProps={{
-        multiple: true,
-        displayEmpty: true,
-        renderValue: (objSelected) => {
-          const lstSelected = objSelected as string[];
-          if (!lstSelected.length) return <Box component="span" sx={{ color: "text.disabled" }}>{objProps.strLabel}</Box>;
-          return lstSelected.map((strValue) => mapLabelByValue.get(strValue) ?? strValue).join(", ");
-        },
-        MenuProps: { autoFocus: false, PaperProps: { style: { maxHeight: 340 } } },
-      }}
-      sx={{ minWidth: 200, flex: "1 1 200px" }}
-    >
-      <ListSubheader sx={{ lineHeight: "normal", py: 1 }} onClickCapture={(objEvent) => objEvent.stopPropagation()}>
-        <TextField
-          size="small"
-          autoFocus
-          fullWidth
-          placeholder="Search here"
-          value={strSearch}
-          onChange={(objEvent) => setStrSearch(objEvent.target.value)}
-          onKeyDown={(objEvent) => { if (objEvent.key !== "Escape") objEvent.stopPropagation(); }}
-        />
-      </ListSubheader>
-      <MenuItem value={SELECT_ALL_SENTINEL} disabled={!lstFilteredOptions.length}>
-        <Checkbox size="small" checked={blnAllFilteredSelected} indeterminate={blnSomeFilteredSelected} />
-        <ListItemText primary="Select All" />
-      </MenuItem>
-      {lstFilteredOptions.map((objOption) => (
-        <MenuItem key={objOption.strValue} value={objOption.strValue}>
-          <Checkbox size="small" checked={lstSelectedValues.includes(objOption.strValue)} />
-          <ListItemText primary={objOption.strLabel} />
-        </MenuItem>
-      ))}
-      {!lstFilteredOptions.length ? <MenuItem disabled>No matches</MenuItem> : null}
-    </TextField>
-  );
-}
-
 export default function SalaryRegisterReportPage() {
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess([
     "REPORTS", "SALARY_REGISTER", "REPORT_SALARY_REGISTER", "PAYROLL_RESULTS", "PAYROLL_RESULT",
   ]);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
+  // Arrear Register lives here as a second tab (no menu row of its own): right
+  // "report_arrear_register" on the Salary Register menu.
+  const { canDo: canDoAction, blnLoading: blnActionRightsLoading } = useActionRights();
+  const blnCanArrearRegister = canDoAction("salary_register", ARREAR_REGISTER_RIGHT);
+  const [strView, setStrView] = useState<"salary" | "arrear">("salary");
+  const strEffectiveView: "salary" | "arrear" = !blnCanArrearRegister
+    ? "salary"
+    : !blnRightsLoading && !blnActionRightsLoading && !blnCanView
+      ? "arrear"
+      : strView;
 
   const [dicSearch, setDicSearch] = useState<SearchForm>(getDefaultSearch());
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<SelectOption[]>([]);
   const [lstDepartmentOptions, setLstDepartmentOptions] = useState<SelectOption[]>([]);
   const [lstDesignationOptions, setLstDesignationOptions] = useState<SelectOption[]>([]);
   const [lstLocationOptions, setLstLocationOptions] = useState<SelectOption[]>([]);
-  const [lstCostCenterOptions, setLstCostCenterOptions] = useState<SelectOption[]>([]);
+  const [lstAllocationEntityOptions, setLstAllocationEntityOptions] = useState<SelectOption[]>([]);
+  const [lstEmployeeCategoryOptions, setLstEmployeeCategoryOptions] = useState<SelectOption[]>([]);
   const [blnLoadingMasters, setBlnLoadingMasters] = useState(true);
   const [blnLoadingReport, setBlnLoadingReport] = useState(false);
+  const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [appliedSearch, setAppliedSearch] = useState<SearchForm | null>(null);
+  const [reportError, setReportError] = useState("");
+  const filtersChanged = appliedSearch !== null && JSON.stringify(dicSearch) !== JSON.stringify(appliedSearch);
+  const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
+  const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>({ strDesignationIDs: "", strLocationIDs: "" });
   const [strError, setStrError] = useState("");
 
   const [lstRows, setLstRows] = useState<SalaryRegisterRow[]>([]);
-  const [lstPaymentColumns, setLstPaymentColumns] = useState<string[]>([]);
-  const [lstRecoveryColumns, setLstRecoveryColumns] = useState<string[]>([]);
+  const [lstAllPaymentColumns, setLstPaymentColumns] = useState<string[]>([]);
+  const [lstAllRecoveryColumns, setLstRecoveryColumns] = useState<string[]>([]);
+  const [lstArrearColumns, setLstArrearColumns] = useState<string[]>([]);
+  // On: arrear lines get their own columns and Gross excludes them. Off: those columns are
+  // hidden and the arrear amounts are added into Gross Earning / Gross Deduction.
+  const [blnShowArrearColumns, setBlnShowArrearColumns] = useState(true);
+  useEffect(() => { setBlnShowArrearColumns(readShowArrearColumnsPreference()); }, []);
+  // ON: arrear columns just before Gross, Gross = regular salary only. OFF: arrears folded into Gross.
+  const objArrearLayout = useMemo(
+    () => buildSalaryRegisterArrearLayout(lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns, blnShowArrearColumns),
+    [blnShowArrearColumns, lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns],
+  );
   const [strCompanyName, setStrCompanyName] = useState("");
   const [strMonthLabel, setStrMonthLabel] = useState("");
+  const blnPageLoading = blnRightsLoading || blnLoadingMasters || blnLoadingReport;
+  // No salary run processed for the month: the backend projects each employee's salary structure
+  // instead (rows marked "Configured"), which must not be mistaken for payroll results.
+  const blnProjectedFigures = lstRows.some((dicRow) => dicRow.strDataSource === "Configured");
+  const blnMoreFiltersOpen = Boolean(objMoreFiltersAnchor);
 
   useEffect(() => {
-    if (!blnCanView) return;
+    if (blnRightsLoading) return;
+    if (!blnCanView) {
+      setBlnLoadingMasters(false);
+      return;
+    }
     let blnActive = true;
     setBlnLoadingMasters(true);
     Promise.all([employeeService.getEmployees(), employeeService.getFormOptions()])
@@ -311,36 +165,46 @@ export default function SalaryRegisterReportPage() {
         setLstDepartmentOptions(dicOptions.lstDepartments.map((objDept) => ({ strValue: String(objDept.intID), strLabel: objDept.strLabel })));
         setLstDesignationOptions(dicOptions.lstDesignations.map((objDesignation) => ({ strValue: String(objDesignation.intID), strLabel: objDesignation.strLabel })));
         setLstLocationOptions(dicOptions.lstLocations.map((objLocation) => ({ strValue: String(objLocation.intID), strLabel: objLocation.strLabel })));
-        setLstCostCenterOptions(dicOptions.lstCostCenters.map((objCostCenter) => ({ strValue: String(objCostCenter.intID), strLabel: objCostCenter.strLabel })));
+        setLstAllocationEntityOptions((dicOptions.lstAllocationEntities ?? []).map((objEntity) => ({ strValue: String(objEntity.intID), strLabel: objEntity.strLabel })));
+        setLstEmployeeCategoryOptions((dicOptions.lstEmployeeCategories ?? []).map((objCategory) => ({ strValue: String(objCategory.intID), strLabel: objCategory.strLabel })));
       })
       .catch((objError) => setStrError(objError instanceof Error ? objError.message : "Unable to load salary register filters."))
       .finally(() => { if (blnActive) setBlnLoadingMasters(false); });
     return () => { blnActive = false; };
-  }, [blnCanView]);
+  }, [blnCanView, blnRightsLoading]);
 
   async function loadReport() {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(dicSearch.strPeriod)) {
+      setStrError("Select a valid report month.");
+      return;
+    }
+    setReportError("");
     setStrError("");
     setBlnLoadingReport(true);
     try {
       const [strYear, strMonth] = dicSearch.strPeriod.split("-");
-      const objEnvelope = await salaryRegisterReportService.getSalaryRegister({
+      // Remembers the figures' version so a later reprocess shows the Refresh notice.
+      const objEnvelope = await objPayrollFreshness.trackLoad(() => salaryRegisterReportService.getSalaryRegister({
         year: strYear,
         month: strMonth,
         employee_id: dicSearch.strEmployeeIDs,
         department_id: dicSearch.strDepartmentIDs,
         designation_id: dicSearch.strDesignationIDs,
         location_id: dicSearch.strLocationIDs,
-        cost_center_id: dicSearch.strCostCenterIDs,
+        allocation_entity_id: dicSearch.strAllocationEntityIDs,
+        employee_category_id: dicSearch.strEmployeeCategoryIDs,
         employment_status: dicSearch.strEmploymentStatus,
-      });
+      }), dicSearch.strPeriod, loadReport);
       setLstRows(objEnvelope.lstItems);
       setLstPaymentColumns(objEnvelope.lstPaymentColumns);
       setLstRecoveryColumns(objEnvelope.lstRecoveryColumns);
+      setLstArrearColumns(objEnvelope.lstArrearColumns ?? []);
       setStrCompanyName(objEnvelope.strCompanyName);
       setStrMonthLabel(objEnvelope.strMonthLabel);
       setBlnHasSearched(true);
+      setAppliedSearch({ ...dicSearch });
     } catch (objError) {
-      setStrError(objError instanceof Error ? objError.message : "Unable to load the salary register.");
+      setReportError(objError instanceof Error ? objError.message : "Unable to load the salary register.");
       setLstRows([]);
     } finally {
       setBlnLoadingReport(false);
@@ -349,147 +213,203 @@ export default function SalaryRegisterReportPage() {
 
   function clearFilters() {
     setDicSearch(getDefaultSearch());
+    setDicMoreFiltersDraft({ strDesignationIDs: "", strLocationIDs: "" });
+    setObjMoreFiltersAnchor(null);
     setLstRows([]);
     setBlnHasSearched(false);
+    setAppliedSearch(null);
+    setReportError("");
     setStrError("");
   }
 
-  const lstVisiblePaymentColumns = useMemo(() => lstPaymentColumns.filter((strColumn) => !isColumnHiddenOnGrid(strColumn)), [lstPaymentColumns]);
-  const lstVisibleRecoveryColumns = useMemo(() => lstRecoveryColumns.filter((strColumn) => !isColumnHiddenOnGrid(strColumn)), [lstRecoveryColumns]);
-
-  const lstColumns = useMemo<CommonTableColumn<Record<string, React.ReactNode>>[]>(() => [
-    { field: "strEmployeeCode", headerName: "Employee No", width: 120 },
-    { field: "strEmployeeName", headerName: "Employee Name", width: 190 },
-    { field: "strDepartment", headerName: "Department", width: 150 },
-    { field: "strDesignation", headerName: "Designation", width: 150 },
-    { field: "strLocation", headerName: "Location", width: 140 },
-    { field: "strDataSource", headerName: "Status", width: 130 },
-    { field: "decTotalPresentDays", headerName: "Total Present Days", width: 130, align: "right" },
-    ...lstVisiblePaymentColumns.map((strColumn): CommonTableColumn<Record<string, React.ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    { field: "decGrossEarning", headerName: "Gross Earning", width: 140, align: "right" },
-    ...lstVisibleRecoveryColumns.map((strColumn): CommonTableColumn<Record<string, React.ReactNode>> => ({ field: strColumn, headerName: strColumn, width: 150, align: "right" })),
-    { field: "decGrossDeduction", headerName: "Gross Deduction", width: 140, align: "right" },
-    { field: "decNetEarning", headerName: "Net Earning", width: 140, align: "right" },
-  ], [lstVisiblePaymentColumns, lstVisibleRecoveryColumns]);
-
-  const lstDisplayRows = useMemo(() => lstRows.map((dicRow, intIndex) => {
-    const blnProcessed = dicRow.strDataSource === "Processed";
-    const dicMapped: Record<string, React.ReactNode> = {
-      __rowid: String(dicRow.intEmployeeID || intIndex),
-      strEmployeeCode: dicRow.strEmployeeCode,
-      strEmployeeName: dicRow.strEmployeeName,
-      strDepartment: dicRow.strDepartment ?? "-",
-      strDesignation: dicRow.strDesignation ?? "-",
-      strLocation: dicRow.strLocation ?? "-",
-      strDataSource: (
-        <Chip
-          size="small"
-          label={blnProcessed ? "Processed" : "Projected"}
-          sx={blnProcessed
-            ? { backgroundColor: "rgba(22, 163, 74, 0.12)", color: "#166534", fontWeight: 700 }
-            : { backgroundColor: "rgba(217, 119, 6, 0.12)", color: "#92400e", fontWeight: 700 }}
-        />
-      ),
-      decTotalPresentDays: formatBodyAmount(dicRow.decTotalPresentDays),
-      decGrossEarning: formatBodyAmount(dicRow.decGrossEarning),
-      decGrossDeduction: dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(dicRow.decGrossDeduction),
-      decNetEarning: dicRow.blnStatutoryPending ? "Not yet computed" : formatBodyAmount(dicRow.decNetEarning),
-    };
-    lstPaymentColumns.forEach((strColumn) => { dicMapped[strColumn] = formatBodyAmount(dicRow.dicPayments[strColumn]); });
-    lstRecoveryColumns.forEach((strColumn) => { dicMapped[strColumn] = formatBodyAmount(dicRow.dicRecoveries[strColumn]); });
-    return dicMapped;
-  }), [lstRows, lstPaymentColumns, lstRecoveryColumns]);
-
-  function exportExcel() {
-    const strHtml = buildExportHtml(lstRows, lstPaymentColumns, lstRecoveryColumns, strCompanyName, strMonthLabel);
-    downloadExcel(`salary-register-${dicSearch.strPeriod}.xls`, strHtml);
+  function clearMoreFilters() {
+    setDicMoreFiltersDraft({ strDesignationIDs: "", strLocationIDs: "" });
   }
 
-  if (blnRightsLoading || blnLoadingMasters) {
-    return <BlockingLoader blnOpen strLabel="Loading salary register..." />;
+  function applyMoreFilters() {
+    setDicSearch((dicPrevious) => ({ ...dicPrevious, ...dicMoreFiltersDraft }));
+    setObjMoreFiltersAnchor(null);
+  }
+
+  // Same columns, order and row order as the Excel export (shared definition).
+  const lstRegisterColumns = useMemo(() => buildSalaryRegisterColumns(objArrearLayout), [objArrearLayout]);
+
+  async function exportExcel() {
+    await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel);
+  }
+
+  const monthOptions = Array.from(new Set([
+    dicSearch.strPeriod,
+    ...Array.from({ length: 121 }, (_, index) => {
+      const date = new Date();
+      date.setDate(1);
+      date.setMonth(date.getMonth() + 12 - index);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    }),
+  ])).filter(Boolean).sort().reverse();
+  function monthLabel(period: string) {
+    const [year, month] = period.split("-").map(Number);
+    return new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  }
+
+  const objViewTabs = blnCanArrearRegister ? (
+    <Tabs
+      value={strEffectiveView}
+      onChange={(_objEvent, strNext: "salary" | "arrear") => setStrView(strNext)}
+      sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36, textTransform: "none", fontWeight: 700 } }}
+    >
+      {blnCanView ? <Tab value="salary" label="Salary Register" data-controlid="reports.salary-register.tab.salary" /> : null}
+      <Tab value="arrear" label="Arrear Register" data-controlid="reports.salary-register.tab.arrear" />
+    </Tabs>
+  ) : null;
+
+  if (strEffectiveView === "arrear") {
+    return (
+      <Box className={styles.page}>
+        <Typography className={`${styles.breadcrumbs} ${styles.hiddenHeader}`}>Arrear Register</Typography>
+        {objViewTabs}
+        <ArrearRegisterReport />
+      </Box>
+    );
   }
 
   return (
-    <Box className={styles.page}>
-      <Typography className={`${styles.breadcrumbs} ${styles.hiddenHeader}`}>Salary Register</Typography>
+    <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } }}>
+      <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
+      {objViewTabs}
 
-      <Box className={styles.controlsCard}>
-        <Box className={styles.reportSearchPanelRow}>
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(6, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 }, "& .MuiFormControl-root": { minWidth: 0 }, "& .MuiFormLabel-asterisk": { color: "error.main" } }}>
           <Box className={styles.reportSearchField} sx={{ flex: "0 1 190px", minWidth: 170 }}>
             <TextField
-              type="month"
+              className="app-mui-text-field"
+              select
+              required
               label="Month"
               value={dicSearch.strPeriod}
               onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: objEvent.target.value }))}
+              disabled={blnPageLoading}
               fullWidth
               InputLabelProps={{ shrink: true }}
-            />
+            >
+              {monthOptions.map((period) => <MenuItem key={period} value={period}>{monthLabel(period)}</MenuItem>)}
+            </TextField>
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 220px", minWidth: 200 }}>
-            <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearch.strEmployeeIDs} lstOptions={lstEmployeeOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmployeeIDs: strValue }))} />
+            <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearch.strEmployeeIDs} lstOptions={lstEmployeeOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmployeeIDs: strValue }))} blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
-            <CheckboxMultiSelectFilter strLabel="Department" strValue={dicSearch.strDepartmentIDs} lstOptions={lstDepartmentOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strDepartmentIDs: strValue }))} />
+            <CheckboxMultiSelectFilter strLabel="Department" strValue={dicSearch.strDepartmentIDs} lstOptions={lstDepartmentOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strDepartmentIDs: strValue }))} blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
-            <CheckboxMultiSelectFilter strLabel="Designation" strValue={dicSearch.strDesignationIDs} lstOptions={lstDesignationOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strDesignationIDs: strValue }))} />
+            <CheckboxMultiSelectFilter strLabel="Allocation Entity" strValue={dicSearch.strAllocationEntityIDs} lstOptions={lstAllocationEntityOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strAllocationEntityIDs: strValue }))} blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
-            <CheckboxMultiSelectFilter strLabel="Location" strValue={dicSearch.strLocationIDs} lstOptions={lstLocationOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strLocationIDs: strValue }))} />
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
-            <CheckboxMultiSelectFilter strLabel="Cost Centre" strValue={dicSearch.strCostCenterIDs} lstOptions={lstCostCenterOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strCostCenterIDs: strValue }))} />
+            <CheckboxMultiSelectFilter strLabel="Employee Category" strValue={dicSearch.strEmployeeCategoryIDs} lstOptions={lstEmployeeCategoryOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmployeeCategoryIDs: strValue }))} blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "0 1 160px", minWidth: 150 }}>
-            <TextField select label="Employment Status" value={dicSearch.strEmploymentStatus} onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmploymentStatus: objEvent.target.value }))} fullWidth>
+            <TextField className="app-mui-text-field" select label="Employment Status" value={dicSearch.strEmploymentStatus} onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmploymentStatus: objEvent.target.value }))} disabled={blnPageLoading} fullWidth>
               {lstEmploymentStatusOptions.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus}</MenuItem>)}
             </TextField>
           </Box>
-          <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={loadReport} disabled={blnLoadingReport} sx={{ whiteSpace: "nowrap" }}>Search</Button>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnLoadingReport} sx={{ whiteSpace: "nowrap" }}>Clear</Button>
+          <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto", "&&": { alignSelf: "center", alignItems: "center" } }}>
+            <Button
+              className={styles.secondaryButton}
+              startIcon={<FilterListRoundedIcon />}
+              onClick={(objEvent) => {
+                setDicMoreFiltersDraft({
+                  strDesignationIDs: dicSearch.strDesignationIDs,
+                  strLocationIDs: dicSearch.strLocationIDs,
+                });
+                setObjMoreFiltersAnchor(objEvent.currentTarget);
+              }}
+              aria-expanded={blnMoreFiltersOpen}
+              aria-haspopup="dialog"
+              disabled={blnPageLoading}
+              sx={{ whiteSpace: "nowrap" }}
+            >
+              More filters
+            </Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={loadReport} disabled={blnPageLoading || !blnCanView || !dicSearch.strPeriod} sx={{ whiteSpace: "nowrap" }}>Search</Button>
+            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} sx={{ whiteSpace: "nowrap" }}>Clear</Button>
+            {/* Page title is hidden on this screen, so the notices icon sits with the search actions. */}
+            <PageNotices
+              strControlId="reports.salary-register.notices"
+              lstNotices={[
+                !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Salary register view access is not available for your user group." } : null,
+                blnProjectedFigures
+                  ? {
+                      strKey: "projected",
+                      strSeverity: "warning",
+                      objMessage: `No payroll has been processed for ${strMonthLabel || "this month"}. These figures are projected from the employees' salary structures, not payroll results.`,
+                    }
+                  : null,
+                { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+              ]}
+            />
           </Box>
         </Box>
-      </Box>
-
-      <Box sx={{ alignItems: "center", backgroundColor: "#f8fbff", border: "1px solid rgba(191,219,254,0.7)", borderRadius: "16px", color: "#1f2937", display: "flex", gap: 1, px: 1.5, py: 1.25 }}>
-        <InfoOutlinedIcon sx={{ color: "#2b6cb0", fontSize: 20 }} />
-        <Typography sx={{ color: "inherit", lineHeight: 1.5 }}>
-          Shows actual processed payroll figures ("Processed") when payroll has been run for the selected month; otherwise falls back to the employee's configured CTC/salary structure ("Projected") so a figure is always available.
-        </Typography>
-      </Box>
-
-      {!blnCanView && !strError ? <Alert severity="warning">Salary register view access is not available for your user group.</Alert> : null}
-      {strError ? <Alert severity="error">{strError}</Alert> : null}
-
-      <Box className={styles.tableCard}>
-        <Box sx={{ alignItems: "center", display: "flex", flex: "0 0 auto", justifyContent: "space-between", gap: 2, mb: 1 }}>
-          <Typography sx={{ fontWeight: 700 }}>Salary Register{strMonthLabel ? ` - ${strMonthLabel}` : ""}</Typography>
-          <Box sx={{ display: "flex", flexWrap: "nowrap", gap: 1 }}>
-            {canDoAny("export") ? <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={exportExcel} disabled={!lstRows.length} sx={{ whiteSpace: "nowrap" }}>Export Excel</Button> : null}
+        <Popover
+          open={blnMoreFiltersOpen}
+          anchorEl={objMoreFiltersAnchor}
+          onClose={() => setObjMoreFiltersAnchor(null)}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{
+            paper: {
+              sx: {
+                mt: 1,
+                width: 374,
+                maxWidth: "calc(100vw - 24px)",
+                border: "1px solid #d8e2ef",
+                borderRadius: "22px",
+                boxShadow: "0 18px 42px rgba(15, 23, 42, 0.18)",
+                overflow: "hidden",
+              },
+            },
+          }}
+        >
+          <Box data-controlid="reports.salary-register.more-filters.panel">
+            <Box sx={{ px: 2.5, pt: 2.25, pb: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <Typography sx={{ fontSize: 15, fontWeight: 700, color: "#0f172a", lineHeight: 1.2 }}>More filters</Typography>
+              <IconButton size="small" onClick={() => setObjMoreFiltersAnchor(null)} aria-label="Close more filters" data-controlid="reports.salary-register.more-filters.close.button" sx={{ color: "#64748b" }}>
+                <CloseRoundedIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            <Box sx={{ px: 2.5, pb: 2, display: "grid", gap: 1.5 }}>
+              <CheckboxMultiSelectFilter strLabel="Designation" strValue={dicMoreFiltersDraft.strDesignationIDs} lstOptions={lstDesignationOptions} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDesignationIDs: strValue }))} blnDisabled={blnPageLoading} />
+              <CheckboxMultiSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocationIDs} lstOptions={lstLocationOptions} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocationIDs: strValue }))} blnDisabled={blnPageLoading} />
+            </Box>
+            <Divider />
+            <Box sx={{ px: 2.5, py: 1.75, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.25 }}>
+              <Button onClick={clearMoreFilters} disabled={blnPageLoading} data-controlid="reports.salary-register.more-filters.clear-all.button" sx={{ px: 0, minWidth: 0, fontWeight: 700, textTransform: "none", color: "var(--app-primary-color)", "&:hover": { backgroundColor: "var(--app-primary-soft)" } }}>
+                Clear all
+              </Button>
+              <Box sx={{ display: "flex", gap: 1.25 }}>
+                <Button className={styles.secondaryButton} onClick={() => setObjMoreFiltersAnchor(null)} disabled={blnPageLoading} data-controlid="reports.salary-register.more-filters.cancel.button">Cancel</Button>
+                <Button className={styles.primaryButton} onClick={applyMoreFilters} disabled={blnPageLoading} data-controlid="reports.salary-register.more-filters.apply.button">Apply</Button>
+              </Box>
+            </Box>
           </Box>
-        </Box>
-
-        {blnLoadingReport ? (
-          <Box sx={{ alignItems: "center", display: "flex", gap: 1.5, justifyContent: "center", minHeight: 220 }}>
-            <CircularProgress size={24} />
-            <Typography>Building salary register...</Typography>
-          </Box>
-        ) : (
-          <CommonTable
-            columns={lstColumns}
-            rows={lstDisplayRows}
-            rowIdField="__rowid"
-            defaultPageSize={20}
-            pageSizeOptions={[20, 50, 100]}
-            emptyMessage={blnHasSearched ? "No employees with a processed payroll result or a configured salary structure found for the selected month and filters." : "Select filters and search to generate the salary register."}
-            showPaginationSummary
-            withPaper={false}
-            wrapColumnHeaders
-            sx={{ p: 0, boxShadow: "none", background: "transparent" }}
-          />
-        )}
+        </Popover>
       </Box>
+
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnLoadingReport} />
+
+      {filtersChanged && <Alert severity="info" sx={{ flexShrink: 0 }}>Filters have changed. Click Search to update the report.</Alert>}
+      <SalaryRegisterViewer
+        columns={lstRegisterColumns}
+        rows={lstRows}
+        loading={blnPageLoading}
+        hasSearched={blnHasSearched}
+        error={reportError}
+        canExport={canDoAny("export")}
+        periodLabel={`${monthLabel(appliedSearch?.strPeriod ?? dicSearch.strPeriod)} ? ${appliedSearch?.strEmploymentStatus ?? dicSearch.strEmploymentStatus} employees`}
+        showArrears={blnShowArrearColumns}
+        onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
+        onExport={exportExcel}
+        onRetry={loadReport}
+      />
     </Box>
   );
 }
