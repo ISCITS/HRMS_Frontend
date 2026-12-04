@@ -98,9 +98,6 @@ export default function LeaveRegisterReportPage() {
   return (
     <ReportGridPage
       strTitle={t("leave_register", "Leave Application Register")}
-      strBreadcrumbRoot={t("reports", "Reports")}
-      strBreadcrumbSection={t("leave_reports", "Leave Reports")}
-      strBreadcrumbTitle={t("leave_register", "Leave Application Register")}
       intInlineFilterCount={4}
       lstColumns={lstColumns}
       lstFilters={lstFilters}

@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
+import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { catalog, type Report } from "@/features/reports/reportCatalog";
 import { useEffect, useState } from "react";
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, Chip,
@@ -32,41 +35,23 @@ const categories = [
   { name: "Audit & Administration", icon: "verified_user" },
 ];
 
-type Report = { href: string; title: string; description: string; category: string };
-const catalog: Report[] = [
-  { href: "/reports/salary-register", title: "Salary Register", description: "Employee-wise earnings, deductions and net pay for a selected period.", category: "Payroll" },
-  { href: "/reports/payslips", title: "Payslips", description: "Individual employee salary statements for a selected month.", category: "Payroll" },
-  { href: "/reports/payroll-register", title: "Payroll Register", description: "Payroll processing details, including employee earnings, deductions and net pay.", category: "Payroll" },
-  { href: "/reports/salary-statement", title: "Salary Statement", description: "Employee yearly salary components with April–March month totals.", category: "Payroll" },
-  { href: "/reports/variable-pay-register", title: "Variable Pay Register", description: "Employee-wise variable pay, tax and net pay for a selected period.", category: "Payroll" },
-  { href: "/reports/bank-file", title: "Bank Transfer File", description: "Salary payment file for upload to the bank.", category: "Payroll" },
-  { href: "/reports/statutory", title: "Statutory Reports", description: "PF, ESI, professional tax and labour welfare fund summaries and returns.", category: "Statutory" },
-  { href: "/reports/pf-ecr", title: "PF ECR Report", description: "Employee-wise EPFO ECR values, validation and Excel export.", category: "Statutory" },
-  { href: "/reports/form14", title: "Form 14 – Leave with Wages Register", description: "Statutory leave with wages register per worker under the Factories Act.", category: "Statutory" },
-  { href: "/reports/form12", title: "Form 12 – Register of Adult Workers", description: "Daily attendance and payable days per worker under the Factories Act.", category: "Statutory" },
-  { href: "/reports/tds-register", title: "TDS Register", description: "Monthly TDS deductions, year-to-date TDS and total tax liability.", category: "Statutory" },
-  { href: "/reports/form16", title: "Form 16", description: "Employee-wise Form 16 for a selected financial year.", category: "Statutory" },
-  { href: "/reports/ctc-format", title: "CTC Report", description: "Employee compensation and salary structure details.", category: "Compensation" },
-  { href: "/reports/leave/balance", title: "Leave Balance", description: "Current leave balances of employees.", category: "Leave" },
-  { href: "/reports/leave/applications", title: "Leave Application Register", description: "Employee leave applications, dates and approval status.", category: "Leave" },
-  { href: "/reports/attendance/monthly-summary", title: "Monthly Attendance Summary", description: "Employee-wise attendance, absences and payable days for a month.", category: "Attendance" },
-  { href: "/reports/attendance/exceptions", title: "Attendance Exceptions", description: "Review missing punches and attendance exceptions.", category: "Attendance" },
-];
-
 function authorizedReports(items: AuthMenuItem[]): Report[] {
   const found = new Map<string, Report>();
   function visit(nodes: AuthMenuItem[], parentCategory = "MIS & Analytics") {
     for (const item of nodes) {
       const category = categories.find((entry) => entry.name.toLowerCase() === item.strModuleName.trim().toLowerCase())?.name ?? parentCategory;
       const href = item.strRoute?.split("?")[0].replace(/\/$/, "");
-      if (href?.startsWith("/reports/") && !href.includes("[")) {
+      if (item.lstPermissionCodes.length && href?.startsWith("/") && !href.startsWith("//")
+        && href !== "/reports" && !href.includes("[")) {
         const known = catalog.find((report) => report.href === href);
         found.set(href, known ?? { href, title: item.strModuleName, description: `View ${item.strModuleName.toLowerCase()} details.`, category });
       }
       visit(item.lstChildren ?? [], category);
     }
   }
-  visit(items);
+  for (const root of items) {
+    visit(root.lstChildren);
+  }
   return [...found.values()].sort((a, b) => {
     const ai = catalog.findIndex((r) => r.href === a.href);
     const bi = catalog.findIndex((r) => r.href === b.href);
@@ -75,7 +60,10 @@ function authorizedReports(items: AuthMenuItem[]): Report[] {
 }
 
 export default function ReportsPage() {
-  const [reports, setReports] = useState<Report[]>([]);
+  const [menuReports, setReports] = useState<Report[]>([]);
+  const rights = useActionRights();
+  const canViewCtc = !rights.blnLoading && hasCtcAction(rights.objRights, "view");
+  const reports = menuReports.filter(report => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -92,7 +80,7 @@ export default function ReportsPage() {
     async function load() {
       try {
         const [menu, user] = await Promise.all([
-          authApiService.getMenu(authHelpers.getLanguageID()),
+          authApiService.getMenu(authHelpers.getLanguageID(), true),
           authApiService.getCurrentUser(authHelpers.getLanguageID()),
         ]);
         if (!active) return;
@@ -193,8 +181,8 @@ export default function ReportsPage() {
           <>
             {category === "All" && tab === "all" && !query ? categories.map((entry) => {
               const rows = reports.filter((report) => report.category === entry.name);
-              return <Accordion key={entry.name} disableGutters elevation={0} sx={{ mb: 1, border: 1, borderColor: "divider", borderRadius: "8px !important", overflow: "hidden", "&:before": { display: "none" } }}>
-                <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} id={`category-${categories.indexOf(entry)}`} aria-controls={`category-content-${categories.indexOf(entry)}`} sx={{ bgcolor: "var(--app-grid-header-background)", "&&": { minHeight: 44 }, "& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded": { my: 0.75 } }}>
+              return <Accordion key={entry.name} disableGutters elevation={0} sx={{ mb: 1, boxShadow: "none", border: 1, borderColor: "divider", borderRadius: "8px !important", overflow: "hidden", "&:before": { display: "none" } }}>
+                <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} id={`category-${categories.indexOf(entry)}`} aria-controls={`category-content-${categories.indexOf(entry)}`} sx={{ bgcolor: "#edf3f9", "&&": { minHeight: 44 }, "& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded": { my: 0.75 } }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}><Icon sx={{ color: "primary.main", fontSize: 26 }}>{entry.icon}</Icon><Typography fontWeight={600}>{entry.name}</Typography><Typography color="text.secondary">({rows.length})</Typography></Box>
                 </AccordionSummary>
                 <AccordionDetails id={`category-content-${categories.indexOf(entry)}`} sx={{ px: { xs: 0.5, sm: 1 }, py: 0 }}>{rows.length ? reportList(rows) : <Typography color="text.secondary" sx={{ p: 2 }}>No reports available in this category.</Typography>}</AccordionDetails>

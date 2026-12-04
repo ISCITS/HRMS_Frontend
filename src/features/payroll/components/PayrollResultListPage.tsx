@@ -18,9 +18,10 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
@@ -261,6 +262,7 @@ export default function PayrollResultListPage({
   const objSearchParams = useSearchParams();
   const dicInitialSearch = useMemo(() => buildInitialSearchFromQuery(objSearchParams), [objSearchParams]);
   const { t } = useModuleLabels("payslips");
+  const blnReportsPayslips = usePathname().replace(/\/$/, "") === "/reports/payslips";
   const { objPayslipProgress, trackPayslipGeneration } = usePayslipGenerationProgress(
     t("preparing_latest_payslip", "Preparing latest payslip"),
   );
@@ -725,6 +727,7 @@ export default function PayrollResultListPage({
         fnTranslate={t}
       />
       <MasterBreadcrumbs
+        objBreadcrumbs={blnReportsPayslips ? <ReportBreadcrumbs /> : undefined}
         strSection={blnPayslipScreen && blnEssMode ? t("ess_breadcrumb_section", "Employee Services") : t("breadcrumb_section", "Payroll")}
         strTitle={blnPayslipScreen
           ? (blnEssMode

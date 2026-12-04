@@ -15,14 +15,15 @@ import styles from "@/components/master/MasterScreen.module.css";
 // breadcrumb header, skeleton grid and the compact search-row grid.
 
 type MasterBreadcrumbsProps = {
+  objBreadcrumbs?: ReactNode;
   strSection: string;
   strTitle: string;
   /** Validation messages / warnings / hints, shown behind an "i" icon beside the title. */
   lstNotices?: PageNoticeInput[];
 };
 
-export function MasterBreadcrumbs({ strSection, strTitle, lstNotices }: MasterBreadcrumbsProps) {
-  const objCrumbs = (
+export function MasterBreadcrumbs({ objBreadcrumbs, strSection, strTitle, lstNotices }: MasterBreadcrumbsProps) {
+  const objCrumbs = objBreadcrumbs ?? (
     <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />}>
       <Typography className="app-breadcrumb-label">{strSection}</Typography>
       <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{strTitle}</Typography>

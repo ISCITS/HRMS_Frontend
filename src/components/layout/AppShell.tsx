@@ -1158,9 +1158,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const blnUserGroupListRoute = strLowerPathname === "/security/user-groups";
   const blnSalaryComponentListRoute = strLowerPathname === "/salary-components";
   const blnSalaryStructureListRoute = strLowerPathname === "/salary-structures";
-  const blnSalaryRegisterRoute = strLowerPathname === "/reports/salary-register";
-  const blnCtcFormatRoute = strLowerPathname === "/reports/ctc-format";
-  const blnSalaryStatementRoute = strLowerPathname === "/reports/salary-statement";
   const blnLoanBudgetListRoute = strLowerPathname === "/payroll/loan-budget";
   const blnLoanRecoveryRoute = strLowerPathname === "/payroll/loan-finalization";
   const blnLoanAdvanceListRoute = strLowerPathname === "/payroll/loans-advances" || strLowerPathname === "/ess/loans-advances";
@@ -1317,7 +1314,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         objSearchParams.get("mode") || "",
         objSearchParams.get("source") || ""
       ));
-  const blnHideShellHeading = blnEssMyProfileRoute || strPageTitle.trim().toLowerCase() === "my profile";
+  const blnHideShellHeading = strLowerPathname === "/reports" || strLowerPathname.startsWith("/reports/") || blnEssMyProfileRoute || strPageTitle.trim().toLowerCase() === "my profile";
   const blnDashboardRoute = (strPathname || "").toLowerCase() === "/dashboard";
   const blnCompactEssDashboard = blnDashboardRoute && blnEssDashboardActive;
   const intActiveBannerHeight = blnCompactEssDashboard ? 48 : intBannerHeight;
@@ -1864,7 +1861,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Box sx={{ flex: 1, minWidth: 0 }} />
 
 
-              {strPathname === "/employees" || strPathname === "/departments" || strPathname === "/designations" || strPathname === "/settings" || strPathname === "/profile/change-password" || blnHideShellHeading || blnReferencedMasterRoute || blnDepartmentStyleMasterRoute || blnEmployeeEditorRoute || blnDashboardRoute || blnEmployeeSalaryListRoute || blnEmployeeSalaryEditorRoute || blnUserListRoute || blnUserGroupListRoute || blnSalaryComponentListRoute || blnSalaryStructureListRoute || blnCtcFormatRoute || blnSalaryRegisterRoute || blnSalaryStatementRoute || blnLoanBudgetListRoute || blnLoanRecoveryRoute || blnLoanAdvanceListRoute || blnSalaryComponentEditorRoute || blnSalaryStructureEditorRoute || blnLeaveTypeEditorRoute || blnLeavePlanEditorRoute || blnLeaveAssignmentEditorRoute || blnEssLeaveApplyRoute || blnLeaveApprovalsRoute || blnLeaveAttendanceRoute || blnPayrollProcessLogRunRoute || blnDetailHeadingRoute ? null : (
+              {strPathname === "/employees" || strPathname === "/departments" || strPathname === "/designations" || strPathname === "/settings" || strPathname === "/profile/change-password" || blnHideShellHeading || blnReferencedMasterRoute || blnDepartmentStyleMasterRoute || blnEmployeeEditorRoute || blnDashboardRoute || blnEmployeeSalaryListRoute || blnEmployeeSalaryEditorRoute || blnUserListRoute || blnUserGroupListRoute || blnSalaryComponentListRoute || blnSalaryStructureListRoute || blnLoanBudgetListRoute || blnLoanRecoveryRoute || blnLoanAdvanceListRoute || blnSalaryComponentEditorRoute || blnSalaryStructureEditorRoute || blnLeaveTypeEditorRoute || blnLeavePlanEditorRoute || blnLeaveAssignmentEditorRoute || blnEssLeaveApplyRoute || blnLeaveApprovalsRoute || blnLeaveAttendanceRoute || blnPayrollProcessLogRunRoute || blnDetailHeadingRoute ? null : (
                 <Box
                   sx={{
                     display: "flex",

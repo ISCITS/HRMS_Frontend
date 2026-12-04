@@ -66,9 +66,6 @@ export default function MonthlyAttendanceReportPage() {
   return (
     <ReportGridPage
       strTitle={t("monthly_attendance", "Monthly Attendance Summary")}
-      strBreadcrumbRoot={t("reports", "Reports")}
-      strBreadcrumbSection={t("attendance_reports", "Attendance Reports")}
-      strBreadcrumbTitle={t("monthly_attendance", "Monthly Attendance Summary")}
       lstColumns={lstColumns}
       lstFilters={lstFilters}
       dicDefaultFilters={{ month: currentMonth() }}

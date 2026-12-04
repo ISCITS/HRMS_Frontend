@@ -6,9 +6,8 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Autocomplete, Box, Breadcrumbs, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
 import { type InputHTMLAttributes, useMemo, useState } from "react";
 
 import { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -24,7 +23,7 @@ import { payrollReportService } from "@/features/reports/services/payrollReportS
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 import RegisterViewer, { registerColumnsFor } from "./RegisterViewer";
-import { ReportsHubBreadcrumb } from "./ReportsHubBreadcrumb";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 
 type SearchForm = {
   strSearchEmployee: string;
@@ -297,11 +296,7 @@ export default function TdsReportPage() {
 
   return (
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
-      <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} aria-label="breadcrumb" sx={{ flexShrink: 0 }}>
-        <ReportsHubBreadcrumb />
-        <Typography className="app-breadcrumb-label">Payroll</Typography>
-        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">TDS Register</Typography>
-      </Breadcrumbs>
+      <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
           <Box className={styles.reportSearchField}>

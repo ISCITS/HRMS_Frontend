@@ -406,11 +406,14 @@ export const authApiService = {
     });
   },
 
-  async getMenu(intLanguageID?: number | null) {
+  async getMenu(intLanguageID?: number | null, blnIncludeHiddenReports = false) {
     return requestApi<MenuResponse>({
       strPath: "auth/menu",
       strMethod: ApiRequestMethod.Get,
-      objQueryParams: intLanguageID ? { language_id: intLanguageID } : undefined,
+      objQueryParams: {
+        ...(intLanguageID ? { language_id: intLanguageID } : {}),
+        ...(blnIncludeHiddenReports ? { include_hidden_reports: true } : {}),
+      },
       strMenuAction: "AUTH_MENU",
       blnUseAuthHeader: true
     });

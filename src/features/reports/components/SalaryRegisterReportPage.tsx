@@ -5,12 +5,11 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
-import { ReportsHubBreadcrumb } from "./ReportsHubBreadcrumb";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import SalaryRegisterViewer from "./SalaryRegisterViewer";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Breadcrumbs, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
 import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -276,11 +275,7 @@ export default function SalaryRegisterReportPage() {
 
   return (
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } }}>
-      <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} aria-label="breadcrumb" sx={{ flexShrink: 0 }}>
-        <ReportsHubBreadcrumb />
-        <Typography className="app-breadcrumb-label">Payroll</Typography>
-        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Salary Register</Typography>
-      </Breadcrumbs>
+      <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
       {objViewTabs}
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>

@@ -33,14 +33,25 @@ function currentMonth() {
 
 export default function CtcFormatReportPage() {
   const access = useActionRights();
-  const canView = hasCtcAction(access.objRights, "view") || hasCtcAction(access.objRights, "list");
-  const canExport = canView && hasCtcAction(access.objRights, "export");
-  if (!access.blnLoading && !canView) return <Alert severity="warning">Employee Salary view access is required to view CTC statements.</Alert>;
+  const canView = hasCtcAction(access.objRights, "view");
+  if (!access.blnLoading && !canView) return <Alert severity="warning">CTC Statement View access is required to view this report.</Alert>;
   const ready = canView && !access.blnLoading;
-  return <CtcReport key={String(ready)} canView={ready} canExport={canExport && ready} />;
+  const canExport = ready && hasCtcAction(access.objRights, "export");
+  return <CtcReport
+    key={String(ready)}
+    canView={ready}
+    canPrint={ready && hasCtcAction(access.objRights, "print")}
+    canPdf={canExport && hasCtcAction(access.objRights, "pdf")}
+    canExcel={canExport && hasCtcAction(access.objRights, "excel")}
+  />;
 }
 
-function CtcReport({ canView, canExport }: { canView: boolean; canExport: boolean }) {
+function CtcReport({ canView, canPrint, canPdf, canExcel }: {
+  canView: boolean;
+  canPrint: boolean;
+  canPdf: boolean;
+  canExcel: boolean;
+}) {
   const [employees, setEmployees] = useState<EmployeeListRecord[]>([]);
   const [type, setType] = useState("All");
   const [selected, setSelected] = useState<EmployeeListRecord | null>(null);
@@ -88,8 +99,12 @@ function CtcReport({ canView, canExport }: { canView: boolean; canExport: boolea
     finally { if (request === generation.current) setGenerating(false); }
   }
 
+  const allowedOutputs = statement?.document.allowedOutputs ?? [];
+  const allowPdf = canPdf && (!statement || allowedOutputs.includes("pdf"));
+  const allowExcel = canExcel && (!statement || allowedOutputs.includes("excel"));
+
   async function download(format: "xlsx" | "pdf") {
-    if (!statement || !canExport || busy) return;
+    if (!statement || busy || (format === "pdf" ? !allowPdf : !allowExcel)) return;
     setDownloading(format); setError(null);
     try {
       const file = await ctcReportService.download(statement.employee.strRecordUUID, format, statement.document.version, statement.month, statement.zeroStatutory, statement.document.layout, statement.document.period);
@@ -118,9 +133,8 @@ function CtcReport({ canView, canExport }: { canView: boolean; canExport: boolea
     <ReportViewerFramework
       mode="formatted"
       title="CTC Statement"
-      category="Payroll"
       busy={busy || binding}
-      canPrint={canExport}
+      canPrint={canPrint && (!statement || allowedOutputs.includes("print"))}
       status={status}
       outputError={error?.source === "export" ? error.message : undefined}
       warnings={canView ? statement?.document.warnings : undefined}
@@ -128,15 +142,15 @@ function CtcReport({ canView, canExport }: { canView: boolean; canExport: boolea
         id: String(statement.request), pages, width, height,
         context: `${statement.employee.strEmployeeCode} \u00b7 ${statement.month} \u00b7 ${ctcFormatLabel(statement.document.layout, statement.document.period)}`,
       } : undefined}
-      exports={canExport ? [
-        { label: "PDF (.pdf)", description: "Formatted document", format: "pdf", testId: "ctc.export.pdf", run: () => void download("pdf") },
-        { label: "Excel (.xlsx)", description: "Spreadsheet output", format: "xlsx", testId: "ctc.export.xlsx", run: () => void download("xlsx") },
-      ] : undefined}
+      exports={[
+        { label: "PDF (.pdf)", description: "Formatted document", format: "pdf" as const, testId: "ctc.export.pdf", run: () => void download("pdf") },
+        { label: "Excel (.xlsx)", description: "Spreadsheet output", format: "xlsx" as const, testId: "ctc.export.xlsx", run: () => void download("xlsx") },
+      ].filter(option => option.format === "pdf" ? allowPdf : allowExcel)}
       notices={<PageNotices
         strControlId="reports.ctc-statement.notices"
         lstNotices={[
           !error && !binding && employees.length === 0
-            ? { strKey: "no-employees", strSeverity: "info", objMessage: "No employees are available in the Employee Name list. This usually means your Employee Salary access scope is set to \"Self\" or \"Team\" but your login isn't linked to an employee record - ask an administrator to either link your account to an employee or grant a broader (Team/All) CTC access scope." }
+            ? { strKey: "no-employees", strSeverity: "info", objMessage: "No employees are available in the Employee Name list. This usually means your CTC Statement View access scope is set to \"Self\" or \"Team\" but your login isn't linked to an employee record - ask an administrator to either link your account to an employee or grant a broader (Team/All) CTC access scope." }
             : null,
           !error && !binding && employees.length > 0 && eligible.length === 0
             ? { strKey: "no-type-employees", strSeverity: "info", objMessage: `No ${type} employees found. Try a different Worker / Non-Worker filter.` }

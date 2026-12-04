@@ -1,11 +1,11 @@
 "use client";
 
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Breadcrumbs, Button, Divider, IconButton, Popover, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Divider, IconButton, Popover, Stack, TextField, Typography } from "@mui/material";
 import { type ReactNode, useMemo, useState } from "react";
 
 import PageNotices from "@/Common/components/PageNotices";
@@ -236,11 +236,7 @@ export default function AttendanceExceptionReportPage() {
   return (
     <Box className={styles.page}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>{t("reports", "Reports")}</Typography>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>{t("attendance_reports", "Attendance Reports")}</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{t("attendance_exceptions", "Attendance Exception Report")}</Typography>
-        </Breadcrumbs>
+        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
         <PageNotices
           strControlId="reports.attendance-exceptions.notices"
           lstNotices={[

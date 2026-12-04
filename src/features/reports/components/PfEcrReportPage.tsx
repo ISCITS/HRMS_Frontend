@@ -281,7 +281,7 @@ export default function PfEcrReportPage() {
   );
 
   return (
-    <PayrollReportLayout title="PF / ESIC ECR Report" category="Statutory">
+    <PayrollReportLayout>
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
           <TextField

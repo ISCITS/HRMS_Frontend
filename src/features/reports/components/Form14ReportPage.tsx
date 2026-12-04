@@ -1,13 +1,12 @@
 "use client";
 
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import {
   Box,
-  Breadcrumbs,
   Button,
   Checkbox,
   FormControlLabel,
@@ -240,10 +239,7 @@ export default function Form14ReportPage() {
   return (
     <Box className={styles.page}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Form 14 – Leave with Wages Register</Typography>
-        </Breadcrumbs>
+        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
         <PageNotices
           strControlId="reports.form14.notices"
           lstNotices={[

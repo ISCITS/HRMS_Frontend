@@ -1,9 +1,9 @@
 "use client";
 
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
-import { Box, Breadcrumbs, Button, MenuItem, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Box, Button, MenuItem, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
@@ -173,10 +173,7 @@ export default function Form12ReportPage() {
   return (
     <Box className={styles.page}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-          <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>Reports</Typography>
-          <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Form 12 – Register of Adult Workers</Typography>
-        </Breadcrumbs>
+        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
         <PageNotices
           strControlId="reports.form12.notices"
           lstNotices={[

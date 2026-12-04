@@ -74,12 +74,14 @@ type Props<Row> = {
   columns: RegisterViewerColumn<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string | number;
+  onRowClick?: (row: Row) => void;
   groups: string[];
   loading: boolean;
   loadingIndicator?: ReactNode;
   hasSearched: boolean;
   error: string;
   periodLabel?: string;
+  renderBeforeColumns?: (exitFullscreen: () => void) => ReactNode;
   toolbarContent?: ReactNode;
   notice?: ReactNode;
   exports: RegisterExport[];
@@ -202,6 +204,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
       {fullscreen && <Box sx={{ px: 2, pt: 1.5 }}><Typography component="h1" fontWeight={700}>{props.title}</Typography>{props.periodLabel && <Typography variant="body2" color="text.secondary">{props.periodLabel}</Typography>}</Box>}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, p: 1.5, flexShrink: 0, borderBottom: 1, borderColor: "divider" }}>
         {props.exports.length > 0 && <Button className={buttonClass} startIcon={<DownloadRoundedIcon />} endIcon={<ExpandMoreRoundedIcon />} disabled={!ready || exporting || props.exportsDisabled} onClick={(event) => setExportAnchor(event.currentTarget)} aria-haspopup="menu">{exporting ? "Exporting…" : "Export"}</Button>}
+        {props.renderBeforeColumns?.(() => setFullscreen(false))}
         <Button className={buttonClass} startIcon={<ViewColumnOutlinedIcon />} onClick={(event) => { setDraftHidden(hidden); setColumnSearch(""); setColumnAnchor(event.currentTarget); }} aria-haspopup="dialog">Columns</Button>
         {props.toolbarContent && <><Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />{props.toolbarContent}</>}
         <Box sx={{ ml: "auto", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
@@ -256,7 +259,23 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
             <TableRow>{columns.map((column) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${tableStyles.columnHeading} ${cellClass(column)}`} sx={frozenStyle(column)}>{!column.fnSort ? column.strLabel : <TableSortLabel active={sort?.key === column.strKey} direction={sort?.key === column.strKey ? sort.direction : "asc"} onClick={() => { setSort({ key: column.strKey, direction: sort?.key === column.strKey && sort.direction === "asc" ? "desc" : "asc" }); setPage(1); }}>{column.strLabel}</TableSortLabel>}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
-            {ready && sortedRows.slice(start, start + pageSize).map((row, index) => <TableRow key={props.rowKey(row)} hover>{columns.map((column) => { const value = column.fnCell(row, start + index); return <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${cellClass(column)} ${value === "Not yet computed" ? tableStyles.pendingCell : ""}`} sx={frozenStyle(column)}>{value}</TableCell>; })}</TableRow>)}
+            {ready && sortedRows.slice(start, start + pageSize).map((row, index) => (
+              <TableRow
+                key={props.rowKey(row)}
+                hover
+                onClick={props.onRowClick && (() => props.onRowClick?.(row))}
+                sx={props.onRowClick ? { cursor: "pointer" } : undefined}
+              >
+                {columns.map((column) => {
+                  const value = column.fnCell(row, start + index);
+                  return (
+                    <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${cellClass(column)} ${value === "Not yet computed" ? tableStyles.pendingCell : ""}`} sx={frozenStyle(column)}>
+                      {value}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
           </TableBody>
           {ready && props.showTotals !== false && <TableFooter><TableRow>{columns.map((column, index) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={cellClass(column)} sx={frozenStyle(column)}>{index === 0 ? props.totalLabel ?? "Grand Total" : column.objTotal}</TableCell>)}</TableRow></TableFooter>}
         </Table>

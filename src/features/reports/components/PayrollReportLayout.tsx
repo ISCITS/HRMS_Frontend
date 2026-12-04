@@ -1,24 +1,15 @@
 "use client";
 
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
-import { Box, Breadcrumbs, Typography } from "@mui/material";
-import { ReportsHubBreadcrumb } from "./ReportsHubBreadcrumb";
+import { Box } from "@mui/material";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import type { ReactNode } from "react";
 
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 
-export function PayrollReportLayout({ title, category = "Payroll", children }: {
-  title: string;
-  category?: "Payroll" | "Statutory";
-  children: ReactNode;
-}) {
+export function PayrollReportLayout({ children }: { children: ReactNode }) {
   return (
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflowY: "auto" } }}>
-      <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} aria-label="breadcrumb" sx={{ flexShrink: 0 }}>
-        <ReportsHubBreadcrumb />
-        <Typography className="app-breadcrumb-label">{category}</Typography>
-        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{title}</Typography>
-      </Breadcrumbs>
+      <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
       {children}
     </Box>
   );

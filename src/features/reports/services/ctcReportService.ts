@@ -4,6 +4,7 @@ import type { EmployeeListRecord } from "@/features/employee/types";
 import type { EmployeeSalaryDetailRecord, EmployeeSalaryListRecord } from "@/features/employee-salary/types";
 
 export type CtcDocument = {
+  allowedOutputs: Array<"export" | "pdf" | "excel" | "print">;
   sheetName: string; widths: number[]; version: string; warnings: string[];
   /** The format it was generated in, and the formats Settings > Payroll > CTC Format offers (two: the screen switches). */
   layout: CtcLayout; period: CtcPeriod; layouts: CtcLayout[];
@@ -26,7 +27,7 @@ function query(month: string, zeroStatutory: boolean, layout?: CtcLayout, period
 async function get<T>(path: string): Promise<T> {
   const result = await requestEncryptedApi<T>({
     strPath: `${ApiRoutePrefix.ApiV1}/reports/ctc-format/${path}`,
-    strMethod: ApiRequestMethod.Get, strMenuAction: "EMPLOYEE_SALARY", blnUseAuthHeader: true,
+    strMethod: ApiRequestMethod.Get, strMenuAction: "REPORT_CTC_FORMAT", blnUseAuthHeader: true,
   });
   return result.Data;
 }

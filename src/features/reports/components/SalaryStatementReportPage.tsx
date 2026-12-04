@@ -342,7 +342,6 @@ export default function SalaryStatementReportPage() {
     <ReportViewerFramework
       mode="formatted"
       title="Salary Statement"
-      category="Payroll"
       busy={blnLoadingReport}
       notices={
         <PageNotices

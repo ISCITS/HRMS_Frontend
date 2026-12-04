@@ -398,7 +398,7 @@ export default function StatutoryReportPage() {
   };
 
   return (
-    <PayrollReportLayout title="Statutory Reports" category="Statutory">
+    <PayrollReportLayout>
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
           <TextField className="app-mui-text-field" size="small" select label="Report Type" value={dicSearchDraft.strStatutoryCode} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatutoryCode: objEvent.target.value as StatutoryReportCode }))} disabled={blnPageLoading} fullWidth InputLabelProps={{ shrink: true }} controlId="reports.statutory.report-type.select">

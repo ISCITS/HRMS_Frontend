@@ -280,7 +280,7 @@ export default function BankFileReportPage() {
   };
 
   return (
-    <PayrollReportLayout title="Bank File">
+    <PayrollReportLayout>
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
           <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.bank-file.employee-search.input" blnDisabled={blnPageLoading} />

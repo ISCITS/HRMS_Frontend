@@ -65,9 +65,18 @@ export default function Form16DocumentPage({ strForm16ID, strBackRoute }: Form16
     return <ReportViewerFramework
       mode="formatted"
       title={title}
-      category="Payroll"
+      reportHref={strBackRoute}
       showRequiredFields={false}
-      parameters={<Button startIcon={<ArrowBackRoundedIcon />} onClick={() => objRouter.push(strBackRoute)}>{t("back_button", "Back")}</Button>}
+      headerActions={
+        <Button
+          variant="outlined"
+          className={styles.secondaryButton}
+          startIcon={<ArrowBackRoundedIcon />}
+          onClick={() => objRouter.push(strBackRoute)}
+        >
+          {t("back_button", "Back")}
+        </Button>
+      }
       status={blnLoading ? { state: "loading" } : strError ? { state: "error", detail: strError } : { state: "empty" }}
       document={!blnLoading && !strError && strHtml ? {
         id: strForm16ID, width: 1123, height: 794, context: title,

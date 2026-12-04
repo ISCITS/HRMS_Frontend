@@ -1,9 +1,9 @@
 "use client";
 
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Breadcrumbs, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, MenuItem, Stack, TextField } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import type { CommonTableColumn } from "@/Common/components/CommonTable";
@@ -65,9 +65,6 @@ export type ReportGridPageProps = {
   blnUseMasterStyle?: boolean;
   /** Opt-in TDS-style layout: show only the first N filters inline and put the rest behind a "More filters" popover. */
   intInlineFilterCount?: number;
-  strBreadcrumbRoot?: string;
-  strBreadcrumbSection?: string;
-  strBreadcrumbTitle?: string;
 };
 
 const lstRowsPerPageOptions = [10, 20, 50];
@@ -306,7 +303,6 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
     );
   }
 
-  const blnShowBreadcrumbs = Boolean(objProps.strBreadcrumbSection || objProps.strBreadcrumbTitle);
   const lstPageNotices: PageNoticeInput[] = [
     !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "This report is not available for your user group." } : null,
     blnShowCriteriaHint ? { strKey: "criteria", strSeverity: "warning", objMessage: "Select at least one filter, then click Search.", fnDismiss: () => setBlnShowCriteriaHint(false) } : null,
@@ -315,20 +311,10 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
 
   return (
     <Box className={styles.page}>
-      {blnShowBreadcrumbs ? (
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-          <Breadcrumbs className="app-breadcrumbs" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon sx={{ fontSize: 16 }} />} sx={{ ml: "3px" }}>
-            {objProps.strBreadcrumbRoot ? (
-              <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>{objProps.strBreadcrumbRoot}</Typography>
-            ) : null}
-            <Typography sx={{ fontSize: "inherit", color: "text.secondary" }}>{objProps.strBreadcrumbSection ?? objProps.strTitle}</Typography>
-            <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{objProps.strBreadcrumbTitle ?? objProps.strTitle}</Typography>
-          </Breadcrumbs>
-          <PageNotices strControlId={`reports.${objProps.strCsvFileName}.notices`} lstNotices={lstPageNotices} />
-        </Stack>
-      ) : (
-        <Typography className={`${styles.breadcrumbs} ${payrollStyles.hiddenHeader}`}>{objProps.strTitle}</Typography>
-      )}
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
+        <PageNotices strControlId={`reports.${objProps.strCsvFileName}.notices`} lstNotices={lstPageNotices} />
+      </Stack>
 
       <Box className={styles.controlsCard} sx={objProps.blnUseMasterStyle || blnCompactLayout ? { p: "12px !important", borderRadius: "10px !important", boxShadow: "none" } : undefined}>
         <Box
@@ -373,14 +359,6 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           </Box>
         </Box>
       </Box>
-
-      {/* Descriptive strInfo text is no longer shown. Title is hidden when there are no
-          breadcrumbs, so the notices icon gets its own row. */}
-      {!blnShowBreadcrumbs ? (
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <PageNotices strControlId={`reports.${objProps.strCsvFileName}.notices`} lstNotices={lstPageNotices} />
-        </Box>
-      ) : null}
 
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
         <RegisterViewer

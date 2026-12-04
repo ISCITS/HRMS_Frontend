@@ -9,7 +9,7 @@ import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
-import { hasCtcAction } from "@/features/reports/utils/ctcAccess";
+import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { authHelpers } from "@/lib/auth";
 import type { MenuItem } from "@/models/AuthModels";
 
@@ -1006,38 +1006,19 @@ function prepareMenuItems(lstItems: MenuItem[], blnEssOnly: boolean, canViewCtc:
       ),
     ),
   );
-  return blnEssOnly ? buildEssOnlyMenu(lstPreparedItems) : groupHrEmployeeServicesMenus(canViewCtc ? appendCtcReportMenu(lstPreparedItems) : renameCtcReportMenu(lstPreparedItems));
+  const items = filterCtcReportMenu(lstPreparedItems, canViewCtc);
+  return blnEssOnly ? buildEssOnlyMenu(items) : groupHrEmployeeServicesMenus(items);
 }
 
-const CTC_REPORT_NAME = "CTC Statement";
-
-// A menu row saved for the route keeps its old "CTC Format" name; the screen is CTC Statement.
-function renameCtcReportMenu(items: MenuItem[]): MenuItem[] {
-  return items.map(node => ({
-    ...node,
-    strModuleName: node.strRoute === "/reports/ctc-format" ? CTC_REPORT_NAME : node.strModuleName,
-    lstChildren: renameCtcReportMenu(node.lstChildren),
-  }));
-}
-
-function appendCtcReportMenu(items: MenuItem[]): MenuItem[] {
-  if (hasRoute(items, "/reports/ctc-format")) return renameCtcReportMenu(items);
-  if (!hasRoute(items, "/employee-salary")) return items;
-  const report: MenuItem = {
-    strModuleCode: "REPORT_CTC_FORMAT", strModuleName: CTC_REPORT_NAME,
-    strRoute: "/reports/ctc-format", strIconName: "ReceiptLong",
-    lstPermissionCodes: [], blnIsHome: false, lstChildren: [],
-  };
-  let inserted = false;
-  const append = (nodes: MenuItem[]): MenuItem[] => nodes.map(node => {
-    if (!inserted && (node.strRoute === "/reports" || node.strModuleName.toLowerCase() === "reports")) {
-      inserted = true;
-      return { ...node, lstChildren: [...node.lstChildren, report] };
-    }
-    return { ...node, lstChildren: append(node.lstChildren) };
+function filterCtcReportMenu(items: MenuItem[], canViewCtc: boolean): MenuItem[] {
+  return items.flatMap(node => {
+    const route = resolveMenuRoute(node)?.split("?")[0].replace(/\/+$/, "").toLowerCase();
+    const isCtcReport = route === CTC_REPORT_ROUTE;
+    if (isCtcReport && !canViewCtc) return [];
+    const lstChildren = filterCtcReportMenu(node.lstChildren, canViewCtc);
+    if (!route && node.lstChildren.length && !lstChildren.length && !node.lstPermissionCodes.length) return [];
+    return [{ ...node, strModuleName: isCtcReport ? "CTC Statement" : node.strModuleName, lstChildren }];
   });
-  const updated = append(items);
-  return inserted ? updated : [...updated, { strModuleCode: "CTC_REPORTS", strModuleName: "Reports", strRoute: "", strIconName: "Source", lstPermissionCodes: [], blnIsHome: false, lstChildren: [report] }];
 }
 
 function getMenuNodeKey(objItem: MenuItem, intDepth: number) {
@@ -1617,7 +1598,7 @@ export default function DynamicMenu({
   }
 
   const ctcRights = useActionRights();
-  const canViewCtc = hasCtcAction(ctcRights.objRights, "view") || hasCtcAction(ctcRights.objRights, "list");
+  const canViewCtc = !ctcRights.blnLoading && hasCtcAction(ctcRights.objRights, "view");
   const lstRenderedMenuItems = useMemo(
     // The same user may be both an employee and a manager. Route context keeps
     // HR-only links out of the ESS workspace without removing their HR access.

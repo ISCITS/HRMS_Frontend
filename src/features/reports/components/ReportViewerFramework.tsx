@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ReportsHubBreadcrumb } from "./ReportsHubBreadcrumb";
-import { Alert, Breadcrumbs, Button, Dialog, IconButton, Menu, MenuItem, Popover, TextField, Typography } from "@mui/material";
+import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
+import { Alert, Button, Dialog, IconButton, Menu, MenuItem, Popover, TextField, Typography } from "@mui/material";
 import {
   Add, ChevronLeft, ChevronRight, Close, DownloadOutlined, ExpandMore, FindInPageOutlined,
-  Fullscreen, NavigateNextRounded, PictureAsPdfOutlined, PrintOutlined, Remove, TableChartOutlined, WarningAmber,
+  Fullscreen, PictureAsPdfOutlined, PrintOutlined, Remove, TableChartOutlined, WarningAmber,
 } from "@mui/icons-material";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import screen from "@/components/master/MasterScreen.module.css";
@@ -16,8 +16,9 @@ type ReportStatus = { state: "ready" | "loading" | "empty" | "error"; detail?: s
 
 type SharedProps = {
   title: string;
-  category: string;
-  parameters: ReactNode;
+  reportHref?: string;
+  parameters?: ReactNode;
+  headerActions?: ReactNode;
   showRequiredFields?: boolean;
   notices?: ReactNode;
   toolbar?: ReactNode;
@@ -221,13 +222,10 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
 export default function ReportViewerFramework(props: Props) {
   return <div className={`${screen.page} ${styles.workspace}`}>
     <header className={styles.header}>
-      <Breadcrumbs className="app-breadcrumbs" aria-label="Breadcrumb" separator={<NavigateNextRounded sx={{ fontSize: 16 }} />}>
-        <ReportsHubBreadcrumb />
-        <Typography color="text.secondary" sx={{ fontSize: "inherit" }}>{props.category}</Typography>
-        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{props.title}</Typography>
-      </Breadcrumbs>
+      <ReportBreadcrumbs className="app-breadcrumbs" reportHref={props.reportHref} />
       {props.notices}
       {props.showRequiredFields !== false && <Typography variant="caption" color="text.secondary" className={styles.required}>Required fields are marked <Typography component="span" color="error" fontWeight={700}>*</Typography></Typography>}
+      {props.headerActions && <div className={styles.headerActions}>{props.headerActions}</div>}
     </header>
     {props.parameters}
     {props.mode === "formatted" ? <FormattedViewer {...props} /> : <>

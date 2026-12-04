@@ -109,9 +109,6 @@ export default function LeaveBalanceReportPage() {
   return (
     <ReportGridPage
       strTitle={t("leave_balance", "Leave Balance")}
-      strBreadcrumbRoot={t("reports", "Reports")}
-      strBreadcrumbSection={t("leave_reports", "Leave Reports")}
-      strBreadcrumbTitle={t("leave_balance", "Leave Balance")}
       intInlineFilterCount={3}
       lstColumns={lstColumns}
       lstFilters={lstFilters}
