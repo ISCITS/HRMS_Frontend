@@ -1457,6 +1457,40 @@ export type PayrollResultRecord = {
   objCalculationSnapshot?: Record<string, unknown> | unknown[] | null;
   objCalculationTrace?: Record<string, unknown> | null;
   dicWageRulePreview?: WageRulePreviewRecord | null;
+} & PaymentHoldFields;
+
+/** Salary payment hold of a processed result (no payslip / register / bank file while held). */
+export type PaymentHoldFields = {
+  blnPaymentHeld?: boolean;
+  /** HELD, RELEASED, or null when the pay was never held. */
+  strPaymentHoldStatus?: "HELD" | "RELEASED" | null;
+  strPaymentHoldReason?: string | null;
+  dtPaymentHeldOn?: string | null;
+  strPaymentHeldByName?: string | null;
+  dtPaymentReleasedOn?: string | null;
+  strPaymentReleasedByName?: string | null;
+  strPaymentReleaseRemarks?: string | null;
+};
+
+export type PaymentHoldFilter = "all" | "held" | "not_held";
+
+export type PayrollRunPaymentHoldSummary = {
+  intPayrollRunID: number;
+  /** False until docs/apply_payroll_payment_hold.sql has created the table. */
+  blnHoldAvailable: boolean;
+  blnHoldAllowedForRun: boolean;
+  blnCanHold: boolean;
+  blnCanRelease: boolean;
+  intHeldCount: number;
+  decHeldNetPay: number;
+  lstHolds: Array<PaymentHoldFields & { intEmployeeID: number }>;
+};
+
+export type PaymentHoldActionResult = {
+  intHeldCount?: number;
+  intReleasedCount?: number;
+  intSkippedCount: number;
+  intPayslipsSaved?: number;
 };
 
 export type PayrollResultListRecord = PayrollResultRecord;

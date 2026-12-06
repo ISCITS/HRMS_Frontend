@@ -178,7 +178,7 @@ export default function TdsReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
 
@@ -233,6 +233,7 @@ export default function TdsReportPage() {
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setObjMoreFiltersAnchor(null);
     setBlnShowCriteriaHint(false);
+    setBlnOnlyDifferences(false);
     loadRows(dicEmptySearch).catch(() => undefined);
   }
 
@@ -303,7 +304,7 @@ export default function TdsReportPage() {
             <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.tds.employee-search.input" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.tds.run-search.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.tds.run-search.input" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField}>
             <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.tds.payroll-month.input" blnDisabled={blnPageLoading} />

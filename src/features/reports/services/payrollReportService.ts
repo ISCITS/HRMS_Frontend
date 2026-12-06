@@ -21,18 +21,23 @@ export const payrollReportService = {
   async getPayrollRegisterRows(
     objFilters?: PayrollReportFilters,
   ): Promise<PayrollResultListRecord[]> {
-    // The calculation snapshot/trace (~7 KB per row) is never shown on the register.
-    return payrollResultService.getPayrollResults({ ...objFilters, blnExcludeCalculationDetails: true });
+    // The calculation snapshot/trace (~7 KB per row) is never shown on the register. Employees whose
+    // salary payment is on hold are not in the register until released.
+    return payrollResultService.getPayrollResults({ ...objFilters, blnExcludeCalculationDetails: true, strPaymentHold: "not_held" });
   },
 
   async getBankFileRows(
     objFilters?: PayrollReportFilters,
   ): Promise<PayrollResultListRecord[]> {
+    const strPickedStatus = objFilters?.strStatus && objFilters.strStatus !== "All" ? objFilters.strStatus : "";
     const objApiFilters = objFilters?.strStatus === "Approved"
       ? { ...objFilters, strStatus: "All" }
       : objFilters;
-    const lstRows = await payrollResultService.getPayrollResults({ ...objApiFilters, blnExcludeCalculationDetails: true });
-    return lstRows.filter((dicRow) => setBankFileEligibleStatuses.has(dicRow.strStatus));
+    // Held salary payments are never paid through the bank file (until released).
+    const lstRows = await payrollResultService.getPayrollResults({ ...objApiFilters, blnExcludeCalculationDetails: true, strPaymentHold: "not_held" });
+    // A picked status keeps only that status (the API call above widens "Approved" to fetch everything).
+    return lstRows.filter((dicRow) => setBankFileEligibleStatuses.has(dicRow.strStatus)
+      && (!strPickedStatus || dicRow.strStatus === strPickedStatus));
   },
 
   async getStatutoryReportRows(

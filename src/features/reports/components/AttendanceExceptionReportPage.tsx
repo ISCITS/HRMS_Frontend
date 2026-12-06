@@ -41,6 +41,8 @@ const dicDefaultSearch: SearchForm = {
 };
 
 const lstRowsPerPageOptions = [10, 20, 50];
+// Every status, sent explicitly so a cleared Status never falls back to the server's default.
+const STATUS_ALL = "OPEN,UNDER_REVIEW,RESOLVED,IGNORED";
 
 function toCsvValue(objValue: unknown) {
   return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
@@ -147,6 +149,7 @@ export default function AttendanceExceptionReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
 
   const lstStatusOptions = useMemo<ReportFilterOption[]>(() => [
+    { strValue: STATUS_ALL, strLabel: t("status_all", "All") },
     { strValue: "OPEN,UNDER_REVIEW", strLabel: t("status_open_review", "Open + Under Review") },
     { strValue: "OPEN", strLabel: t("status_open", "Open") },
     { strValue: "UNDER_REVIEW", strLabel: t("status_under_review", "Under Review") },
@@ -229,8 +232,10 @@ export default function AttendanceExceptionReportPage() {
   }
 
   function applyMoreFilters() {
-    setDicSearch((dicPrevious) => ({ ...dicPrevious, ...dicMoreFiltersDraft }));
+    const dicNext = { ...dicSearch, ...dicMoreFiltersDraft };
+    setDicSearch(dicNext);
     setObjMoreFiltersAnchor(null);
+    loadRows(dicNext).catch(() => undefined);
   }
 
   return (
@@ -255,7 +260,7 @@ export default function AttendanceExceptionReportPage() {
             <TextField className="app-mui-text-field" type="date" label={t("to_date", "To Date")} value={dicSearch.strToDate} onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strToDate: objEvent.target.value }))} disabled={blnPageLoading} fullWidth InputLabelProps={{ shrink: true }} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 210px", minWidth: 190 }}>
-            <SingleSelectFilter strLabel={t("status", "Status")} strValue={dicSearch.strStatus} lstOptions={lstStatusOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strStatus: strValue }))} strControlId="reports.attendance-exceptions.status.select" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel={t("status", "Status")} strValue={dicSearch.strStatus} lstOptions={lstStatusOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || STATUS_ALL }))} strControlId="reports.attendance-exceptions.status.select" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 190px", minWidth: 170 }}>
             <SingleSelectFilter strLabel={t("severity", "Severity")} strValue={dicSearch.strSeverity} lstOptions={lstSeverityOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strSeverity: strValue }))} strControlId="reports.attendance-exceptions.severity.select" blnDisabled={blnPageLoading} />

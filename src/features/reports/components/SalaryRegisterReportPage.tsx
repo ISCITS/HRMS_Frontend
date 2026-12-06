@@ -173,8 +173,8 @@ export default function SalaryRegisterReportPage() {
     return () => { blnActive = false; };
   }, [blnCanView, blnRightsLoading]);
 
-  async function loadReport() {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(dicSearch.strPeriod)) {
+  async function loadReport(dicFilters: typeof dicSearch = dicSearch) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(dicFilters.strPeriod)) {
       setStrError("Select a valid report month.");
       return;
     }
@@ -182,19 +182,19 @@ export default function SalaryRegisterReportPage() {
     setStrError("");
     setBlnLoadingReport(true);
     try {
-      const [strYear, strMonth] = dicSearch.strPeriod.split("-");
+      const [strYear, strMonth] = dicFilters.strPeriod.split("-");
       // Remembers the figures' version so a later reprocess shows the Refresh notice.
       const objEnvelope = await objPayrollFreshness.trackLoad(() => salaryRegisterReportService.getSalaryRegister({
         year: strYear,
         month: strMonth,
-        employee_id: dicSearch.strEmployeeIDs,
-        department_id: dicSearch.strDepartmentIDs,
-        designation_id: dicSearch.strDesignationIDs,
-        location_id: dicSearch.strLocationIDs,
-        allocation_entity_id: dicSearch.strAllocationEntityIDs,
-        employee_category_id: dicSearch.strEmployeeCategoryIDs,
-        employment_status: dicSearch.strEmploymentStatus,
-      }), dicSearch.strPeriod, loadReport);
+        employee_id: dicFilters.strEmployeeIDs,
+        department_id: dicFilters.strDepartmentIDs,
+        designation_id: dicFilters.strDesignationIDs,
+        location_id: dicFilters.strLocationIDs,
+        allocation_entity_id: dicFilters.strAllocationEntityIDs,
+        employee_category_id: dicFilters.strEmployeeCategoryIDs,
+        employment_status: dicFilters.strEmploymentStatus,
+      }), dicFilters.strPeriod, () => loadReport(dicFilters));
       setLstRows(objEnvelope.lstItems);
       setLstPaymentColumns(objEnvelope.lstPaymentColumns);
       setLstRecoveryColumns(objEnvelope.lstRecoveryColumns);
@@ -202,7 +202,7 @@ export default function SalaryRegisterReportPage() {
       setStrCompanyName(objEnvelope.strCompanyName);
       setStrMonthLabel(objEnvelope.strMonthLabel);
       setBlnHasSearched(true);
-      setAppliedSearch({ ...dicSearch });
+      setAppliedSearch({ ...dicFilters });
     } catch (objError) {
       setReportError(objError instanceof Error ? objError.message : "Unable to load the salary register.");
       setLstRows([]);
@@ -227,8 +227,10 @@ export default function SalaryRegisterReportPage() {
   }
 
   function applyMoreFilters() {
-    setDicSearch((dicPrevious) => ({ ...dicPrevious, ...dicMoreFiltersDraft }));
+    const dicNext = { ...dicSearch, ...dicMoreFiltersDraft };
+    setDicSearch(dicNext);
     setObjMoreFiltersAnchor(null);
+    loadReport(dicNext).catch(() => undefined);
   }
 
   // Same columns, order and row order as the Excel export (shared definition).
@@ -330,7 +332,7 @@ export default function SalaryRegisterReportPage() {
             >
               More filters
             </Button>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={loadReport} disabled={blnPageLoading || !blnCanView || !dicSearch.strPeriod} sx={{ whiteSpace: "nowrap" }}>Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => { loadReport(dicSearch).catch(() => undefined); }} disabled={blnPageLoading || !blnCanView || !dicSearch.strPeriod} sx={{ whiteSpace: "nowrap" }}>Search</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} sx={{ whiteSpace: "nowrap" }}>Clear</Button>
             {/* Page title is hidden on this screen, so the notices icon sits with the search actions. */}
             <PageNotices
@@ -408,7 +410,7 @@ export default function SalaryRegisterReportPage() {
         showArrears={blnShowArrearColumns}
         onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
         onExport={exportExcel}
-        onRetry={loadReport}
+        onRetry={() => { loadReport(appliedSearch ?? dicSearch).catch(() => undefined); }}
       />
     </Box>
   );

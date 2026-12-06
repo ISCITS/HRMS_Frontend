@@ -6,6 +6,7 @@ import {
   filterPayslipRows,
   formatPayslipMonthOption,
   getPayslipMonthKeys,
+  getPayslipRunServerFilter,
   hasPayslipSearchCriteria,
   type PayslipFilterRow,
   type PayslipFilterValues,
@@ -67,11 +68,49 @@ describe("payslip list filters", () => {
   });
 });
 
+describe("picked values match exactly, typed text by contains", () => {
+  const lstPeople: PayslipFilterRow[] = [
+    { ...row("1000003", "R1", "Nov Payroll", "2026-11-01"), strDepartmentName: "Production", strLocationName: "Noida" },
+    { ...row("10000037", "R1", "Nov Payroll", "2026-11-01"), strDepartmentName: "Production Support", strLocationName: "Noida Sec 63" },
+    { ...row("2000001", "R1", "Nov Payroll", "2026-11-01"), strDepartmentName: "Accounts", strLocationName: "Delhi", strPayslipStatus: "Finalized" },
+  ];
+  const codes = (dicFilters: Partial<PayslipFilterValues>) =>
+    filterPayslipRows(lstPeople, { ...dicNoFilters, ...dicFilters }).map((dicRow) => dicRow.strEmployeeCode);
+
+  it("employee code, department and location pick only that value", () => {
+    expect(codes({ strSearchEmployee: "1000003" })).toEqual(["1000003"]);
+    expect(codes({ strSearchEmployee: "10000037 - Employee 10000037" })).toEqual(["10000037"]);
+    expect(codes({ strDepartment: "Production" })).toEqual(["1000003"]);
+    expect(codes({ strLocation: "Noida" })).toEqual(["1000003"]);
+    expect(codes({ strDepartment: "Production, Accounts" })).toEqual(["1000003", "2000001"]);
+    expect(codes({ strStatus: "Finalized" })).toEqual(["2000001"]);
+  });
+
+  it("typed text that is no exact value still matches by contains", () => {
+    expect(codes({ strDepartment: "produc" })).toEqual(["1000003", "10000037"]);
+    expect(codes({ strSearchEmployee: "100000" })).toEqual(["1000003", "10000037"]);
+  });
+
+  it("filters combine", () => {
+    expect(codes({ strDepartment: "Production Support", strLocation: "Noida" })).toEqual([]);
+    expect(codes({ strDepartment: "Production Support", strLocation: "Noida Sec 63" })).toEqual(["10000037"]);
+  });
+
+  it("sends a picked run's code to the server, typed text as typed", () => {
+    expect(getPayslipRunServerFilter("Nov Payroll (PR-202611-001), Oct Payroll (PR-202610-001)")).toBe("PR-202611-001,PR-202610-001");
+    expect(getPayslipRunServerFilter("loan")).toBe("loan");
+    expect(getPayslipRunServerFilter("")).toBe("");
+  });
+});
+
 describe("payslip search-first screen", () => {
-  it("needs an employee or a month before loading", () => {
+  it("needs an employee, month, run, department or location before loading", () => {
     expect(hasPayslipSearchCriteria({ strSearchEmployee: "", strPayrollMonth: "" })).toBe(false);
     expect(hasPayslipSearchCriteria({ strSearchEmployee: "E001", strPayrollMonth: "" })).toBe(true);
     expect(hasPayslipSearchCriteria({ strSearchEmployee: "", strPayrollMonth: "Sep 2026" })).toBe(true);
+    expect(hasPayslipSearchCriteria({ strSearchEmployee: "", strPayrollMonth: "", strSearchRun: "Nov Payroll (R1)" })).toBe(true);
+    expect(hasPayslipSearchCriteria({ strSearchEmployee: "", strPayrollMonth: "", strDepartment: "Accounts" })).toBe(true);
+    expect(hasPayslipSearchCriteria({ strSearchEmployee: "", strPayrollMonth: "", strLocation: "Delhi" })).toBe(true);
   });
 
   it("builds dropdowns from the light lookup", () => {

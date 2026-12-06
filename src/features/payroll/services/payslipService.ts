@@ -128,6 +128,25 @@ export const payslipService = {
     );
   },
 
+  /**
+   * Several employees' payslips as one download (latest figures, one per page): Format 1 / Format 3
+   * as one PDF, our format as one printable page. Needs the export right, like each single download.
+   */
+  async getBulkPayslipDocument(
+    lstItems: Array<{ strRunID: string; intEmployeeID: number }>,
+    strView: PayslipDocumentView,
+  ): Promise<{ strHtml: string; strFileName: string }> {
+    const objResult = await requestApi<{ strHtml: string; strFileName: string }>({
+      strPath: "/payroll/payslips/bulk-document",
+      strMethod: "POST",
+      objBody: isPayslipLayoutView(strView)
+        ? { lstItems, strView: "monthly", strFormat: strView }
+        : { lstItems, strView, strFormat: "default" },
+      strMenuAction: "PAYSLIP_EXPORT",
+    });
+    return objResult.Data;
+  },
+
   async getPayslipPreview(
     strRunID: string,
     intEmployeeID: number

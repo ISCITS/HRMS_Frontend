@@ -181,6 +181,45 @@ function downloadCsv(strFileName: string, lstRows: StatutoryReportRow[]) {
   URL.revokeObjectURL(strUrl);
 }
 
+const lstSummaryExportHeaders = ["Payroll Period", "Employee Code", "Employee Name", "PF Employee", "PF Employer", "ESI Employee", "ESI Employer", "PT", "LWF", "Gratuity Employer", "Total Employee", "Total Employer", "Grand Total", "Status"];
+
+function summaryExportValues(dicRow: StatutorySummaryRow, fnAmount: (decValue: number) => string | number) {
+  return [
+    dicRow.strEmployeeCode, dicRow.strEmployeeName,
+    fnAmount(dicRow.decPfEmployee), fnAmount(dicRow.decPfEmployer), fnAmount(dicRow.decEsiEmployee), fnAmount(dicRow.decEsiEmployer),
+    fnAmount(dicRow.decPtEmployee), fnAmount(dicRow.decLwfEmployee), fnAmount(dicRow.decGratuityEmployer),
+    fnAmount(dicRow.decTotalEmployee), fnAmount(dicRow.decTotalEmployer), fnAmount(dicRow.decGrandTotal), dicRow.strStatus,
+  ];
+}
+
+/** Summary report export: one row per employee with the same columns as the summary table. */
+function downloadSummaryCsv(strFileName: string, lstRows: StatutorySummaryRow[]) {
+  const lstLines = [
+    lstSummaryExportHeaders.join(","),
+    ...lstRows.map((dicRow) => [dicRow.dtPayrollMonth ?? "", ...summaryExportValues(dicRow, (decValue) => decValue)].map(toCsvValue).join(",")),
+  ];
+  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const strUrl = URL.createObjectURL(objBlob);
+  const objLink = document.createElement("a");
+  objLink.href = strUrl;
+  objLink.download = strFileName;
+  objLink.click();
+  URL.revokeObjectURL(strUrl);
+}
+
+function exportSummaryPdf(strTitle: string, lstRows: StatutorySummaryRow[]) {
+  const objWindow = window.open("", "_blank", "width=1280,height=800");
+  if (!objWindow) {
+    return;
+  }
+  const strRows = lstRows.map((dicRow) => `<tr>${[formatMonth(dicRow.dtPayrollMonth), ...summaryExportValues(dicRow, formatCurrency)].map((objValue) => `<td>${objValue}</td>`).join("")}</tr>`).join("");
+  const strHeaders = lstSummaryExportHeaders.map((strHeader) => `<th>${strHeader}</th>`).join("");
+  objWindow.document.write(`<html><head><title>${strTitle}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 16px;font-size:22px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${strTitle}</h1><table><thead><tr>${strHeaders}</tr></thead><tbody>${strRows}</tbody></table></body></html>`);
+  objWindow.document.close();
+  objWindow.focus();
+  objWindow.print();
+}
+
 function exportPdf(strTitle: string, lstRows: StatutoryReportRow[]) {
   const objWindow = window.open("", "_blank", "width=1280,height=800");
   if (!objWindow) {
@@ -211,7 +250,7 @@ export default function StatutoryReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
 
@@ -386,8 +425,8 @@ export default function StatutoryReportPage() {
     hasSearched: blnHasSearched,
     error: strError,
     exports: canDoAny("export") ? [
-      { label: "CSV (.csv)", controlId: "reports.statutory.export-excel.button", run: () => downloadCsv(`${dicReportMeta.strFile}.csv`, lstFilteredRows) },
-      { label: "Download PDF", controlId: "reports.statutory.download-pdf.button", run: () => exportPdf(dicReportMeta.strLabel, lstFilteredRows) },
+      { label: "CSV (.csv)", controlId: "reports.statutory.export-excel.button", run: () => (blnSummaryReport ? downloadSummaryCsv(`${dicReportMeta.strFile}.csv`, lstSummaryRows) : downloadCsv(`${dicReportMeta.strFile}.csv`, lstFilteredRows)) },
+      { label: "Download PDF", controlId: "reports.statutory.download-pdf.button", run: () => (blnSummaryReport ? exportSummaryPdf(dicReportMeta.strLabel, lstSummaryRows) : exportPdf(dicReportMeta.strLabel, lstFilteredRows)) },
     ] : [],
     pageSizes: lstRowsPerPageOptions,
     pageResetKey: lstFilteredRows,
@@ -423,7 +462,7 @@ export default function StatutoryReportPage() {
             onApply={applyMoreFilters}
             onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
           >
-            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicMoreFiltersDraft.strSearchRun} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={dicFilterOptions.lstRuns} strPlaceholder="Payroll period or run" strControlId="reports.statutory.run-search.input" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicMoreFiltersDraft.strSearchRun} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.statutory.run-search.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.statutory.department.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.statutory.location.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.statutory.allocation-entity.input" blnDisabled={blnPageLoading} />

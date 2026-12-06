@@ -121,21 +121,32 @@ export default function PfEcrReportPage() {
   const blnBusy = blnRightsLoading || blnOptionsLoading || blnReportLoading || blnExporting;
   const blnCanGenerate = Boolean(strPayrollMonth && strEntity && strPayrollRunID) && !blnBusy;
 
+  // Separate from intRequestSequence: a month changed quickly must not let the older month's runs win.
+  const intOptionsSequence = useRef(0);
+
   async function loadOptions(strMonth: string) {
+    const intRequest = ++intOptionsSequence.current;
     setBlnOptionsLoading(true);
     setStrError("");
     try {
       const objOptions = await pfEcrReportService.getOptions(strMonth);
+      if (intRequest !== intOptionsSequence.current) {
+        return null;
+      }
       setLstEntities(objOptions.lstEntities);
       setLstRuns(objOptions.lstRuns);
       setStrEntity((strPrevious) => (objOptions.lstEntities.some((dicEntity) => dicEntity.strValue === strPrevious) ? strPrevious : ""));
       setStrPayrollRunID(objOptions.lstRuns.length === 1 ? objOptions.lstRuns[0].strValue : "");
       return objOptions;
     } catch (objError) {
-      setStrError(objError instanceof Error ? objError.message : "Unable to load PF ECR filters.");
+      if (intRequest === intOptionsSequence.current) {
+        setStrError(objError instanceof Error ? objError.message : "Unable to load PF ECR filters.");
+      }
       return null;
     } finally {
-      setBlnOptionsLoading(false);
+      if (intRequest === intOptionsSequence.current) {
+        setBlnOptionsLoading(false);
+      }
     }
   }
 

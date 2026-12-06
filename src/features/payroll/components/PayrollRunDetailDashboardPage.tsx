@@ -14,6 +14,8 @@ import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
+import PauseCircleOutlineRoundedIcon from "@mui/icons-material/PauseCircleOutlineRounded";
+import PlayCircleOutlineRoundedIcon from "@mui/icons-material/PlayCircleOutlineRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
@@ -26,6 +28,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
@@ -40,10 +43,12 @@ import {
   Tab,
   Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type InputHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import PageNotices from "@/Common/components/PageNotices";
@@ -75,10 +80,22 @@ import type {
   PayrollResultDetailRecord,
   PayrollResultListRecord,
   PayrollRunDetailRecord,
+  PayrollRunPaymentHoldSummary,
+  PaymentHoldFilter,
   PayrollValidationResultRecord,
   PayrollValidationSummary,
   AttendanceValidateRunResult,
 } from "@/features/payroll/types";
+import {
+  INT_PAYMENT_HOLD_REASON_MAX_LENGTH,
+  describePaymentHold,
+  filterRowsByPaymentHold,
+  isPaymentHeld,
+  pruneSelection,
+  splitSelectionForHoldActions,
+  summarizePaymentHolds,
+  validateHoldReason,
+} from "@/features/payroll/utils/paymentHold";
 import {
   buildPayslipFileName,
   downloadPayslipHtml,
@@ -454,6 +471,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [dicArrearSummary, setDicArrearSummary] = useState<{ intEmployeeCount: number; blnReviewPending: boolean }>({ intEmployeeCount: 0, blnReviewPending: false });
   const refDefaultedTabForRunID = useRef<number | null>(null);
   const [lstRunResults, setLstRunResults] = useState<PayrollResultListRecord[]>([]);
+  // Salary payment hold (Review Results tab): held employees keep their calculated result but get
+  // no payslip and are left out of the salary register and bank file until released.
+  const [objPaymentHoldSummary, setObjPaymentHoldSummary] = useState<PayrollRunPaymentHoldSummary | null>(null);
+  const [strPaymentHoldFilter, setStrPaymentHoldFilter] = useState<PaymentHoldFilter>("all");
+  const [setSelectedHoldEmployeeIDs, setSetSelectedHoldEmployeeIDs] = useState<Set<number>>(new Set());
+  const [objHoldDialog, setObjHoldDialog] = useState<{ strMode: "hold" | "release"; lstEmployeeIDs: number[] } | null>(null);
+  const [strHoldDialogText, setStrHoldDialogText] = useState("");
+  const [strHoldDialogError, setStrHoldDialogError] = useState("");
   const [lstVariablePayValidationIssues, setLstVariablePayValidationIssues] = useState<PayrollValidationResultRecord[]>([]);
   const [objResultLinesRecord, setObjResultLinesRecord] = useState<PayrollResultDetailRecord | null>(null);
   const [blnResultLinesLoading, setBlnResultLinesLoading] = useState(false);
@@ -493,19 +518,24 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       if (["PROCESSED", "FINALIZED"].includes(dicRun.strRunStatus) && dicRun.strRunTypeCode !== "VARIABLE_PAY") {
         // Both lists are independent, so fetch them together; the results request is scoped to
         // this run on the server instead of downloading every run's results.
-        const [lstRunPayslips, lstResults] = await Promise.all([
+        const [lstRunPayslips, lstResults, dicHoldSummary] = await Promise.all([
           payslipService.getRunPayslips(strRunID),
           payrollResultService
             .getPayrollResults({ strPayrollRunID: strRunID, blnExcludeCalculationDetails: true })
             .catch(() => null),
+          // Optional: the tab still works (read-only) if the hold summary cannot be loaded.
+          payrollRunService.getRunPaymentHolds(strRunID).catch(() => null),
         ]);
         setLstPayslips(lstRunPayslips);
-        setLstRunResults(
-          lstResults ? lstResults.filter((dicResult) => dicResult.intPayrollRunID === dicRun.intID) : [],
-        );
+        const lstRunOwnResults = lstResults ? lstResults.filter((dicResult) => dicResult.intPayrollRunID === dicRun.intID) : [];
+        setLstRunResults(lstRunOwnResults);
+        setObjPaymentHoldSummary(dicHoldSummary);
+        setSetSelectedHoldEmployeeIDs((setPrevious) => pruneSelection(setPrevious, lstRunOwnResults));
       } else {
         setLstPayslips([]);
         setLstRunResults([]);
+        setObjPaymentHoldSummary(null);
+        setSetSelectedHoldEmployeeIDs(new Set());
       }
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load payroll run.");
@@ -999,6 +1029,55 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     objRouter.push(`/payroll/process-log/run/${objRun?.strRecordUUID ?? strRunID}`);
   }
 
+  function openHoldDialog(strMode: "hold" | "release", lstEmployeeIDs: number[]) {
+    if (!lstEmployeeIDs.length) return;
+    setStrHoldDialogText("");
+    setStrHoldDialogError("");
+    setStrError("");
+    setObjHoldDialog({ strMode, lstEmployeeIDs });
+  }
+
+  // Hold / release changes nothing in the calculation, so no reprocess: the run reloads so the
+  // results, payslips and counts show the new state.
+  async function submitHoldDialog() {
+    if (!objHoldDialog) return;
+    const { strMode, lstEmployeeIDs } = objHoldDialog;
+    if (strMode === "hold") {
+      const strValidation = validateHoldReason(strHoldDialogText);
+      if (strValidation) {
+        setStrHoldDialogError(strValidation);
+        return;
+      }
+    }
+    setObjHoldDialog(null);
+    setBlnSaving(true);
+    setStrActionLoaderLabel(strMode === "hold" ? t("holding_payment", "Holding salary payment...") : t("releasing_payment", "Releasing salary payment..."));
+    setStrError("");
+    setStrSuccess("");
+    try {
+      if (strMode === "hold") {
+        const dicResult = await payrollRunService.holdRunPayments(strRunID, lstEmployeeIDs, strHoldDialogText.trim());
+        setStrSuccess(
+          `${t("payment_hold_done", "Salary payment put on hold for")} ${dicResult.intHeldCount ?? 0} ${t("employees_lower", "employee(s)")}.` +
+            (dicResult.intSkippedCount ? ` ${dicResult.intSkippedCount} ${t("payment_already_held", "already on hold")}.` : ""),
+        );
+      } else {
+        const dicResult = await payrollRunService.releaseRunPayments(strRunID, lstEmployeeIDs, strHoldDialogText);
+        setStrSuccess(
+          `${t("payment_release_done", "Salary payment released for")} ${dicResult.intReleasedCount ?? 0} ${t("employees_lower", "employee(s)")}.` +
+            (dicResult.intSkippedCount ? ` ${dicResult.intSkippedCount} ${t("payment_not_held", "were not on hold")}.` : ""),
+        );
+      }
+      setSetSelectedHoldEmployeeIDs(new Set());
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to update the salary payment hold.");
+    } finally {
+      await loadRun(false).catch(() => undefined);
+      setBlnSaving(false);
+      setStrActionLoaderLabel("");
+    }
+  }
+
   async function openResultLinesDialog(strResultID: string) {
     setBlnResultLinesLoading(true);
     setStrActionLoaderLabel(t("opening_result_lines", "Opening earnings & deductions..."));
@@ -1273,15 +1352,89 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   ];
 
   const strReviewResultSearchNormalized = strReviewResultSearch.trim().toLowerCase();
-  const lstFilteredReviewResults = strReviewResultSearchNormalized
+  const lstSearchedReviewResults = strReviewResultSearchNormalized
     ? lstRunResults.filter((dicRow) =>
         dicRow.strEmployeeName.toLowerCase().includes(strReviewResultSearchNormalized) ||
         dicRow.strEmployeeCode.toLowerCase().includes(strReviewResultSearchNormalized),
       )
     : lstRunResults;
+  const lstFilteredReviewResults = filterRowsByPaymentHold(lstSearchedReviewResults, strPaymentHoldFilter);
+  // Hold / release is offered only to users with the right, on a Processed/Finalized salary run.
+  const blnCanHoldPayment = Boolean(objPaymentHoldSummary?.blnCanHold);
+  const blnCanReleasePayment = Boolean(objPaymentHoldSummary?.blnCanRelease);
+  const blnShowHoldSelection = blnCanHoldPayment || blnCanReleasePayment;
+  const dicPaymentHoldTotals = summarizePaymentHolds(lstRunResults);
+  const { lstToHold: lstSelectedToHold, lstToRelease: lstSelectedToRelease } = splitSelectionForHoldActions(lstRunResults, setSelectedHoldEmployeeIDs);
+  const blnAllVisibleSelected = lstFilteredReviewResults.length > 0 && lstFilteredReviewResults.every((dicRow) => setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID));
+  const blnSomeVisibleSelected = !blnAllVisibleSelected && lstFilteredReviewResults.some((dicRow) => setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID));
+
+  function toggleHoldSelection(intEmployeeID: number, blnChecked: boolean) {
+    setSetSelectedHoldEmployeeIDs((setPrevious) => {
+      const setNext = new Set(setPrevious);
+      if (blnChecked) setNext.add(intEmployeeID);
+      else setNext.delete(intEmployeeID);
+      return setNext;
+    });
+  }
+
+  function toggleAllVisibleHoldSelection(blnChecked: boolean) {
+    setSetSelectedHoldEmployeeIDs((setPrevious) => {
+      const setNext = new Set(setPrevious);
+      lstFilteredReviewResults.forEach((dicRow) => {
+        if (blnChecked) setNext.add(dicRow.intEmployeeID);
+        else setNext.delete(dicRow.intEmployeeID);
+      });
+      return setNext;
+    });
+  }
+
   const lstReviewResultRows = lstFilteredReviewResults.map((dicRow) => ({
     id: dicRow.intID,
+    intEmployeeID: dicRow.intEmployeeID,
     strRecordUUID: dicRow.strRecordUUID,
+    select: (
+      <Checkbox
+        size="small"
+        checked={setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID)}
+        onClick={(objEvent) => objEvent.stopPropagation()}
+        onChange={(objEvent) => toggleHoldSelection(dicRow.intEmployeeID, objEvent.target.checked)}
+        inputProps={{ "controlId": "payroll.run-detail.review-results.row.select.checkbox", "data-row-key": String(dicRow.intID), "aria-label": `Select ${dicRow.strEmployeeName}` } as InputHTMLAttributes<HTMLInputElement>}
+      />
+    ),
+    // A plain span (not a Chip) so the table's Excel export reads the text.
+    strPaymentStatus: (() => {
+      const blnHeld = isPaymentHeld(dicRow);
+      const strTooltip = describePaymentHold(dicRow, (strValue) => formatDateTime(strValue ?? null));
+      const objBadge = (
+        <Box
+          component="span"
+          sx={{
+            background: blnHeld ? "#fff7ed" : "#ecfdf5",
+            border: `1px solid ${blnHeld ? "#fed7aa" : "#bbf7d0"}`,
+            borderRadius: "999px",
+            color: blnHeld ? "#c2410c" : "#15803d",
+            display: "inline-block",
+            fontSize: "0.74rem",
+            fontWeight: 800,
+            lineHeight: "20px",
+            px: 1,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {blnHeld
+            ? t("payment_on_hold", "On Hold")
+            : dicRow.strPaymentHoldStatus === "RELEASED"
+              ? t("payment_released", "Released")
+              : t("payment_payable", "Payable")}
+        </Box>
+      );
+      return strTooltip ? (
+        <Tooltip title={strTooltip} arrow>
+          <span>{objBadge}</span>
+        </Tooltip>
+      ) : objBadge;
+    })(),
+    strPaymentStatusSortValue: isPaymentHeld(dicRow) ? "1-held" : dicRow.strPaymentHoldStatus === "RELEASED" ? "2-released" : "3-payable",
     strEmployeeNameSortValue: dicRow.strEmployeeName,
     strEmployeeName: (
       <Link
@@ -1328,7 +1481,27 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     { field: "decEmployeeDeductionTotal", headerName: t("deduction_total", "Employee Deductions"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decEmployeeDeductionTotalSortValue },
     { field: "decTaxTotal", headerName: t("tax_total", "Tax"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decTaxTotalSortValue },
     { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
+    { field: "strPaymentStatus", headerName: t("payment_status", "Payment"), width: 130, sortAccessor: (dicRow) => dicRow.strPaymentStatusSortValue },
   ];
+  if (blnShowHoldSelection) {
+    lstReviewResultColumns.unshift({
+      field: "select",
+      headerName: (
+        <Checkbox
+          size="small"
+          checked={blnAllVisibleSelected}
+          indeterminate={blnSomeVisibleSelected}
+          disabled={lstFilteredReviewResults.length === 0}
+          onChange={(objEvent) => toggleAllVisibleHoldSelection(objEvent.target.checked)}
+          inputProps={{ "controlId": "payroll.run-detail.review-results.select-all.checkbox", "aria-label": "Select all shown employees" } as InputHTMLAttributes<HTMLInputElement>}
+        />
+      ),
+      sortable: false,
+      filterable: false,
+      exportable: false,
+      width: 52,
+    });
+  }
 
   return (
     <Box
@@ -1537,6 +1710,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                       sx={{ background: "#eff6ff", borderRadius: "999px", color: "#1d4ed8", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
                     >
                       {lstRunResults.length}
+                    </Box>
+                  ) : null}
+                  {dicPaymentHoldTotals.intHeldCount ? (
+                    <Box
+                      component="span"
+                      title={t("payment_on_hold_badge", "Salary payments on hold")}
+                      sx={{ background: "#fff7ed", borderRadius: "999px", color: "#c2410c", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
+                    >
+                      {t("payment_on_hold", "On Hold")} {dicPaymentHoldTotals.intHeldCount}
                     </Box>
                   ) : null}
                 </Box>
@@ -1900,6 +2082,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
         {strActiveTab === "review" ? (
         <Box className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, mb: 1, mt: 0.75 }}>
           <TextField
             className="app-mui-text-field"
             label={t("review_results_search_label", "Employee name or code")}
@@ -1907,7 +2090,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             onChange={(objEvent) => setStrReviewResultSearch(objEvent.target.value)}
             placeholder={t("review_results_search_placeholder", "Search by employee name or code")}
             size="small"
-            sx={{ alignSelf: "flex-start", mb: 1, mt: 0.75, width: { xs: "100%", sm: 340 } }}
+            sx={{ width: { xs: "100%", sm: 300 } }}
             inputProps={{ "aria-label": t("review_results_search_placeholder", "Search by employee name or code") }}
             InputProps={{
               startAdornment: (
@@ -1930,8 +2113,70 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             }}
             controlId="payroll.run-detail.review-results.search.input"
           />
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={strPaymentHoldFilter}
+            onChange={(_objEvent, strValue: PaymentHoldFilter | null) => {
+              if (strValue) setStrPaymentHoldFilter(strValue);
+            }}
+            aria-label={t("payment_hold_filter", "Payment hold filter")}
+            data-controlid="payroll.run-detail.review-results.payment-hold-filter"
+            sx={{ "& .MuiToggleButton-root": { fontSize: "0.76rem", fontWeight: 800, height: 36, px: 1.25, textTransform: "none" } }}
+          >
+            <ToggleButton value="all" data-controlid="payroll.run-detail.review-results.payment-hold-filter.all">
+              {t("payment_filter_all", "All")} ({lstRunResults.length})
+            </ToggleButton>
+            <ToggleButton value="held" data-controlid="payroll.run-detail.review-results.payment-hold-filter.held">
+              {t("payment_filter_held", "On Hold")} ({dicPaymentHoldTotals.intHeldCount})
+            </ToggleButton>
+            <ToggleButton value="not_held" data-controlid="payroll.run-detail.review-results.payment-hold-filter.not-held">
+              {t("payment_filter_payable", "Payable")} ({dicPaymentHoldTotals.intPayableCount})
+            </ToggleButton>
+          </ToggleButtonGroup>
+          {dicPaymentHoldTotals.intHeldCount ? (
+            <Tooltip title={t("payment_hold_summary_tip", "Held salaries stay calculated in this run but get no payslip and are left out of the salary register and bank file until released.")} arrow>
+              <Typography component="span" sx={{ color: "#c2410c", fontSize: "0.8rem", fontWeight: 800 }}>
+                {t("payment_held_net", "Net pay on hold")}: {formatCurrency(dicPaymentHoldTotals.decHeldNetPay)}
+              </Typography>
+            </Tooltip>
+          ) : null}
+          {blnShowHoldSelection ? (
+            <Box sx={{ alignItems: "center", display: "flex", gap: 0.75, ml: { sm: "auto" } }}>
+              {setSelectedHoldEmployeeIDs.size ? (
+                <Typography component="span" sx={{ color: "#64748b", fontSize: "0.8rem", fontWeight: 700 }}>
+                  {setSelectedHoldEmployeeIDs.size} {t("selected_lower", "selected")}
+                </Typography>
+              ) : null}
+              {blnCanHoldPayment ? (
+                <Button
+                  className={styles.secondaryButton}
+                  startIcon={<PauseCircleOutlineRoundedIcon sx={{ fontSize: 17 }} />}
+                  onClick={() => openHoldDialog("hold", lstSelectedToHold)}
+                  disabled={blnSaving || lstSelectedToHold.length === 0}
+                  sx={{ height: 34, minHeight: 34 }}
+                  controlId="payroll.run-detail.review-results.hold-payment.button"
+                >
+                  {t("hold_payment", "Hold Payment")}{lstSelectedToHold.length ? ` (${lstSelectedToHold.length})` : ""}
+                </Button>
+              ) : null}
+              {blnCanReleasePayment ? (
+                <Button
+                  className={styles.secondaryButton}
+                  startIcon={<PlayCircleOutlineRoundedIcon sx={{ fontSize: 17 }} />}
+                  onClick={() => openHoldDialog("release", lstSelectedToRelease)}
+                  disabled={blnSaving || lstSelectedToRelease.length === 0}
+                  sx={{ height: 34, minHeight: 34 }}
+                  controlId="payroll.run-detail.review-results.release-payment.button"
+                >
+                  {t("release_payment", "Release Payment")}{lstSelectedToRelease.length ? ` (${lstSelectedToRelease.length})` : ""}
+                </Button>
+              ) : null}
+            </Box>
+          ) : null}
+          </Box>
           <CommonTable
-            key={strReviewResultSearchNormalized}
+            key={`${strReviewResultSearchNormalized}-${strPaymentHoldFilter}`}
             columns={lstReviewResultColumns}
             rows={lstReviewResultRows}
             rowIdField="id"
@@ -1942,15 +2187,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             showExportOptions={blnCanExport}
             exportFileName={`payroll-results-${objRun.strRunCode || objRun.intID}`}
             onRowClick={(dicRow) => openResultLinesDialog(String(dicRow.strRecordUUID))}
-            getRowSx={() => ({
-              backgroundColor: "#fff",
+            getRowSx={(dicRow) => ({
+              backgroundColor: setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID) ? "rgba(37, 99, 235, 0.06)" : "#fff",
               "&.MuiTableRow-hover:hover": { backgroundColor: "#f8fbff" },
-              "&.MuiTableRow-hover:hover td:first-of-type .MuiLink-root": { textDecoration: "underline" },
+              "&.MuiTableRow-hover:hover td .MuiLink-root": { textDecoration: "underline" },
             })}
             sx={{ p: 0, boxShadow: "none", background: "transparent" }}
             emptyMessage={strReviewResultSearchNormalized
               ? t("review_results_search_empty", "No employees match your search.")
-              : t("review_results_empty", "No processed payroll results are available for this run.")}
+              : strPaymentHoldFilter === "held"
+                ? t("review_results_no_held", "No salary payment is on hold in this run.")
+                : t("review_results_empty", "No processed payroll results are available for this run.")}
             testIdPrefix="payroll.run-detail.review-results"
           />
         </Box>
@@ -1984,6 +2231,78 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Box>
         </Box>
       ) : null}
+
+      <Dialog
+        open={Boolean(objHoldDialog)}
+        onClose={() => setObjHoldDialog(null)}
+        maxWidth="sm"
+        fullWidth
+        controlId="payroll.run-detail.payment-hold.dialog"
+      >
+        {objHoldDialog ? (() => {
+          const blnHold = objHoldDialog.strMode === "hold";
+          const setDialogIDs = new Set(objHoldDialog.lstEmployeeIDs);
+          const lstDialogRows = lstRunResults.filter((dicRow) => setDialogIDs.has(dicRow.intEmployeeID));
+          const decDialogNet = lstDialogRows.reduce((decTotal, dicRow) => decTotal + (Number(dicRow.decNetPayAmount) || 0), 0);
+          return (
+            <>
+              <DialogTitle sx={{ fontWeight: 900 }}>
+                {blnHold ? t("hold_payment_title", "Hold Salary Payment") : t("release_payment_title", "Release Salary Payment")}
+              </DialogTitle>
+              <DialogContent>
+                <Typography sx={{ fontSize: "0.9rem", mb: 1 }}>
+                  {lstDialogRows.length === 1
+                    ? `${lstDialogRows[0].strEmployeeName} (${lstDialogRows[0].strEmployeeCode})`
+                    : `${lstDialogRows.length} ${t("employees_lower", "employee(s)")}`}
+                  {" - "}
+                  {t("net_pay", "Net Pay")} {formatCurrency(decDialogNet)}
+                </Typography>
+                <Alert severity={blnHold ? "warning" : "info"} sx={{ mb: 1.5 }}>
+                  {blnHold
+                    ? t(
+                        "hold_payment_ack",
+                        "The salary stays calculated exactly as processed (totals, tax and statutory figures do not change). Until released, these employees get no payslip and are left out of the salary register and the bank file. No reprocess is needed to release.",
+                      )
+                    : objRun.strRunStatus === "FINALIZED"
+                      ? t("release_payment_ack_finalized", "The payslip is issued now and these employees come back into the salary register and the bank file. Nothing is recalculated.")
+                      : t("release_payment_ack", "These employees come back into payslips, the salary register and the bank file. Nothing is recalculated.")}
+                </Alert>
+                <TextField
+                  className="app-mui-text-field"
+                  autoFocus
+                  fullWidth
+                  multiline
+                  minRows={2}
+                  required={blnHold}
+                  label={blnHold ? t("hold_reason", "Reason for hold") : t("release_remarks", "Remarks (optional)")}
+                  value={strHoldDialogText}
+                  onChange={(objEvent) => {
+                    setStrHoldDialogText(objEvent.target.value);
+                    setStrHoldDialogError("");
+                  }}
+                  error={Boolean(strHoldDialogError)}
+                  helperText={strHoldDialogError || `${strHoldDialogText.trim().length}/${INT_PAYMENT_HOLD_REASON_MAX_LENGTH}`}
+                  inputProps={{ maxLength: INT_PAYMENT_HOLD_REASON_MAX_LENGTH }}
+                  controlId="payroll.run-detail.payment-hold.reason.input"
+                />
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: 2 }}>
+                <Button className={styles.secondaryButton} onClick={() => setObjHoldDialog(null)} controlId="payroll.run-detail.payment-hold.cancel.button">
+                  {tCommon("cancel", "Cancel")}
+                </Button>
+                <Button
+                  className={styles.primaryButton}
+                  onClick={() => void submitHoldDialog()}
+                  disabled={blnSaving || (blnHold && !strHoldDialogText.trim())}
+                  controlId="payroll.run-detail.payment-hold.confirm.button"
+                >
+                  {blnHold ? t("confirm_hold_payment", "Confirm Hold") : t("confirm_release_payment", "Confirm Release")}
+                </Button>
+              </DialogActions>
+            </>
+          );
+        })() : null}
+      </Dialog>
 
       <Dialog
         open={Boolean(objResultLinesRecord)}

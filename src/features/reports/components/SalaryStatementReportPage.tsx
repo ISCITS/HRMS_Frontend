@@ -236,6 +236,11 @@ export default function SalaryStatementReportPage() {
     return lstYears.sort((intLeft, intRight) => intRight - intLeft);
   }, [lstResultFinancialYears]);
   const dicSelectedEmployee = dicSearch.intEmployeeID ? mapEmployeeByID.get(dicSearch.intEmployeeID) : null;
+  // Statuses that really occur in payroll results (the lookup), not a fixed list.
+  const lstStatusChoices = useMemo(
+    () => ["All", ...(dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : lstStatusOptions.slice(1))],
+    [dicFilterOptions.lstStatuses],
+  );
   const lstStatementLines = useMemo(() => buildSalaryStatementLines(lstDetails, lstMonths), [lstDetails, lstMonths]);
 
   async function loadEmployeePayrollRows(): Promise<PayrollResultListRecord[]> {
@@ -376,7 +381,7 @@ export default function SalaryStatementReportPage() {
             </Box>
             <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
               <TextField select label="Status" value={dicSearch.strStatus} disabled={blnLoadingReport || !blnCanView} onChange={(objEvent) => { setLstDetails([]); setStrError(""); setDicSearch((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value })); }} fullWidth>
-                {lstStatusOptions.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus === "All" ? "All statuses" : strStatus}</MenuItem>)}
+                {lstStatusChoices.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus === "All" ? "All statuses" : strStatus}</MenuItem>)}
               </TextField>
             </Box>
             <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>

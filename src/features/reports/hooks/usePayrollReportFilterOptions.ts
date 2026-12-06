@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getUniqueOptions } from "@/features/reports/components/ReportMultiSelectField";
 import {
@@ -64,7 +64,18 @@ export function usePayrollReportFilterOptions(blnEnabled: boolean, blnVariablePa
     lstVariablePayTypes: objLookup?.lstVariablePayTypes ?? [],
   }), [objLookup]);
 
-  return { dicFilterOptions, strLookupError, setStrLookupError };
+  /** Run dropdown narrowed to the picked payroll month (YYYY-MM); every run when no month is picked. */
+  const getRunOptions = useCallback((strPayrollMonth?: string) => {
+    const strMonth = strPayrollMonth?.trim().slice(0, 7);
+    if (!strMonth) {
+      return dicFilterOptions.lstRuns;
+    }
+    return getUniqueOptions((objLookup?.lstRuns ?? [])
+      .filter((dicRun) => dicRun.dtPayrollMonth?.slice(0, 7) === strMonth)
+      .flatMap((dicRun) => [dicRun.strRunCode, dicRun.strRunName]));
+  }, [dicFilterOptions.lstRuns, objLookup]);
+
+  return { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError };
 }
 
 /** A payroll report search must name an employee, a payroll month or a run before it loads. */

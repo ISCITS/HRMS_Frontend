@@ -76,7 +76,11 @@ export default function MonthlyAttendanceReportPage() {
       lstRightsHints={["REPORTS_ATTENDANCE_SUMMARY", "REPORTS"]}
       strEmptyMessage={t("monthly_attendance_empty", "No attendance recorded for the selected month/filters.")}
       fnLoad={async (dicFilters) => {
-        const strMonth = dicFilters.month || currentMonth();
+        // A cleared Month must not silently show the current month's figures.
+        const strMonth = dicFilters.month?.trim();
+        if (!strMonth) {
+          throw new Error(t("monthly_attendance_month_required", "Select a month, then search."));
+        }
         const [strYear, strMonthNo] = strMonth.split("-");
         const objEnvelope = await leaveAttendanceReportService.getMonthlyAttendance({
           year: strYear,

@@ -67,9 +67,11 @@ export default function LeaveRegisterReportPage() {
         { strValue: "pending", strLabel: t("status_pending", "Pending") },
         { strValue: "approved", strLabel: t("status_approved", "Approved") },
         { strValue: "rejected", strLabel: t("status_rejected", "Rejected") },
-        { strValue: "sent_back", strLabel: t("status_sent_back", "Sent Back") },
         { strValue: "cancelled", strLabel: t("status_cancelled", "Cancelled") },
-        { strValue: "draft", strLabel: t("status_draft", "Draft") },
+        { strValue: "withdrawal_pending", strLabel: t("status_withdrawal_pending", "Withdrawal Pending") },
+        { strValue: "withdrawn", strLabel: t("status_withdrawn", "Withdrawn") },
+        // A sent-back application returns to draft (only its workflow is "sent back").
+        { strValue: "draft", strLabel: t("status_draft_sent_back", "Draft / Sent Back") },
       ],
     },
     { strKey: "employee_id", strLabel: t("employee", "Employee"), strType: "select", lstOptions: lstEmployees, intWidth: 170 },

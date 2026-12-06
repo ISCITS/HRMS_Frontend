@@ -4,7 +4,9 @@ import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import type {
   ArrearLineRecord,
   ArrearRegisterRow,
+  PaymentHoldActionResult,
   PayrollRunDetailRecord,
+  PayrollRunPaymentHoldSummary,
   PayrollRunFormOptions,
   PayrollRunFormValues,
   PayrollRunListRecord,
@@ -353,6 +355,37 @@ export const payrollRunService = {
       strPath: `/payroll/runs/${strRunID}/cancel`,
       strMethod: "POST",
       strMenuAction: "PAYROLL_RUN_CANCEL",
+    });
+    return objResult.Data;
+  },
+
+  /** Salary payment holds of a processed run (held / released) and the user's hold/release rights. */
+  async getRunPaymentHolds(strRunID: string): Promise<PayrollRunPaymentHoldSummary> {
+    const objResult = await requestApi<PayrollRunPaymentHoldSummary>({
+      strPath: `/payroll/runs/${strRunID}/payment-holds`,
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_RUN_PAYMENT_HOLD_VIEW",
+    });
+    return objResult.Data;
+  },
+
+  /** Holds the salary payment: no payslip, register or bank file row until released. No reprocess. */
+  async holdRunPayments(strRunID: string, lstEmployeeIDs: number[], strReason: string): Promise<PaymentHoldActionResult> {
+    const objResult = await requestApi<PaymentHoldActionResult>({
+      strPath: `/payroll/runs/${strRunID}/payment-holds/hold`,
+      strMethod: "POST",
+      objBody: { lstEmployeeIDs, strReason },
+      strMenuAction: "PAYROLL_RUN_PAYMENT_HOLD",
+    });
+    return objResult.Data;
+  },
+
+  async releaseRunPayments(strRunID: string, lstEmployeeIDs: number[], strRemarks: string): Promise<PaymentHoldActionResult> {
+    const objResult = await requestApi<PaymentHoldActionResult>({
+      strPath: `/payroll/runs/${strRunID}/payment-holds/release`,
+      strMethod: "POST",
+      objBody: { lstEmployeeIDs, strRemarks: strRemarks.trim() || null },
+      strMenuAction: "PAYROLL_RUN_PAYMENT_RELEASE",
     });
     return objResult.Data;
   },

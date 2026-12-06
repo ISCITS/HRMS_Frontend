@@ -178,7 +178,7 @@ function CtcReport({ canView, canPrint, canPdf, canExcel }: {
             </TextField>
             <Box className={screen.searchActions}>
               <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={!selected || !month || binding || busy} data-testid="ctc.generate">Search</Button>
-              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setMonth(currentMonth()); setType("All"); setSelected(null); setZeroStatutory(false); setStatement(null); setError(null); }}>Clear</Button>
+              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setMonth(currentMonth()); setType("All"); setSelected(null); setZeroStatutory(false); setStatement(null); setView({}); setError(null); }}>Clear</Button>
             </Box>
           </Box>
         </Box>

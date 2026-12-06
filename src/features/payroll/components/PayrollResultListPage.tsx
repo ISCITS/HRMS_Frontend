@@ -3,10 +3,12 @@
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Dialog,
   Drawer,
   IconButton,
@@ -17,7 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
@@ -54,6 +56,7 @@ import {
   buildPayslipFilterOptionsFromLookup,
   filterPayslipRows,
   getPayslipMonthKeys,
+  getPayslipRunServerFilter,
   hasPayslipSearchCriteria,
   type PayslipFilterLookup,
 } from "@/features/payroll/utils/payslipListFilters";
@@ -290,6 +293,9 @@ export default function PayrollResultListPage({
   const [payslipPreviewError, setPayslipPreviewError] = useState("");
   const [intPayslipActionID, setIntPayslipActionID] = useState<number | null>(null);
   const [intSelfEmployeeID, setIntSelfEmployeeID] = useState<number | null>(null);
+  // Payslips report: rows ticked for bulk download (cleared on every search).
+  const [lstSelectedRowIDs, setLstSelectedRowIDs] = useState<number[]>([]);
+  const [blnBulkDownloading, setBlnBulkDownloading] = useState(false);
   const blnCanAccessResults =
     canViewAny() ||
     canDoAny("view") ||
@@ -333,12 +339,14 @@ export default function PayrollResultListPage({
   async function loadResults(objFilters: SearchForm = dicSearchApplied) {
     if (blnSearchFirst && !hasPayslipSearchCriteria(objFilters)) {
       setLstResults([]);
+      setLstSelectedRowIDs([]);
       setBlnHasLoadedRows(false);
       setBlnLoading(false);
       return;
     }
     setBlnLoading(true);
     setStrError("");
+    setLstSelectedRowIDs([]);
     try {
       const lstMonthKeys = getPayslipMonthKeys(objFilters.strPayrollMonth);
       setLstResults(
@@ -346,14 +354,20 @@ export default function PayrollResultListPage({
           blnPayslipScreen
             ? {
                 // Every employee with a payslip (Processed or Finalized run) - no Generate step.
-                // The report screen narrows by employee and month on the server; run, status,
-                // department and location are filtered on screen.
+                // The report screen narrows by employee, month, run, department and location on
+                // the server; the exact selection and the payslip status are applied on screen.
                 strStatus: "All",
                 blnGeneratedPayslipsOnly: true,
                 blnEssReleasedOnly: blnEssMode,
                 blnExcludeCalculationDetails: true,
                 ...(blnSearchFirst
-                  ? { strSearchEmployee: objFilters.strSearchEmployee, strPayrollMonth: lstMonthKeys.join(",") }
+                  ? {
+                      strSearchEmployee: objFilters.strSearchEmployee,
+                      strPayrollMonth: lstMonthKeys.join(","),
+                      strSearchRun: getPayslipRunServerFilter(objFilters.strSearchRun),
+                      strDepartment: objFilters.strDepartment,
+                      strLocation: objFilters.strLocation,
+                    }
                   : {}),
               }
             : getResultsServerFilters(objFilters)
@@ -552,6 +566,53 @@ export default function PayrollResultListPage({
   // Payslip screen: secondary amounts live in a details drawer (like the Employee master) so the grid fits without horizontal scroll.
   const [objDetailsRow, setObjDetailsRow] = useState<PayrollResultListRecord | null>(null);
 
+  // Payslips report: rows ticked for one bulk download. Only rows the current filters show count,
+  // so a selection never downloads a payslip that is no longer on screen.
+  const blnBulkSelect = blnSearchFirst;
+  const lstSelectedRows = useMemo(() => {
+    const setSelected = new Set(lstSelectedRowIDs);
+    return lstFilteredRows.filter((dicRow) => setSelected.has(dicRow.intID));
+  }, [lstFilteredRows, lstSelectedRowIDs]);
+  const blnAllRowsSelected = lstFilteredRows.length > 0 && lstSelectedRows.length === lstFilteredRows.length;
+
+  function toggleRowSelected(intRowID: number) {
+    setLstSelectedRowIDs((lstCurrent) =>
+      lstCurrent.includes(intRowID) ? lstCurrent.filter((intID) => intID !== intRowID) : [...lstCurrent, intRowID]
+    );
+  }
+
+  function toggleAllRowsSelected() {
+    setLstSelectedRowIDs(blnAllRowsSelected ? [] : lstFilteredRows.map((dicRow) => dicRow.intID));
+  }
+
+  async function downloadSelectedPayslips() {
+    if (lstSelectedRows.length === 0) return;
+    setStrError("");
+    let strPayslipView: PayslipDocumentView | null;
+    try {
+      strPayslipView = await choosePayslipView({ blnClientFormat: true });
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to download payslips.");
+      return;
+    }
+    if (!strPayslipView) return;
+    setBlnBulkDownloading(true);
+    try {
+      const objDocument = await payslipService.getBulkPayslipDocument(
+        lstSelectedRows.map((dicRow) => ({
+          strRunID: dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
+          intEmployeeID: dicRow.intEmployeeID,
+        })),
+        strPayslipView,
+      );
+      downloadPayslipHtml(objDocument.strHtml, objDocument.strFileName);
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to download payslips.");
+    } finally {
+      setBlnBulkDownloading(false);
+    }
+  }
+
   function openResult(strRecordUUID: string) {
     objRouter.push(`/payroll/results/${strRecordUUID}`);
   }
@@ -579,6 +640,19 @@ export default function PayrollResultListPage({
     () =>
       lstFilteredRows.map((dicRow) => ({
         id: dicRow.intID,
+        select: blnBulkSelect ? (
+          <Checkbox
+            size="small"
+            checked={lstSelectedRowIDs.includes(dicRow.intID)}
+            onClick={(objEvent) => objEvent.stopPropagation()}
+            onChange={() => toggleRowSelected(dicRow.intID)}
+            inputProps={{
+              "aria-label": `${t("select", "Select")} ${dicRow.strEmployeeCode}`,
+              "data-controlid": "payroll-results.list.row.select.checkbox",
+              "data-row-key": String(dicRow.intID),
+            } as InputHTMLAttributes<HTMLInputElement>}
+          />
+        ) : null,
         strRecordUUID: dicRow.strRecordUUID,
         strEmployeeCode: dicRow.strEmployeeCode,
         strEmployeeCodeSort: dicRow.strEmployeeCode,
@@ -657,7 +731,7 @@ export default function PayrollResultListPage({
       })),
     // blnCanSwitchPayslipView: the payslip links must see the user's payslip view rights once loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blnCanAccessResults, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView]
+    [blnCanAccessResults, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(() => {
@@ -682,6 +756,26 @@ export default function PayrollResultListPage({
       // Few columns at fixed widths + a "..." details drawer, like the Employee master, so the grid
       // fits the screen. ESS is already scoped to the logged-in employee, so name/code are dropped there.
       return [
+        ...(blnBulkSelect ? [{
+          field: "select",
+          headerName: (
+            <Checkbox
+              size="small"
+              checked={blnAllRowsSelected}
+              indeterminate={lstSelectedRows.length > 0 && !blnAllRowsSelected}
+              disabled={lstFilteredRows.length === 0}
+              onChange={toggleAllRowsSelected}
+              inputProps={{
+                "aria-label": t("select_all_payslips", "Select all payslips"),
+                "data-controlid": "payroll-results.list.select-all.checkbox",
+              } as InputHTMLAttributes<HTMLInputElement>}
+            />
+          ),
+          sortable: false,
+          filterable: false,
+          exportable: false,
+          width: 56,
+        }] as CommonTableColumn<(typeof lstTableRows)[number]>[] : []),
         { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 190, filterable: false, sortAccessor: (dicRow) => String(dicRow.strPayslipNumberSort) },
         ...(blnEssMode ? [] : [
           { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 180, sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
@@ -696,7 +790,9 @@ export default function PayrollResultListPage({
     }
 
     return lstColumns;
-  }, [blnEssMode, blnPayslipScreen, t]);
+    // The select-all checkbox follows the selection and the rows on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnEssMode, blnPayslipScreen, t, blnBulkSelect, blnAllRowsSelected, lstSelectedRows.length, lstFilteredRows.length]);
 
   const blnBusy =
     blnRightsLoading ||
@@ -719,6 +815,10 @@ export default function PayrollResultListPage({
   return (
     <Box className={masterStyles.page}>
       <BlockingLoader blnOpen={intPayslipActionID !== null && !payslipPreview} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
+      <BlockingLoader
+        blnOpen={blnBulkDownloading}
+        strLabel={`${t("preparing_payslips", "Preparing payslips")} (${lstSelectedRows.length})...`}
+      />
       <PayrollJobProgressDialog
         objJob={objPayslipProgress}
         strTitle={t("preparing_latest_payslip", "Preparing latest payslip...")}
@@ -753,7 +853,7 @@ export default function PayrollResultListPage({
               "&&": {
                 gridTemplateColumns: blnEssMode
                   ? { xs: "minmax(0, 1fr) max-content max-content", md: "minmax(220px, 320px) max-content max-content" }
-                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(200px, 1.3fr) minmax(160px, 1fr) minmax(150px, 0.9fr) minmax(150px, 0.9fr) max-content max-content max-content" },
+                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(200px, 1.3fr) minmax(160px, 1fr) minmax(150px, 0.9fr) minmax(150px, 0.9fr) max-content max-content max-content max-content" },
               },
               "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
             }}
@@ -792,6 +892,21 @@ export default function PayrollResultListPage({
                 {t("clear", "Clear")}
               </Button>
             </Box>
+            {blnBulkSelect ? (
+              <Box className={masterStyles.searchActions}>
+                <Button
+                  controlId="payroll-results.list.download-selected.button"
+                  className={masterStyles.secondaryButton}
+                  startIcon={<DownloadRoundedIcon />}
+                  onClick={() => { void downloadSelectedPayslips(); }}
+                  disabled={blnBusy || blnBulkDownloading || lstSelectedRows.length === 0}
+                >
+                  {lstSelectedRows.length > 0
+                    ? `${t("download_selected", "Download selected")} (${lstSelectedRows.length})`
+                    : t("download_selected", "Download selected")}
+                </Button>
+              </Box>
+            ) : null}
           </Box>
         ) : (
           <Box
@@ -926,7 +1041,7 @@ export default function PayrollResultListPage({
             <Typography sx={{ fontWeight: 600, color: blnShowCriteriaHint ? "#b45309" : "#334155" }}>
               {blnResultsSearchFirst
                 ? "Select filters (month, run, employee or status), then click Search to view payroll results."
-                : t("select_employee_month_prompt", "Select an employee and/or payroll month, then click Search to view payslips.")}
+                : t("select_payslip_filters_prompt", "Select an employee, payroll month, payroll run, department or location, then click Search to view payslips.")}
             </Typography>
           </Box>
         ) : (
@@ -938,7 +1053,7 @@ export default function PayrollResultListPage({
           showExportOptions={canDoAny("export")}
           showPaginationSummary
           emptyMessage={blnSearchFirst
-            ? t("no_payslips_for_selection", "No payslips found for the selected employee / month.")
+            ? t("no_payslips_for_filters", "No payslips found for the selected filters.")
             : blnPayslipScreen
             ? t(
                 "empty_generated_payslip_message",

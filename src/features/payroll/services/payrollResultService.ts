@@ -1,6 +1,7 @@
 import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import type {
+  PaymentHoldFilter,
   PayrollResultDetailRecord,
   PayrollResultListRecord,
   StatutoryReportCode,
@@ -50,8 +51,13 @@ export const payrollResultService = {
     strPayrollRunID?: string;
     /** Skip the per-employee calculation snapshot/trace (~7 KB each); list screens never show them. */
     blnExcludeCalculationDetails?: boolean;
+    /** Salary payment hold: "not_held" leaves held employees out (registers, bank file), "held" keeps only them. */
+    strPaymentHold?: PaymentHoldFilter;
   }): Promise<PayrollResultListRecord[]> {
     const objParams = new URLSearchParams();
+    if (objFilters?.strPaymentHold && objFilters.strPaymentHold !== "all") {
+      objParams.set("strPaymentHold", objFilters.strPaymentHold);
+    }
     if (objFilters?.blnExcludeCalculationDetails) {
       objParams.set("blnExcludeCalculationDetails", "true");
     }
