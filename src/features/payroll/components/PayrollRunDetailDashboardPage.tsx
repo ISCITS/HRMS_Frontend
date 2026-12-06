@@ -1392,7 +1392,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     id: dicRow.intID,
     intEmployeeID: dicRow.intEmployeeID,
     strRecordUUID: dicRow.strRecordUUID,
-    select: (
+    rowSelect: (
       <Checkbox
         size="small"
         checked={setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID)}
@@ -1485,7 +1485,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   ];
   if (blnShowHoldSelection) {
     lstReviewResultColumns.unshift({
-      field: "select",
+      field: "rowSelect",
       headerName: (
         <Checkbox
           size="small"

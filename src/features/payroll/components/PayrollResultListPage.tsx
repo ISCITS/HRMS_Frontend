@@ -640,7 +640,7 @@ export default function PayrollResultListPage({
     () =>
       lstFilteredRows.map((dicRow) => ({
         id: dicRow.intID,
-        select: blnBulkSelect ? (
+        rowSelect: blnBulkSelect ? (
           <Checkbox
             size="small"
             checked={lstSelectedRowIDs.includes(dicRow.intID)}
@@ -757,7 +757,7 @@ export default function PayrollResultListPage({
       // fits the screen. ESS is already scoped to the logged-in employee, so name/code are dropped there.
       return [
         ...(blnBulkSelect ? [{
-          field: "select",
+          field: "rowSelect",
           headerName: (
             <Checkbox
               size="small"
