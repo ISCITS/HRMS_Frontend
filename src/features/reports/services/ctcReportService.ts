@@ -1,7 +1,13 @@
 import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { requestEncryptedApi } from "@/Common/utils/apiErrorHandler";
 import type { EmployeeListRecord } from "@/features/employee/types";
-import type { EmployeeSalaryDetailRecord, EmployeeSalaryListRecord } from "@/features/employee-salary/types";
+import type { EmployeeSalaryDetailRecord } from "@/features/employee-salary/types";
+
+export type CtcEmployeeOption = Pick<EmployeeListRecord,
+  "strRecordUUID" | "strEmployeeCode" | "strFullName" | "blnIsWorker"
+> & Partial<Pick<EmployeeListRecord,
+  "blnIsPartialSave"
+>>;
 
 export type CtcDocument = {
   allowedOutputs: Array<"export" | "pdf" | "excel" | "print">;
@@ -38,7 +44,7 @@ export const ctcReportService = {
     get<CtcDocument>(`document/${encodeURIComponent(uuid)}?${query(month, zeroStatutory, layout, period)}`),
   download: (uuid: string, format: "xlsx" | "pdf", version: string, month: string, zeroStatutory = false, layout?: CtcLayout, period?: CtcPeriod) =>
     get<CtcDownload>(`document/${encodeURIComponent(uuid)}?format=${format}&version=${encodeURIComponent(version)}&${query(month, zeroStatutory, layout, period)}`),
-  options: () => get<{ employees: EmployeeListRecord[]; salaries: EmployeeSalaryListRecord[] }>("options"),
+  options: () => get<{ employees: CtcEmployeeOption[] }>("options"),
   detail: (uuid: string, action: "view" | "export" = "view") =>
     get<EmployeeSalaryDetailRecord>(`employee/${encodeURIComponent(uuid)}?action=${action}`),
 };

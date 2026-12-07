@@ -5,7 +5,7 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Button, Divider, IconButton, Popover, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Divider, IconButton, Popover, TextField, Typography } from "@mui/material";
 import { type ReactNode, useMemo, useState } from "react";
 
 import PageNotices from "@/Common/components/PageNotices";
@@ -240,8 +240,7 @@ export default function AttendanceExceptionReportPage() {
 
   return (
     <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
+      <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }}>
         <PageNotices
           strControlId="reports.attendance-exceptions.notices"
           lstNotices={[
@@ -249,7 +248,7 @@ export default function AttendanceExceptionReportPage() {
             { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           ]}
         />
-      </Stack>
+      </ReportBreadcrumbs>
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box className={styles.reportSearchPanelRow}>

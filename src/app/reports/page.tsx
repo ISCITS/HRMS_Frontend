@@ -7,7 +7,7 @@ import { catalog, type Report } from "@/features/reports/reportCatalog";
 import { useEffect, useState } from "react";
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, Chip,
-  IconButton, InputAdornment, Menu, MenuItem,
+  IconButton, InputAdornment,
   Tab, Tabs, TextField, Tooltip, Typography,
 } from "@mui/material";
 import Icon from "@mui/material/Icon";
@@ -25,19 +25,16 @@ import styles from "@/components/master/MasterScreen.module.css";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 const categories = [
-  { name: "Employee Information", icon: "people_outline" },
-  { name: "Leave", icon: "event_available" },
-  { name: "Attendance", icon: "schedule" },
   { name: "Payroll", icon: "payments" },
   { name: "Statutory", icon: "account_balance" },
+  { name: "Leave", icon: "event_available" },
   { name: "Compensation", icon: "currency_rupee" },
-  { name: "MIS & Analytics", icon: "bar_chart" },
-  { name: "Audit & Administration", icon: "verified_user" },
+  { name: "Attendance", icon: "schedule" },
 ];
 
 function authorizedReports(items: AuthMenuItem[]): Report[] {
   const found = new Map<string, Report>();
-  function visit(nodes: AuthMenuItem[], parentCategory = "MIS & Analytics") {
+  function visit(nodes: AuthMenuItem[], parentCategory = "") {
     for (const item of nodes) {
       const category = categories.find((entry) => entry.name.toLowerCase() === item.strModuleName.trim().toLowerCase())?.name ?? parentCategory;
       const href = item.strRoute?.split("?")[0].replace(/\/$/, "");
@@ -72,8 +69,6 @@ export default function ReportsPage() {
   const [tab, setTab] = useState("all");
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
-  const [addedCategories, setAddedCategories] = useState<string[]>([]);
-  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,9 +100,7 @@ export default function ReportsPage() {
     && `${report.title} ${report.description} ${report.category}`.toLowerCase().includes(query));
   const count = (name: string) => scoped.filter((report) => report.category === name).length;
   const availableCategories = tab === "favorites" ? categories.filter((entry) => count(entry.name) > 0) : categories;
-  const isChipCategory = (entry: (typeof categories)[number]) => categories.indexOf(entry) < 6 || addedCategories.includes(entry.name);
-  const chipCategories = availableCategories.filter(isChipCategory);
-  const moreCategories = availableCategories.filter((entry) => !isChipCategory(entry));
+  const ungroupedReports = reports.filter((report) => !categories.some((entry) => entry.name === report.category));
 
   function toggleFavorite(href: string) {
     const next = favorites.includes(href) ? favorites.filter((value) => value !== href) : [...favorites, href];
@@ -128,7 +121,7 @@ export default function ReportsPage() {
                 <DescriptionOutlinedIcon sx={{ color: "text.secondary" }} />
                 <Box>
                   <Typography fontWeight={600}>{report.title}</Typography>
-                  {showCategory && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{report.category}</Typography>}
+                  {showCategory && report.category && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{report.category}</Typography>}
                 </Box>
                 <Typography color="text.secondary" sx={{ gridColumn: { xs: "2", md: "auto" }, fontSize: "0.9375rem", borderLeft: { md: 1 }, borderColor: { md: "divider" }, pl: { md: 2.5 } }}>{report.description}</Typography>
               </Box>
@@ -161,25 +154,14 @@ export default function ReportsPage() {
       <Box role="tabpanel" id="reports-panel" aria-labelledby={`reports-tab-${tab}`} sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", flexShrink: 0, gap: 1, my: 1.5 }} aria-label="Report categories">
           <Button size="small" variant={category === "All" ? "contained" : "outlined"} onClick={() => setCategory("All")} aria-pressed={category === "All"} sx={{ borderRadius: 8, px: 3 }}>All{tab === "favorites" ? ` (${scoped.length})` : ""}</Button>
-          {chipCategories.map((entry) => <Button key={entry.name} size="small" variant={category === entry.name ? "contained" : "outlined"} onClick={() => setCategory(entry.name)} aria-pressed={category === entry.name} sx={{ borderRadius: 8, px: 2 }}>{entry.name} ({count(entry.name)})</Button>)}
-          {moreCategories.length > 0 && <Button size="small" variant="outlined" endIcon={<ExpandMoreRoundedIcon />} onClick={(event) => setMoreAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)} aria-controls={moreAnchor ? "reports-more-menu" : undefined} sx={{ borderRadius: 8, px: 2 }}>More</Button>}
-          <Menu id="reports-more-menu" anchorEl={moreAnchor} open={Boolean(moreAnchor)} onClose={() => setMoreAnchor(null)}>
-            {moreCategories.map((entry) => (
-              <MenuItem key={entry.name} onClick={() => {
-                setAddedCategories((current) => [...current, entry.name]);
-                setCategory(entry.name);
-                setMoreAnchor(null);
-              }}>
-                {entry.name} ({count(entry.name)})
-              </MenuItem>
-            ))}
-          </Menu>
+          {availableCategories.map((entry) => <Button key={entry.name} size="small" variant={category === entry.name ? "contained" : "outlined"} onClick={() => setCategory(entry.name)} aria-pressed={category === entry.name} sx={{ borderRadius: 8, px: 2 }}>{entry.name} ({count(entry.name)})</Button>)}
         </Box>
         <Box role="region" aria-label="Report list" tabIndex={0} sx={{ flex: "1 1 0", minHeight: 0, bgcolor: "#ffffff", overflowY: "scroll", overflowX: "hidden", overscrollBehaviorY: "contain", scrollbarGutter: "stable" }}>
         {storageWarning && <Alert severity="info" sx={{ mb: 2 }}>Favorites are available for this visit, but browser storage is unavailable.</Alert>}
         {loading ? <Box role="progressbar" aria-label="Loading reports" sx={{ py: 6, display: "flex", justifyContent: "center" }}><DottedLoader /></Box> : error ? <Alert severity="error">{error}</Alert> : (
           <>
-            {category === "All" && tab === "all" && !query ? categories.map((entry) => {
+            {category === "All" && tab === "all" && !query ? <>
+            {categories.map((entry) => {
               const rows = reports.filter((report) => report.category === entry.name);
               return <Accordion key={entry.name} disableGutters elevation={0} sx={{ mb: 1, boxShadow: "none", border: 1, borderColor: "divider", borderRadius: "8px !important", overflow: "hidden", "&:before": { display: "none" } }}>
                 <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} id={`category-${categories.indexOf(entry)}`} aria-controls={`category-content-${categories.indexOf(entry)}`} sx={{ bgcolor: "#edf3f9", "&&": { minHeight: 44 }, "& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded": { my: 0.75 } }}>
@@ -187,7 +169,9 @@ export default function ReportsPage() {
                 </AccordionSummary>
                 <AccordionDetails id={`category-content-${categories.indexOf(entry)}`} sx={{ px: { xs: 0.5, sm: 1 }, py: 0 }}>{rows.length ? reportList(rows) : <Typography color="text.secondary" sx={{ p: 2 }}>No reports available in this category.</Typography>}</AccordionDetails>
               </Accordion>;
-            }) : <Box sx={{ border: 1, borderColor: "divider", borderRadius: "10px", overflow: "hidden" }}>
+            })}
+            {ungroupedReports.length > 0 && <Box sx={{ border: 1, borderColor: "divider", borderRadius: "10px", overflow: "hidden" }}>{reportList(ungroupedReports)}</Box>}
+            </> : <Box sx={{ border: 1, borderColor: "divider", borderRadius: "10px", overflow: "hidden" }}>
               {tab === "favorites" && visible.length > 0 && <Box sx={{ px: 2, py: 1.5, bgcolor: "action.hover", borderBottom: 1, borderColor: "divider" }}><Typography fontWeight={600}>Favorite reports <Chip size="small" label={visible.length} sx={{ ml: 1 }} /></Typography></Box>}
               {visible.length ? reportList(visible, tab === "favorites" || category === "All") : <Box sx={{ py: 6, px: 2, textAlign: "center" }}>
                 <Typography fontWeight={600}>{query ? "No matching reports" : tab === "favorites" ? "No favorite reports yet" : "No reports available in this category"}</Typography>

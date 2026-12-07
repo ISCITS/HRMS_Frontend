@@ -3,7 +3,7 @@
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
-import { Box, Button, MenuItem, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Box, Button, MenuItem, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
@@ -172,8 +172,7 @@ export default function Form12ReportPage() {
 
   return (
     <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
+      <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }}>
         <PageNotices
           strControlId="reports.form12.notices"
           lstNotices={[
@@ -184,13 +183,12 @@ export default function Form12ReportPage() {
               : null,
           ]}
         />
-        <Box sx={{ flex: 1 }} />
         {blnCanConfig && blnCanView ? (
-          <Button size="small" startIcon={<SettingsRoundedIcon />} onClick={() => setBlnConfigOpen(true)} controlId="reports.form12.config.button">
+          <Button size="small" sx={{ ml: "auto" }} startIcon={<SettingsRoundedIcon />} onClick={() => setBlnConfigOpen(true)} controlId="reports.form12.config.button">
             Configuration
           </Button>
         ) : null}
-      </Stack>
+      </ReportBreadcrumbs>
 
       {strSubtitle ? <Typography sx={{ color: "text.secondary", mt: -0.5 }}>{strSubtitle}</Typography> : null}
 

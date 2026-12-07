@@ -3,7 +3,7 @@
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Button, MenuItem, Stack, TextField } from "@mui/material";
+import { Autocomplete, Box, Button, MenuItem, TextField } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import type { CommonTableColumn } from "@/Common/components/CommonTable";
@@ -311,10 +311,9 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
 
   return (
     <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
+      <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }}>
         <PageNotices strControlId={`reports.${objProps.strCsvFileName}.notices`} lstNotices={lstPageNotices} />
-      </Stack>
+      </ReportBreadcrumbs>
 
       <Box className={styles.controlsCard} sx={objProps.blnUseMasterStyle || blnCompactLayout ? { p: "12px !important", borderRadius: "10px !important", boxShadow: "none" } : undefined}>
         <Box

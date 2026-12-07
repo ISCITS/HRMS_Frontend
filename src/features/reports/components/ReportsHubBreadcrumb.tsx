@@ -1,9 +1,11 @@
 "use client";
 
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
-import { Breadcrumbs, Typography, type BreadcrumbsProps } from "@mui/material";
+import { Box, Breadcrumbs, Button, Typography, type BreadcrumbsProps } from "@mui/material";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import { catalog } from "../reportCatalog";
 
 function ReportsHubBreadcrumb() {
@@ -23,17 +25,26 @@ function ReportsHubBreadcrumb() {
   );
 }
 
-export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs-master", sx, reportHref }: Pick<BreadcrumbsProps, "className" | "sx"> & { reportHref?: string }) {
+export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs-master", sx, reportHref, children, beforeBack }: Pick<BreadcrumbsProps, "className" | "sx"> & { reportHref?: string; children?: ReactNode; beforeBack?: ReactNode }) {
   const pathname = usePathname().replace(/\/$/, "");
   const report = catalog.find((entry) => entry.href === (reportHref ?? pathname));
 
-  if (!report) return null;
+  if (!report) return <>{children}{beforeBack}</>;
 
   return (
-    <Breadcrumbs className={className} aria-label="breadcrumb" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} sx={sx}>
-      <ReportsHubBreadcrumb />
-      <Typography className="app-breadcrumb-label">{report.category}</Typography>
-      <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{report.title}</Typography>
-    </Breadcrumbs>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", minWidth: 0 }}>
+      <Breadcrumbs className={className} aria-label="breadcrumb" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} sx={sx}>
+        <ReportsHubBreadcrumb />
+        <Typography className="app-breadcrumb-label">{report.category}</Typography>
+        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{report.title}</Typography>
+      </Breadcrumbs>
+      {children}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, ml: "auto" }}>
+        {beforeBack}
+        <Button component={Link} href="/reports" variant="outlined" size="small" startIcon={<ArrowBackRoundedIcon />} sx={{ flexShrink: 0 }}>
+          Back
+        </Button>
+      </Box>
+    </Box>
   );
 }

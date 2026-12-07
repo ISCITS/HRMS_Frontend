@@ -14,8 +14,7 @@ import {
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import PageNotices from "@/Common/components/PageNotices";
-import type { EmployeeListRecord } from "@/features/employee/types";
-import { ctcFormatLabel, ctcReportService, type CtcDocument, type CtcLayout, type CtcPeriod } from "@/features/reports/services/ctcReportService";
+import { ctcFormatLabel, ctcReportService, type CtcDocument, type CtcEmployeeOption, type CtcLayout, type CtcPeriod } from "@/features/reports/services/ctcReportService";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import screen from "@/components/master/MasterScreen.module.css";
@@ -24,7 +23,7 @@ import ReportViewerFramework from "./ReportViewerFramework";
 import { useCtcDocumentPages } from "./CtcDocumentPages";
 import styles from "./CtcFormatReportPage.module.css";
 
-type Statement = { request: number; document: CtcDocument; employee: EmployeeListRecord; month: string; zeroStatutory: boolean };
+type Statement = { request: number; document: CtcDocument; employee: CtcEmployeeOption; month: string; zeroStatutory: boolean };
 
 function currentMonth() {
   const today = new Date();
@@ -52,9 +51,9 @@ function CtcReport({ canView, canPrint, canPdf, canExcel }: {
   canPdf: boolean;
   canExcel: boolean;
 }) {
-  const [employees, setEmployees] = useState<EmployeeListRecord[]>([]);
+  const [employees, setEmployees] = useState<CtcEmployeeOption[]>([]);
   const [type, setType] = useState("All");
-  const [selected, setSelected] = useState<EmployeeListRecord | null>(null);
+  const [selected, setSelected] = useState<CtcEmployeeOption | null>(null);
   const [month, setMonth] = useState(currentMonth);
   const [zeroStatutory, setZeroStatutory] = useState(false);
   const [statement, setStatement] = useState<Statement | null>(null);

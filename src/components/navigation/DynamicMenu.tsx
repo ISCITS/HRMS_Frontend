@@ -376,8 +376,10 @@ function isDirectReportsMenu(objItem: MenuItem): boolean {
   const strModuleName = objItem.strModuleName.trim().toLowerCase();
   return (
     strRoute === "/reports" ||
+    strModuleCode === "reports_hub" ||
     strModuleCode === "reports" ||
     strModuleCode === "report" ||
+    strModuleName === "reports hub" ||
     strModuleName === "reports" ||
     strModuleName === "report"
   );
@@ -968,38 +970,27 @@ function groupHrEmployeeServicesMenus(lstItems: MenuItem[]): MenuItem[] {
   ];
 }
 
-// Reports module order: Salary Register first, then Payslips, then everything else in its
-// existing order.
-function getReportsMenuPriority(objItem: MenuItem): number {
-  const strRoute = resolveMenuRoute(objItem)?.toLowerCase() ?? "";
-  if (strRoute === "/reports/salary-register") return 0;
-  if (strRoute === "/reports/payslips" || strRoute === "/reports/payslip") return 1;
-  return 2;
-}
-
-function orderReportsMenu(lstItems: MenuItem[]): MenuItem[] {
-  return lstItems.map((objItem) => {
-    const lstChildren = orderReportsMenu(objItem.lstChildren);
-    const lstOrderedChildren = isDirectReportsMenu(objItem)
-      ? lstChildren
-          .map((objChild, intIndex) => ({ objChild, intIndex }))
-          .sort((dicA, dicB) => getReportsMenuPriority(dicA.objChild) - getReportsMenuPriority(dicB.objChild) || dicA.intIndex - dicB.intIndex)
-          .map((dicEntry) => dicEntry.objChild)
-      : lstChildren;
-    return { ...objItem, lstChildren: lstOrderedChildren };
-  });
+function linkReportsHubMenu(lstItems: MenuItem[]): MenuItem[] {
+  return lstItems.map((objItem) =>
+    isDirectReportsMenu(objItem)
+      ? {
+          ...objItem,
+          strRoute: "/reports",
+          strIconName: findMenuIconSourceItem(objItem).strIconName,
+          lstChildren: [],
+        }
+      : { ...objItem, lstChildren: linkReportsHubMenu(objItem.lstChildren) },
+  );
 }
 
 function prepareMenuItems(lstItems: MenuItem[], blnEssOnly: boolean, canViewCtc: boolean): MenuItem[] {
   const lstPreparedItems = promoteEssWorkOnHolidayMenu(
-    orderReportsMenu(
-      collapseDuplicateMenuBranches(
-        appendGeneratedReportsMenu(
-          appendGeneratedPayslipMenu(
-            appendGeneratedEssLoansAdvancesMenu(
-              removeReportsFromPayrollBranches(
-                promoteDashboardMenu(removeRetiredMenus(lstItems)),
-              ),
+    collapseDuplicateMenuBranches(
+      appendGeneratedReportsMenu(
+        appendGeneratedPayslipMenu(
+          appendGeneratedEssLoansAdvancesMenu(
+            removeReportsFromPayrollBranches(
+              promoteDashboardMenu(removeRetiredMenus(lstItems)),
             ),
           ),
         ),
@@ -1007,7 +998,7 @@ function prepareMenuItems(lstItems: MenuItem[], blnEssOnly: boolean, canViewCtc:
     ),
   );
   const items = filterCtcReportMenu(lstPreparedItems, canViewCtc);
-  return blnEssOnly ? buildEssOnlyMenu(items) : groupHrEmployeeServicesMenus(items);
+  return blnEssOnly ? buildEssOnlyMenu(items) : linkReportsHubMenu(groupHrEmployeeServicesMenus(items));
 }
 
 function filterCtcReportMenu(items: MenuItem[], canViewCtc: boolean): MenuItem[] {
@@ -1279,6 +1270,13 @@ export default function DynamicMenu({
 
     if (objItem.blnIsHome || strRoute === "/dashboard" || strModuleCode === "dashboard") {
       return tCommon("dashboard", strModuleName || "Dashboard");
+    }
+
+    if (strRoute === "/reports") {
+      const strNormalizedName = strModuleName.toLowerCase();
+      return !strModuleName || strNormalizedName === "reports" || strNormalizedName === "report"
+        ? "Reports Hub"
+        : strModuleName;
     }
 
     // "Attendance Policies" screen is now Shifts; the menu master still carries the old name.

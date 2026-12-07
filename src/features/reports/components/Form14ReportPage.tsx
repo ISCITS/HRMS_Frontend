@@ -238,8 +238,7 @@ export default function Form14ReportPage() {
 
   return (
     <Box className={styles.page}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-        <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }} />
+      <ReportBreadcrumbs className="app-breadcrumbs" sx={{ ml: "3px" }}>
         <PageNotices
           strControlId="reports.form14.notices"
           lstNotices={[
@@ -250,13 +249,12 @@ export default function Form14ReportPage() {
               : null,
           ]}
         />
-        <Box sx={{ flex: 1 }} />
         {blnCanConfig && blnCanView ? (
-          <Button size="small" startIcon={<SettingsRoundedIcon />} onClick={() => setBlnConfigOpen(true)} controlId="reports.form14.config.button">
+          <Button size="small" sx={{ ml: "auto" }} startIcon={<SettingsRoundedIcon />} onClick={() => setBlnConfigOpen(true)} controlId="reports.form14.config.button">
             Configuration
           </Button>
         ) : null}
-      </Stack>
+      </ReportBreadcrumbs>
 
       {strSubtitle ? <Typography sx={{ color: "text.secondary", mt: -0.5 }}>{strSubtitle}</Typography> : null}
 

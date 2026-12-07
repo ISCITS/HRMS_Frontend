@@ -222,10 +222,18 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
 export default function ReportViewerFramework(props: Props) {
   return <div className={`${screen.page} ${styles.workspace}`}>
     <header className={styles.header}>
-      <ReportBreadcrumbs className="app-breadcrumbs" reportHref={props.reportHref} />
-      {props.notices}
-      {props.showRequiredFields !== false && <Typography variant="caption" color="text.secondary" className={styles.required}>Required fields are marked <Typography component="span" color="error" fontWeight={700}>*</Typography></Typography>}
-      {props.headerActions && <div className={styles.headerActions}>{props.headerActions}</div>}
+      <ReportBreadcrumbs
+        className="app-breadcrumbs"
+        reportHref={props.reportHref}
+        beforeBack={props.showRequiredFields !== false && (
+          <Typography variant="caption" color="text.secondary">
+            Required fields are marked <Typography component="span" color="error" fontWeight={700}>*</Typography>
+          </Typography>
+        )}
+      >
+        {props.notices}
+        {props.headerActions && <div className={styles.headerActions}>{props.headerActions}</div>}
+      </ReportBreadcrumbs>
     </header>
     {props.parameters}
     {props.mode === "formatted" ? <FormattedViewer {...props} /> : <>
