@@ -27,8 +27,8 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 const categories = [
   { name: "Payroll", icon: "payments" },
   { name: "Statutory", icon: "account_balance" },
-  { name: "Leave", icon: "event_available" },
   { name: "Compensation", icon: "currency_rupee" },
+  { name: "Leave", icon: "event_available" },
   { name: "Attendance", icon: "schedule" },
 ];
 
