@@ -39,14 +39,16 @@ export default function CtcFormatReportPage() {
   return <CtcReport
     key={String(ready)}
     canView={ready}
+    viewScope={access.getAccessScope("REPORT_CTC_FORMAT", "view")}
     canPrint={ready && hasCtcAction(access.objRights, "print")}
     canPdf={canExport && hasCtcAction(access.objRights, "pdf")}
     canExcel={canExport && hasCtcAction(access.objRights, "excel")}
   />;
 }
 
-function CtcReport({ canView, canPrint, canPdf, canExcel }: {
+function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
   canView: boolean;
+  viewScope: string | null;
   canPrint: boolean;
   canPdf: boolean;
   canExcel: boolean;
@@ -79,6 +81,11 @@ function CtcReport({ canView, canPrint, canPdf, canExcel }: {
 
   const eligible = employees.filter(row => type === "All" || (row.blnIsWorker ? "Worker" : "Non-Worker") === type);
   const binding = !canView || loading;
+  const noEmployeesMessage = viewScope === "self"
+    ? "CTC View is set to Self. No eligible employee record is linked to your login in the selected company. For company-wide CTC access, an administrator can set CTC Statement View to All."
+    : viewScope === "team"
+      ? "CTC View is set to Team. No eligible employees were found in your reporting team for the selected company."
+      : "No eligible employees were found in the selected company.";
   const busy = generating || !!downloading;
   // The statement opens in the format set in Settings > Payroll > CTC Format (our format or Format 1,
   // monthly or annual); downloads use the format the preview was generated in.
@@ -149,7 +156,7 @@ function CtcReport({ canView, canPrint, canPdf, canExcel }: {
         strControlId="reports.ctc-statement.notices"
         lstNotices={[
           !error && !binding && employees.length === 0
-            ? { strKey: "no-employees", strSeverity: "info", objMessage: "No employees are available in the Employee Name list. This usually means your CTC Statement View access scope is set to \"Self\" or \"Team\" but your login isn't linked to an employee record - ask an administrator to either link your account to an employee or grant a broader (Team/All) CTC access scope." }
+            ? { strKey: "no-employees", strSeverity: "info", objMessage: noEmployeesMessage }
             : null,
           !error && !binding && employees.length > 0 && eligible.length === 0
             ? { strKey: "no-type-employees", strSeverity: "info", objMessage: `No ${type} employees found. Try a different Worker / Non-Worker filter.` }
