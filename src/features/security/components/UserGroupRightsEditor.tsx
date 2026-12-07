@@ -64,6 +64,19 @@ function normalizeRightsMenuName(objNode: SecurityMenuNode): string {
   return strMenuName;
 }
 
+// Menus whose per-action data scope the server enforces (Self = own record, Team = reportees, All = whole company).
+// Only these show the Data Access column; for other menus the scope is not used, so it stays hidden.
+const SET_SCOPED_MENU_ROUTES = new Set(["/reports/ctc-format"]);
+const LST_DATA_SCOPES = [
+  { strValue: "self", strLabel: "Self" },
+  { strValue: "team", strLabel: "Team" },
+  { strValue: "all", strLabel: "All" },
+];
+
+function isScopedMenu(objNode: SecurityMenuNode): boolean {
+  return SET_SCOPED_MENU_ROUTES.has((objNode.strRoutePath ?? "").trim().toLowerCase().replace(/\/+$/, ""));
+}
+
 function collectMenuIDs(lstMenuNodes: SecurityMenuNode[]): number[] {
   return lstMenuNodes.flatMap((objNode) => [objNode.intMenuID, ...collectMenuIDs(objNode.lstChildren)]);
 }
@@ -302,6 +315,8 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
   const lstFilteredNodes = useMemo(() => filterNodes(lstModuleFilteredNodes, strSearch), [lstModuleFilteredNodes, strSearch]);
   const objSelectedNode = findNode(lstNodes, intSelectedMenuID) ?? findFirstSelectableNode(lstFilteredNodes);
   const lstBreadcrumb = findBreadcrumb(lstNodes, objSelectedNode?.intMenuID ?? null);
+  const blnShowScope = objSelectedNode ? isScopedMenu(objSelectedNode) : false;
+  const strGridColumns = blnShowScope ? "minmax(0, 1fr) 74px 110px" : "minmax(0, 1fr) 74px";
   const dicLabels = {
     searchPlaceholder: t("rights_search_placeholder", "Search menus or actions"),
     allModules: t("rights_all_modules", "All modules"),
@@ -316,6 +331,7 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
     hierarchyTitle: t("rights_hierarchy_title", "Menu hierarchy"),
     permissions: t("rights_permissions", "Permissions"),
     allow: t("rights_allow", "Allow"),
+    dataAccess: t("rights_data_access", "Data Access"),
     visible: t("rights_visible", "Visible"),
     emptyActions: t("rights_empty_actions", "No actions configured for this menu."),
     saveNote: t("rights_save_note", "Changes affect this user group after saving"),
@@ -342,6 +358,14 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
       ...objAction,
       blnIsAllowed,
       strAccessScope: blnIsAllowed && normalizeAccessScope(objAction.strAccessScope) === "none" ? "self" : blnIsAllowed ? normalizeAccessScope(objAction.strAccessScope) : "none",
+    })));
+  }
+
+  function fnChangeScope(intMenuID: number, intActionID: number, strScope: string) {
+    onChange(updateActionState(lstNodes, intMenuID, intActionID, (objAction) => ({
+      ...objAction,
+      blnIsAllowed: true,
+      strAccessScope: normalizeAccessScope(strScope),
     })));
   }
 
@@ -427,16 +451,33 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
               </Box>
               <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 1.25 }}>
                 <Box sx={{ border: "1px solid #dbe7f0", borderRadius: "6px", overflow: "hidden" }}>
-                  <Box sx={{ position: "sticky", top: 0, zIndex: 1, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 74px", bgcolor: "#f1f5f9", borderBottom: "1px solid #dbe7f0" }}>
+                  <Box sx={{ position: "sticky", top: 0, zIndex: 1, display: "grid", gridTemplateColumns: strGridColumns, bgcolor: "#f1f5f9", borderBottom: "1px solid #dbe7f0" }}>
                     <Typography sx={{ px: 1.25, py: 0.85, color: "#334155", fontSize: 12, fontWeight: 900 }}>{dicLabels.permissions}</Typography>
                     <Typography sx={{ px: 1.25, py: 0.85, color: "#334155", fontSize: 12, fontWeight: 900, textAlign: "center", borderLeft: "1px solid #dbe7f0" }}>{dicLabels.allow}</Typography>
+                    {blnShowScope ? <Typography sx={{ px: 1.25, py: 0.85, color: "#334155", fontSize: 12, fontWeight: 900, textAlign: "center", borderLeft: "1px solid #dbe7f0" }}>{dicLabels.dataAccess}</Typography> : null}
                   </Box>
                   {objSelectedNode.lstActions.length > 0 ? objSelectedNode.lstActions.map((objAction) => (
-                    <Box key={objAction.intActionID} sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 74px", borderTop: "1px solid #edf2f7", minHeight: 34, alignItems: "center" }}>
+                    <Box key={objAction.intActionID} sx={{ display: "grid", gridTemplateColumns: strGridColumns, borderTop: "1px solid #edf2f7", minHeight: 34, alignItems: "center" }}>
                       <Typography sx={{ px: 1.25, color: "#334155", fontSize: 12, fontWeight: 650 }}>{objAction.strActionName}</Typography>
                       <Box sx={{ display: "flex", justifyContent: "center", borderLeft: "1px solid #edf2f7" }}>
                       <Checkbox checked={objAction.blnIsAllowed} disabled={blnReadOnly} onChange={(objEvent) => fnToggleAllowed(objSelectedNode.intMenuID, objAction.intActionID, objEvent.target.checked)} inputProps={{ "data-control-id": `security.user-group.dialog.rights.menu.${objSelectedNode.intMenuID}.action.${objAction.intActionID}.checkbox` } as InputHTMLAttributes<HTMLInputElement>} sx={{ p: 0.25, color: "#b6c3d1", "&.Mui-checked": { color: "var(--app-primary-color)" } }} />
                       </Box>
+                      {blnShowScope ? (
+                        <Box sx={{ px: 0.75, borderLeft: "1px solid #edf2f7" }}>
+                          <TextField
+                            select
+                            size="small"
+                            fullWidth
+                            value={objAction.blnIsAllowed ? (["self", "team", "all"].includes(normalizeAccessScope(objAction.strAccessScope)) ? normalizeAccessScope(objAction.strAccessScope) : "self") : ""}
+                            disabled={blnReadOnly || !objAction.blnIsAllowed}
+                            onChange={(objEvent) => fnChangeScope(objSelectedNode.intMenuID, objAction.intActionID, objEvent.target.value)}
+                            inputProps={{ "data-control-id": `security.user-group.dialog.rights.menu.${objSelectedNode.intMenuID}.action.${objAction.intActionID}.scope.select` }}
+                            sx={{ "& .MuiInputBase-input": { py: 0.4, fontSize: 12 } }}
+                          >
+                            {LST_DATA_SCOPES.map((objScope) => <MenuItem key={objScope.strValue} value={objScope.strValue} sx={{ fontSize: 12 }}>{objScope.strLabel}</MenuItem>)}
+                          </TextField>
+                        </Box>
+                      ) : null}
                     </Box>
                   )) : (
                     <Stack spacing={0.75} alignItems="center" sx={{ px: 2, py: 4 }}>
