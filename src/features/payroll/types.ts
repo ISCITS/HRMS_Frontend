@@ -1384,6 +1384,8 @@ export type PayrollResultRecord = {
   strBankName?: string | null;
   strBankCode?: string | null;
   strBankAccountMasked?: string | null;
+  /** Full account number - only sent for the Bank Transfer File to users with the "view_full_account" right. */
+  strBankAccountNumber?: string | null;
   strIfscCode?: string | null;
   strAccountHolderName?: string | null;
   strStatus: string;

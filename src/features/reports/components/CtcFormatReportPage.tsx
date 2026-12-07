@@ -25,6 +25,16 @@ import styles from "./CtcFormatReportPage.module.css";
 
 type Statement = { request: number; document: CtcDocument; employee: CtcEmployeeOption; month: string; zeroStatutory: boolean };
 
+/** Every word typed must appear somewhere in "code name" (any case), so "ram 102" finds "EMP102 - Ram Kumar". */
+function filterEmployees(options: CtcEmployeeOption[], { inputValue }: { inputValue: string }) {
+  const words = inputValue.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return options;
+  return options.filter(row => {
+    const text = `${row.strEmployeeCode ?? ""} ${row.strFullName ?? ""}`.toLowerCase();
+    return words.every(word => text.includes(word));
+  });
+}
+
 function currentMonth() {
   const today = new Date();
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
@@ -64,6 +74,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
   const [error, setError] = useState<{ source: "options" | "generate" | "empty" | "export"; message: string } | null>(null);
   const [reload, setReload] = useState(0);
+  const [showRequired, setShowRequired] = useState(false);
   // Format / period picked on this screen; until then the statement opens as Settings > Payroll > CTC Format says.
   const [view, setView] = useState<{ layout?: CtcLayout; period?: CtcPeriod }>({});
   const generation = useRef(0);
@@ -90,7 +101,9 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
   // The statement opens in the format set in Settings > Payroll > CTC Format (our format or Format 1,
   // monthly or annual); downloads use the format the preview was generated in.
   async function generate(next: { layout?: CtcLayout; period?: CtcPeriod } = view) {
-    if (!canView || !selected || !month || busy) return;
+    if (!canView || busy) return;
+    // Search stays clickable; a missing employee / month is flagged on the field instead of a dead button.
+    if (!selected || !month) { setShowRequired(true); return; }
     const request = ++generation.current;
     setGenerating(true); setError(null); setStatement(null); setView(next);
     try {
@@ -171,20 +184,23 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
                 {["All", "Worker", "Non-Worker"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
             </TextField>
             <Box className={styles.employeeField}>
-              <Autocomplete options={eligible} value={selected} disabled={busy || binding}
+              <Autocomplete options={eligible} value={selected} disabled={busy || !canView}
+                size="small" fullWidth openOnFocus autoHighlight
+                loading={loading} loadingText="Loading employees..."
+                filterOptions={filterEmployees}
                 isOptionEqualToValue={(a, b) => a.strRecordUUID === b.strRecordUUID}
                 getOptionLabel={row => `${row.strEmployeeCode} - ${row.strFullName}`}
-                onChange={(_, value) => { setSelected(value); setStatement(null); setError(null); }}
+                onChange={(_, value) => { setSelected(value); setStatement(null); setError(null); if (value) setShowRequired(false); }}
                 noOptionsText={employees.length === 0 ? "No employees available for your access scope." : "No matching employees."}
-                renderInput={params => <TextField {...params} className="app-mui-text-field" size="small" label="Employee Name" required placeholder={binding ? "Loading employees..." : "Search employee..."} data-testid="ctc.filter.employee"
+                renderInput={params => <TextField {...params} className="app-mui-text-field" size="small" InputLabelProps={{ shrink: true }} label="Employee Name" required error={showRequired && !selected} helperText={showRequired && !selected ? "Select an employee" : undefined} placeholder={binding ? "Loading employees..." : "Search employee..."} data-testid="ctc.filter.employee"
                   InputProps={{ ...params.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{params.InputProps.startAdornment}</>) }} />} />
             </Box>
             <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setStatement(null); setError(null); }} data-testid="ctc.filter.zeroStatutory">
                 {["Hide", "Show"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
             </TextField>
             <Box className={screen.searchActions}>
-              <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={!selected || !month || binding || busy} data-testid="ctc.generate">Search</Button>
-              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setMonth(currentMonth()); setType("All"); setSelected(null); setZeroStatutory(false); setStatement(null); setView({}); setError(null); }}>Clear</Button>
+              <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={binding || busy} data-testid="ctc.generate">Search</Button>
+              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setShowRequired(false); setMonth(currentMonth()); setType("All"); setSelected(null); setZeroStatutory(false); setStatement(null); setView({}); setError(null); }}>Clear</Button>
             </Box>
           </Box>
         </Box>

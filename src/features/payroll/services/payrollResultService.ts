@@ -53,10 +53,15 @@ export const payrollResultService = {
     blnExcludeCalculationDetails?: boolean;
     /** Salary payment hold: "not_held" leaves held employees out (registers, bank file), "held" keeps only them. */
     strPaymentHold?: PaymentHoldFilter;
+    /** Bank Transfer File: also return the full account number (needs the "view_full_account" right). */
+    blnFullBankAccount?: boolean;
   }): Promise<PayrollResultListRecord[]> {
     const objParams = new URLSearchParams();
     if (objFilters?.strPaymentHold && objFilters.strPaymentHold !== "all") {
       objParams.set("strPaymentHold", objFilters.strPaymentHold);
+    }
+    if (objFilters?.blnFullBankAccount) {
+      objParams.set("blnFullBankAccount", "true");
     }
     if (objFilters?.blnExcludeCalculationDetails) {
       objParams.set("blnExcludeCalculationDetails", "true");

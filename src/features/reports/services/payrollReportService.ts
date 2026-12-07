@@ -28,13 +28,14 @@ export const payrollReportService = {
 
   async getBankFileRows(
     objFilters?: PayrollReportFilters,
+    blnFullBankAccount = false,
   ): Promise<PayrollResultListRecord[]> {
     const strPickedStatus = objFilters?.strStatus && objFilters.strStatus !== "All" ? objFilters.strStatus : "";
     const objApiFilters = objFilters?.strStatus === "Approved"
       ? { ...objFilters, strStatus: "All" }
       : objFilters;
     // Held salary payments are never paid through the bank file (until released).
-    const lstRows = await payrollResultService.getPayrollResults({ ...objApiFilters, blnExcludeCalculationDetails: true, strPaymentHold: "not_held" });
+    const lstRows = await payrollResultService.getPayrollResults({ ...objApiFilters, blnExcludeCalculationDetails: true, strPaymentHold: "not_held", blnFullBankAccount });
     // A picked status keeps only that status (the API call above widens "Approved" to fetch everything).
     return lstRows.filter((dicRow) => setBankFileEligibleStatuses.has(dicRow.strStatus)
       && (!strPickedStatus || dicRow.strStatus === strPickedStatus));
