@@ -6,9 +6,11 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, MenuItem, TextField } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
+import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import { exportRegisterViewExcel, registerCellValue } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
@@ -48,10 +50,9 @@ type MoreFiltersForm = Pick<SearchForm, "strSearchRun" | "strDepartment" | "strL
 const dicEmptyMoreFilters: MoreFiltersForm = { strSearchRun: "", strDepartment: "", strLocation: "", strAllocationEntity: "" };
 const lstReportTypes: Array<{ strCode: StatutoryReportCode; strLabel: string; strFile: string }> = [
   { strCode: "ALL", strLabel: "Statutory Summary Report", strFile: "statutory-summary" },
-  { strCode: "PF", strLabel: "PF Report / PF ECR Report", strFile: "pf-ecr-report" },
-  { strCode: "ESI", strLabel: "ESI Report / ESI Contribution Report", strFile: "esi-contribution-report" },
-  { strCode: "PT", strLabel: "Professional Tax Report", strFile: "professional-tax-report" },
-  { strCode: "LWF", strLabel: "Labour Welfare Fund Report", strFile: "labour-welfare-fund-report" },
+  { strCode: "PF", strLabel: "PF Report", strFile: "pf-report" },
+  { strCode: "ESI", strLabel: "ESI Report", strFile: "esi-report" },
+  // Professional Tax and Labour Welfare Fund reports come back once their configuration is in place.
 ];
 
 type StatutorySummaryRow = {
@@ -88,10 +89,6 @@ function formatCurrency(decValue: number) {
 
 function formatPercent(decValue: number | null) {
   return decValue === null || decValue === undefined ? "-" : `${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 4 }).format(decValue)}%`;
-}
-
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
 }
 
 function getReportMeta(strCode: StatutoryReportCode) {
@@ -151,93 +148,6 @@ function buildSummaryRows(lstRows: StatutoryReportRow[]): StatutorySummaryRow[] 
   return Array.from(mapRows.values());
 }
 
-function downloadCsv(strFileName: string, lstRows: StatutoryReportRow[]) {
-  const lstHeaders = ["Payroll Period", "Employee Code", "Employee Name", "Statutory", "Basis", "Employee Rate", "Employer Rate", "Employee Amount", "Employer Amount", "Total", "Ceiling", "Mode", "Status", "Remarks"];
-  const lstLines = [
-    lstHeaders.join(","),
-    ...lstRows.map((dicRow) => [
-      dicRow.dtPayrollMonth ?? "",
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      dicRow.strStatutoryName,
-      dicRow.decBasisAmount,
-      dicRow.decEmployeeRatePercent ?? "",
-      dicRow.decEmployerRatePercent ?? "",
-      dicRow.decEmployeeAmount,
-      dicRow.decEmployerAmount,
-      dicRow.decTotalAmount,
-      dicRow.decCeilingAmount ?? "",
-      dicRow.strCalculationMode ?? "",
-      dicRow.strStatus,
-      dicRow.strRemarks ?? "",
-    ].map(toCsvValue).join(",")),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
-}
-
-const lstSummaryExportHeaders = ["Payroll Period", "Employee Code", "Employee Name", "PF Employee", "PF Employer", "ESI Employee", "ESI Employer", "PT", "LWF", "Gratuity Employer", "Total Employee", "Total Employer", "Grand Total", "Status"];
-
-function summaryExportValues(dicRow: StatutorySummaryRow, fnAmount: (decValue: number) => string | number) {
-  return [
-    dicRow.strEmployeeCode, dicRow.strEmployeeName,
-    fnAmount(dicRow.decPfEmployee), fnAmount(dicRow.decPfEmployer), fnAmount(dicRow.decEsiEmployee), fnAmount(dicRow.decEsiEmployer),
-    fnAmount(dicRow.decPtEmployee), fnAmount(dicRow.decLwfEmployee), fnAmount(dicRow.decGratuityEmployer),
-    fnAmount(dicRow.decTotalEmployee), fnAmount(dicRow.decTotalEmployer), fnAmount(dicRow.decGrandTotal), dicRow.strStatus,
-  ];
-}
-
-/** Summary report export: one row per employee with the same columns as the summary table. */
-function downloadSummaryCsv(strFileName: string, lstRows: StatutorySummaryRow[]) {
-  const lstLines = [
-    lstSummaryExportHeaders.join(","),
-    ...lstRows.map((dicRow) => [dicRow.dtPayrollMonth ?? "", ...summaryExportValues(dicRow, (decValue) => decValue)].map(toCsvValue).join(",")),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
-}
-
-function exportSummaryPdf(strTitle: string, lstRows: StatutorySummaryRow[]) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const strRows = lstRows.map((dicRow) => `<tr>${[formatMonth(dicRow.dtPayrollMonth), ...summaryExportValues(dicRow, formatCurrency)].map((objValue) => `<td>${objValue}</td>`).join("")}</tr>`).join("");
-  const strHeaders = lstSummaryExportHeaders.map((strHeader) => `<th>${strHeader}</th>`).join("");
-  objWindow.document.write(`<html><head><title>${strTitle}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 16px;font-size:22px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${strTitle}</h1><table><thead><tr>${strHeaders}</tr></thead><tbody>${strRows}</tbody></table></body></html>`);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
-}
-
-function exportPdf(strTitle: string, lstRows: StatutoryReportRow[]) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const strRows = lstRows.map((dicRow) => `
-    <tr>
-      <td>${formatMonth(dicRow.dtPayrollMonth)}</td><td>${dicRow.strEmployeeCode}</td><td>${dicRow.strEmployeeName}</td>
-      <td>${dicRow.strStatutoryName}</td><td>${formatCurrency(dicRow.decBasisAmount)}</td><td>${formatPercent(dicRow.decEmployeeRatePercent)}</td>
-      <td>${formatPercent(dicRow.decEmployerRatePercent)}</td><td>${formatCurrency(dicRow.decEmployeeAmount)}</td>
-      <td>${formatCurrency(dicRow.decEmployerAmount)}</td><td>${formatCurrency(dicRow.decTotalAmount)}</td><td>${dicRow.strStatus}</td>
-    </tr>`).join("");
-  objWindow.document.write(`<html><head><title>${strTitle}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 16px;font-size:22px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${strTitle}</h1><table><thead><tr><th>Payroll Period</th><th>Employee Code</th><th>Employee Name</th><th>Statutory</th><th>Basis</th><th>Employee Rate</th><th>Employer Rate</th><th>Employee Amount</th><th>Employer Amount</th><th>Total</th><th>Status</th></tr></thead><tbody>${strRows}</tbody></table></body></html>`);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
-}
-
 export default function StatutoryReportPage() {
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(["REPORTS", "STATUTORY_REPORT", "REPORT_STATUTORY", "PAYROLL_RESULTS", "PAYROLL_RESULT"]);
   const [lstRows, setLstRows] = useState<StatutoryReportRow[]>([]);
@@ -250,9 +160,15 @@ export default function StatutoryReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
+  // Payroll Month opens on the latest payroll month that has results.
+  const dicDefaultSearch = useMemo<SearchForm>(() => ({ ...dicEmptySearch, strPayrollMonth: strLatestPayrollMonth }), [strLatestPayrollMonth]);
+  useEffect(() => {
+    if (!strLatestPayrollMonth) return;
+    setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
+  }, [strLatestPayrollMonth]);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
@@ -308,7 +224,8 @@ export default function StatutoryReportPage() {
   }
 
   function clearFilters() {
-    setDicSearchDraft(dicEmptySearch);
+    // Back to the opening state: latest payroll month picked, nothing loaded until Search.
+    setDicSearchDraft(dicDefaultSearch);
     setDicSearchApplied(dicEmptySearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
@@ -341,15 +258,11 @@ export default function StatutoryReportPage() {
         decEmployerAmountSortValue: Number(dicRow.decEmployerAmount ?? 0),
         decTotalAmount: formatCurrency(dicRow.decTotalAmount),
         decTotalAmountSortValue: Number(dicRow.decTotalAmount ?? 0),
-        decCeilingAmount: dicRow.decCeilingAmount === null ? "-" : formatCurrency(dicRow.decCeilingAmount),
-        decCeilingAmountSortValue: Number(dicRow.decCeilingAmount ?? 0),
-        strCalculationMode: dicRow.strCalculationMode || "-",
-        strStatus: dicRow.strStatus,
       })),
     [lstFilteredRows],
   );
 
-  const lstDetailColumnGroups = ["Employee Information", "Contributions", "Calculation"];
+  const lstDetailColumnGroups = ["Employee Information", "Contributions"];
   const columnDetail = registerColumnsFor<(typeof lstDetailTableRows)[number]>();
   const lstDetailTableColumns: RegisterViewerColumn<(typeof lstDetailTableRows)[number]>[] = [
     columnDetail("Employee Information", "strEmployeeName", "Employee Name", 220),
@@ -362,9 +275,6 @@ export default function StatutoryReportPage() {
     columnDetail("Contributions", "decEmployeeAmount", "Employee Amount", 150, { fnSort: (row) => row.decEmployeeAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployee) }),
     columnDetail("Contributions", "decEmployerAmount", "Employer Amount", 150, { fnSort: (row) => row.decEmployerAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployer) }),
     columnDetail("Contributions", "decTotalAmount", "Total", 140, { fnSort: (row) => row.decTotalAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decTotal) }),
-    columnDetail("Contributions", "decCeilingAmount", "Ceiling", 130, { fnSort: (row) => row.decCeilingAmountSortValue, strAlign: "right" }),
-    columnDetail("Calculation", "strCalculationMode", "Mode", 140),
-    columnDetail("Calculation", "strStatus", "Status", 120),
   ];
 
   const lstSummaryTableRows = useMemo(
@@ -395,7 +305,6 @@ export default function StatutoryReportPage() {
         decTotalEmployerSortValue: Number(dicRow.decTotalEmployer ?? 0),
         decGrandTotal: formatCurrency(dicRow.decGrandTotal),
         decGrandTotalSortValue: Number(dicRow.decGrandTotal ?? 0),
-        strStatus: dicRow.strStatus,
       })),
     [lstSummaryRows],
   );
@@ -415,9 +324,19 @@ export default function StatutoryReportPage() {
     columnSummary("Other Contributions", "decGratuityEmployer", "Gratuity Employer", 170, { fnSort: (row) => row.decGratuityEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decGratuityEmployer) }),
     columnSummary("Summary", "decTotalEmployee", "Total Employee", 150, { fnSort: (row) => row.decTotalEmployeeSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decTotalEmployee) }),
     columnSummary("Summary", "decTotalEmployer", "Total Employer", 150, { fnSort: (row) => row.decTotalEmployerSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decTotalEmployer) }),
-    columnSummary("Summary", "decGrandTotal", "Grand Total", 150, { fnSort: (row) => row.decGrandTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decGrandTotal) }),
-    columnSummary("Summary", "strStatus", "Status", 120),
-  ];
+    columnSummary("Summary", "decGrandTotal", "Grand Total", 150, { fnSort: (row) => row.decGrandTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicSummaryTotals.decGrandTotal) }),  ];
+
+  // Exports follow the screen: visible columns in screen order, rows in screen sort order.
+  type StatutoryTableRow = Record<string, unknown>;
+  const lstActiveColumns = (blnSummaryReport ? lstSummaryTableColumns : lstDetailTableColumns) as unknown as RegisterViewerColumn<StatutoryTableRow>[];
+  const exportInput = (objView: RegisterExportView<StatutoryTableRow>) => ({
+    strTitle: dicReportMeta.strLabel,
+    strSubtitle: dicSearchApplied.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicSearchApplied.strPayrollMonth}-01`)}` : undefined,
+    lstColumns: lstActiveColumns,
+    objView,
+    // Amount / rate columns export as numbers, the rest as shown on screen.
+    fnValue: registerCellValue,
+  });
 
   const objViewerProps = {
     title: "Statutory Reports",
@@ -425,8 +344,7 @@ export default function StatutoryReportPage() {
     hasSearched: blnHasSearched,
     error: strError,
     exports: canDoAny("export") ? [
-      { label: "CSV (.csv)", controlId: "reports.statutory.export-excel.button", run: () => (blnSummaryReport ? downloadSummaryCsv(`${dicReportMeta.strFile}.csv`, lstSummaryRows) : downloadCsv(`${dicReportMeta.strFile}.csv`, lstFilteredRows)) },
-      { label: "Download PDF", controlId: "reports.statutory.download-pdf.button", run: () => (blnSummaryReport ? exportSummaryPdf(dicReportMeta.strLabel, lstSummaryRows) : exportPdf(dicReportMeta.strLabel, lstFilteredRows)) },
+      { label: "Excel (.xlsx)", controlId: "reports.statutory.export-excel.button", run: (objView: RegisterExportView<StatutoryTableRow>) => void exportRegisterViewExcel(`${dicReportMeta.strFile}-${dicSearchApplied.strPayrollMonth || "report"}.xlsx`, exportInput(objView)) },
     ] : [],
     pageSizes: lstRowsPerPageOptions,
     pageResetKey: lstFilteredRows,
@@ -445,13 +363,11 @@ export default function StatutoryReportPage() {
           </TextField>
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.statutory.employee-search.input" blnDisabled={blnPageLoading} />
-        </Box>
-        <Box className={styles.reportSearchField}>
           <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.statutory.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.statutory.status.select" blnDisabled={blnPageLoading} />
+          {/* One entry per employee code (no code / name / "code - name" duplicates); pick one or many. */}
+          <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={lstEmployeeOptions} strPlaceholder="All employees" strControlId="reports.statutory.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <PayrollReportActions>
           <ReportMoreFilters

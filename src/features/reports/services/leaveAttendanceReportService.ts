@@ -50,23 +50,26 @@ export type LeaveRegisterRow = {
   strReasonSummary: string;
 };
 
+/** Daily attendance gives every count; "Payroll input" rows (payable days imported into payroll)
+ *  give only days, LWP and paid days, the rest are null. */
 export type MonthlyAttendanceRow = {
   intEmployeeID: number;
   strEmployeeCode: string;
   strEmployeeName: string;
   strDepartment: string | null;
-  intDaysRecorded: number;
-  intPresent: number;
-  intHalfDay: number;
-  intPaidLeave: number;
-  intLwp: number;
-  intAbsent: number;
-  intHoliday: number;
-  intWeeklyOff: number;
-  intOnDuty: number;
-  intPaidDays: number;
-  intLateMinutes: number;
-  decOtHours: number;
+  strSource?: string;
+  intDaysRecorded: number | null;
+  intPresent: number | null;
+  intHalfDay: number | null;
+  intPaidLeave: number | null;
+  intLwp: number | null;
+  intAbsent: number | null;
+  intHoliday: number | null;
+  intWeeklyOff: number | null;
+  intOnDuty: number | null;
+  intPaidDays: number | null;
+  intLateMinutes: number | null;
+  decOtHours: number | null;
 };
 
 export type AttendanceExceptionRow = {

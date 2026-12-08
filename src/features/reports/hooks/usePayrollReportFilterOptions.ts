@@ -75,7 +75,25 @@ export function usePayrollReportFilterOptions(blnEnabled: boolean, blnVariablePa
       .flatMap((dicRun) => [dicRun.strRunCode, dicRun.strRunName]));
   }, [dicFilterOptions.lstRuns, objLookup]);
 
-  return { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError };
+  /** One option per employee (value = employee code, label = "code - name") for multi-select filters. */
+  const lstEmployeeOptions = useMemo(() => {
+    const dicByCode = new Map<string, { strValue: string; strLabel: string }>();
+    (objLookup?.lstEmployees ?? []).forEach((dicEmployee) => {
+      const strCode = (dicEmployee.strEmployeeCode || "").trim();
+      if (!strCode || dicByCode.has(strCode)) return;
+      const strName = (dicEmployee.strEmployeeName || "").trim();
+      dicByCode.set(strCode, { strValue: strCode, strLabel: strName ? `${strCode} - ${strName}` : strCode });
+    });
+    return Array.from(dicByCode.values()).sort((objA, objB) => objA.strLabel.localeCompare(objB.strLabel, undefined, { numeric: true }));
+  }, [objLookup]);
+
+  /** Latest payroll month that has results ("YYYY-MM"), or "" before the lookup loads / when none. */
+  const strLatestPayrollMonth = useMemo(
+    () => dicFilterOptions.lstMonths.filter((strMonth) => /^\d{4}-\d{2}$/.test(strMonth)).sort().pop() ?? "",
+    [dicFilterOptions.lstMonths],
+  );
+
+  return { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth };
 }
 
 /** A payroll report search must name an employee, a payroll month or a run before it loads. */

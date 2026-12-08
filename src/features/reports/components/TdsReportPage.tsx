@@ -23,7 +23,8 @@ import { payrollReportService } from "@/features/reports/services/payrollReportS
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
-import RegisterViewer, { registerColumnsFor } from "./RegisterViewer";
+import RegisterViewer, { registerColumnsFor, type RegisterExportView } from "./RegisterViewer";
+import { exportRegisterViewExcel, registerCellValue } from "@/features/reports/utils/registerViewExport";
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 
 type SearchForm = {
@@ -59,59 +60,6 @@ function formatMonth(strDate: string | null) {
 
 function formatCurrency(decValue: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(decValue || 0);
-}
-
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
-}
-
-function downloadCsv(strFileName: string, lstRows: TdsReportRow[]) {
-  const lstHeaders = ["Payroll Period", "Employee Code", "Employee Name", "Financial Year", "Regime", "Net Taxable Income", "Total Tax Liability", "TDS This Month", "System TDS", "Difference", "TDS Source", "TDS Deducted YTD", "Status"];
-  const lstLines = [
-    lstHeaders.join(","),
-    ...lstRows.map((dicRow) => [
-      dicRow.dtPayrollMonth ?? "",
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      dicRow.strFinancialYearCode ?? "",
-      dicRow.strRegimeUsed ?? "",
-      dicRow.decNetTaxableIncome,
-      dicRow.decTotalTaxLiability,
-      dicRow.decMonthlyTds,
-      dicRow.decSystemTds ?? dicRow.decMonthlyTds,
-      dicRow.decTdsDifference ?? 0,
-      dicRow.strTdsSourceLabel ?? "System calculated",
-      dicRow.decTaxDeductedYtd,
-      dicRow.strStatus,
-    ].map(toCsvValue).join(",")),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
-}
-
-function exportPdf(strTitle: string, lstRows: TdsReportRow[]) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const strRows = lstRows.map((dicRow) => `
-    <tr>
-      <td>${formatMonth(dicRow.dtPayrollMonth)}</td><td>${dicRow.strEmployeeCode}</td><td>${dicRow.strEmployeeName}</td>
-      <td>${dicRow.strFinancialYearCode ?? "-"}</td><td>${dicRow.strRegimeUsed ?? "-"}</td>
-      <td>${formatCurrency(dicRow.decNetTaxableIncome)}</td><td>${formatCurrency(dicRow.decTotalTaxLiability)}</td>
-      <td>${formatCurrency(dicRow.decMonthlyTds)}</td><td>${formatCurrency(dicRow.decSystemTds ?? dicRow.decMonthlyTds)}</td>
-      <td>${formatCurrency(dicRow.decTdsDifference ?? 0)}</td><td>${dicRow.strTdsSourceLabel ?? "System calculated"}</td>
-      <td>${formatCurrency(dicRow.decTaxDeductedYtd)}</td><td>${dicRow.strStatus}</td>
-    </tr>`).join("");
-  objWindow.document.write(`<html><head><title>${strTitle}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 16px;font-size:22px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${strTitle}</h1><table><thead><tr><th>Payroll Period</th><th>Employee Code</th><th>Employee Name</th><th>Financial Year</th><th>Regime</th><th>Net Taxable Income</th><th>Total Tax Liability</th><th>TDS This Month</th><th>System TDS</th><th>Difference</th><th>TDS Source</th><th>TDS Deducted YTD</th><th>Status</th></tr></thead><tbody>${strRows}</tbody></table></body></html>`);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
 }
 
 function SingleSelectFilter({
@@ -277,7 +225,8 @@ export default function TdsReportPage() {
     [lstVisibleRows],
   );
 
-  const column = registerColumnsFor<(typeof lstTableRows)[number]>();
+  type TdsTableRow = (typeof lstTableRows)[number];
+  const column = registerColumnsFor<TdsTableRow>();
   const lstTableColumns = [
     column("Employee Information", "strEmployeeName", "Employee Name", 220),
     column("Employee Information", "strEmployeeCode", "Employee Code", 140),
@@ -400,8 +349,14 @@ export default function TdsReportPage() {
           hasSearched={blnHasSearched}
           error={strError}
           exports={canDoAny("export") ? [
-            { label: "CSV (Excel)", controlId: "reports.tds.export-excel.button", run: () => downloadCsv("tds-deduction-summary.csv", lstVisibleRows) },
-            { label: "PDF", controlId: "reports.tds.download-pdf.button", run: () => exportPdf("TDS / Income Tax Deduction Summary", lstVisibleRows) },
+            // Excel only; the file follows the screen (visible columns, order, sort).
+            { label: "Excel (.xlsx)", controlId: "reports.tds.export-excel.button", run: (objView: RegisterExportView<TdsTableRow>) => void exportRegisterViewExcel(`tds-register-${objAppliedFilters?.strPayrollMonth || "report"}.xlsx`, {
+              strTitle: "TDS Register",
+              strSubtitle: objAppliedFilters?.strPayrollMonth ? `Payroll Month: ${formatMonth(`${objAppliedFilters.strPayrollMonth}-01`)}` : undefined,
+              lstColumns: lstTableColumns,
+              objView,
+              fnValue: registerCellValue,
+            }) },
           ] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstVisibleRows}

@@ -1051,6 +1051,7 @@ export default function PayrollResultListPage({
           rowIdField="id"
           exportFileName={blnPayslipScreen ? "payslips" : "payroll-results"}
           showExportOptions={canDoAny("export")}
+          exportFormats={blnPayslipScreen ? ["pdf"] : undefined}
           showPaginationSummary
           emptyMessage={blnSearchFirst
             ? t("no_payslips_for_filters", "No payslips found for the selected filters.")

@@ -72,6 +72,8 @@ export type CommonDataGridProps<T extends Record<string, ReactNode>> = {
   exportFileName?: string;
   exportButtonClassName?: string;
   showExportOptions?: boolean;
+  /** Which entries the Export menu offers (default: both). */
+  exportFormats?: Array<"excel" | "pdf">;
   showPaginationSummary?: boolean;
   emptyMessage?: string;
   /** Search-first screens: shown (with a search icon) instead of emptyMessage until the user has searched. */
@@ -106,6 +108,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   exportFileName = dicConstant.commonDataGrid.defaultExportFileName,
   exportButtonClassName,
   showExportOptions = false,
+  exportFormats = ["excel", "pdf"],
   showPaginationSummary = false,
   emptyMessage = dicConstant.commonDataGrid.emptyMessage,
   searchPromptMessage,
@@ -392,8 +395,8 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                   {t("export", "Export")}
                 </Button>
                 <Menu id={`${testIdPrefix}-export-menu`} anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)}>
-                  <MenuItem data-controlid={`${testIdPrefix}.export-excel.button`} onClick={() => { setExportAnchor(null); handleExportExcel(); }}>{strExportExcelLabel}</MenuItem>
-                  <MenuItem data-controlid={`${testIdPrefix}.export-pdf.button`} onClick={() => { setExportAnchor(null); handleExportPdf(); }}>{strExportPdfLabel}</MenuItem>
+                  {exportFormats.includes("excel") ? <MenuItem data-controlid={`${testIdPrefix}.export-excel.button`} onClick={() => { setExportAnchor(null); handleExportExcel(); }}>{strExportExcelLabel}</MenuItem> : null}
+                  {exportFormats.includes("pdf") ? <MenuItem data-controlid={`${testIdPrefix}.export-pdf.button`} onClick={() => { setExportAnchor(null); handleExportPdf(); }}>{strExportPdfLabel}</MenuItem> : null}
                 </Menu>
               </>
             ) : null}

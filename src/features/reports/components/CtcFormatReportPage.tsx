@@ -195,7 +195,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
             <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setStatement(null); setError(null); }} data-testid="ctc.filter.zeroStatutory">
                 {["Hide", "Show"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
             </TextField>
-            <TextField className="app-mui-text-field" fullWidth select size="small" label="Period" value={period} disabled={busy || binding} onChange={event => { setPeriod(event.target.value as CtcPeriod); setStatement(null); setError(null); }} data-testid="ctc.filter.period">
+            <TextField className="app-mui-text-field" fullWidth select size="small" label="CTC" value={period} disabled={busy || binding} onChange={event => { setPeriod(event.target.value as CtcPeriod); setStatement(null); setError(null); }} data-testid="ctc.filter.period">
                 <MenuItem value="monthly">Monthly</MenuItem>
                 <MenuItem value="annual">Annual</MenuItem>
             </TextField>

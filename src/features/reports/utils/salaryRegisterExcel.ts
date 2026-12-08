@@ -146,9 +146,8 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     ...lstArrearRecoveryColumns.map((strColumn) => amountColumn(`rec:${strColumn}`, strColumn, (dicRow) => dicRow.dicRecoveries[strColumn], { intScreenWidth: 150 })),
     amountColumn("decGrossDeduction", "Gross Deduction", fnGrossDeduction, { blnPendingAware: true }),
     amountColumn("decNetEarning", "Net Earning", (dicRow) => dicRow.decNetEarning, { blnPendingAware: true }),
-    // System-calculated TDS: "-" when the row has none (e.g. not processed yet).
-    amountColumn("decSystemTds", "System TDS", (dicRow) => dicRow.decSystemTds ?? null, { fnTotalValue: (dicRow) => dicRow.decSystemTds ?? 0, intScreenWidth: 130 }),
-    textColumn("strTdsSource", "TDS Source", (dicRow) => dicRow.strTdsSource, "-", 170),
+    // TDS: only the amount actually deducted (manual / client or system) is shown, as a deduction
+    // column above. System TDS and the TDS source belong to the TDS Register.
     textColumn("strSalaryReleasedFor", "Salary Released For", () => ""), // no source data yet
     textColumn("strUanNumber", "Employee UAN", (dicRow) => dicRow.strUanNumber, "", 150),
     textColumn("strWorkgroup", "WorkGroup Name", (dicRow) => dicRow.strWorkgroup, "", 160),

@@ -5,7 +5,7 @@ const amountFormat = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, 
 export function reportColumnGroup(column: SalaryRegisterColumn): string {
   if (column.strKey === "decTotalPresentDays") return "Attendance";
   if (column.strKey.startsWith("pay:")) return "Earnings";
-  if (column.strKey.startsWith("rec:") || ["decSystemTds", "strTdsSource"].includes(column.strKey)) return "Deductions";
+  if (column.strKey.startsWith("rec:")) return "Deductions";
   if (column.strKind === "amount") return "Summary";
   return "Employee Information";
 }

@@ -65,7 +65,7 @@ describe("salary register Excel follows the arrear toggle", () => {
     const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(true);
     expect(amountColumns(lstHeaders)).toEqual([
       "Basic", "Basic Arrear", "HRA", "Gross Earning",
-      "PF", "PF on Arrears", "Gross Deduction", "Net Earning", "System TDS", "TDS Source",
+      "PF", "PF on Arrears", "Gross Deduction", "Net Earning",
     ]);
     expect(dicAsha["Employee Name"]).toBe("Asha");
     expect(dicAsha["Gross Earning"]).toBe(14000);
@@ -85,7 +85,7 @@ describe("salary register Excel follows the arrear toggle", () => {
   it("OFF: no arrear columns, arrear amounts added into gross", async () => {
     const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(false);
     expect(amountColumns(lstHeaders)).toEqual([
-      "Basic", "HRA", "Gross Earning", "PF", "Gross Deduction", "Net Earning", "System TDS", "TDS Source",
+      "Basic", "HRA", "Gross Earning", "PF", "Gross Deduction", "Net Earning",
     ]);
     expect(lstHeaders).not.toContain("Basic Arrear");
     expect(lstHeaders).not.toContain("PF on Arrears");
@@ -114,24 +114,19 @@ describe("salary register Excel follows the arrear toggle", () => {
     expect(objSheet.getRow(intAshaRow).getCell(4).numFmt).toBe("dd/mm/yyyy");
   });
 
-  it("exports System TDS and TDS Source, '-' when the row has none", async () => {
-    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
+  it("shows TDS only as the deducted amount, without System TDS / TDS Source (those are in the TDS Register)", async () => {
+    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, [...lstRecoveries, "TDS"], lstArrears, true);
     const lstTdsRows = [
-      makeRow({ intEmployeeID: 1, strEmployeeName: "Asha", decSystemTds: 1250, strTdsSource: "Automatic" }),
-      makeRow({ intEmployeeID: 2, strEmployeeCode: "E002", strEmployeeName: "Ben" }),
+      makeRow({ intEmployeeID: 1, strEmployeeName: "Asha", dicRecoveries: { PF: 500, TDS: 1000 }, decSystemTds: 1250, strTdsSource: "Client" }),
     ];
     const objWorkbook = await buildSalaryRegisterWorkbook(lstTdsRows, objLayout, "Acme", "October 2026");
     const objSheet = objWorkbook.getWorksheet("Salary Register")!;
     let intHeaderRow = 0;
     objSheet.eachRow((objRow, intRowNumber) => { if (objRow.getCell(1).value === "Sl No") intHeaderRow = intRowNumber; });
     const lstHeaders = (objSheet.getRow(intHeaderRow).values as unknown[]).slice(1).map(String);
-    const intTds = lstHeaders.indexOf("System TDS") + 1;
-    const intSource = lstHeaders.indexOf("TDS Source") + 1;
-    expect(objSheet.getRow(intHeaderRow + 1).getCell(intTds).value).toBe(1250);
-    expect(objSheet.getRow(intHeaderRow + 1).getCell(intSource).value).toBe("Automatic");
-    expect(objSheet.getRow(intHeaderRow + 2).getCell(intTds).value).toBe("-");
-    expect(objSheet.getRow(intHeaderRow + 2).getCell(intSource).value).toBe("-");
-    expect(objSheet.getRow(intHeaderRow + 3).getCell(intTds).value).toBe(1250); // Grand Total
+    expect(lstHeaders).not.toContain("System TDS");
+    expect(lstHeaders).not.toContain("TDS Source");
+    expect(objSheet.getRow(intHeaderRow + 1).getCell(lstHeaders.indexOf("TDS") + 1).value).toBe(1000);
   });
 
   it("marks projected figures (no payroll processed) on the sheet, and only then", async () => {

@@ -6,7 +6,7 @@ export const catalog: Report[] = [
   { href: "/reports/salary-statement", title: "Salary Statement", description: "Employee yearly salary components with April–March month totals.", category: "Payroll" },
   { href: "/reports/variable-pay-register", title: "Variable Pay Register", description: "Employee-wise variable pay, tax and net pay for a selected period.", category: "Payroll" },
   { href: "/reports/bank-file", title: "Bank Transfer File", description: "Salary payment file for upload to the bank.", category: "Payroll" },
-  { href: "/reports/statutory", title: "Statutory Reports", description: "PF, ESI, professional tax and labour welfare fund summaries and returns.", category: "Statutory" },
+  { href: "/reports/statutory", title: "Statutory Reports", description: "Employee-wise statutory summary, PF and ESI contributions for a payroll month.", category: "Statutory" },
   { href: "/reports/pf-ecr", title: "PF ECR Report", description: "Employee-wise EPFO ECR values, validation and Excel export.", category: "Statutory" },
   { href: "/reports/form14", title: "Form 14 – Leave with Wages Register", description: "Statutory leave with wages register per worker under the Factories Act.", category: "Statutory" },
   { href: "/reports/form12", title: "Form 12 – Register of Adult Workers", description: "Daily attendance and payable days per worker under the Factories Act.", category: "Statutory" },

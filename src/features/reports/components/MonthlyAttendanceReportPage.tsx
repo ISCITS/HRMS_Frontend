@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useReportFilterOptions } from "../hooks/useReportFilterOptions";
 
 import { leaveAttendanceReportService, type MonthlyAttendanceRow } from "../services/leaveAttendanceReportService";
+import { salaryRegisterReportService } from "../services/salaryRegisterReportService";
 import ReportGridPage, { type ReportDisplayRow, type ReportGridColumn, type ReportFilterField } from "./ReportGridPage";
 
 function currentMonth(): string {
@@ -16,11 +17,21 @@ function currentMonth(): string {
 export default function MonthlyAttendanceReportPage() {
   const { t } = useModuleLabels("reports");
   const { lstEmployees, lstDepartments, lstLocations } = useReportFilterOptions();
+  // Opens on the last processed payroll month (where attendance is filled); current month if none.
+  const [strDefaultMonth, setStrDefaultMonth] = useState(currentMonth);
+  useEffect(() => {
+    let blnActive = true;
+    salaryRegisterReportService.getLatestProcessedPeriod()
+      .then((strPeriod) => { if (blnActive && strPeriod && /^\d{4}-\d{2}/.test(strPeriod)) setStrDefaultMonth(strPeriod.slice(0, 7)); })
+      .catch(() => undefined);
+    return () => { blnActive = false; };
+  }, []);
 
   const lstColumns = useMemo<ReportGridColumn<ReportDisplayRow>[]>(() => [
     { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
     { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 160 },
     { group: "Employee Information", field: "strDepartment", headerName: t("department", "Department"), width: 160 },
+    { group: "Employee Information", field: "strSource", headerName: t("attendance_source", "Source"), width: 150 },
     { group: "Attendance", field: "intDaysRecorded", headerName: t("days_recorded", "Days"), width: 90, align: "right" },
     { group: "Attendance", field: "intPresent", headerName: t("present", "Present"), width: 105, align: "right" },
     { group: "Attendance", field: "intHalfDay", headerName: t("half_day", "Half Day"), width: 110, align: "right" },
@@ -48,18 +59,20 @@ export default function MonthlyAttendanceReportPage() {
       strEmployeeCode: dicRow.strEmployeeCode,
       strEmployeeName: dicRow.strEmployeeName,
       strDepartment: dicRow.strDepartment ?? "-",
-      intDaysRecorded: dicRow.intDaysRecorded,
-      intPresent: dicRow.intPresent,
-      intHalfDay: dicRow.intHalfDay,
-      intPaidLeave: dicRow.intPaidLeave,
-      intLwp: dicRow.intLwp,
-      intAbsent: dicRow.intAbsent,
-      intHoliday: dicRow.intHoliday,
-      intWeeklyOff: dicRow.intWeeklyOff,
-      intOnDuty: dicRow.intOnDuty,
-      intPaidDays: dicRow.intPaidDays,
-      intLateMinutes: dicRow.intLateMinutes,
-      decOtHours: dicRow.decOtHours,
+      strSource: dicRow.strSource ?? "Daily attendance",
+      // Payroll-input rows hold only days, LWP and paid days; the other counts show "-".
+      intDaysRecorded: dicRow.intDaysRecorded ?? "-",
+      intPresent: dicRow.intPresent ?? "-",
+      intHalfDay: dicRow.intHalfDay ?? "-",
+      intPaidLeave: dicRow.intPaidLeave ?? "-",
+      intLwp: dicRow.intLwp ?? "-",
+      intAbsent: dicRow.intAbsent ?? "-",
+      intHoliday: dicRow.intHoliday ?? "-",
+      intWeeklyOff: dicRow.intWeeklyOff ?? "-",
+      intOnDuty: dicRow.intOnDuty ?? "-",
+      intPaidDays: dicRow.intPaidDays ?? "-",
+      intLateMinutes: dicRow.intLateMinutes ?? "-",
+      decOtHours: dicRow.decOtHours ?? "-",
     };
   }
 
@@ -68,7 +81,8 @@ export default function MonthlyAttendanceReportPage() {
       strTitle={t("monthly_attendance", "Monthly Attendance Summary")}
       lstColumns={lstColumns}
       lstFilters={lstFilters}
-      dicDefaultFilters={{ month: currentMonth() }}
+      key={strDefaultMonth}
+      dicDefaultFilters={{ month: strDefaultMonth }}
       strRowIdField="intEmployeeID"
       strCsvFileName="monthly-attendance"
       blnEqualSearchFilterWidths
