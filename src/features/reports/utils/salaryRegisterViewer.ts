@@ -4,8 +4,10 @@ import type { SalaryRegisterRow } from "../services/salaryRegisterReportService"
 const amountFormat = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function reportColumnGroup(column: SalaryRegisterColumn): string {
   if (column.strKey === "decTotalPresentDays") return "Attendance";
-  if (column.strKey.startsWith("pay:")) return "Earnings";
-  if (column.strKey.startsWith("rec:")) return "Deductions";
+  // Gross Earning closes the earnings (right after the last component, e.g. Stipend) and Gross
+  // Deduction closes the deductions; only Net Earning is in Summary.
+  if (column.strKey.startsWith("pay:") || column.strKey === "decGrossEarning") return "Earnings";
+  if (column.strKey.startsWith("rec:") || column.strKey === "decGrossDeduction") return "Deductions";
   if (column.strKind === "amount") return "Summary";
   return "Employee Information";
 }

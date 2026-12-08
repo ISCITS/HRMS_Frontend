@@ -34,6 +34,8 @@ describe("Salary Register viewer figures", () => {
     expect(reportColumnGroup(column("rec:PF"))).toBe("Deductions");
     expect(reportColumnGroup(column("strEmployeeName"))).toBe("Employee Information");
     expect(reportColumnGroup(column("decTotalPresentDays"))).toBe("Attendance");
+    expect(reportColumnGroup(column("decGrossEarning"))).toBe("Earnings");
+    expect(reportColumnGroup(column("decGrossDeduction"))).toBe("Deductions");
     expect(reportColumnGroup(column("decNetEarning"))).toBe("Summary");
   });
 });
