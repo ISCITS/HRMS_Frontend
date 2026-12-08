@@ -1982,7 +1982,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             rows={lstPayslipRows}
             rowIdField="id"
             minTableWidth={980}
-            defaultPageSize={20}
+            defaultPageSize={50}
             showPaginationSummary
             hideRowClickHint
             showExportOptions={blnCanExport}
@@ -2047,8 +2047,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             rowIdField="id"
             withPaper={false}
             minTableWidth={720}
-            defaultPageSize={10}
-            pageSizeOptions={[5, 10, 20]}
+            defaultPageSize={50}
+            pageSizeOptions={[10, 20, 50]}
             showPaginationSummary
             hideRowClickHint
             emptyMessage={t("validation_empty", "No recent validations to show.")}
@@ -2181,7 +2181,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             rows={lstReviewResultRows}
             rowIdField="id"
             minTableWidth={980}
-            defaultPageSize={20}
+            defaultPageSize={50}
             showPaginationSummary
             hideRowClickHint
             showExportOptions={blnCanExport}

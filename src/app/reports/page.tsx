@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { catalog, type Report } from "@/features/reports/reportCatalog";
 import { useEffect, useState } from "react";
 import {
@@ -28,6 +29,7 @@ const categories = [
   { name: "Payroll", icon: "payments" },
   { name: "Statutory", icon: "account_balance" },
   { name: "Compensation", icon: "currency_rupee" },
+  { name: "FNF", icon: "how_to_reg" },
   { name: "Leave", icon: "event_available" },
   { name: "Attendance", icon: "schedule" },
 ];
@@ -49,18 +51,26 @@ function authorizedReports(items: AuthMenuItem[]): Report[] {
   for (const root of items) {
     visit(root.lstChildren);
   }
-  return [...found.values()].sort((a, b) => {
-    const ai = catalog.findIndex((r) => r.href === a.href);
-    const bi = catalog.findIndex((r) => r.href === b.href);
-    return (ai < 0 ? catalog.length : ai) - (bi < 0 ? catalog.length : bi);
-  });
+  return [...found.values()];
+}
+
+function catalogOrder(href: string) {
+  const index = catalog.findIndex((report) => report.href === href);
+  return index < 0 ? catalog.length : index;
 }
 
 export default function ReportsPage() {
   const [menuReports, setReports] = useState<Report[]>([]);
   const rights = useActionRights();
   const canViewCtc = !rights.blnLoading && hasCtcAction(rights.objRights, "view");
-  const reports = menuReports.filter(report => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc);
+  const fnfRights = useFNFRights();
+  // F&F reports have no menu rows of their own: the F&F view right opens them.
+  const fnfReports = !fnfRights.blnLoading && fnfRights.canView()
+    ? catalog.filter((report) => report.category === "FNF" && !menuReports.some((entry) => entry.href === report.href))
+    : [];
+  const reports = [...menuReports, ...fnfReports]
+    .filter(report => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc)
+    .sort((a, b) => catalogOrder(a.href) - catalogOrder(b.href));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);

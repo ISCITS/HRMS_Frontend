@@ -1,16 +1,14 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterBreadcrumbs } from "@/components/master/MasterListUi";
+import FNFReportHeader from "@/features/payroll/components/FNFReportHeader";
+import reportStyles from "@/features/payroll/components/PayrollScreen.module.css";
 import styles from "@/components/master/MasterScreen.module.css";
-import FNFModuleTabs from "@/features/payroll/components/FNFModuleTabs";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPaymentAdviceRow, FNFRegisterResponse, FNFRegisterRow } from "@/features/payroll/types";
@@ -25,6 +23,10 @@ const lstSummaryColumns: { field: keyof FNFRegisterRow; headerName: string }[] =
   { field: "decNetPayable", headerName: "Net Payable" },
   { field: "decNetRecoverable", headerName: "Net Recoverable" },
 ];
+
+function formatStatus(strStatus: string) {
+  return strStatus.replace(/_/g, " ").replace(/\b\w/g, (strChar) => strChar.toUpperCase());
+}
 
 function getMonthBounds() {
   const objToday = new Date();
@@ -52,8 +54,11 @@ function downloadPaymentAdvice(lstRows: FNFPaymentAdviceRow[]) {
 export default function FNFRegisterPage() {
   const objRouter = useRouter();
   const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
-  const { strFrom, strTo } = getMonthBounds();
-  const [dicFilters, setDicFilters] = useState({ lwd_from: strFrom, lwd_to: strTo, status: "All" });
+  const [dicDefaultFilters] = useState(() => {
+    const { strFrom, strTo } = getMonthBounds();
+    return { lwd_from: strFrom, lwd_to: strTo, status: "All" };
+  });
+  const [dicFilters, setDicFilters] = useState(dicDefaultFilters);
   const [objRegister, setObjRegister] = useState<FNFRegisterResponse | null>(null);
   const [strError, setStrError] = useState("");
   const [strInfo, setStrInfo] = useState("");
@@ -90,7 +95,7 @@ export default function FNFRegisterPage() {
     }
   }
 
-  // Search-first: the register loads only when the user clicks Show.
+  // Search-first: the register loads only when the user clicks Search.
 
   // Component columns (Basic, HRA, Leave Encashment, ...) come from the settlements' lines, so the
   // grid - and the Excel export, which writes the same columns - shows every component paid.
@@ -106,33 +111,32 @@ export default function FNFRegisterPage() {
 
   return (
     <Box className={styles.page} data-controlid="payroll.fnf-register.page">
-      <MasterBreadcrumbs
-        strSection="Employee Services"
-        strTitle="F&F Register"
+      <FNFReportHeader
+        strControlPrefix="payroll.fnf-register"
+        blnDisabled={blnLoading || blnRightsLoading}
+        lstFilters={[
+          <TextField key="from" className="app-mui-text-field" size="small" fullWidth type="date" label="LWD From" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_from} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_from: e.target.value }))} controlId="payroll.fnf-register.lwd-from.input" />,
+          <TextField key="to" className="app-mui-text-field" size="small" fullWidth type="date" label="LWD To" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_to} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_to: e.target.value }))} controlId="payroll.fnf-register.lwd-to.input" />,
+          <TextField key="status" className="app-mui-text-field" size="small" fullWidth select label="Status" value={dicFilters.status} onChange={(e) => setDicFilters((d) => ({ ...d, status: e.target.value }))} controlId="payroll.fnf-register.status.select">
+            {lstStatuses.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{formatStatus(strStatus)}</MenuItem>)}
+          </TextField>,
+        ]}
+        fnSearch={() => loadRegister().catch(() => undefined)}
+        fnClear={() => { setDicFilters(dicDefaultFilters); setObjRegister(null); setStrError(""); setStrInfo(""); }}
+        objExtraActions={blnCanDownloadAdvice ? <Button className={reportStyles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => handlePaymentAdvice().catch(() => undefined)} controlId="payroll.fnf-register.payment-advice.button">Payment Advice</Button> : null}
         lstNotices={[
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "info", strSeverity: "info", objMessage: strInfo },
         ]}
-      />
-      <FNFModuleTabs strActive="register" />
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center", mb: 2 }}>
-        <TextField size="small" type="date" label="LWD from" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_from} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_from: e.target.value }))} controlId="payroll.fnf-register.lwd-from.input" />
-        <TextField size="small" type="date" label="LWD to" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_to} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_to: e.target.value }))} controlId="payroll.fnf-register.lwd-to.input" />
-        <TextField size="small" select label="Status" value={dicFilters.status} onChange={(e) => setDicFilters((d) => ({ ...d, status: e.target.value }))} sx={{ minWidth: 160 }} controlId="payroll.fnf-register.status.select">
-          {lstStatuses.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{strStatus}</MenuItem>)}
-        </TextField>
-        <Button variant="contained" startIcon={<SearchRoundedIcon />} onClick={() => loadRegister().catch(() => undefined)} disabled={blnLoading} controlId="payroll.fnf-register.search.button">Show</Button>
-        <Box sx={{ flex: 1 }} />
-        {blnCanDownloadAdvice ? <Button variant="outlined" startIcon={<DownloadRoundedIcon />} onClick={() => handlePaymentAdvice().catch(() => undefined)} controlId="payroll.fnf-register.payment-advice.button">Download Payment Advice</Button> : null}
-        <Button variant="text" startIcon={<ArrowBackRoundedIcon />} onClick={() => objRouter.push("/payroll/fnf-settlements")} controlId="payroll.fnf-register.back.button">Back to Settlements</Button>
-      </Box>
-      {objRegister && lstRows.length ? (
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3, mb: 2 }}>
-          {lstSummaryColumns.map((objColumn) => (
-            <Box key={objColumn.field}><Typography sx={{ color: "#64748b", fontSize: "0.8rem" }}>Total {objColumn.headerName}</Typography><Typography sx={{ fontWeight: 800 }}>{formatCurrency(objRegister.dicTotals[objColumn.field] || 0)}</Typography></Box>
-          ))}
-        </Box>
-      ) : null}
+      >
+        {objRegister && lstRows.length ? (
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3, mt: 1.5 }}>
+            {lstSummaryColumns.map((objColumn) => (
+              <Box key={objColumn.field}><Typography sx={{ color: "#64748b", fontSize: "0.75rem" }}>Total {objColumn.headerName}</Typography><Typography sx={{ fontWeight: 800 }}>{formatCurrency(objRegister.dicTotals[objColumn.field] || 0)}</Typography></Box>
+            ))}
+          </Box>
+        ) : null}
+      </FNFReportHeader>
       <CommonTable
         columns={lstColumns}
         rows={lstRows}
@@ -140,7 +144,7 @@ export default function FNFRegisterPage() {
         exportFileName="fnf_register"
         showExportOptions={blnCanExport}
         emptyMessage={blnLoading ? "Loading..." : "No settlements for the selected period."}
-        searchPromptMessage={blnLoading || objRegister ? undefined : "Select the period and click Show to view the register."}
+        searchPromptMessage={blnLoading || objRegister ? undefined : "Select the period and click Search to view the register."}
         testIdPrefix="payroll.fnf-register"
         showPaginationSummary
         onRowClick={(objRow) => { if (objRow.strRecordUUID) objRouter.push(`/payroll/fnf-settlements/${objRow.strRecordUUID}`); }}

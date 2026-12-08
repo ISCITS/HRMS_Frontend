@@ -6,45 +6,43 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, FormControlLabel, Switch, Tooltip } from "@mui/material";
-import { useMemo, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
-import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
+import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import { exportRegisterViewCsv, exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { ReportMonthField, ReportMoreFilters, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
-import {
-  hasPayrollReportCriteria,
-  strPayrollReportCriteriaMessage,
-  usePayrollReportFilterOptions,
-} from "@/features/reports/hooks/usePayrollReportFilterOptions";
+import { usePayrollReportFilterOptions } from "@/features/reports/hooks/usePayrollReportFilterOptions";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import type { PayrollResultListRecord } from "@/features/payroll/types";
 
+// Bank File filters: Payroll Month (mandatory, opens on the latest payroll month), Employee (one
+// entry per employee, pick one or many) and, under More filters, Department / Location /
+// Allocation Entity. Rows are always the statuses a bank file is built from (see payrollReportService).
 type SearchForm = {
+  strPayrollMonth: string;
   strSearchEmployee: string;
-  strSearchRun: string;
-  strStatus: string;
   strDepartment: string;
   strLocation: string;
   strAllocationEntity: string;
-  strPayrollMonth: string;
 };
 
 const dicEmptySearch: SearchForm = {
+  strPayrollMonth: "",
   strSearchEmployee: "",
-  strSearchRun: "",
-  strStatus: "All",
   strDepartment: "",
   strLocation: "",
   strAllocationEntity: "",
-  strPayrollMonth: "",
 };
-const lstRowsPerPageOptions = [10, 20, 50];
+const lstRowsPerPageOptions = [10, 20, 50, 100];
 type MoreFiltersForm = Pick<SearchForm, "strDepartment" | "strLocation" | "strAllocationEntity">;
 const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "", strAllocationEntity: "" };
+const strMonthRequiredMessage = "Select a payroll month, then search.";
 
 function formatMonth(strDate: string | null) {
   if (!strDate) {
@@ -62,10 +60,6 @@ function formatCurrency(decValue: number) {
   }).format(decValue || 0);
 }
 
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
-}
-
 function displayValue(strValue: string | null | undefined) {
   return strValue?.trim() || "-";
 }
@@ -73,41 +67,6 @@ function displayValue(strValue: string | null | undefined) {
 /** Full number when the user switched it on (and holds the right), otherwise only the last 4 digits. */
 function accountNumberFor(dicRow: PayrollResultListRecord, blnFullAccount: boolean) {
   return blnFullAccount && dicRow.strBankAccountNumber ? dicRow.strBankAccountNumber : dicRow.strBankAccountMasked;
-}
-
-function downloadCsv(strFileName: string, lstRows: PayrollResultListRecord[], blnFullAccount: boolean) {
-  const lstHeaders = [
-    "Employee Code",
-    "Employee Name",
-    "Payroll Period",
-    "Bank Name",
-    "Account Number",
-    "IFSC/Routing Code",
-    "Net Pay",
-    "Payment Status",
-  ];
-  const lstLines = [
-    lstHeaders.join(","),
-    ...lstRows.map((dicRow) =>
-      [
-        dicRow.strEmployeeCode,
-        dicRow.strEmployeeName,
-        dicRow.dtPayrollMonth ?? "",
-        dicRow.strBankName ?? "",
-        accountNumberFor(dicRow, blnFullAccount) ?? "",
-        dicRow.strIfscCode ?? "",
-        dicRow.decNetPayAmount,
-        dicRow.strStatus === "Paid" ? "Paid" : "Payment Required",
-      ].map(toCsvValue).join(",")
-    ),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
 }
 
 export default function BankFileReportPage() {
@@ -133,16 +92,19 @@ export default function BankFileReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions: dicLookupOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
+  // Payroll Month opens on the latest payroll month that has results.
+  const dicDefaultSearch = useMemo<SearchForm>(() => ({ ...dicEmptySearch, strPayrollMonth: strLatestPayrollMonth }), [strLatestPayrollMonth]);
+  useEffect(() => {
+    if (!strLatestPayrollMonth) return;
+    setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
+  }, [strLatestPayrollMonth]);
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicAppliedSearch, blnHasSearched && !blnLoading);
 
   async function loadRows(objFilters: SearchForm, blnWithFullAccount: boolean = blnFullAccount) {
-    if (!hasPayrollReportCriteria(objFilters)) {
-      setLstRows([]);
-      setBlnHasSearched(false);
-      return;
-    }
     setDicAppliedSearch(objFilters);
     setBlnShowCriteriaHint(false);
     setBlnLoading(true);
@@ -158,18 +120,13 @@ export default function BankFileReportPage() {
     }
   }
   const lstFilteredRows = useMemo(() => lstRows.filter((dicRow) => dicRow.decNetPayAmount > 0), [lstRows]);
-  const dicFilterOptions = useMemo(() => ({
-    ...dicLookupOptions,
-    // Only statuses a bank file is built from.
-    lstStatuses: dicLookupOptions.lstStatuses.filter((strStatus) =>
-      ["Approved", "Published", "Paid", "Generated", "Calculated"].includes(strStatus)),
-  }), [dicLookupOptions]);
   const decNetTotal = lstFilteredRows.reduce((decTotal, dicRow) => decTotal + (dicRow.decNetPayAmount || 0), 0);
 
   function applyFilters(dicFilters: SearchForm) {
     setDicSearchDraft(dicFilters);
     setStrError("");
-    if (!hasPayrollReportCriteria(dicFilters)) {
+    // Payroll Month is mandatory.
+    if (!dicFilters.strPayrollMonth.trim()) {
       setBlnShowCriteriaHint(true);
       return;
     }
@@ -177,11 +134,14 @@ export default function BankFileReportPage() {
   }
 
   function clearFilters() {
-    setDicSearchDraft(dicEmptySearch);
+    // Back to the opening state: latest payroll month picked, nothing loaded until Search.
+    setDicSearchDraft(dicDefaultSearch);
+    setDicAppliedSearch(dicEmptySearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
     setStrError("");
-    loadRows(dicEmptySearch).catch(() => undefined);
+    setLstRows([]);
+    setBlnHasSearched(false);
   }
 
   // ON: reload the shown rows with the full numbers (they are only fetched when asked for).
@@ -195,6 +155,8 @@ export default function BankFileReportPage() {
     if (blnHasSearched) loadRows(dicAppliedSearch, true).catch(() => undefined);
   }
 
+  // More filters > Apply: takes the panel's values together with the filters on screen and runs
+  // the search (the same as Search, so the Payroll Month rule applies here too).
   function applyMoreFilters() {
     applyFilters({ ...dicSearchDraft, ...dicMoreFiltersDraft });
   }
@@ -205,8 +167,8 @@ export default function BankFileReportPage() {
         intID: dicRow.intID,
         strEmployeeCode: dicRow.strEmployeeCode,
         strEmployeeName: dicRow.strEmployeeName,
-        strPayrollPeriod: formatMonth(dicRow.dtPayrollMonth),
-        strPayrollPeriodSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
+        strPayrollMonth: formatMonth(dicRow.dtPayrollMonth),
+        strPayrollMonthSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
         strBankName: displayValue(dicRow.strBankName),
         strBankAccountMasked: displayValue(accountNumberFor(dicRow, blnFullAccount)),
         strIfscCode: displayValue(dicRow.strIfscCode),
@@ -223,7 +185,7 @@ export default function BankFileReportPage() {
   const lstTableColumns: RegisterViewerColumn<(typeof lstTableRows)[number]>[] = [
     column("Employee Information", "strEmployeeName", "Employee Name", 220),
     column("Employee Information", "strEmployeeCode", "Employee Code", 150),
-    column("Employee Information", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Employee Information", "strPayrollMonth", "Payroll Month", 140, { fnSort: (row) => row.strPayrollMonthSortValue }),
     column("Bank Details", "strBankName", "Bank Name", 180),
     column("Bank Details", "strBankAccountMasked", "Account Number", 180),
     column("Bank Details", "strIfscCode", "IFSC/Routing Code", 160),
@@ -231,42 +193,63 @@ export default function BankFileReportPage() {
     column("Payment", "strPaymentStatus", "Payment Status", 160),
   ];
 
+  // Every download follows the screen: only the visible columns (a column removed under Columns is
+  // left out), in screen order, rows in the current sort.
+  // Excel / PDF always start with Payroll Month (even when hidden on screen); the other columns follow
+  // the screen. The bank upload CSV (Generate Bank File) keeps the screen columns as they are.
+  const withMonthFirst = (objView: RegisterExportView<BankFileTableRow>) => ({
+    ...objView,
+    lstColumnKeys: ["strPayrollMonth", ...objView.lstColumnKeys.filter((strKey) => strKey !== "strPayrollMonth")],
+  });
+  const strFileStem =`bank-file-${dicAppliedSearch.strPayrollMonth || "report"}`;
+  const strSubtitle = dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : undefined;
   const objViewerProps = {
     title: "Bank File",
     loading: blnPageLoading,
     hasSearched: blnHasSearched,
     error: strError,
     exports: canDoAny("export") ? [
-      // Bank upload file: fixed bank format, independent of the on-screen columns.
-      { label: "Generate Bank File", controlId: "reports.bank-file.generate.button", run: () => downloadCsv("bank-file.csv", lstFilteredRows, blnFullAccount) },
-      // Excel / PDF follow the screen: visible columns, their order and the current sort.
-      { label: "Excel (.xlsx)", controlId: "reports.bank-file.export-excel.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewExcel(`bank-file-${dicAppliedSearch.strPayrollMonth || "report"}.xlsx`, { strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
-      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewPdf({ strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
+      { label: "Generate Bank File", controlId: "reports.bank-file.generate.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewCsv(`${strFileStem}.csv`, { strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
+      { label: "Excel (.xlsx)", controlId: "reports.bank-file.export-excel.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewExcel(`${strFileStem}.xlsx`, { strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView: withMonthFirst(objView) }) },
+      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewPdf({ strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView: withMonthFirst(objView) }) },
     ] : [],
     pageSizes: lstRowsPerPageOptions,
     pageResetKey: lstFilteredRows,
-    searchPrompt: strPayrollReportCriteriaMessage,
+    searchPrompt: strMonthRequiredMessage,
     emptyMessage: "No eligible bank file rows found for the current filters.",
     onRetry: () => void loadRows(dicAppliedSearch),
     controlPrefix: "reports.bank-file",
+    filtersChanged: blnFiltersChanged,
   };
 
   return (
     <PayrollReportLayout>
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
-          <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.bank-file.payroll-month.input" blnDisabled={blnPageLoading} />
+          <ReportMonthField blnRequired strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.bank-file.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.bank-file.run-search.input" blnDisabled={blnPageLoading} />
-        </Box>
-        <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.bank-file.employee-search.input" blnDisabled={blnPageLoading} />
-        </Box>
-        <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.bank-file.status.select" blnDisabled={blnPageLoading} />
+          {/* One entry per employee code (no code / name / "code - name" duplicates); pick one or many. */}
+          <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={lstEmployeeOptions} strPlaceholder="All employees" strControlId="reports.bank-file.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <PayrollReportActions>
+          {blnCanViewFullAccount ? (
+            <Tooltip title={blnShowFullAccount ? "Showing full account numbers (screen and exports)" : "Account numbers show only the last 4 digits"} arrow>
+              <FormControlLabel
+                sx={{ ml: 0.5, mr: 0, whiteSpace: "nowrap", "& .MuiFormControlLabel-label": { fontSize: "0.85rem", fontWeight: 600 } }}
+                control={(
+                  <Switch
+                    size="small"
+                    checked={blnShowFullAccount}
+                    disabled={blnPageLoading}
+                    onChange={(objEvent) => toggleFullAccount(objEvent.target.checked)}
+                    inputProps={{ "aria-label": "Show full Account Number", "data-controlid": "reports.bank-file.full-account.switch" } as InputHTMLAttributes<HTMLInputElement>}
+                  />
+                )}
+                label="Show full Account Number"
+              />
+            </Tooltip>
+          ) : null}
           <ReportMoreFilters
             strControlPrefix="reports.bank-file"
             intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
@@ -281,28 +264,11 @@ export default function BankFileReportPage() {
           </ReportMoreFilters>
           <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.bank-file.search.button">Search</Button>
           <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.bank-file.clear.button">Clear</Button>
-          {blnCanViewFullAccount ? (
-            <Tooltip title={blnShowFullAccount ? "Showing full account numbers (screen and exports)" : "Account numbers show only the last 4 digits"} arrow>
-              <FormControlLabel
-                sx={{ ml: 0.5, mr: 0, whiteSpace: "nowrap", "& .MuiFormControlLabel-label": { fontSize: "0.85rem", fontWeight: 600 } }}
-                control={(
-                  <Switch
-                    size="small"
-                    checked={blnShowFullAccount}
-                    disabled={blnPageLoading}
-                    onChange={(objEvent) => toggleFullAccount(objEvent.target.checked)}
-                    inputProps={{ "aria-label": "Show full account number", "data-controlid": "reports.bank-file.full-account.switch" } as InputHTMLAttributes<HTMLInputElement>}
-                  />
-                )}
-                label="Full account number"
-              />
-            </Tooltip>
-          ) : null}
           <PageNotices
             strControlId="reports.bank-file.notices"
             lstNotices={[
               !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "Bank file view access is not available for your user group." } : null,
-              { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
+              { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strMonthRequiredMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
               { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
               { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
             ]}

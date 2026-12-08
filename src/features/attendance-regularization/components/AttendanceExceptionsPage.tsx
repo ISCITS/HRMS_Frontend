@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
@@ -618,7 +618,7 @@ export default function AttendanceExceptionsPage() {
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            defaultPageSize={25}
+            defaultPageSize={50}
             pageSizeOptions={[25, 50, 100]}
             showExportOptions={blnCanExport}
             showPaginationSummary

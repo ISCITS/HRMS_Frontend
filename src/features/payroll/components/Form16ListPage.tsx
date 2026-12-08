@@ -26,6 +26,7 @@ import masterStyles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
 import { usePayrollReportFilterOptions } from "@/features/reports/hooks/usePayrollReportFilterOptions";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { form16Service } from "@/features/payroll/services/form16Service";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
@@ -76,6 +77,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
   // Employee filter (codes, comma separated): the draft is what is picked, applied on Search.
   const [strEmployeeFilter, setStrEmployeeFilter] = useState("");
   const [strAppliedEmployeeFilter, setStrAppliedEmployeeFilter] = useState("");
+  const [strAppliedFinancialYear, setStrAppliedFinancialYear] = useState("");
   // Admin list is search-first (empty until Search); "My Form 16" shows the employee's own on open.
   const [blnLoading, setBlnLoading] = useState(!blnAdminMode);
   const [blnHasSearched, setBlnHasSearched] = useState(!blnAdminMode);
@@ -87,6 +89,12 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
 
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnBusy = blnLoading || blnRightsLoading;
+  // Reports > Form 16: filters edited after Search mark the list out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(
+    { strFinancialYear: strSelectedFinancialYear, strEmployee: strEmployeeFilter },
+    { strFinancialYear: strAppliedFinancialYear, strEmployee: strAppliedEmployeeFilter },
+    blnAdminMode && blnHasSearched && !blnBusy,
+  );
   // Generating Form 16 is its own screen (Payroll > Generate Form 16); this one lists and views.
   const { lstEmployeeOptions } = usePayrollReportFilterOptions(blnAdminMode && !blnRightsLoading && blnCanView);
   const lstRows = useMemo(() => {
@@ -108,6 +116,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
     setStrError("");
     setBlnHasSearched(true);
     setStrAppliedEmployeeFilter(strEmployeeFilter);
+    setStrAppliedFinancialYear(strFinancialYearCode);
     try {
       const lstResult = blnAdminMode
         ? await form16Service.listForCompany(strFinancialYearCode)
@@ -292,12 +301,9 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
       value={strSelectedFinancialYear}
       onChange={(e) => {
         setStrSelectedFinancialYear(e.target.value);
-        // ESS lists every year of the employee's own; the admin list waits for Search.
-        if (blnAdminMode) {
-          setLstAllRows([]);
-          setBlnHasSearched(false);
-          setStrError("");
-        }
+        // ESS lists every year of the employee's own; the admin list keeps the shown year (marked
+        // out of date) until Search.
+        if (blnAdminMode) setStrError("");
       }}
       disabled={blnBusy}
       fullWidth
@@ -409,7 +415,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
             loading={blnBusy}
             hasSearched={blnHasSearched}
             error={strError}
-            periodLabel={strSelectedFinancialYear}
+            periodLabel={strAppliedFinancialYear || strSelectedFinancialYear}
             exports={[]}
             pageSizes={[20, 50, 100]}
             pageResetKey={lstRows}
@@ -417,6 +423,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
             emptyMessage={t("empty_message", "No Form 16 records found for this selection.")}
             onRetry={() => void loadRows()}
             controlPrefix="form16.list"
+            filtersChanged={blnFiltersChanged}
           />
         )
       ) : (

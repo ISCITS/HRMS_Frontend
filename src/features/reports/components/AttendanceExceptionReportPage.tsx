@@ -13,6 +13,7 @@ import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useReportFilterOptions } from "../hooks/useReportFilterOptions";
+import { useReportFiltersChanged } from "../hooks/useReportFiltersChanged";
 import { leaveAttendanceReportService, type AttendanceExceptionRow } from "../services/leaveAttendanceReportService";
 import { toRegisterViewerColumns, type ReportFilterOption, type ReportGridColumn } from "./ReportGridPage";
 import RegisterViewer, { type RegisterExportView } from "./RegisterViewer";
@@ -116,6 +117,8 @@ export default function AttendanceExceptionReportPage() {
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnMoreFiltersOpen = Boolean(objMoreFiltersAnchor);
   const blnPageLoading = blnRightsLoading || blnLoading;
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearch, dicAppliedSearch, blnHasSearched && !blnLoading);
 
   const lstStatusOptions = useMemo<ReportFilterOption[]>(() => [
     { strValue: STATUS_ALL, strLabel: t("status_all", "All") },
@@ -328,6 +331,7 @@ export default function AttendanceExceptionReportPage() {
           emptyMessage={t("attendance_exceptions_empty", "No attendance exceptions found for the current filters.")}
           onRetry={() => void loadRows(dicAppliedSearch)}
           controlPrefix="reports.attendance-exceptions"
+          filtersChanged={blnFiltersChanged}
           showTotals={false}
         />
       </Box>

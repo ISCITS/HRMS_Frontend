@@ -136,6 +136,22 @@ export async function exportRegisterViewExcel<Row>(strFileName: string, objInput
   URL.revokeObjectURL(strUrl);
 }
 
+/** CSV (e.g. a bank upload file) with only the visible columns, in screen order and sort; amounts as plain numbers. */
+export function exportRegisterViewCsv<Row>(strFileName: string, objInput: RegisterViewExportInput<Row>) {
+  const lstColumns = visibleColumns(objInput);
+  const fnCsv = (objValue: unknown) => `"${String(objValue ?? "").replace(/"/g, '""')}"`;
+  const lstLines = [
+    lstColumns.map((objColumn) => fnCsv(objColumn.strLabel)).join(","),
+    ...objInput.objView.lstRows.map((objRow) => lstColumns.map((objColumn) => fnCsv(cellValue(objInput, objColumn, objRow))).join(",")),
+  ];
+  const strUrl = URL.createObjectURL(new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" }));
+  const objLink = document.createElement("a");
+  objLink.href = strUrl;
+  objLink.download = strFileName;
+  objLink.click();
+  URL.revokeObjectURL(strUrl);
+}
+
 function escapeHtml(objValue: unknown) {
   return String(objValue ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

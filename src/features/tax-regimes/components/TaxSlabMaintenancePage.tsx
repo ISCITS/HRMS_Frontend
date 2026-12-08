@@ -250,7 +250,7 @@ export default function TaxSlabMaintenancePage({ strTaxRegimeID, blnEmbedded, on
           rows={lstTableRows}
           rowIdField="id"
           minTableWidth={1275}
-          defaultPageSize={20}
+          defaultPageSize={50}
           pageSizeOptions={[10, 20, 50]}
           emptyMessage={t("no_slab_lines", "No slab lines found.")}
           testIdPrefix="tax-regimes.slabs"

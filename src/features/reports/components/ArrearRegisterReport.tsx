@@ -15,6 +15,8 @@ import { payrollRunService } from "@/features/payroll/services/payrollRunService
 import type { ArrearRegisterRow } from "@/features/payroll/types";
 import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
 import type { RegisterViewerColumn } from "./RegisterViewer";
+import FiltersChangedIndicator from "./FiltersChangedIndicator";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 
 function getCurrentMonth() {
   const objDate = new Date();
@@ -48,10 +50,14 @@ export default function ArrearRegisterReport() {
   const [strError, setStrError] = useState("");
   const strRangeError = strFromMonth && strToMonth && strFromMonth > strToMonth ? "From month cannot be after To month." : "";
   const blnRangeValid = Boolean(strFromMonth && strToMonth && !strRangeError);
+  // Months the shown report was generated for; edited months mark the list out of date.
+  const [dicAppliedRange, setDicAppliedRange] = useState({ strFromMonth: "", strToMonth: "" });
+  const blnFiltersChanged = useReportFiltersChanged({ strFromMonth, strToMonth }, dicAppliedRange, blnHasSearched && !blnLoading);
 
   async function loadReport() {
     if (!blnRangeValid) return;
     setStrError("");
+    setDicAppliedRange({ strFromMonth, strToMonth });
     setBlnLoading(true);
     try {
       setLstRows(await payrollRunService.getArrearRegister(strFromMonth, strToMonth));
@@ -88,6 +94,7 @@ export default function ArrearRegisterReport() {
     setStrToMonth(getCurrentMonth());
     setLstRows([]);
     setBlnHasSearched(false);
+    setDicAppliedRange({ strFromMonth: "", strToMonth: "" });
     setStrError("");
   }
 
@@ -215,7 +222,7 @@ export default function ArrearRegisterReport() {
           columns={lstColumns}
           rows={lstDisplayRows}
           rowIdField="__rowid"
-          defaultPageSize={20}
+          defaultPageSize={50}
           pageSizeOptions={[20, 50, 100]}
           emptyMessage="No arrears in the payroll runs of the selected months."
           searchPromptMessage={blnHasSearched ? undefined : "Select the months and search to see the arrear register."}
@@ -237,6 +244,7 @@ export default function ArrearRegisterReport() {
                   {intEmployeeCount} employee(s) - earning arrears {money(decTotalArrear)}
                 </Typography>
               ) : null}
+              {blnFiltersChanged ? <FiltersChangedIndicator strControlId="reports.arrear-register.filters-changed" /> : null}
             </Box>
           )}
           sx={{ p: 0, boxShadow: "none", background: "transparent" }}

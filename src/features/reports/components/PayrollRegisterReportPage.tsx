@@ -23,6 +23,7 @@ import {
   usePayrollReportFilterOptions,
 } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import type { PayrollResultListRecord } from "@/features/payroll/types";
 
 // No Payroll Run / Status filters: the register is picked by Payroll Month (and optionally employee).
@@ -172,6 +173,8 @@ export default function PayrollRegisterReportPage() {
     if (!strLatestPayrollMonth) return;
     setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
   }, [strLatestPayrollMonth]);
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicAppliedSearch, blnHasSearched && !blnLoading);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
@@ -321,6 +324,7 @@ export default function PayrollRegisterReportPage() {
     emptyMessage: "No payroll register rows found for the current filters.",
     onRetry: () => void loadRows(dicAppliedSearch),
     controlPrefix: "reports.payroll-register",
+    filtersChanged: blnFiltersChanged,
   };
 
   return (

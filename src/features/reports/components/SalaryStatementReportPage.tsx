@@ -16,6 +16,7 @@ import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import { getUniqueOptions } from "@/features/reports/components/ReportMultiSelectField";
 import { usePayrollReportFilterOptions } from "@/features/reports/hooks/usePayrollReportFilterOptions";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import type { PayrollResultDetailRecord, PayrollResultLineRecord, PayrollResultListRecord } from "@/features/payroll/types";
 
@@ -373,6 +374,8 @@ export default function SalaryStatementReportPage() {
     intYearEnd: intShownYear + 1,
   } : null), [dicShown, dicShownEmployee, lstDetails.length, strFinancialYearLabel, intShownYear]);
   const { lstPages, objMeasurement } = useSalaryStatementPages(objMeta, lstStatementLines, lstMonths);
+  // Filters edited after the statement was generated: the shown statement is marked out of date.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearch, dicShown, Boolean(dicShown) && !blnLoadingReport);
 
   async function loadEmployeePayrollRows(dicCriteria: SearchForm): Promise<PayrollResultListRecord[]> {
     // Server-side: only this employee's results for the 12 months of the selected financial year.
@@ -493,6 +496,7 @@ export default function SalaryStatementReportPage() {
         mode="formatted"
         title="Salary Statement"
         busy={blnLoadingReport}
+        filtersChanged={blnFiltersChanged}
         notices={
           <PageNotices
             strControlId="reports.salary-statement.notices"
@@ -521,7 +525,7 @@ export default function SalaryStatementReportPage() {
                   disabled={blnLoadingReport || !blnCanView}
                   noOptionsText={lstEmployees.length ? "No matching employees." : "No employees available."}
                   onChange={(_, dicEmployee) => {
-                    resetResult();
+                    setStrError("");
                     if (dicEmployee) setBlnShowRequired(false);
                     setDicSearch((dicPrevious) => ({ ...dicPrevious, intEmployeeID: dicEmployee?.intID ?? "" }));
                   }}
@@ -533,7 +537,7 @@ export default function SalaryStatementReportPage() {
               </Box>
               <Box className={styles.reportSearchField} sx={{ flex: "0 1 230px", minWidth: 190 }}>
                 <TextField className="app-mui-text-field" select size="small" label="Financial Year" required value={dicSearch.intFinancialYearStart} disabled={blnLoadingReport || !blnCanView}
-                  onChange={(objEvent) => { resetResult(); setDicSearch((dicPrevious) => ({ ...dicPrevious, intFinancialYearStart: Number(objEvent.target.value) })); }}
+                  onChange={(objEvent) => { setStrError(""); setDicSearch((dicPrevious) => ({ ...dicPrevious, intFinancialYearStart: Number(objEvent.target.value) })); }}
                   fullWidth InputLabelProps={{ shrink: true }} inputProps={{ "data-controlid": "reports.salary-statement.financial-year.select" }}>
                   {lstFinancialYears.map((intYear) => <MenuItem key={intYear} value={intYear}>{intYear}-{String(intYear + 1).slice(-2)}</MenuItem>)}
                 </TextField>

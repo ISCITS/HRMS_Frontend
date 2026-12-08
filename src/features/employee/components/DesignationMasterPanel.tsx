@@ -756,7 +756,7 @@ export default function DesignationMasterPanel() {
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            defaultPageSize={20}
+            defaultPageSize={50}
             pageSizeOptions={[10, 20, 50]}
             exportFileName={dicDesignationLabels.exportFileName.replace(/\.(csv|pdf)$/i, "")}
             exportButtonClassName="app-btn app-btn-outline"

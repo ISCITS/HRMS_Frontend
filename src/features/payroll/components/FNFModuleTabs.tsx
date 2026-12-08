@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 
 const lstTabs = [
   { strCode: "settlements", strLabel: "Settlements", strRoute: "/payroll/fnf-settlements" },
-  { strCode: "register", strLabel: "F&F Register", strRoute: "/payroll/fnf-settlements/register" },
-  { strCode: "payslips", strLabel: "F&F Reports", strRoute: "/payroll/fnf-settlements/payslips" },
-  { strCode: "report", strLabel: "F&F Register Report", strRoute: "/payroll/fnf-settlements/report" },
+  // F&F Register, F&F Reports and F&F Register Report live in Reports Hub > FNF.
   { strCode: "leavers", strLabel: "Leavers", strRoute: "/payroll/fnf-settlements/leavers" },
 ] as const;
 

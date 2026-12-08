@@ -298,7 +298,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            defaultPageSize={25}
+            defaultPageSize={50}
             pageSizeOptions={[25, 50, 100]}
             showPaginationSummary
             hideRowClickHint

@@ -18,6 +18,7 @@ import RemoveCircleRoundedIcon from "@mui/icons-material/RemoveCircleRounded";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import FiltersChangedIndicator from "./FiltersChangedIndicator";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import tableStyles from "./ReportTable.module.css";
@@ -96,6 +97,8 @@ type Props<Row> = {
   showTotals?: boolean;
   onRetry?: () => void;
   controlPrefix?: string;
+  /** The filters on screen differ from the ones this report was generated with: rows are marked out of date. */
+  filtersChanged?: boolean;
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
@@ -112,7 +115,8 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
     }
   }, []);
   const [pagination, setPagination] = useState({ key: props.pageResetKey, page: 1 });
-  const [pageSize, setPageSize] = useState(props.pageSizes[0]);
+  // Every list and report opens on 50 rows per page (when the screen offers it).
+  const [pageSize, setPageSize] = useState(props.pageSizes.includes(50) ? 50 : props.pageSizes[0]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [draftHidden, setDraftHidden] = useState<string[]>([]);
   const [columnSearch, setColumnSearch] = useState("");
@@ -216,6 +220,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
         {props.renderBeforeColumns?.(() => setFullscreen(false))}
         <Button className={buttonClass} startIcon={<ViewColumnOutlinedIcon />} onClick={(event) => { setDraftHidden(hidden); setColumnSearch(""); setColumnAnchor(event.currentTarget); }} aria-haspopup="dialog">Columns</Button>
         {props.toolbarContent && <><Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />{props.toolbarContent}</>}
+        {props.filtersChanged && ready && <FiltersChangedIndicator strControlId={props.controlPrefix && `${props.controlPrefix}.filters-changed`} />}
         <Box sx={{ ml: "auto", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
           <TextField
             select
@@ -247,7 +252,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
           if (horizontalScrollbar.current) horizontalScrollbar.current.scrollLeft = event.currentTarget.scrollLeft;
         }}
       >
-        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth }}>
+        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
           <colgroup>{columns.map((column) => <col key={column.strKey} style={{ width: column.intScreenWidth }} />)}</colgroup>
           <TableHead>
             <TableRow>

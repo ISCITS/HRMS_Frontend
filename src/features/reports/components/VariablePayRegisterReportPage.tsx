@@ -19,6 +19,7 @@ import {
   usePayrollReportFilterOptions,
 } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import type { VariablePayRegisterRow } from "@/features/payroll/types";
 
 const strVariablePayCriteriaMessage = "Select an employee, payroll month, run or variable pay type, then search.";
@@ -151,6 +152,8 @@ export default function VariablePayRegisterReportPage() {
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   const hasCriteria = (objFilters: SearchForm) =>
     hasPayrollReportCriteria(objFilters) || Boolean(objFilters.strVariablePayType.trim());
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicAppliedSearch, blnHasSearched && !blnLoading);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasCriteria(objFilters)) {
@@ -317,6 +320,7 @@ export default function VariablePayRegisterReportPage() {
           totalLabel={dicLabels.strTotal}
           onRetry={() => void loadRows(dicAppliedSearch)}
           controlPrefix="reports.variable-pay-register"
+          filtersChanged={blnFiltersChanged}
         />
       </Box>
     </PayrollReportLayout>

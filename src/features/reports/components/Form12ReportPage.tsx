@@ -25,6 +25,7 @@ import {
 } from "@/features/reports/services/form12ReportService";
 import { fmtDays } from "@/features/reports/utils/form12Grid";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 
 
 type TabKey = "register" | "payable";
@@ -101,6 +102,9 @@ export default function Form12ReportPage() {
       strGroup,
     };
   }
+
+  // Filters edited after the register was generated: the shown register is marked out of date.
+  const blnFiltersChanged = useReportFiltersChanged(getFilters(), objAppliedFilters, Boolean(objRegister && objAppliedFilters) && !blnReportLoading);
 
   async function generate(objFilters: Form12Filters = getFilters()) {
     const intSequence = intRequestSequence.current + 1;
@@ -203,7 +207,6 @@ export default function Form12ReportPage() {
                 const [strNextYear = "", strNextMonth = ""] = strValue ? strValue.split("-") : [];
                 setStrYear(strNextYear);
                 setStrMonth(strNextMonth ? String(Number(strNextMonth)) : "");
-                clearReport();
               }}
               strControlId="reports.form12.month.input"
               blnDisabled={blnBusy || !blnCanView}
@@ -215,7 +218,7 @@ export default function Form12ReportPage() {
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 180px", minWidth: 160 }}>
             <TextField className="app-mui-text-field" size="small" select label="Department" value={strDepartmentID} fullWidth InputLabelProps={{ shrink: true }}
               SelectProps={{ displayEmpty: true }}
-              onChange={(objEvent) => { setStrDepartmentID(objEvent.target.value); clearReport(); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.department.select">
+              onChange={(objEvent) => { setStrDepartmentID(objEvent.target.value); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.department.select">
               <MenuItem value="">All departments</MenuItem>
               {(objOptions?.lstDepartments ?? []).map((dicDepartment) => <MenuItem key={dicDepartment.intID} value={String(dicDepartment.intID)}>{dicDepartment.strName}</MenuItem>)}
             </TextField>
@@ -223,7 +226,7 @@ export default function Form12ReportPage() {
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 170px", minWidth: 150 }}>
             <TextField className="app-mui-text-field" size="small" select label="Group" value={strGroup} fullWidth InputLabelProps={{ shrink: true }}
               SelectProps={{ displayEmpty: true }}
-              onChange={(objEvent) => { setStrGroup(objEvent.target.value as Form12Group | ""); clearReport(); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.group.select">
+              onChange={(objEvent) => { setStrGroup(objEvent.target.value as Form12Group | ""); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.group.select">
               <MenuItem value="">All groups</MenuItem>
               {(objOptions?.lstGroups ?? []).map((dicGroup) => <MenuItem key={dicGroup.strCode} value={dicGroup.strCode}>{dicGroup.strLabel}</MenuItem>)}
             </TextField>
@@ -232,7 +235,7 @@ export default function Form12ReportPage() {
             <CommonSearchableSelect className="app-mui-text-field" label="Employee" placeholder="All employees"
               value={strEmployeeID === "" ? "" : Number(strEmployeeID)}
               options={(objOptions?.lstEmployees ?? []).map((dicEmployee) => ({ intID: dicEmployee.intID, strLabel: `${dicEmployee.strEmployeeCode} - ${dicEmployee.strName}` }))}
-              onChange={(intValue) => { setStrEmployeeID(intValue === "" ? "" : String(intValue)); clearReport(); }}
+              onChange={(intValue) => { setStrEmployeeID(intValue === "" ? "" : String(intValue)); }}
               disabled={blnBusy || !blnCanView} controlId="reports.form12.employee.select" />
           </Box>
           <Box className={styles.searchActions}>
@@ -260,6 +263,7 @@ export default function Form12ReportPage() {
       <FormattedViewer
         title="Form 12"
         busy={blnBusy}
+        filtersChanged={blnFiltersChanged}
         status={blnReportLoading ? { state: "loading" } : strError ? { state: "error", detail: strError } : objRegister
           ? { state: "empty" }
           : { state: "ready", detail: "Select the month and filters, then Generate register." }}

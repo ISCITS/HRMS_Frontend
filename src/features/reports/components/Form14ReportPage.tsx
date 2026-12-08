@@ -25,6 +25,8 @@ import Form14CloseDialog from "@/features/reports/components/Form14CloseDialog";
 import Form14ConfigDialog from "@/features/reports/components/Form14ConfigDialog";
 import Form14IssueSummary from "@/features/reports/components/Form14IssueSummary";
 import Form14PreviewDialog from "@/features/reports/components/Form14PreviewDialog";
+import FiltersChangedIndicator from "@/features/reports/components/FiltersChangedIndicator";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import {
   form14ReportService,
   type Form14Filters,
@@ -114,6 +116,9 @@ export default function Form14ReportPage() {
       strSearch: "",
     };
   }
+
+  // Filters edited after the register was generated: the shown register is marked out of date.
+  const blnFiltersChanged = useReportFiltersChanged(getFilters(), objAppliedFilters, Boolean(objReport && objAppliedFilters) && !blnReportLoading);
 
   async function generate(objFilters: Form14Filters = getFilters()) {
     const intSequence = intRequestSequence.current + 1;
@@ -267,7 +272,7 @@ export default function Form14ReportPage() {
               select
               label="Calendar year"
               value={strYear}
-              onChange={(objEvent) => { setStrYear(objEvent.target.value); clearReport(); }}
+              onChange={(objEvent) => { setStrYear(objEvent.target.value); }}
               disabled={blnBusy || !blnCanView}
               fullWidth
               required
@@ -284,7 +289,7 @@ export default function Form14ReportPage() {
               select
               label="Department"
               value={strDepartmentID}
-              onChange={(objEvent) => { setStrDepartmentID(objEvent.target.value); clearReport(); }}
+              onChange={(objEvent) => { setStrDepartmentID(objEvent.target.value); }}
               disabled={blnBusy || !blnCanView}
               fullWidth
               InputLabelProps={{ shrink: true }}
@@ -308,7 +313,6 @@ export default function Form14ReportPage() {
               onChange={(intValue) => {
                 const dicEmployee = (objOptions?.lstEmployees ?? []).find((dicItem) => dicItem.intID === intValue);
                 setObjPickedEmployee(dicEmployee ? { intEmployeeID: dicEmployee.intID, strLabel: `${dicEmployee.strEmployeeCode} ${dicEmployee.strName}` } : null);
-                clearReport();
               }}
               disabled={blnBusy || !blnCanView}
               controlId="reports.form14.employee.select"
@@ -321,7 +325,7 @@ export default function Form14ReportPage() {
               select
               label="Status"
               value={strStatus}
-              onChange={(objEvent) => { setStrStatus(objEvent.target.value as Form14Status); clearReport(); }}
+              onChange={(objEvent) => { setStrStatus(objEvent.target.value as Form14Status); }}
               disabled={blnBusy || !blnCanView}
               fullWidth
               InputLabelProps={{ shrink: true }}
@@ -370,7 +374,7 @@ export default function Form14ReportPage() {
           columns={lstTableColumns}
           rows={lstTableRows as unknown as Record<string, ReactNode>[]}
           rowIdField="intID"
-          defaultPageSize={lstRowsPerPageOptions[0]}
+          defaultPageSize={50}
           pageSizeOptions={lstRowsPerPageOptions}
           emptyMessage="No workers match the selected filters."
           searchPromptMessage={objReport ? undefined : "Select the calendar year and filters, then Generate register."}
@@ -414,6 +418,7 @@ export default function Form14ReportPage() {
                   Year-end close
                 </Button>
               ) : null}
+              {blnFiltersChanged ? <FiltersChangedIndicator strControlId="reports.form14.filters-changed" /> : null}
             </Box>
           )}
           sx={{ p: 0, boxShadow: "none", background: "transparent" }}

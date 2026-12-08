@@ -392,7 +392,7 @@ export default function EmployeeMasterListPanel() {
             minTableWidth={0}
             wrapColumnHeaders={false}
             rowIdField="id"
-            defaultPageSize={20}
+            defaultPageSize={50}
             pageSizeOptions={[10, 20, 50]}
             exportFileName="employee-master"
             showExportOptions={blnCanExport}

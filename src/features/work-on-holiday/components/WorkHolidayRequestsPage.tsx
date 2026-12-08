@@ -262,7 +262,7 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
           rowIdField="intID"
           showExportOptions
           showPaginationSummary
-          defaultPageSize={20}
+          defaultPageSize={50}
           pageSizeOptions={[20, 50, 100]}
           exportFileName="work_on_holiday_requests"
           testIdPrefix="work-on-holiday-workbench"

@@ -23,6 +23,8 @@ type Props = {
   /** Gets the screen's current view so the Excel matches it (columns shown, their order, row order). */
   onExport: (objView: RegisterExportView<SalaryRegisterRow>) => Promise<void>;
   onRetry: () => void;
+  /** Filters edited after the register was generated: marked out of date until Search. */
+  filtersChanged?: boolean;
 };
 
 export default function SalaryRegisterViewer(props: Props) {
@@ -54,6 +56,7 @@ export default function SalaryRegisterViewer(props: Props) {
       pageResetKey={props.rows}
       searchPrompt="Select the required filters above and click Search to view the Salary Register."
       onRetry={props.onRetry}
+      filtersChanged={props.filtersChanged}
       toolbarContent={
         <FormControlLabel
           control={<Switch size="small" checked={props.showArrears} onChange={(event) => props.onArrearsChange(event.target.checked)} />}

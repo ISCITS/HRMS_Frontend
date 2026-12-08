@@ -9,10 +9,12 @@ import {
   Fullscreen, PictureAsPdfOutlined, PrintOutlined, Remove, TableChartOutlined, WarningAmber,
 } from "@mui/icons-material";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
+import FiltersChangedIndicator from "./FiltersChangedIndicator";
 import screen from "@/components/master/MasterScreen.module.css";
 import styles from "./ReportViewerFramework.module.css";
 
-type ReportStatus = { state: "ready" | "loading" | "empty" | "error"; detail?: string; retry?: () => void };
+/** heading replaces the standard status heading (e.g. "Generating payslip…" instead of "Generating report…"). */
+type ReportStatus = { state: "ready" | "loading" | "empty" | "error"; heading?: string; detail?: string; retry?: () => void };
 
 type SharedProps = {
   title: string;
@@ -23,6 +25,8 @@ type SharedProps = {
   notices?: ReactNode;
   toolbar?: ReactNode;
   status?: ReportStatus;
+  /** The filters on screen differ from the ones the shown document was generated with. */
+  filtersChanged?: boolean;
 };
 
 type FormattedProps = {
@@ -75,7 +79,7 @@ function StatusPanel({ title, status }: { title: string; status: ReportStatus })
         {status.state === "ready" && <ReadyReportIcon />}
         {status.state === "loading" && <DottedLoader sx={{ mx: "auto" }} />}
         {(status.state === "empty" || status.state === "error") && <FindInPageOutlined color="primary" sx={{ fontSize: 44 }} />}
-        <Typography variant="h6" component="h2" sx={{ mt: 1, fontWeight: 700 }}>{statusTitles[status.state]}</Typography>
+        <Typography variant="h6" component="h2" sx={{ mt: 1, fontWeight: 700 }}>{status.heading ?? statusTitles[status.state]}</Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
           {status.detail ?? details[status.state]}
         </Typography>
@@ -85,7 +89,7 @@ function StatusPanel({ title, status }: { title: string; status: ReportStatus })
   </div>;
 }
 
-export function FormattedViewer({ title, document: report, warnings, exports, canPrint, onPrint, busy, outputError, toolbar, status, unframedPreview }: Pick<SharedProps, "title" | "toolbar" | "status"> & Omit<FormattedProps, "mode">) {
+export function FormattedViewer({ title, document: report, warnings, exports, canPrint, onPrint, busy, outputError, toolbar, status, unframedPreview, filtersChanged }: Pick<SharedProps, "title" | "toolbar" | "status" | "filtersChanged"> & Omit<FormattedProps, "mode">) {
   const [position, setPosition] = useState<{ documentId: string; index: number }>();
   const [fit, setFit] = useState<Fit>("width");
   const [customScale, setCustomScale] = useState(1);
@@ -162,6 +166,7 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
       </div>
       <div className={styles.group}>
         {toolbar}
+        {filtersChanged && count > 0 && <FiltersChangedIndicator />}
         {!!warnings?.length && <>
           <Button size="small" variant="outlined" color="warning" startIcon={<WarningAmber />} endIcon={<ExpandMore />}
             aria-haspopup="dialog" aria-expanded={Boolean(warningAnchor)} aria-controls={warningAnchor ? `${id}-warnings` : undefined}
@@ -201,7 +206,7 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
     {outputError && <Alert severity="error">{outputError}</Alert>}
     <div ref={canvas} className={styles.canvas} aria-label="Document canvas" tabIndex={0}>
       {report && count > 0 ? <div className={styles.pageArea}>
-        <div ref={paper} className={styles.paper} style={{ width: report.width, minHeight: report.height, zoom: scale }}>
+        <div ref={paper} className={styles.paper} style={{ width: report.width, minHeight: report.height, zoom: scale, opacity: filtersChanged ? 0.55 : undefined }}>
           {report.pages[current]}
         </div>
       </div> : <StatusPanel title={title} status={status ?? { state: "ready" }} />}

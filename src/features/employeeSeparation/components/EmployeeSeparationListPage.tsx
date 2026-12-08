@@ -96,7 +96,7 @@ export default function EmployeeSeparationListPage() {
   const [dicApplied, setDicApplied] = useState<SeparationFilters>(dicEmptyFilters);
   const [dicMoreSnapshot, setDicMoreSnapshot] = useState<SeparationFilters | null>(null);
   const [intPage, setIntPage] = useState(1);
-  const [intPageSize, setIntPageSize] = useState(25);
+  const [intPageSize, setIntPageSize] = useState(50);
   const [strSort, setStrSort] = useState("activated_on");
   const [strDirection, setStrDirection] = useState<"asc" | "desc">("desc");
   const [lstRows, setLstRows] = useState<SeparationRow[]>([]);
@@ -319,7 +319,7 @@ export default function EmployeeSeparationListPage() {
               </Stack>
             )}
             rowIdField="id"
-            defaultPageSize={lstPageSizes[lstPageSizes.length - 1]}
+            defaultPageSize={50}
             exportFileName="employee_separations"
             showExportOptions={blnCanExport}
             emptyMessage="No separations found."

@@ -80,7 +80,7 @@ export default function EmployeeMasterPanel() {
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [intPage, setIntPage] = useState(1);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(10);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
   const [strFeedback, setStrFeedback] = useState("");
   const [strError, setStrError] = useState("");
   const dicCommonLabels = {

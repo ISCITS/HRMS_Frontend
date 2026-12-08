@@ -18,10 +18,11 @@ import { hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import screen from "@/components/master/MasterScreen.module.css";
 import { ApiRequestError } from "@/Common/utils/apiErrorHandler";
 import ReportViewerFramework from "./ReportViewerFramework";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useCtcDocumentPages } from "./CtcDocumentPages";
 import styles from "./CtcFormatReportPage.module.css";
 
-type Statement = { request: number; document: CtcDocument; employee: CtcEmployeeOption; month: string; zeroStatutory: boolean };
+type Statement = { request: number; document: CtcDocument; employee: CtcEmployeeOption; month: string; zeroStatutory: boolean; period: CtcPeriod };
 
 /** Every word typed must appear somewhere in "code name" (any case), so "ram 102" finds "EMP102 - Ram Kumar". */
 function filterEmployees(options: CtcEmployeeOption[], { inputValue }: { inputValue: string }) {
@@ -101,6 +102,12 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
       ? "CTC View is set to Team. No eligible employees were found in your reporting team for the selected company."
       : "No eligible employees were found in the selected company.";
   const busy = generating || !!downloading;
+  // Editing a filter keeps the shown statement but marks it out of date until Search.
+  const filtersChanged = useReportFiltersChanged(
+    { month, employee: selected?.strRecordUUID ?? "", zeroStatutory, period },
+    statement ? { month: statement.month, employee: statement.employee.strRecordUUID, zeroStatutory: statement.zeroStatutory, period: statement.period } : null,
+    !!statement && !generating,
+  );
   // The statement uses the format set in Settings > Payroll > CTC Format and the Period filter;
   // downloads use the format / period the preview was generated in.
   async function generate() {
@@ -111,7 +118,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
     setGenerating(true); setError(null); setStatement(null);
     try {
       const document = await ctcReportService.document(selected.strRecordUUID, month, zeroStatutory, undefined, period);
-      if (request === generation.current) setStatement({ request, employee: selected, document, month, zeroStatutory });
+      if (request === generation.current) setStatement({ request, employee: selected, document, month, zeroStatutory, period });
     } catch (reason) {
       if (request === generation.current) setError({
         source: reason instanceof ApiRequestError && reason.intStatusCode === 404 && reason.message.startsWith("No salary assignment") ? "empty" : "generate",
@@ -156,6 +163,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
       mode="formatted"
       title="CTC Statement"
       busy={busy || binding}
+      filtersChanged={filtersChanged}
       canPrint={canPrint && (!statement || allowedOutputs.includes("print"))}
       status={status}
       outputError={error?.source === "export" ? error.message : undefined}
@@ -179,7 +187,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
       parameters={
         <Box component="form" className={screen.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }} onSubmit={event => { event.preventDefault(); void generate(); }}>
           <Box className={`${screen.searchRow} ${screen.searchRowCentered} ${styles.filterRow}`}>
-            <TextField className="app-mui-text-field" fullWidth type="month" size="small" label="Month" required value={month} disabled={busy || binding} onChange={event => { setMonth(event.target.value); setStatement(null); setError(null); }} InputLabelProps={{ shrink: true }} data-testid="ctc.filter.month" />
+            <TextField className="app-mui-text-field" fullWidth type="month" size="small" label="Month" required value={month} disabled={busy || binding} onChange={event => { setMonth(event.target.value); setError(null); }} InputLabelProps={{ shrink: true }} data-testid="ctc.filter.month" />
             <Box className={styles.employeeField}>
               <Autocomplete options={employees} value={selected} disabled={busy || !canView}
                 size="small" fullWidth openOnFocus autoHighlight
@@ -187,15 +195,15 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
                 filterOptions={filterEmployees}
                 isOptionEqualToValue={(a, b) => a.strRecordUUID === b.strRecordUUID}
                 getOptionLabel={row => `${row.strEmployeeCode} - ${row.strFullName}`}
-                onChange={(_, value) => { setSelected(value); setStatement(null); setError(null); if (value) setShowRequired(false); }}
+                onChange={(_, value) => { setSelected(value); setError(null); if (value) setShowRequired(false); }}
                 noOptionsText={employees.length === 0 ? "No employees available for your access scope." : "No matching employees."}
                 renderInput={params => <TextField {...params} className="app-mui-text-field" size="small" InputLabelProps={{ shrink: true }} label="Employee Name" required error={showRequired && !selected} helperText={showRequired && !selected ? "Select an employee" : undefined} placeholder={binding ? "Loading employees..." : "Search employee..."} data-testid="ctc.filter.employee"
                   InputProps={{ ...params.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{params.InputProps.startAdornment}</>) }} />} />
             </Box>
-            <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setStatement(null); setError(null); }} data-testid="ctc.filter.zeroStatutory">
+            <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setError(null); }} data-testid="ctc.filter.zeroStatutory">
                 {["Hide", "Show"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
             </TextField>
-            <TextField className="app-mui-text-field" fullWidth select size="small" label="CTC" value={period} disabled={busy || binding} onChange={event => { setPeriod(event.target.value as CtcPeriod); setStatement(null); setError(null); }} data-testid="ctc.filter.period">
+            <TextField className="app-mui-text-field" fullWidth select size="small" label="CTC" value={period} disabled={busy || binding} onChange={event => { setPeriod(event.target.value as CtcPeriod); setError(null); }} data-testid="ctc.filter.period">
                 <MenuItem value="monthly">Monthly</MenuItem>
                 <MenuItem value="annual">Annual</MenuItem>
             </TextField>

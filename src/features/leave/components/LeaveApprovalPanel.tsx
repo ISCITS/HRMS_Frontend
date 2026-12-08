@@ -66,7 +66,7 @@ export default function LeaveApprovalPanel() {
   const [strTabError, setStrTabError] = useState<string | null>(null);
   const [strSearch, setStrSearch] = useState("");
   const [intPage, setIntPage] = useState(0);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(10);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
 
   const [objDetail, setObjDetail] = useState<LeaveQueueItemDto | null>(null);
   const [lstTimeline, setLstTimeline] = useState<LeaveTimelineEntryDto[]>([]);
@@ -219,7 +219,7 @@ export default function LeaveApprovalPanel() {
         {blnTabLoading ? <MasterGridSkeleton strControlId="hr.leave.workbench.skeleton" intColumns={7} />
           : lstPaged.length === 0 ? <EmptyState strMessage={t("empty", "No requests to show here.")} />
           : <WorkbenchTable lstItems={lstPaged} intTab={intTab} blnMobile={blnMobile} blnCanViewConfidential={blnCanViewConfidential} fnOnOpen={(objItem) => void fnOpenDetail(objItem)} fnLabel={t} />}
-        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[5, 10, 25]} />
+        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[10, 25, 50, 100]} />
       </>}
     </Paper>
 

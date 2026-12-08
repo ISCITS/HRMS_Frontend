@@ -22,6 +22,7 @@ import {
   usePayrollReportFilterOptions,
 } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 type SearchForm = {
@@ -94,6 +95,8 @@ export default function StatutoryReportPage() {
     if (!strLatestPayrollMonth) return;
     setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
   }, [strLatestPayrollMonth]);
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicSearchApplied, blnHasSearched && !blnLoading);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
@@ -214,6 +217,7 @@ export default function StatutoryReportPage() {
     emptyMessage: "No statutory report rows found for the current filters.",
     onRetry: () => void loadRows(dicSearchApplied),
     controlPrefix: "reports.statutory",
+    filtersChanged: blnFiltersChanged,
   };
 
   return (

@@ -14,6 +14,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import payrollStyles from "@/features/payroll/components/PayrollScreen.module.css";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
 import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 
 export type ReportDisplayRow = Record<string, ReactNode>;
 export type ReportGridColumn<Row extends ReportDisplayRow> = CommonTableColumn<Row> & {
@@ -161,6 +162,10 @@ function ReportMultiSelect(objProps: {
   );
 }
 
+function withoutBlankValues(dicValues: Record<string, string>) {
+  return Object.fromEntries(Object.entries(dicValues).filter(([, strValue]) => String(strValue ?? "").trim() !== ""));
+}
+
 export default function ReportGridPage(objProps: ReportGridPageProps) {
   const { fnLoad } = objProps;
   const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(objProps.lstRightsHints);
@@ -175,10 +180,12 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
   const [dicMoreDraft, setDicMoreDraft] = useState<Record<string, string>>({});
   const intRequestSeqRef = useRef(0);
   const appliedFilters = useRef<Record<string, string>>({});
+  const [dicLastSearch, setDicLastSearch] = useState<Record<string, string>>({});
 
   const loadRows = useCallback(async (dicAppliedFilters: Record<string, string>) => {
     const intSeq = ++intRequestSeqRef.current;
     appliedFilters.current = dicAppliedFilters;
+    setDicLastSearch(dicAppliedFilters);
     setBlnLoading(true);
     setStrError("");
     try {
@@ -237,6 +244,8 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
   const strControlPrefix = `reports.${objProps.strCsvFileName}`;
 
   const blnPageLoading = blnRightsLoading || blnLoading;
+  // Filters edited after the report was generated (blank values ignored): grid marked out of date.
+  const blnFiltersChanged = useReportFiltersChanged(withoutBlankValues(dicFilters), withoutBlankValues(dicLastSearch), blnHasLoaded && !blnLoading);
 
   const intInlineCount = objProps.intInlineFilterCount ?? objProps.lstFilters.length;
   const lstInlineFilters = objProps.lstFilters.slice(0, intInlineCount);
@@ -386,6 +395,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           onRetry={() => void loadRows(appliedFilters.current)}
           controlPrefix={strControlPrefix}
           showTotals={false}
+          filtersChanged={blnFiltersChanged}
         />
       </Box>
     </Box>

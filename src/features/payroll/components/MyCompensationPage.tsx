@@ -440,7 +440,7 @@ export default function MyCompensationPage() {
               </Typography>
             )}
             showPaginationSummary
-            defaultPageSize={10}
+            defaultPageSize={50}
             pageSizeOptions={[10, 20, 50]}
             minTableWidth={620}
             emptyMessage={t("no_component_lines", "No component lines are available.")}

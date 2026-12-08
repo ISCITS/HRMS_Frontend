@@ -7,7 +7,7 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Autocomplete, Box, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
 import { type InputHTMLAttributes, useEffect, useMemo, useState } from "react";
 
 import { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -20,6 +20,7 @@ import {
   usePayrollReportFilterOptions,
 } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
@@ -243,8 +244,8 @@ export default function TdsReportPage() {
     column("TDS Deductions", "strTdsSource", "TDS Source", 170),
     column("TDS Deductions", "decTaxDeductedYtd", "TDS Deducted YTD", 160, { strAlign: "right", fnSort: (row) => row.decTaxDeductedYtdSortValue, objTotal: formatCurrency(dicTotals.decTaxDeductedYtd) }),
   ];
-  const blnFiltersChanged = objAppliedFilters !== null &&
-    Object.entries(objAppliedFilters).some(([strKey, strValue]) => dicSearchDraft[strKey as keyof SearchForm] !== strValue);
+  // Filters edited after the report was generated: the grid is marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, objAppliedFilters, blnHasSearched && !blnLoading && objAppliedFilters !== null);
 
   return (
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
@@ -330,7 +331,6 @@ export default function TdsReportPage() {
         </Popover>
       </Box>
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnPageLoading} />
-      {blnFiltersChanged && <Alert severity="info" sx={{ flexShrink: 0 }}>Filters have changed. Click Search to update the report.</Alert>}
 
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px", minWidth: 0 }}>
         <RegisterViewer
@@ -359,6 +359,7 @@ export default function TdsReportPage() {
           totalLabel="Total"
           onRetry={objAppliedFilters && blnCanView ? () => void loadRows(objAppliedFilters) : undefined}
           controlPrefix="reports.tds"
+          filtersChanged={blnFiltersChanged}
           toolbarContent={
             <FormControlLabel
               control={

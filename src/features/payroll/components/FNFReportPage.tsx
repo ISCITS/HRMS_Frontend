@@ -1,16 +1,14 @@
 ﻿"use client";
 
-import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterAddColumnsControl, MasterBreadcrumbs, MasterGridSkeleton, type MasterOptionalColumn } from "@/components/master/MasterListUi";
+import { MasterAddColumnsControl, MasterGridSkeleton, type MasterOptionalColumn } from "@/components/master/MasterListUi";
+import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/components/FNFReportHeader";
 import styles from "@/components/master/MasterScreen.module.css";
-import FNFModuleTabs from "@/features/payroll/components/FNFModuleTabs";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
@@ -217,6 +215,7 @@ export default function FNFReportPage() {
   const blnCanExport = can("export");
   const [lstEmployees, setLstEmployees] = useState<FNFPayslipEmployeeOption[]>([]);
   const [dicSearchDraft, setDicSearchDraft] = useState(dicEmptySearch);
+  const [dicMoreDraft, setDicMoreDraft] = useState({ strStatus: "All", strDepartment: "" });
   // Search-first: null until the user clicks Search, so nothing loads on open.
   const [dicSearchApplied, setDicSearchApplied] = useState<typeof dicEmptySearch | null>(null);
   const [lstRows, setLstRows] = useState<FNFReportRow[]>([]);
@@ -328,34 +327,33 @@ export default function FNFReportPage() {
 
   return (
     <Box className={`${styles.page} app-master-page-relative`} data-controlid="payroll.fnf-report.page">
-      <MasterBreadcrumbs
-        strSection="Employee Services"
-        strTitle="F&F Register Report"
+      <FNFReportHeader
+        strControlPrefix="payroll.fnf-report"
+        blnDisabled={blnLoading || blnRightsLoading}
+        lstFilters={[
+          <TextField key="from" className="app-mui-text-field" type="date" label="LWD From" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strLwdFrom} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLwdFrom: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-lwd-from.input" />,
+          <TextField key="to" className="app-mui-text-field" type="date" label="LWD To" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strLwdTo} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLwdTo: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-lwd-to.input" />,
+          <FNFEmployeeFilter key="employee" lstEmployees={lstEmployees} objValue={objDraftEmployee} fnOnChange={(intEmployeeID) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intEmployeeID }))} strControlId="payroll.fnf-report.search-employee.input" />,
+        ]}
+        objMoreFilters={{
+          intActiveCount: (dicSearchDraft.strStatus !== "All" ? 1 : 0) + (dicSearchDraft.strDepartment.trim() ? 1 : 0),
+          onOpen: () => setDicMoreDraft({ strStatus: dicSearchDraft.strStatus, strDepartment: dicSearchDraft.strDepartment }),
+          onApply: () => { const dicNext = { ...dicSearchDraft, ...dicMoreDraft }; setDicSearchDraft(dicNext); setDicSearchApplied(dicNext); },
+          onClearAll: () => setDicMoreDraft({ strStatus: "All", strDepartment: "" }),
+          children: (
+            <>
+              <TextField className="app-mui-text-field" select label="Status" value={dicMoreDraft.strStatus} onChange={(objEvent) => setDicMoreDraft((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-status.select">
+                <MenuItem value="All">All</MenuItem>
+                {lstStatuses.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{formatStatus(strStatus)}</MenuItem>)}
+              </TextField>
+              <TextField className="app-mui-text-field" label="Department" placeholder="All" InputLabelProps={{ shrink: true }} value={dicMoreDraft.strDepartment} onChange={(objEvent) => setDicMoreDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-department.input" />
+            </>
+          ),
+        }}
+        fnSearch={() => setDicSearchApplied({ ...dicSearchDraft })}
+        fnClear={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setStrError(""); }}
         lstNotices={[{ strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") }]}
-      />
-      <FNFModuleTabs strActive="report" />
-
-      <Box className="app-master-search-panel">
-        <Box className={`${styles.searchRow} app-master-search-row-centered`}>
-          <TextField className="app-mui-text-field" type="date" label="LWD From" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strLwdFrom} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLwdFrom: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-lwd-from.input" />
-          <TextField className="app-mui-text-field" type="date" label="LWD To" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strLwdTo} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLwdTo: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-lwd-to.input" />
-          <TextField className="app-mui-text-field" select label="Status" value={dicSearchDraft.strStatus} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-status.select">
-            <MenuItem value="All">All</MenuItem>
-            {lstStatuses.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{formatStatus(strStatus)}</MenuItem>)}
-          </TextField>
-          <Autocomplete
-            options={lstEmployees}
-            value={objDraftEmployee}
-            getOptionLabel={(objOption) => objOption?.strLabel || ""}
-            isOptionEqualToValue={(objOption, objValue) => objOption.intEmployeeID === objValue.intEmployeeID}
-            onChange={(_, objValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intEmployeeID: objValue?.intEmployeeID || 0 }))}
-            renderInput={(params) => <TextField {...params} className="app-mui-text-field" label="Employee" placeholder="All employees" size="small" controlId="payroll.fnf-report.search-employee.input" />}
-            sx={{ minWidth: 240 }}
-          />
-          <TextField className="app-mui-text-field" label="Department" value={dicSearchDraft.strDepartment} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-report.search-department.input" />
-          <Box className={styles.searchActions}><Button data-control-id="payroll.fnf-report.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied({ ...dicSearchDraft })}>Search</Button></Box>
-          <Box className={styles.searchActions}><Button data-control-id="payroll.fnf-report.clear.button" className="app-btn app-btn-outline" size="small" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setStrError(""); }}>Clear</Button></Box>
-        </Box>
+      >
         {lstRows.length ? (
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(7, minmax(0, 1fr))" }, gap: 1, mt: 1.5 }}>
             <Box><Typography sx={{ color: "#64748b", fontSize: "0.75rem" }}>Settlements</Typography><Typography sx={{ fontWeight: 800 }}>{lstRows.length}</Typography></Box>
@@ -364,7 +362,7 @@ export default function FNFReportPage() {
             ))}
           </Box>
         ) : null}
-      </Box>
+      </FNFReportHeader>
 
       <Box className="app-master-table-panel app-master-page-relative">
         {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-report.list.skeleton" intColumns={11} /> : (

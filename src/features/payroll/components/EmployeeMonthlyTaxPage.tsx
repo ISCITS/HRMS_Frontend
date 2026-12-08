@@ -117,7 +117,7 @@ export default function EmployeeMonthlyTaxPage({
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const [objDetailTarget, setObjDetailTarget] = useState<{ intEmployeeID: number; strEmployeeName: string; strPeriodMonth: string } | null>(null);
   const [intPage, setIntPage] = useState(0);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(lstPageSizeOptions[1]);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
 
   const objTableWrapRef = useRef<HTMLDivElement | null>(null);
   const objTopScrollRef = useRef<HTMLDivElement | null>(null);

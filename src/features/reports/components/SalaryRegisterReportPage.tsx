@@ -9,7 +9,7 @@ import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 import SalaryRegisterViewer from "./SalaryRegisterViewer";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -19,6 +19,7 @@ import { employeeService } from "@/features/employee/services/employeeService";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { salaryRegisterReportService, type SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
@@ -141,7 +142,6 @@ export default function SalaryRegisterReportPage() {
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [appliedSearch, setAppliedSearch] = useState<SearchForm | null>(null);
   const [reportError, setReportError] = useState("");
-  const filtersChanged = appliedSearch !== null && JSON.stringify(dicSearch) !== JSON.stringify(appliedSearch);
   const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
   const [dicMoreFiltersDraft, setDicMoreFiltersDraft] = useState<MoreFiltersForm>({ strDesignationIDs: "", strLocationIDs: "" });
   const [strError, setStrError] = useState("");
@@ -165,6 +165,8 @@ export default function SalaryRegisterReportPage() {
   // instead (rows marked "Configured"), which must not be mistaken for payroll results.
   const blnProjectedFigures = lstRows.some((dicRow) => dicRow.strDataSource === "Configured");
   const blnMoreFiltersOpen = Boolean(objMoreFiltersAnchor);
+  // Filters edited after the register was generated: marked out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearch, appliedSearch, blnHasSearched && !blnLoadingReport && appliedSearch !== null);
 
   useEffect(() => {
     if (blnRightsLoading) return;
@@ -441,7 +443,6 @@ export default function SalaryRegisterReportPage() {
 
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} blnRefreshing={blnLoadingReport} />
 
-      {filtersChanged && <Alert severity="info" sx={{ flexShrink: 0 }}>Filters have changed. Click Search to update the report.</Alert>}
       <SalaryRegisterViewer
         columns={lstRegisterColumns}
         rows={lstRows}
@@ -454,6 +455,7 @@ export default function SalaryRegisterReportPage() {
         onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
         onExport={exportExcel}
         onRetry={() => { loadReport(appliedSearch ?? dicSearch).catch(() => undefined); }}
+        filtersChanged={blnFiltersChanged}
       />
     </Box>
   );

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
@@ -806,7 +806,7 @@ export default function AttendanceRegularizationPage() {
             showExportOptions
             exportFileName="attendance_regularization_my_requests"
             showPaginationSummary
-            defaultPageSize={20}
+            defaultPageSize={50}
             pageSizeOptions={[20, 50, 100]}
             minTableWidth={800}
             emptyMessage={t("no_requests", "No regularization requests found.")}

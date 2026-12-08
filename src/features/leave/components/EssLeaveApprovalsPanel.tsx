@@ -71,7 +71,7 @@ export default function EssLeaveApprovalsPanel() {
   const [strSearch, setStrSearch] = useState("");
   const [objSort, setObjSort] = useState<{ strKey: SortKey; blnAsc: boolean }>({ strKey: "dtAppliedOn", blnAsc: false });
   const [intPage, setIntPage] = useState(0);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(10);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
   const [objDetail, setObjDetail] = useState<LeaveQueueItemDto | null>(null);
   const [lstTimeline, setLstTimeline] = useState<LeaveTimelineEntryDto[]>([]);
   const [lstRoute, setLstRoute] = useState<LeaveRouteStepDto[]>([]);
@@ -269,7 +269,7 @@ export default function EssLeaveApprovalsPanel() {
           : blnMobile
             ? <Stack spacing={1} sx={{ p: 1.5 }}>{lstPaged.map((objItem) => <ApprovalCard key={objItem.intID} objItem={objItem} blnCanViewConfidential={blnCanViewConfidential} fnOnOpen={() => void fnOpenDetail(objItem)} fnLabel={t} />)}</Stack>
             : <ApprovalTable lstItems={lstPaged} intTab={intTab} objSort={objSort} fnToggleSort={fnToggleSort} blnCanViewConfidential={blnCanViewConfidential} fnOnOpen={(objItem) => void fnOpenDetail(objItem)} fnLabel={t} />}
-        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[5, 10, 25]} />
+        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[10, 25, 50, 100]} />
       </>}
     </Paper>
 

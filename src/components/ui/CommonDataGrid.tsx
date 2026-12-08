@@ -103,8 +103,9 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   onRowClick,
   onRowDoubleClick,
   rowIdField,
-  defaultPageSize = 20,
-  pageSizeOptions = [10, 20, 50],
+  // Every list and report opens on 50 rows per page.
+  defaultPageSize = 50,
+  pageSizeOptions = [10, 20, 50, 100],
   exportFileName = dicConstant.commonDataGrid.defaultExportFileName,
   exportButtonClassName,
   showExportOptions = false,

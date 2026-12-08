@@ -1,24 +1,47 @@
-﻿"use client";
+"use client";
 
-import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Autocomplete, Box, Button, Checkbox, Link, MenuItem, TextField, Typography } from "@mui/material";
-import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
+import { Alert, Box, Button, Checkbox, Link, MenuItem, TextField, Typography } from "@mui/material";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
+import { MasterGridSkeleton } from "@/components/master/MasterListUi";
+import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/components/FNFReportHeader";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader from "@/components/shared/BlockingLoader";
-import FNFModuleTabs from "@/features/payroll/components/FNFModuleTabs";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPayslipDocument, FNFPayslipEmployeeOption, FNFPayslipRecord, FNFRegularPayslipRecord } from "@/features/payroll/types";
-import { downloadPayslipHtml, printPayslipHtml } from "@/features/payroll/utils/payslipDocument";
+import { downloadPayslipHtml, getEmbeddedPayslipPdf } from "@/features/payroll/utils/payslipDocument";
+import ReportHtmlPage from "@/features/reports/components/ReportHtmlPage";
+import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 import { useReportFormatChooser, type FNFDocumentFormats } from "@/features/payroll/components/ReportFormatChooser";
 
 type PeriodPreset = "1" | "3" | "6" | "custom";
+type OpenDocument = { strID: string; strTitle: string; strContext: string; strHtml: string; strFileName: string; blnLandscape: boolean };
+
+/** Export > PDF of an opened document: Format 1 / Format 3 / client F&F reports carry their own PDF, which
+ * is downloaded; a document in our format has none, so the browser print dialog opens to save it as PDF. */
+function exportDocumentPdf(objDocument: OpenDocument) {
+  const objEmbedded = getEmbeddedPayslipPdf(objDocument.strHtml);
+  if (objEmbedded) {
+    downloadPayslipHtml(objDocument.strHtml, objDocument.strFileName);
+    return;
+  }
+  const objFrame = document.createElement("iframe");
+  objFrame.setAttribute("aria-hidden", "true");
+  objFrame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+  objFrame.srcdoc = objDocument.strHtml.replace(/<title>[^<]*<\/title>/i, "").replace(/<head([^>]*)>/i, `<head$1><title>${objDocument.strFileName.replace(/\.html$/i, "").replace(/</g, "")}</title>`);
+  objFrame.onload = () => {
+    objFrame.contentWindow?.focus();
+    objFrame.contentWindow?.print();
+    window.setTimeout(() => objFrame.remove(), 60000);
+  };
+  document.body.appendChild(objFrame);
+}
 const dicEmptySearch = { intEmployeeID: 0, strVersion: "latest", strGeneratedFrom: "", strGeneratedTo: "" };
 
 function formatDate(strValue?: string | null) {
@@ -53,6 +76,7 @@ export default function FNFPayslipsPage() {
   const [lstEmployees, setLstEmployees] = useState<FNFPayslipEmployeeOption[]>([]);
   const [dicSearchDraft, setDicSearchDraft] = useState(dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = useState(dicEmptySearch);
+  const [strVersionDraft, setStrVersionDraft] = useState(dicEmptySearch.strVersion);
   const [lstPayslips, setLstPayslips] = useState<FNFPayslipRecord[]>([]);
   const [lstSelectedFNF, setLstSelectedFNF] = useState<string[]>([]);
   const [lstRegular, setLstRegular] = useState<FNFRegularPayslipRecord[]>([]);
@@ -65,6 +89,9 @@ export default function FNFPayslipsPage() {
   const [blnBusy, setBlnBusy] = useState(false);
   const [strError, setStrError] = useState("");
   const [strInfo, setStrInfo] = useState("");
+  const [objOpening, setObjOpening] = useState<{ strTitle: string; strContext: string } | null>(null);
+  const [objViewer, setObjViewer] = useState<OpenDocument | null>(null);
+  const objOpenRequest = useRef(0);
   const objSelectedEmployee = useMemo(() => lstEmployees.find((objEmployee) => objEmployee.intEmployeeID === dicSearchApplied.intEmployeeID) || null, [lstEmployees, dicSearchApplied.intEmployeeID]);
   const objDraftEmployee = useMemo(() => lstEmployees.find((objEmployee) => objEmployee.intEmployeeID === dicSearchDraft.intEmployeeID) || null, [lstEmployees, dicSearchDraft.intEmployeeID]);
   const strExitAnchor = objSelectedEmployee ? (objSelectedEmployee.dtResignationDate || objSelectedEmployee.dtLastWorkingDate) : "";
@@ -118,15 +145,14 @@ export default function FNFPayslipsPage() {
 
   // Every open / download uses the formats set in Settings > Payroll: F&F reports in the F&F Report
   // Format, regular payslips in the Payslip Format (Format 1 / Format 3 download as a PDF).
-  async function runDocument(fnLoad: (objFormats: FNFDocumentFormats) => Promise<FNFPayslipDocument>, blnDownload: boolean) {
+  async function runDocument(fnLoad: (objFormats: FNFDocumentFormats) => Promise<FNFPayslipDocument>) {
     const objFormats = await chooseFormats();
     setBlnBusy(true);
     setStrError("");
     setStrInfo("");
     try {
       const objDocument = await fnLoad(objFormats);
-      if (blnDownload) downloadPayslipHtml(objDocument.strHtml, objDocument.strFileName);
-      else printPayslipHtml(objDocument.strHtml, objDocument.strFileName);
+      downloadPayslipHtml(objDocument.strHtml, objDocument.strFileName);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to open the document.");
     } finally {
@@ -134,8 +160,39 @@ export default function FNFPayslipsPage() {
     }
   }
 
+  // An opened F&F report / payslip shows like the CTC Statement and Reports > Payslips: the filters stay
+  // on top and the framed viewer opens below them in place of the list (Back to list returns to it).
+  async function openDocument(
+    strTitle: string,
+    strContext: string,
+    fnLoad: (objFormats: FNFDocumentFormats) => Promise<FNFPayslipDocument>,
+    fnLandscape: (objFormats: FNFDocumentFormats) => boolean = () => false,
+  ) {
+    setStrError("");
+    setStrInfo("");
+    setObjViewer(null);
+    setObjOpening({ strTitle, strContext });
+    const intRequest = ++objOpenRequest.current;
+    try {
+      const objFormats = await chooseFormats();
+      const objDocument = await fnLoad(objFormats);
+      if (intRequest !== objOpenRequest.current) return;
+      setObjViewer({ strID: `${intRequest}`, strTitle, strContext, strHtml: objDocument.strHtml, strFileName: objDocument.strFileName, blnLandscape: fnLandscape(objFormats) });
+    } catch (objError) {
+      if (intRequest === objOpenRequest.current) setStrError(objError instanceof Error ? objError.message : "Unable to open the document.");
+    } finally {
+      if (intRequest === objOpenRequest.current) setObjOpening(null);
+    }
+  }
+
+  function closeViewer() {
+    objOpenRequest.current += 1;
+    setObjOpening(null);
+    setObjViewer(null);
+  }
+
   function downloadSelection(lstFNF: string[], lstRegularIDs: string[]) {
-    runDocument((objFormats) => fnfSettlementService.getPayslipBundle(lstFNF, lstRegularIDs, objFormats.strFNFReportFormat, objFormats.strPayslipFormat), true).catch(() => undefined);
+    runDocument((objFormats) => fnfSettlementService.getPayslipBundle(lstFNF, lstRegularIDs, objFormats.strFNFReportFormat, objFormats.strPayslipFormat)).catch(() => undefined);
   }
 
   function toggle(lstCurrent: string[], strID: string) {
@@ -150,12 +207,13 @@ export default function FNFPayslipsPage() {
     select: <Checkbox inputProps={{ "controlId": "payroll.fnf-payslips.list.row.select.checkbox", "data-row-key": objRow.strRecordUUID } as InputHTMLAttributes<HTMLInputElement>} checked={lstSelectedFNF.includes(objRow.strRecordUUID)} onChange={() => setLstSelectedFNF((lstCurrent) => toggle(lstCurrent, objRow.strRecordUUID))} />,
     payslipNumberText: objRow.strPayslipNumber,
     payslipNumber: (
-      <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link" disabled={!blnCanExport}
+      <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link"
         data-control-id="payroll.fnf-payslips.list.row.number.link"
         onClick={(objEvent) => {
           objEvent.stopPropagation();
           if (window.getSelection()?.toString()) return;
-          runDocument((objFormats) => fnfSettlementService.getPayslipDocument(objRow.strRecordUUID, objFormats.strFNFReportFormat), false).catch(() => undefined);
+          openDocument("F&F Report", `${objRow.strEmployeeCode} - ${objRow.strEmployeeName} · ${objRow.strPayslipNumber}`,
+            (objFormats) => fnfSettlementService.getPayslipDocument(objRow.strRecordUUID, objFormats.strFNFReportFormat)).catch(() => undefined);
         }}>
         {objRow.strPayslipNumber}
       </Link>
@@ -171,7 +229,7 @@ export default function FNFPayslipsPage() {
     generatedOnSort: objRow.dtGeneratedOn,
     status: statusPill(objRow.strPayslipStatus),
     statusText: objRow.strPayslipStatus,
-  })), [lstPayslips, lstSelectedFNF, blnCanExport]);
+  })), [lstPayslips, lstSelectedFNF]);
 
   const blnAllFNFSelected = lstFNFRows.length > 0 && lstSelectedFNF.length === lstFNFRows.length;
   const lstFNFColumns = useMemo<CommonTableColumn<(typeof lstFNFRows)[number]>[]>(() => [
@@ -197,12 +255,14 @@ export default function FNFPayslipsPage() {
     select: <Checkbox inputProps={{ "controlId": "payroll.fnf-payslips.regular.row.select.checkbox", "data-row-key": objRow.strRecordUUID } as InputHTMLAttributes<HTMLInputElement>} checked={lstSelectedRegular.includes(objRow.strRecordUUID)} onChange={() => setLstSelectedRegular((lstCurrent) => toggle(lstCurrent, objRow.strRecordUUID))} />,
     payslipNumberText: objRow.strPayslipNumber,
     payslipNumber: (
-      <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link" disabled={!blnCanExport}
+      <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link"
         data-control-id="payroll.fnf-payslips.regular.row.number.link"
         onClick={(objEvent) => {
           objEvent.stopPropagation();
           if (window.getSelection()?.toString()) return;
-          runDocument((objFormats) => fnfSettlementService.getRegularPayslipDocument(objRow.strRecordUUID, objFormats.strPayslipFormat), false).catch(() => undefined);
+          openDocument("Payslip", `${objSelectedEmployee?.strLabel ?? ""} · ${formatMonth(objRow.dtPayrollMonth)}`,
+            (objFormats) => fnfSettlementService.getRegularPayslipDocument(objRow.strRecordUUID, objFormats.strPayslipFormat),
+            (objFormats) => objFormats.strPayslipFormat === "format3").catch(() => undefined);
         }}>
         {objRow.strPayslipNumber}
       </Link>
@@ -216,7 +276,7 @@ export default function FNFPayslipsPage() {
     netPaySort: objRow.decNetPayAmount,
     generatedOn: formatDate(objRow.dtGeneratedOn),
     status: statusPill(objRow.strPayslipStatus === "Generated" ? "Generated" : objRow.strPayslipStatus),
-  })), [lstRegular, lstSelectedRegular, blnCanExport]);
+  })), [lstRegular, lstSelectedRegular, objSelectedEmployee]);
 
   const blnAllRegularSelected = lstRegularRows.length > 0 && lstSelectedRegular.length === lstRegularRows.length;
   const lstRegularColumns = useMemo<CommonTableColumn<(typeof lstRegularRows)[number]>[]>(() => [
@@ -234,48 +294,75 @@ export default function FNFPayslipsPage() {
     { field: "status", headerName: "Status", sortable: false, filterable: false },
   ], [blnAllRegularSelected, lstRegularRows, lstSelectedRegular.length]);
 
+  const objBackToList = (
+    <Button className="app-btn app-btn-outline" size="small" startIcon={<ArrowBackRoundedIcon />} onClick={closeViewer} data-controlid="payroll.fnf-payslips.viewer.back.button">Back to list</Button>
+  );
+  // Export offers PDF only (needs the F&F export right); no Excel / HTML.
+  const objDocumentViewer = objOpening ? (
+    <FormattedViewer
+      title={objOpening.strTitle}
+      busy
+      status={{ state: "loading", heading: `Generating ${objOpening.strTitle.toLowerCase()}…`, detail: `Preparing the ${objOpening.strTitle.toLowerCase()} for ${objOpening.strContext}.` }}
+      toolbar={objBackToList}
+    />
+  ) : objViewer ? (
+    <FormattedViewer
+      title={objViewer.strTitle}
+      document={{
+        id: objViewer.strID,
+        width: objViewer.blnLandscape ? 1280 : 1000,
+        height: objViewer.blnLandscape ? 794 : 1123,
+        context: objViewer.strContext,
+        pages: [<ReportHtmlPage key={objViewer.strID} html={objViewer.strHtml} title={objViewer.strTitle} />],
+      }}
+      toolbar={objBackToList}
+      exports={blnCanExport ? [{ label: "PDF (.pdf)", description: "Formatted document", format: "pdf", run: () => exportDocumentPdf(objViewer) }] : undefined}
+    />
+  ) : null;
+
   if (!blnRightsLoading && !blnCanView) return <Alert severity="error">You do not have access to F&amp;F reports.</Alert>;
 
   return (
     <Box className={`${styles.page} app-master-page-relative`} data-controlid="payroll.fnf-payslips.page">
-      <MasterBreadcrumbs
-        strSection="Employee Services"
-        strTitle="F&F Reports"
+      <FNFReportHeader
+        strControlPrefix="payroll.fnf-payslips.list"
+        blnDisabled={blnLoading || blnRightsLoading}
+        lstFilters={[
+          <FNFEmployeeFilter key="employee" lstEmployees={lstEmployees} objValue={objDraftEmployee} fnOnChange={(intEmployeeID) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intEmployeeID }))} strControlId="payroll.fnf-payslips.list.search-employee.input" />,
+          <TextField key="from" className="app-mui-text-field" type="date" label="Generated From" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strGeneratedFrom} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strGeneratedFrom: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-from.input" />,
+          <TextField key="to" className="app-mui-text-field" type="date" label="Generated To" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strGeneratedTo} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strGeneratedTo: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-to.input" />,
+        ]}
+        objMoreFilters={{
+          intActiveCount: dicSearchDraft.strVersion !== "latest" ? 1 : 0,
+          onOpen: () => setStrVersionDraft(dicSearchDraft.strVersion),
+          onApply: () => { const dicNext = { ...dicSearchDraft, strVersion: strVersionDraft }; setDicSearchDraft(dicNext); setDicSearchApplied(dicNext); },
+          onClearAll: () => setStrVersionDraft("latest"),
+          children: (
+            <TextField className="app-mui-text-field" select label="Version" value={strVersionDraft} onChange={(objEvent) => setStrVersionDraft(objEvent.target.value)} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-version.select">
+              <MenuItem value="latest">Latest only</MenuItem>
+              <MenuItem value="all">All versions</MenuItem>
+            </TextField>
+          ),
+        }}
+        fnSearch={() => setDicSearchApplied(dicSearchDraft)}
+        fnClear={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }}
         lstNotices={[
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "info", strSeverity: "info", objMessage: strInfo },
         ]}
-      />
-      <FNFModuleTabs strActive="payslips" />
-
-      <Box className="app-master-search-panel">
-        <Box className={`${styles.searchRow} app-master-search-row-centered`}>
-          <Autocomplete
-            options={lstEmployees}
-            value={objDraftEmployee}
-            getOptionLabel={(objOption) => objOption?.strLabel || ""}
-            isOptionEqualToValue={(objOption, objValue) => objOption.intEmployeeID === objValue.intEmployeeID}
-            onChange={(_, objValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intEmployeeID: objValue?.intEmployeeID || 0 }))}
-            renderInput={(params) => <TextField {...params} className="app-mui-text-field" label="Employee" placeholder="All employees" size="small" controlId="payroll.fnf-payslips.list.search-employee.input" />}
-            sx={{ minWidth: 260 }}
-          />
-          <TextField className="app-mui-text-field" select label="Version" value={dicSearchDraft.strVersion} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strVersion: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-version.select">
-            <MenuItem value="latest">Latest only</MenuItem>
-            <MenuItem value="all">All versions</MenuItem>
-          </TextField>
-          <TextField className="app-mui-text-field" type="date" label="Generated From" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strGeneratedFrom} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strGeneratedFrom: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-from.input" />
-          <TextField className="app-mui-text-field" type="date" label="Generated To" InputLabelProps={{ shrink: true }} value={dicSearchDraft.strGeneratedTo} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strGeneratedTo: objEvent.target.value }))} size="small" fullWidth controlId="payroll.fnf-payslips.list.search-to.input" />
-          <Box className={styles.searchActions}><Button data-control-id="payroll.fnf-payslips.list.search.button" className="app-btn app-btn-primary" size="small" startIcon={<SearchRoundedIcon />} onClick={() => setDicSearchApplied(dicSearchDraft)}>Search</Button></Box>
-          <Box className={styles.searchActions}><Button data-control-id="payroll.fnf-payslips.list.clear.button" className="app-btn app-btn-outline" size="small" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }}>Clear</Button></Box>
-        </Box>
-        {lstSelectedFNF.length > 0 && blnCanExport ? (
+      >
+        {lstSelectedFNF.length > 0 && blnCanExport && !objDocumentViewer ? (
           <Box className={styles.bulkBar}>
             <Typography className={styles.bulkCount}>{`${lstSelectedFNF.length} row(s) selected`}</Typography>
             <Button data-control-id="payroll.fnf-payslips.list.bulk-download.button" className="app-btn app-btn-outline" startIcon={<DownloadRoundedIcon />} onClick={() => downloadSelection(lstSelectedFNF, [])} disabled={blnBusy}>Download Selected</Button>
           </Box>
         ) : null}
-      </Box>
+      </FNFReportHeader>
 
+      {objDocumentViewer}
+
+      {/* The list stays mounted, only hidden, so Back to list returns to the same search and selection. */}
+      <Box sx={objDocumentViewer ? { display: "none" } : { display: "contents" }}>
       <Box className="app-master-table-panel app-master-page-relative">
         {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-payslips.list.skeleton" intColumns={9} /> : (
           <CommonTable
@@ -346,6 +433,7 @@ export default function FNFPayslipsPage() {
       ) : (
         <Typography sx={{ color: "#64748b", mt: 2 }}>Select an employee and click Search to also see their regular payslips before resignation.</Typography>
       )}
+      </Box>
       {objFormatChooser}
       <BlockingLoader blnOpen={blnBusy} strLabel="Preparing report..." />
     </Box>

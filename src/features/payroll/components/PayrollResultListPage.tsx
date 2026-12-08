@@ -40,6 +40,8 @@ import { usePayslipGenerationProgress } from "@/features/payroll/hooks/usePaysli
 import { payslipService, type PayslipDocumentView } from "@/features/payroll/services/payslipService";
 import { FormattedPayslipPreview } from "./PayslipHtmlPreview";
 import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
+import FiltersChangedIndicator from "@/features/reports/components/FiltersChangedIndicator";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
@@ -847,6 +849,9 @@ export default function PayrollResultListPage({
     // Filters wait while a payslip is generating in the viewer below them.
     objPayslipOpening !== null;
 
+  // Reports > Payslips: filters edited after Search mark the list out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicSearchApplied, blnSearchFirst && blnHasLoadedRows && !blnBusy);
+
   function applySearch() {
     if (blnBusy) return;
     if (blnSearchFirst && !hasPayslipSearchCriteria(dicSearchDraft)) {
@@ -879,7 +884,7 @@ export default function PayrollResultListPage({
     <FormattedViewer
       title={t("payslip", "Payslip")}
       busy
-      status={{ state: "loading", detail: `${t("preparing_payslip_for", "Preparing the payslip for")} ${objPayslipOpening.context}.` }}
+      status={{ state: "loading", heading: t("generating_payslip", "Generating payslip…"), detail: `${t("preparing_payslip_for", "Preparing the payslip for")} ${objPayslipOpening.context}.` }}
       toolbar={backToListButton(true, "reports.payslips.viewer.back.button")}
     />
   ) : payslipPreview ? (() => {
@@ -1150,6 +1155,7 @@ export default function PayrollResultListPage({
                 "No payroll results found for the current filters."
               )}
           testIdPrefix="payroll-results.list"
+          toolbarLeft={blnFiltersChanged ? <FiltersChangedIndicator strControlId="reports.payslips.filters-changed" /> : undefined}
           onRowClick={!blnCanAccessResults ? undefined : (dicRow) => {
             if (!blnPayslipScreen) {
               openResult(dicRow.strRecordUUID);
