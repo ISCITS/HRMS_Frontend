@@ -1075,16 +1075,6 @@ const objGeneratedPfEcrReportMenu: MenuItem = {
   lstChildren: [],
 };
 
-const objGeneratedEsiContributionReportMenu: MenuItem = {
-  strModuleCode: "ESI_CONTRIBUTION_REPORT",
-  strModuleName: "ESI Contribution Report",
-  strRoute: "/reports/esi-contribution",
-  strIconName: "Source",
-  lstPermissionCodes: ["ESI_CONTRIBUTION_REPORT_VIEW", "ESI_CONTRIBUTION_REPORT_EXPORT"],
-  blnIsHome: false,
-  lstChildren: [],
-};
-
 const objGeneratedForm14ReportMenu: MenuItem = {
   strModuleCode: "FORM14_REPORT",
   strModuleName: "Form 14 – Leave with Wages Register",
@@ -1139,7 +1129,7 @@ function isReportsMenuBranch(objItem: MenuItem): boolean {
 }
 
 function appendGeneratedReportsMenu(lstItems: MenuItem[]): MenuItem[] {
-  if (hasRoute(lstItems, "/reports/statutory") && hasRoute(lstItems, "/reports/pf-ecr") && hasRoute(lstItems, "/reports/esi-contribution") && hasRoute(lstItems, "/reports/salary-register") && hasRoute(lstItems, "/reports/salary-statement")) {
+  if (hasRoute(lstItems, "/reports/statutory") && hasRoute(lstItems, "/reports/pf-ecr") && hasRoute(lstItems, "/reports/salary-register") && hasRoute(lstItems, "/reports/salary-statement")) {
     return lstItems;
   }
 
@@ -1155,7 +1145,7 @@ function appendGeneratedReportsMenu(lstItems: MenuItem[]): MenuItem[] {
       objItem.lstChildren.length > 0 &&
       isReportsMenuBranch(objItem) &&
       (hasRoute(lstChildren, "/reports/payroll-register") || hasRoute(lstChildren, "/reports/bank-file")) &&
-      (!hasRoute(lstChildren, "/reports/statutory") || !hasRoute(lstChildren, "/reports/pf-ecr") || !hasRoute(lstChildren, "/reports/esi-contribution") || !hasRoute(lstChildren, "/reports/salary-register") || !hasRoute(lstChildren, "/reports/salary-statement"));
+      (!hasRoute(lstChildren, "/reports/statutory") || !hasRoute(lstChildren, "/reports/pf-ecr") || !hasRoute(lstChildren, "/reports/salary-register") || !hasRoute(lstChildren, "/reports/salary-statement"));
 
     if (!blnShouldAppendHere) {
       return lstChildren === objItem.lstChildren ? objItem : { ...objItem, lstChildren };
@@ -1174,9 +1164,6 @@ function appendGeneratedReportsMenu(lstItems: MenuItem[]): MenuItem[] {
     }
     if (!hasRoute(lstGeneratedChildren, "/reports/pf-ecr")) {
       lstGeneratedChildren.push(objGeneratedPfEcrReportMenu);
-    }
-    if (!hasRoute(lstGeneratedChildren, "/reports/esi-contribution")) {
-      lstGeneratedChildren.push(objGeneratedEsiContributionReportMenu);
     }
     if (!hasRoute(lstGeneratedChildren, "/reports/form14")) {
       lstGeneratedChildren.push(objGeneratedForm14ReportMenu);
