@@ -45,12 +45,18 @@ export function FormattedPayslipPreview({
   outputError,
   unframedPreview,
   framework,
+  toolbarStart,
+  context,
 }: PayslipHtmlPreviewProps & {
   documentId: string;
   documentView?: PayslipDocumentView | null;
   fileName?: string;
   outputError?: string;
   unframedPreview?: boolean;
+  /** Embedded on a list screen (filters stay above): e.g. a "Back to list" button at the start of the toolbar. */
+  toolbarStart?: ReactNode;
+  /** Shown with the title in full screen. */
+  context?: string;
   /** Open as a report screen like the CTC Statement: breadcrumbs, header actions (Back) and the framed viewer. */
   framework?: { reportHref: string; headerActions?: ReactNode; context?: string };
 }) {
@@ -65,10 +71,11 @@ export function FormattedPayslipPreview({
       id,
       width: documentView === "format3" ? 1280 : 1000,
       height: documentView === "format3" ? 794 : 1123,
-      context: framework?.context ?? "Payslip",
+      context: framework?.context ?? context ?? "Payslip",
       pages: [<ReportHtmlPage key={id} html={strHtml} title="Payslip" transparentBackground={unframedPreview} />],
     },
     toolbar: <>
+      {toolbarStart}
       {strView && onViewChange && <PayslipViewSwitch strView={strView} onViewChange={onViewChange} blnDisabled={blnViewChanging} />}
       {strTaxInformationUrl && (
         <Button className="app-btn app-btn-outline" href={strTaxInformationUrl} target="_blank" rel="noopener noreferrer">

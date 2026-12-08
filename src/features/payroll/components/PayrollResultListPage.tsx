@@ -39,6 +39,7 @@ import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobPr
 import { usePayslipGenerationProgress } from "@/features/payroll/hooks/usePayslipGenerationProgress";
 import { payslipService, type PayslipDocumentView } from "@/features/payroll/services/payslipService";
 import { FormattedPayslipPreview } from "./PayslipHtmlPreview";
+import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
@@ -307,6 +308,9 @@ export default function PayrollResultListPage({
   // Payslips report: rows ticked for bulk download (cleared on every search).
   const [lstSelectedRowIDs, setLstSelectedRowIDs] = useState<number[]>([]);
   const [blnBulkDownloading, setBlnBulkDownloading] = useState(false);
+  // Reports > Payslips: a payslip (or the ticked ones) being fetched. The viewer opens below the
+  // filters at once and shows "Generating report..." like the CTC Statement, instead of a dialog.
+  const [objPayslipOpening, setObjPayslipOpening] = useState<{ context: string } | null>(null);
   // Ticked payslips opened together in the on-screen viewer (Download / Print / Full screen there).
   const [objSelectedPreview, setObjSelectedPreview] = useState<{ html: string; fileName: string; view: PayslipDocumentView; count: number } | null>(null);
   // Payslips report "Show Leave Balance" switch; starts from Settings > Payroll once the lookup loads.
@@ -545,20 +549,28 @@ export default function PayrollResultListPage({
       return;
     }
     setIntPayslipActionID(dicRow.intID);
+    // A newly opened payslip replaces the list with the viewer straight away (filters stay on top);
+    // a Monthly / Detailed switch keeps the payslip on screen while the other view loads.
+    if (formatted && !nextView) {
+      setPayslipPreview(null);
+      setObjSelectedPreview(null);
+      setObjPayslipOpening({ context: `${dicRow.strEmployeeCode} - ${dicRow.strEmployeeName} · ${formatMonth(dicRow.dtPayrollMonth)}` });
+    }
     try {
       // Always the latest figures: built from the processed result until the run is finalized,
       // the saved official copy after - nothing to generate first. With both views allowed the new
       // tab gets the detailed payslip so its own Monthly / Detailed switch works; it opens in the
       // chosen view. The client format opens as chosen; its Download saves a PDF.
-      const strHtml = await trackPayslipGeneration(() =>
+      const fnLoad = () =>
         payslipService.getPayslipDocument(
           dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
           dicRow.intEmployeeID,
           blnPrint && !formatted ? getPayslipTabRequestView(strPayslipView, blnCanSwitchPayslipView) : strPayslipView,
           "export",
           blnSearchFirst ? blnShowLeaveBalance : undefined,
-        )
-      );
+        );
+      // The on-screen viewer shows its own "Generating report..." state; other paths keep the progress dialog.
+      const strHtml = formatted ? await fnLoad() : await trackPayslipGeneration(fnLoad);
       const strFileName = buildPayslipFileName("payslip", dicRow.strPayslipNumber, dicRow.strEmployeeCode, dicRow.dtPayrollMonth?.slice(0, 7));
       if (formatted) {
         setPayslipPreview({ row: dicRow, html: strHtml, view: strPayslipView });
@@ -582,6 +594,7 @@ export default function PayrollResultListPage({
       else setStrError(message);
     } finally {
       setIntPayslipActionID(null);
+      setObjPayslipOpening(null);
     }
   }
 
@@ -621,6 +634,9 @@ export default function PayrollResultListPage({
     }
     if (!strPayslipView) return;
     setBlnBulkDownloading(true);
+    setPayslipPreview(null);
+    setObjSelectedPreview(null);
+    setObjPayslipOpening({ context: `${lstSelectedRows.length} ${t("selected_payslips", "payslips selected")}` });
     try {
       const objDocument = await payslipService.getBulkPayslipDocument(
         lstSelectedRows.map((dicRow) => ({
@@ -635,6 +651,7 @@ export default function PayrollResultListPage({
       setStrError(objError instanceof Error ? objError.message : "Unable to open payslips.");
     } finally {
       setBlnBulkDownloading(false);
+      setObjPayslipOpening(null);
     }
   }
 
@@ -643,12 +660,15 @@ export default function PayrollResultListPage({
   }
 
   function applyFilters(dicFilters: SearchForm) {
+    // A new search (or Clear) brings the list back in place of an open payslip.
+    closePayslipViewer();
     setDicSearchDraft(dicFilters);
     setDicSearchApplied(dicFilters);
     loadResults(dicFilters).catch(() => undefined);
   }
 
   function clearFilters() {
+    closePayslipViewer();
     setBlnShowCriteriaHint(false);
     // Payslips report: Clear goes back to the latest payslip month, as the screen opens.
     setDicSearchDraft(blnSearchFirst ? { ...dicEmptySearch, strPayrollMonth: getLatestLookupMonth(objFilterLookup) } : dicEmptySearch);
@@ -823,7 +843,9 @@ export default function PayrollResultListPage({
   const blnBusy =
     blnRightsLoading ||
     blnPageInitializing ||
-    (blnLoading && (!blnUseOpeningFilterDialog || !blnHasLoadedRows));
+    (blnLoading && (!blnUseOpeningFilterDialog || !blnHasLoadedRows)) ||
+    // Filters wait while a payslip is generating in the viewer below them.
+    objPayslipOpening !== null;
 
   function applySearch() {
     if (blnBusy) return;
@@ -837,10 +859,30 @@ export default function PayrollResultListPage({
 
   const dicSearchIcon = { startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> };
 
-  // Reports > Payslips: an opened payslip shows on this screen like the CTC Statement (framed
-  // viewer with Export / Print / zoom / full screen). The list stays mounted, only hidden, so
-  // "Back to list" returns to the same search, page and selection.
-  const objPayslipViewer = payslipPreview ? (() => {
+  // Reports > Payslips: an opened payslip shows like the CTC Statement - the breadcrumbs and
+  // filters stay fixed on top and the framed viewer (Export / Print / zoom / full screen) opens
+  // below them in place of the list. While the payslip is fetched the viewer shows
+  // "Generating report...". The list stays mounted, only hidden, so "Back to list" returns to the
+  // same search, page and selection.
+  function closePayslipViewer() {
+    setPayslipPreview(null);
+    setPayslipPreviewError("");
+    setObjSelectedPreview(null);
+  }
+  const backToListButton = (blnDisabled: boolean, strControlId: string) => (
+    <Button variant="outlined" size="small" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />}
+      disabled={blnDisabled} onClick={closePayslipViewer} data-controlid={strControlId}>
+      {t("back_to_list", "Back to list")}
+    </Button>
+  );
+  const objPayslipViewer = objPayslipOpening ? (
+    <FormattedViewer
+      title={t("payslip", "Payslip")}
+      busy
+      status={{ state: "loading", detail: `${t("preparing_payslip_for", "Preparing the payslip for")} ${objPayslipOpening.context}.` }}
+      toolbar={backToListButton(true, "reports.payslips.viewer.back.button")}
+    />
+  ) : payslipPreview ? (() => {
     const { row, html, view } = payslipPreview;
     const switchView = getPayslipSwitchView(view, blnCanSwitchPayslipView);
     const fileName = buildPayslipFileName("payslip", row.strPayslipNumber, row.strEmployeeCode, row.dtPayrollMonth?.slice(0, 7));
@@ -856,15 +898,8 @@ export default function PayrollResultListPage({
       onViewChange={next => void openPayslipDocument(row, true, next)}
       blnViewChanging={busy}
       outputError={payslipPreviewError}
-      framework={{
-        reportHref: "/reports/payslips",
-        context: `${row.strEmployeeCode} - ${row.strEmployeeName} · ${formatMonth(row.dtPayrollMonth)}`,
-        headerActions: <Button variant="outlined" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />}
-          disabled={busy} onClick={() => { setPayslipPreview(null); setPayslipPreviewError(""); }}
-          data-controlid="reports.payslips.viewer.back.button">
-          {t("back_to_list", "Back to list")}
-        </Button>,
-      }}
+      context={`${row.strEmployeeCode} - ${row.strEmployeeName} · ${formatMonth(row.dtPayrollMonth)}`}
+      toolbarStart={backToListButton(busy, "reports.payslips.viewer.back.button")}
     />;
   })() : objSelectedPreview ? (
     <FormattedPayslipPreview
@@ -872,27 +907,16 @@ export default function PayrollResultListPage({
       documentView={objSelectedPreview.view}
       fileName={objSelectedPreview.fileName}
       strHtml={objSelectedPreview.html}
-      framework={{
-        reportHref: "/reports/payslips",
-        context: `${objSelectedPreview.count} ${t("selected_payslips", "payslips selected")}`,
-        headerActions: <Button variant="outlined" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => setObjSelectedPreview(null)}
-          data-controlid="reports.payslips.selected-viewer.back.button">
-          {t("back_to_list", "Back to list")}
-        </Button>,
-      }}
+      context={`${objSelectedPreview.count} ${t("selected_payslips", "payslips selected")}`}
+      toolbarStart={backToListButton(false, "reports.payslips.selected-viewer.back.button")}
     />
   ) : null;
 
   return (
     <>
-    {objPayslipViewer}
-    <Box className={masterStyles.page} sx={objPayslipViewer ? { display: "none !important" } : undefined}>
-      <BlockingLoader blnOpen={intPayslipActionID !== null && !payslipPreview} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
-      <BlockingLoader
-        blnOpen={blnBulkDownloading}
-        strLabel={`${t("preparing_payslips", "Preparing payslips")} (${lstSelectedRows.length})...`}
-      />
+    <Box className={masterStyles.page}>
+      {/* Payroll Results / ESS print path only; the Reports > Payslips viewer has its own loading state. */}
+      <BlockingLoader blnOpen={intPayslipActionID !== null && !payslipPreview && !objPayslipOpening} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
       <PayrollJobProgressDialog
         objJob={objPayslipProgress}
         strTitle={t("preparing_latest_payslip", "Preparing latest payslip...")}
@@ -1088,7 +1112,9 @@ export default function PayrollResultListPage({
 
       {objPayslipViewChooser}
 
-      <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+      {objPayslipViewer}
+
+      <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none", ...(objPayslipViewer ? { display: "none !important" } : {}) }}>
         {blnBusy ? (
           <MasterGridSkeleton strControlId="payroll-results.list.skeleton" intColumns={8} />
         ) : (blnSearchFirst || blnResultsSearchFirst) && !blnHasLoadedRows ? (
