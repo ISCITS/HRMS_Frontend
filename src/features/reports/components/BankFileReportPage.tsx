@@ -173,9 +173,7 @@ export default function BankFileReportPage() {
         strBankAccountMasked: displayValue(accountNumberFor(dicRow, blnFullAccount)),
         strIfscCode: displayValue(dicRow.strIfscCode),
         decNetPayAmount: formatCurrency(dicRow.decNetPayAmount),
-        decNetPayAmountSortValue: Number(dicRow.decNetPayAmount ?? 0),
-        strPaymentStatus: dicRow.strStatus === "Paid" ? "Paid" : "Payment Required",
-      })),
+        decNetPayAmountSortValue: Number(dicRow.decNetPayAmount ?? 0),      })),
     [lstFilteredRows, blnFullAccount]
   );
 
@@ -190,18 +188,11 @@ export default function BankFileReportPage() {
     column("Bank Details", "strBankAccountMasked", "Account Number", 180),
     column("Bank Details", "strIfscCode", "IFSC/Routing Code", 160),
     column("Payment", "decNetPayAmount", "Net Pay", 150, { fnSort: (row) => row.decNetPayAmountSortValue, strAlign: "right", objTotal: formatCurrency(decNetTotal) }),
-    column("Payment", "strPaymentStatus", "Payment Status", 160),
   ];
 
   // Every download follows the screen: only the visible columns (a column removed under Columns is
   // left out), in screen order, rows in the current sort.
-  // Excel / PDF always start with Payroll Month (even when hidden on screen); the other columns follow
-  // the screen. The bank upload CSV (Generate Bank File) keeps the screen columns as they are.
-  const withMonthFirst = (objView: RegisterExportView<BankFileTableRow>) => ({
-    ...objView,
-    lstColumnKeys: ["strPayrollMonth", ...objView.lstColumnKeys.filter((strKey) => strKey !== "strPayrollMonth")],
-  });
-  const strFileStem =`bank-file-${dicAppliedSearch.strPayrollMonth || "report"}`;
+  const strFileStem = `bank-file-${dicAppliedSearch.strPayrollMonth || "report"}`;
   const strSubtitle = dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : undefined;
   const objViewerProps = {
     title: "Bank File",
@@ -210,8 +201,8 @@ export default function BankFileReportPage() {
     error: strError,
     exports: canDoAny("export") ? [
       { label: "Generate Bank File", controlId: "reports.bank-file.generate.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewCsv(`${strFileStem}.csv`, { strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
-      { label: "Excel (.xlsx)", controlId: "reports.bank-file.export-excel.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewExcel(`${strFileStem}.xlsx`, { strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView: withMonthFirst(objView) }) },
-      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewPdf({ strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView: withMonthFirst(objView) }) },
+      { label: "Excel (.xlsx)", controlId: "reports.bank-file.export-excel.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewExcel(`${strFileStem}.xlsx`, { strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView }) },
+      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewPdf({ strTitle: "Bank File", strSubtitle, lstColumns: lstTableColumns, objView }) },
     ] : [],
     pageSizes: lstRowsPerPageOptions,
     pageResetKey: lstFilteredRows,
