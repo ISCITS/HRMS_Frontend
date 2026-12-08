@@ -59,6 +59,7 @@ function normalizeRightsMenuName(objNode: SecurityMenuNode): string {
   if (strRoute.includes("/reports/form14") || strMenuCode.includes("form14_report")) return "Form 14 – Leave with Wages Register";
   if (strRoute.includes("/reports/form12") || strMenuCode.includes("form12_report")) return "Form 12 – Register of Adult Workers";
   if (strRoute.includes("/reports/pf-ecr") || strMenuCode.includes("pf_ecr_report")) return "PF ECR Report";
+  if (strRoute.includes("/reports/esi-contribution") || strMenuCode.includes("esi_contribution_report")) return "ESI Contribution Report";
   if (strRoute.includes("/reports/statutory") || strMenuCode.includes("statutory_report")) return "Statutory Reports";
   if (strRoute.includes("/reports/variable-pay-register") || strMenuCode.includes("variable_pay_register")) return "Variable Pay Register";
   return strMenuName;

@@ -28,6 +28,7 @@ export const appRoutes = {
   payrollReimbursementReview: "/payroll/reimbursements",
   statutoryReport: "/reports/statutory",
   pfEcrReport: "/reports/pf-ecr",
+  esiContributionReport: "/reports/esi-contribution",
   form14Report: "/reports/form14",
   form12Report: "/reports/form12",
   tenantAdminBase: "/HRMS/Administrator",

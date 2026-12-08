@@ -59,9 +59,6 @@ export default function EmployeeHistoryDialog({ blnOpen, strEmployeeID, onClose 
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        {objData?.strCoverageNote ? (
-          <Alert severity="info" sx={{ mb: 1.5 }}>{t("employee_history_coverage", objData.strCoverageNote)}</Alert>
-        ) : null}
         <Typography sx={{ fontSize: 12, color: "#64748b", mb: 1 }}>
           {t("times_shown_in", "Times shown in")} {strBrowserTimeZone}
         </Typography>

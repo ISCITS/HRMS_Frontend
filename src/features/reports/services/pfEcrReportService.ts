@@ -84,15 +84,16 @@ export type PfEcrExportFormat = "xlsx" | "txt" | "mc";
 export type PfEcrFilters = {
   strPayrollMonth: string;
   strEntity: string;
-  strPayrollRunID: string;
   strReturnType: PfEcrReturnType;
 };
+
+// Entity option covering every unit (Unassigned included).
+export const strAllEntitiesValue = "ALL";
 
 function buildQuery(objFilters: PfEcrFilters): string {
   const objParams = new URLSearchParams();
   objParams.set("strPayrollMonth", objFilters.strPayrollMonth);
   objParams.set("strEntity", objFilters.strEntity);
-  objParams.set("strPayrollRunID", objFilters.strPayrollRunID);
   objParams.set("strReturnType", objFilters.strReturnType);
   return objParams.toString();
 }

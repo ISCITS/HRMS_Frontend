@@ -32,6 +32,7 @@ import {
   type PfEcrRow,
   type PfEcrReturnType,
   type PfEcrRunOption,
+  strAllEntitiesValue,
 } from "@/features/reports/services/pfEcrReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
@@ -79,6 +80,12 @@ const dicReturnExports: Record<PfEcrReturnType, Array<{ strFormat: PfEcrExportFo
   ],
 };
 
+// Each return is its own menu (own User Group Rights); the page is told which one it shows.
+const dicReturnPages: Record<PfEcrReturnType, { strTitle: string; lstModuleCodes: string[]; strControlPrefix: string }> = {
+  PF: { strTitle: "PF ECR Report", lstModuleCodes: ["PF_ECR_REPORT"], strControlPrefix: "reports.pf-ecr" },
+  ESIC: { strTitle: "ESI Contribution Report", lstModuleCodes: ["ESI_CONTRIBUTION_REPORT"], strControlPrefix: "reports.esi-contribution" },
+};
+
 function formatNumber(intValue: number) {
   return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(intValue || 0);
 }
@@ -89,22 +96,17 @@ function getPreviousMonth() {
   return `${dtPrevious.getFullYear()}-${String(dtPrevious.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export default function PfEcrReportPage() {
-  const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess([
-    "REPORTS",
-    "PF_ECR_REPORT",
-    "STATUTORY_REPORT",
-    "REPORT_STATUTORY",
-    "PAYROLL_RESULTS",
-    "PAYROLL_RESULT",
-  ]);
+type PfEcrReportPageProps = { strReturnType: PfEcrReturnType };
+
+export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps) {
+  const objPage = dicReturnPages[strReturnType];
+  const strControlPrefix = objPage.strControlPrefix;
+  const { blnLoading: blnRightsLoading, canDoAny, canViewAny } = useModuleActionAccess(objPage.lstModuleCodes);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnCanExport = canDoAny("export");
 
-  const [strReturnType, setStrReturnType] = useState<PfEcrReturnType>("PF");
   const [strPayrollMonth, setStrPayrollMonth] = useState("");
-  const [strEntity, setStrEntity] = useState("");
-  const [strPayrollRunID, setStrPayrollRunID] = useState("");
+  const [strEntity, setStrEntity] = useState(strAllEntitiesValue);
   const [lstEntities, setLstEntities] = useState<PfEcrEntityOption[]>([]);
   const [lstRuns, setLstRuns] = useState<PfEcrRunOption[]>([]);
   const [objReport, setObjReport] = useState<PfEcrReport | null>(null);
@@ -119,7 +121,8 @@ export default function PfEcrReportPage() {
   const intRequestSequence = useRef(0);
 
   const blnBusy = blnRightsLoading || blnOptionsLoading || blnReportLoading || blnExporting;
-  const blnCanGenerate = Boolean(strPayrollMonth && strEntity && strPayrollRunID) && !blnBusy;
+  // The month's processed run is picked by the server; Generate needs one to exist.
+  const blnCanGenerate = Boolean(strPayrollMonth && strEntity && lstRuns.length > 0) && !blnBusy;
 
   // Separate from intRequestSequence: a month changed quickly must not let the older month's runs win.
   const intOptionsSequence = useRef(0);
@@ -135,12 +138,11 @@ export default function PfEcrReportPage() {
       }
       setLstEntities(objOptions.lstEntities);
       setLstRuns(objOptions.lstRuns);
-      setStrEntity((strPrevious) => (objOptions.lstEntities.some((dicEntity) => dicEntity.strValue === strPrevious) ? strPrevious : ""));
-      setStrPayrollRunID(objOptions.lstRuns.length === 1 ? objOptions.lstRuns[0].strValue : "");
+      setStrEntity((strPrevious) => (objOptions.lstEntities.some((dicEntity) => dicEntity.strValue === strPrevious) ? strPrevious : strAllEntitiesValue));
       return objOptions;
     } catch (objError) {
       if (intRequest === intOptionsSequence.current) {
-        setStrError(objError instanceof Error ? objError.message : "Unable to load PF ECR filters.");
+        setStrError(objError instanceof Error ? objError.message : `Unable to load ${objPage.strTitle} filters.`);
       }
       return null;
     } finally {
@@ -171,17 +173,11 @@ export default function PfEcrReportPage() {
   function handleMonthChange(strMonth: string) {
     setStrPayrollMonth(strMonth);
     clearReport();
-    setStrPayrollRunID("");
     if (strMonth) {
       loadOptions(strMonth).catch(() => undefined);
     } else {
       setLstRuns([]);
     }
-  }
-
-  function handleReturnTypeChange(strValue: PfEcrReturnType) {
-    setStrReturnType(strValue);
-    clearReport();
   }
 
   function handleEntityChange(strValue: string) {
@@ -190,13 +186,8 @@ export default function PfEcrReportPage() {
     clearReport();
   }
 
-  function handleRunChange(strValue: string) {
-    setStrPayrollRunID(strValue);
-    clearReport();
-  }
-
   function getFilters(): PfEcrFilters {
-    return { strPayrollMonth, strEntity, strPayrollRunID, strReturnType };
+    return { strPayrollMonth, strEntity, strReturnType };
   }
 
   async function generateReport() {
@@ -230,7 +221,12 @@ export default function PfEcrReportPage() {
     setBlnExporting(true);
     setStrError("");
     try {
-      const strFallbackFileName = objReport.dicSummary.strFileName.replace(/\.xlsx$/i, strFormat === "txt" ? ".txt" : ".xlsx");
+      // Server name wins (Content-Disposition); this is only used if the header is missing.
+      const strBaseName = objReport.dicSummary.strFileName.replace(/\.xlsx$/i, "");
+      const strUnitPart = strBaseName.replace(/^PF_ECR_/, "");
+      const strFallbackFileName = strReturnType === "ESIC"
+        ? `${strFormat === "mc" ? "ESIC_MC" : "ESIC_ECR"}_${strUnitPart}.xlsx`
+        : `${strBaseName}.${strFormat === "txt" ? "txt" : "xlsx"}`;
       await pfEcrReportService.downloadFile(getFilters(), strFormat, strFallbackFileName);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to export the file.");
@@ -298,24 +294,6 @@ export default function PfEcrReportPage() {
           <TextField
             className="app-mui-text-field"
             size="small"
-            select
-            label="Return"
-            value={strReturnType}
-            onChange={(objEvent) => handleReturnTypeChange(objEvent.target.value as PfEcrReturnType)}
-            disabled={blnBusy || !blnCanView}
-            fullWidth
-            required
-            InputLabelProps={{ shrink: true }}
-            controlId="reports.pf-ecr.return-type.select"
-          >
-            <MenuItem value="PF">PF (EPFO)</MenuItem>
-            <MenuItem value="ESIC">ESIC</MenuItem>
-          </TextField>
-        </Box>
-        <Box className={styles.reportSearchField}>
-          <TextField
-            className="app-mui-text-field"
-            size="small"
             type="month"
             label="Payroll Month"
             value={strPayrollMonth}
@@ -324,7 +302,8 @@ export default function PfEcrReportPage() {
             fullWidth
             required
             InputLabelProps={{ shrink: true }}
-            controlId="reports.pf-ecr.payroll-month.input"
+            helperText={strPayrollMonth && !blnOptionsLoading && lstRuns.length === 0 ? "No processed payroll run for this month." : undefined}
+            controlId={`${strControlPrefix}.payroll-month.input`}
           />
         </Box>
         <Box className={styles.reportSearchField}>
@@ -340,46 +319,21 @@ export default function PfEcrReportPage() {
             required
             InputLabelProps={{ shrink: true }}
             SelectProps={{ displayEmpty: true }}
-            controlId="reports.pf-ecr.entity.select"
+            controlId={`${strControlPrefix}.entity.select`}
           >
-            <MenuItem value="" disabled>Select entity</MenuItem>
             {lstEntities.map((dicEntity) => (
               <MenuItem key={dicEntity.strValue} value={dicEntity.strValue}>{dicEntity.strLabel}</MenuItem>
             ))}
           </TextField>
         </Box>
-        <Box className={styles.reportSearchField}>
-          <TextField
-            className="app-mui-text-field"
-            size="small"
-            select
-            label="Payroll Run"
-            value={strPayrollRunID}
-            onChange={(objEvent) => handleRunChange(objEvent.target.value)}
-            disabled={blnBusy || !blnCanView || lstRuns.length === 0}
-            fullWidth
-            required
-            InputLabelProps={{ shrink: true }}
-            SelectProps={{ displayEmpty: true }}
-            helperText={strPayrollMonth && !blnOptionsLoading && lstRuns.length === 0 ? "No processed payroll run for this month." : undefined}
-            controlId="reports.pf-ecr.payroll-run.select"
-          >
-            <MenuItem value="" disabled>Select payroll run</MenuItem>
-            {lstRuns.map((dicRun) => (
-              <MenuItem key={dicRun.strValue} value={dicRun.strValue}>
-                {dicRun.strLabel} ({dicRun.strRunStatus}{dicRun.blnIsLocked ? ", Locked" : ""})
-              </MenuItem>
-            ))}
-          </TextField>
-        </Box>
         <PayrollReportActions>
-          <Button className={styles.primaryButton} startIcon={<PlayArrowRoundedIcon />} onClick={() => generateReport().catch(() => undefined)} disabled={!blnCanGenerate} controlId="reports.pf-ecr.generate.button">
+          <Button className={styles.primaryButton} startIcon={<PlayArrowRoundedIcon />} onClick={() => generateReport().catch(() => undefined)} disabled={!blnCanGenerate} controlId={`${strControlPrefix}.generate.button`}>
             Generate
           </Button>
           <PageNotices
-            strControlId="reports.pf-ecr.notices"
+            strControlId={`${strControlPrefix}.notices`}
             lstNotices={[
-              !blnRightsLoading && !blnCanView ? { strKey: "rights", strSeverity: "warning", objMessage: "PF ECR report view access is not available for your user group." } : null,
+              !blnRightsLoading && !blnCanView ? { strKey: "rights", strSeverity: "warning", objMessage: `${objPage.strTitle} view access is not available for your user group.` } : null,
               { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
               lstBlockingIssues.length > 0
                 ? {
@@ -399,8 +353,8 @@ export default function PfEcrReportPage() {
 
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
         <RegisterViewer
-          title="PF / ESIC ECR Report"
-          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel}` : undefined}
+          title={objPage.strTitle}
+          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${objReport.dicSummary.strRunLabel}` : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
           groups={lstColumnGroups}
@@ -412,17 +366,17 @@ export default function PfEcrReportPage() {
           notice={objReport && strError ? <Alert severity="error">{strError}</Alert> : undefined}
           exports={blnCanExport && objReport ? dicReturnExports[strShownReturnType].map((format) => ({
             label: format.strLabel,
-            controlId: `reports.pf-ecr.export-${strShownReturnType.toLowerCase()}-${format.strFormat}.button`,
+            controlId: `${strControlPrefix}.export-${format.strFormat}.button`,
             run: () => requestExport(format.strFormat),
           })) : []}
           exportsDisabled={blnBusy || objReport?.intMemberCount === 0}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={objReport}
-          searchPrompt="Select return, payroll month, entity and payroll run, then Generate."
-          emptyMessage={`No ${strShownReturnType} members for this entity in the selected run.`}
+          searchPrompt="Select payroll month and entity, then Generate."
+          emptyMessage={`No ${strShownReturnType} members for this entity in the month's payroll run.`}
           totalLabel={objReport ? `Grand Total (${objReport.intMemberCount} members)` : undefined}
           onRetry={blnCanGenerate ? () => void generateReport() : undefined}
-          controlPrefix="reports.pf-ecr"
+          controlPrefix={strControlPrefix}
         />
       </Box>
 
@@ -435,8 +389,8 @@ export default function PfEcrReportPage() {
           {objBlockingIssueList}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setStrConfirmFormat("")} controlId="reports.pf-ecr.export-cancel.button">Cancel</Button>
-          <Button variant="contained" onClick={() => { if (strConfirmFormat) { exportFile(strConfirmFormat).catch(() => undefined); } }} controlId="reports.pf-ecr.export-confirm.button">Export anyway</Button>
+          <Button onClick={() => setStrConfirmFormat("")} controlId={`${strControlPrefix}.export-cancel.button`}>Cancel</Button>
+          <Button variant="contained" onClick={() => { if (strConfirmFormat) { exportFile(strConfirmFormat).catch(() => undefined); } }} controlId={`${strControlPrefix}.export-confirm.button`}>Export anyway</Button>
         </DialogActions>
       </Dialog>
     </PayrollReportLayout>

@@ -21,6 +21,8 @@ export type AuditFieldChange = {
 
 export type AuditHistoryRecord = {
   intHistoryID: number;
+  /** Set when several updates from the same save were merged into this record. */
+  lstHistoryIDs?: number[];
   strAction: "UPDATE" | "DELETE";
   dtChangedOn: string;
   intChangedByUserID: number | null;
