@@ -57,7 +57,7 @@ async function readSheet(blnShowArrearColumns: boolean) {
 }
 
 function amountColumns(lstHeaders: string[]) {
-  return lstHeaders.slice(lstHeaders.indexOf("Payable Days") + 1, lstHeaders.indexOf("Employee UAN"));
+  return lstHeaders.slice(lstHeaders.indexOf("Payable Days") + 1);
 }
 
 describe("salary register Excel header and columns", () => {
@@ -67,7 +67,7 @@ describe("salary register Excel header and columns", () => {
     expect(lstHeaders).not.toContain("Salary Released For");
   });
 
-  it("prints every search filter left-aligned as 'Label: value'", async () => {
+  it("prints only the picked search filters left-aligned as 'Label: value'", async () => {
     const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
     const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, "Acme", "October 2026", undefined, [
       { strLabel: "Department", strValue: "Production, Quality" },
@@ -83,7 +83,8 @@ describe("salary register Excel header and columns", () => {
       }
     });
     expect(lstLines).toContain("Department: Production, Quality");
-    expect(lstLines).toContain("Location: All");
+    expect(lstLines.some((strLine) => strLine.startsWith("Location:"))).toBe(false);
+    expect(lstLines.some((strLine) => strLine.startsWith("Pay Cycle:"))).toBe(false);
     expect(lstLines).toContain("Payroll Month: October 2026");
   });
 });
@@ -126,20 +127,15 @@ describe("salary register Excel follows the arrear toggle", () => {
     expect(dicTotal["Net Earning"]).toBe(25860);
   });
 
-  it("lists Date of Joining after Employee Name as a real date, blank when missing", async () => {
-    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
-    const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, "Acme", "October 2026");
-    const objSheet = objWorkbook.getWorksheet("Salary Register")!;
-    const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(true);
-    expect(lstHeaders.slice(0, 5)).toEqual(["Sl No", "Employee No", "Employee Name", "Date of Joining", "Status"]);
-    const objJoined = dicAsha["Date of Joining"] as Date;
-    expect(objJoined).toBeInstanceOf(Date);
-    expect(objJoined.toISOString().slice(0, 10)).toBe("2007-09-01");
-    expect(dicBen["Date of Joining"]).toBeNull();
-    expect(dicTotal["Employee Name"]).toBe("Grand Total"); // merged leading cells still span the new column
-    let intAshaRow = 0;
-    objSheet.eachRow((objRow, intRowNumber) => { if (objRow.getCell(3).value === "Asha") intAshaRow = intRowNumber; });
-    expect(objSheet.getRow(intAshaRow).getCell(4).numFmt).toBe("dd/mm/yyyy");
+  it("follows the client's column order", async () => {
+    const { lstHeaders } = await readSheet(true);
+    expect(lstHeaders).toEqual([
+      "Sl No", "Employee Name", "Employee No", "Status", "Site", "Cost Center", "Grade", "Department", "Designation",
+      "Location", "Category", "Payment Mode", "Bank Name", "Branch Name", "Bank Account No", "IFSC Code", "PAN No",
+      "Employee UAN", "WorkGroup Name", "Payable Days",
+      "Basic", "Basic Arrear", "HRA", "Gross Earning", "PF", "PF on Arrears", "Gross Deduction", "Net Earning",
+    ]);
+    expect(lstHeaders).not.toContain("Date of Joining");
   });
 
   it("shows TDS only as the deducted amount, without System TDS / TDS Source (those are in the TDS Register)", async () => {

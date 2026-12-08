@@ -270,24 +270,26 @@ export default function SalaryRegisterReportPage() {
     await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel, objView, exportFilters(appliedSearch ?? dicSearch));
   }
 
-  // Every filter of the search that loaded the rows, as printed in the Excel header:
-  // the picked names (comma-separated) or "All".
+  // Only the filters the user actually picked for the search that loaded the rows, as printed in the
+  // Excel header (picked names, comma-separated). Untouched filters ("All" / the default Active status)
+  // are left out.
   function exportFilters(objSearch: SearchForm): SalaryRegisterExportFilter[] {
     const fnPicked = (strIDs: string, lstOptions: Array<{ strValue: string; strLabel: string }>) => {
       const lstIDs = strIDs.split(",").map((strID) => strID.trim()).filter(Boolean);
-      if (!lstIDs.length) return "All";
+      if (!lstIDs.length) return "";
       const dicLabelByID = new Map(lstOptions.map((objOption) => [objOption.strValue, objOption.strLabel]));
       return lstIDs.map((strID) => dicLabelByID.get(strID) ?? strID).join(", ");
     };
+    const strDefaultStatus = getDefaultSearch().strEmploymentStatus;
     return [
       { strLabel: "Employee", strValue: fnPicked(objSearch.strEmployeeIDs, lstEmployeeOptions) },
       { strLabel: "Department", strValue: fnPicked(objSearch.strDepartmentIDs, lstDepartmentOptions) },
       { strLabel: "Allocation Entity", strValue: fnPicked(objSearch.strAllocationEntityIDs, lstAllocationEntityOptions) },
       { strLabel: "Employee Category", strValue: fnPicked(objSearch.strEmployeeCategoryIDs, lstEmployeeCategoryOptions) },
-      { strLabel: "Employment Status", strValue: objSearch.strEmploymentStatus || "All" },
+      { strLabel: "Employment Status", strValue: objSearch.strEmploymentStatus === strDefaultStatus ? "" : (objSearch.strEmploymentStatus || "All") },
       { strLabel: "Designation", strValue: fnPicked(objSearch.strDesignationIDs, lstDesignationOptions) },
       { strLabel: "Location", strValue: fnPicked(objSearch.strLocationIDs, lstLocationOptions) },
-    ];
+    ].filter((objFilter) => objFilter.strValue);
   }
 
   // Current financial year (April..March), plus the last processed month when it falls in the

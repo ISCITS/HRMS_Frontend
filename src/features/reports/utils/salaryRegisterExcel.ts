@@ -49,13 +49,6 @@ export function formatDateOfJoining(strValue: string | null | undefined): string
   return `${objMatch[3]}/${objMatch[2]}/${objMatch[1]}`;
 }
 
-// A real Excel date (UTC midnight, so no timezone shift) that sorts and filters as a date.
-function toExportDate(strValue: string | null | undefined): Date | null {
-  const objMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec((strValue || "").trim());
-  if (!objMatch) return null;
-  return new Date(Date.UTC(Number(objMatch[1]), Number(objMatch[2]) - 1, Number(objMatch[3])));
-}
-
 // Rows are listed alphabetically by Employee Name (Employee No breaks ties), on screen and in Excel.
 export function sortSalaryRegisterRows(lstRows: SalaryRegisterRow[]): SalaryRegisterRow[] {
   return [...lstRows].sort((dicLeft, dicRight) =>
@@ -103,7 +96,9 @@ function amountColumn(
 }
 
 /**
- * The Salary Register columns, in order. The screen and the Excel sheet both use this list, so
+ * The Salary Register columns, in the client's order (Sl No, Employee Name, Employee No, Status, Site,
+ * ... PAN No, Employee UAN, WorkGroup Name, Payable Days, earnings, Gross Earning, deductions,
+ * Gross Deduction, Net Earning). The screen and the Excel sheet both use this list, so
  * they always show the same columns. Arrear columns (toggle ON) sit beside their main component,
  * and Gross Earning / Gross Deduction include the arrear amounts in both modes.
  */
@@ -114,13 +109,8 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
       strKey: "intSlNo", strLabel: "Sl No", strKind: "serial", intScreenWidth: 70, intExcelWidth: 8,
       fnExcel: (_dicRow, intIndex) => intIndex + 1, fnScreen: (_dicRow, intIndex) => String(intIndex + 1),
     },
-    textColumn("strEmployeeCode", "Employee No", (dicRow) => dicRow.strEmployeeCode, "", 120),
     textColumn("strEmployeeName", "Employee Name", (dicRow) => dicRow.strEmployeeName, "", 190, 30),
-    {
-      strKey: "dtDateOfJoining", strLabel: "Date of Joining", strKind: "date", intScreenWidth: 130, intExcelWidth: 22,
-      fnExcel: (dicRow) => toExportDate(dicRow.dtDateOfJoining),
-      fnScreen: (dicRow) => formatDateOfJoining(dicRow.dtDateOfJoining) || "-",
-    },
+    textColumn("strEmployeeCode", "Employee No", (dicRow) => dicRow.strEmployeeCode, "", 120),
     textColumn("strEmploymentStatus", "Status", (dicRow) => dicRow.strEmploymentStatus, "", 110),
     textColumn("strAllocationEntity", "Site", (dicRow) => dicRow.strAllocationEntity, "", 170),
     textColumn("strCostCenter", "Cost Center", (dicRow) => dicRow.strCostCenter),
@@ -135,6 +125,8 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     textColumn("strAccountNumber", "Bank Account No", (dicRow) => dicRow.strAccountNumber, "", 170),
     textColumn("strIfscCode", "IFSC Code", (dicRow) => dicRow.strIfscCode, "", 130),
     textColumn("strPanNumber", "PAN No", (dicRow) => dicRow.strPanNumber, "", 130),
+    textColumn("strUanNumber", "Employee UAN", (dicRow) => dicRow.strUanNumber, "", 150),
+    textColumn("strWorkgroup", "WorkGroup Name", (dicRow) => dicRow.strWorkgroup, "", 160),
     amountColumn("decTotalPresentDays", "Payable Days", (dicRow) => dicRow.decTotalPresentDays, { intScreenWidth: 120 }),
     ...lstPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
     ...lstArrearPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
@@ -145,10 +137,11 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     amountColumn("decNetEarning", "Net Earning", (dicRow) => dicRow.decNetEarning, { blnPendingAware: true }),
     // TDS: only the amount actually deducted (manual / client or system) is shown, as a deduction
     // column above. System TDS and the TDS source belong to the TDS Register.
-    textColumn("strUanNumber", "Employee UAN", (dicRow) => dicRow.strUanNumber, "", 150),
-    textColumn("strWorkgroup", "WorkGroup Name", (dicRow) => dicRow.strWorkgroup, "", 160),
   ];
 }
+
+/** Columns pinned on the left of the Salary Register screen, in the register's order. */
+export const SALARY_REGISTER_FROZEN_KEYS = ["intSlNo", "strEmployeeName", "strEmployeeCode"];
 
 // Builds the Salary Register Excel workbook. With objView (the screen at export time) the sheet has
 // exactly the columns the screen shows, in the screen's order and grouping, and the rows in the
@@ -205,8 +198,12 @@ export async function buildSalaryRegisterWorkbook(
   };
   fnMetaRow("Date And Time", formatExportTimestamp(new Date()));
   fnMetaRow("Payroll Month", strMonthLabel);
-  lstFilterLines.forEach((objFilter) => fnMetaRow(objFilter.strLabel, objFilter.strValue || "All"));
-  fnMetaRow("Pay Cycle", strPayCycle);
+  // Only filters that narrow the register are printed; "All" (nothing picked) is left out.
+  lstFilterLines
+    .filter((objFilter) => objFilter.strValue && objFilter.strValue !== "All")
+    .forEach((objFilter) => fnMetaRow(objFilter.strLabel, objFilter.strValue));
+  // Pay Cycle is printed only when it is not the usual Monthly.
+  if (strPayCycle !== "Monthly") fnMetaRow("Pay Cycle", strPayCycle);
   // Month without a processed payroll: the figures are a projection, said so on the sheet itself.
   if (lstRows.some((dicRow) => dicRow.strDataSource === "Configured")) {
     fnMetaRow("Figures", "Projected from salary structures - no payroll processed for this month", { bold: true, color: { argb: "FFC00000" } });

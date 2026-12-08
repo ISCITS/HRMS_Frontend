@@ -99,10 +99,13 @@ type Props<Row> = {
   controlPrefix?: string;
   /** The filters on screen differ from the ones this report was generated with: rows are marked out of date. */
   filtersChanged?: boolean;
+  /** Leading columns pinned on the left (in this order) and always shown; default Employee Name, Employee Code. */
+  frozenKeys?: string[];
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
   const { groups } = props;
+  const frozenKeys = props.frozenKeys ?? identityKeys;
   const [fullscreen, setFullscreen] = useState(false);
   const tableViewport = useRef<HTMLDivElement>(null);
   const horizontalScrollbar = useRef<HTMLDivElement>(null);
@@ -145,16 +148,16 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   }, [fullscreen, columnAnchor, exportAnchor]);
 
   const columns = useMemo(() => {
-    const available = props.columns.filter((column) => !hidden.includes(column.strKey) || identityKeys.includes(column.strKey))
+    const available = props.columns.filter((column) => !hidden.includes(column.strKey) || frozenKeys.includes(column.strKey))
       .map((column) => ({ ...column, intScreenWidth: Math.max(column.intScreenWidth, column.strLabel.length * 8 + 64) }));
     return groups.flatMap((group) => {
       const members = available.filter((column) => column.strGroup === group);
       return group === "Employee Information" ? [
-        ...identityKeys.flatMap((key) => members.filter((column) => column.strKey === key)),
-        ...members.filter((column) => !identityKeys.includes(column.strKey)),
+        ...frozenKeys.flatMap((key) => members.filter((column) => column.strKey === key)),
+        ...members.filter((column) => !frozenKeys.includes(column.strKey)),
       ] : members;
     });
-  }, [props.columns, hidden, groups]);
+  }, [props.columns, hidden, groups, frozenKeys]);
   const sortedRows = useMemo(() => {
     const rows = [...props.rows];
     const column = props.columns.find((item) => item.strKey === sort?.key);
@@ -172,15 +175,18 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const safePage = pagination.key === props.pageResetKey ? Math.min(pagination.page, pageCount) : 1;
   const start = (safePage - 1) * pageSize;
   const ready = props.hasSearched && !props.loading && !props.error && sortedRows.length > 0;
-  const frozenStyle = (column: RegisterViewerColumn<Row>) => identityKeys.includes(column.strKey) ? {
-    left: column.strKey === "strEmployeeName" ? 0 : columns.find((item) => item.strKey === "strEmployeeName")?.intScreenWidth ?? 0,
-  } : {};
+  // Pinned columns sit side by side from the left edge; the last one carries the boundary line.
+  const frozenColumns = columns.filter((column) => frozenKeys.includes(column.strKey));
+  const frozenStyle = (column: RegisterViewerColumn<Row>) => {
+    const index = frozenColumns.findIndex((item) => item.strKey === column.strKey);
+    return index < 0 ? {} : { left: frozenColumns.slice(0, index).reduce((sum, item) => sum + item.intScreenWidth, 0) };
+  };
   const cellClass = (column: RegisterViewerColumn<Row>) => [
-    identityKeys.includes(column.strKey) ? tableStyles.frozenCell : "",
-    column.strKey === "strEmployeeCode" ? tableStyles.frozenBoundary : "",
+    frozenKeys.includes(column.strKey) ? tableStyles.frozenCell : "",
+    column.strKey === frozenColumns[frozenColumns.length - 1]?.strKey ? tableStyles.frozenBoundary : "",
   ].filter(Boolean).join(" ");
   const tableWidth = columns.reduce((sum, column) => sum + column.intScreenWidth, 0);
-  const frozenWidth = columns.reduce((sum, column) => sum + (identityKeys.includes(column.strKey) ? column.intScreenWidth : 0), 0);
+  const frozenWidth = columns.reduce((sum, column) => sum + (frozenKeys.includes(column.strKey) ? column.intScreenWidth : 0), 0);
   const scrollbarOffset = Math.min(frozenWidth, viewportWidth);
   const showHorizontalScrollbar = tableWidth > viewportWidth && scrollbarOffset < viewportWidth;
 
@@ -199,7 +205,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
       horizontalScrollbar.current.scrollLeft = tableViewport.current.scrollLeft;
     }
   }, [fullscreen, tableWidth, viewportWidth]);
-  const isLocked = (key: string) => identityKeys.includes(key);
+  const isLocked = (key: string) => frozenKeys.includes(key);
   function toggleColumns(keys: string[], hide: boolean) {
     const editable = keys.filter((key) => !isLocked(key));
     setDraftHidden((previous) => hide ? [...new Set([...previous, ...editable])] : previous.filter((key) => !editable.includes(key)));
@@ -258,7 +264,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
             <TableRow>
               {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group, index) => {
                 const members = columns.filter((column) => column.strGroup === group);
-                const frozenCount = members.findIndex((column) => !identityKeys.includes(column.strKey));
+                const frozenCount = members.findIndex((column) => !frozenKeys.includes(column.strKey));
                 const frozenSpan = group === "Employee Information" ? (frozenCount === -1 ? members.length : frozenCount) : 0;
                 const scrollingSpan = members.length - frozenSpan;
                 const headingClass = index % 2 === 0 ? tableStyles.groupHeading : `${tableStyles.groupHeading} ${tableStyles.alternateGroupHeading}`;

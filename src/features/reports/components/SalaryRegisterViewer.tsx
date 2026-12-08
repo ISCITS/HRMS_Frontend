@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { FormControlLabel, Switch } from "@mui/material";
 
 import type { SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
-import { type SalaryRegisterColumn, sortSalaryRegisterRows } from "@/features/reports/utils/salaryRegisterExcel";
+import { SALARY_REGISTER_FROZEN_KEYS, type SalaryRegisterColumn, sortSalaryRegisterRows } from "@/features/reports/utils/salaryRegisterExcel";
 import { reportColumnGroup, reportColumnTotal, reportCellValue } from "@/features/reports/utils/salaryRegisterViewer";
 import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 
@@ -57,6 +57,7 @@ export default function SalaryRegisterViewer(props: Props) {
       searchPrompt="Select the required filters above and click Search to view the Salary Register."
       onRetry={props.onRetry}
       filtersChanged={props.filtersChanged}
+      frozenKeys={SALARY_REGISTER_FROZEN_KEYS}
       toolbarContent={
         <FormControlLabel
           control={<Switch size="small" checked={props.showArrears} onChange={(event) => props.onArrearsChange(event.target.checked)} />}
