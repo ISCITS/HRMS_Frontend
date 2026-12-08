@@ -50,18 +50,16 @@ const DIC_SAVED_MESSAGE: Record<PayrollDocumentFormatSection, string> = {
   "ctc-format": "CTC statement format saved.",
 };
 
-/** The CTC formats a setting offers: one of them, or both ("both"). */
-function ctcFormats(strCtcFormat: CtcFormat): CtcSingleFormat[] {
-  return strCtcFormat === "both" ? ["default", "client"] : [strCtcFormat];
+/**
+ * The CTC format is one choice (the CTC Statement screen has no format switch). A legacy saved
+ * "both" opens as Our format, which is what the statement used for it; picking a card saves that one.
+ */
+function ctcSelectedFormat(strCtcFormat: CtcFormat): CtcSingleFormat {
+  return strCtcFormat === "client" ? "client" : "default";
 }
 
-/** Ticks or unticks one CTC format; at least one always stays offered. */
-function toggleCtcFormat(strCtcFormat: CtcFormat, strFormat: DocumentFormat): CtcFormat {
-  if (strFormat !== "default" && strFormat !== "client") return strCtcFormat;
-  const lstCurrent = ctcFormats(strCtcFormat);
-  const lstNext = lstCurrent.includes(strFormat) ? lstCurrent.filter((strItem) => strItem !== strFormat) : [...lstCurrent, strFormat];
-  if (lstNext.length === 0) return strCtcFormat;
-  return lstNext.length === 2 ? "both" : lstNext[0];
+function toCtcFormat(strFormat: DocumentFormat, strCurrent: CtcFormat): CtcFormat {
+  return strFormat === "default" || strFormat === "client" ? strFormat : strCurrent;
 }
 
 /** F&F reports have our format and Format 1 only. */
@@ -411,8 +409,8 @@ export default function PayrollDocumentFormatSettings({ strSection, onMessage }:
       {strSection === "ctc-format" ? (
       <Paper id="settings-section-ctc-format" variant="outlined" sx={sxCard}>
         <Typography sx={sxSubHeading}>CTC Format</Typography>
-        <Typography sx={sxSubCaption}>Reports - CTC Statement, its Excel and PDF downloads - offer the formats ticked here. Tick both to switch between them on the CTC Statement screen.</Typography>
-        {renderTemplates("ctc", objConfig.lstCtcTemplates, ctcFormats(objDraft.strCtcFormat) as DocumentFormat[], (strFormat) => setObjDraft({ ...objDraft, strCtcFormat: toggleCtcFormat(objDraft.strCtcFormat, strFormat) }), true)}
+        <Typography sx={sxSubCaption}>Reports - CTC Statement and its Excel and PDF downloads use the format selected here.</Typography>
+        {renderTemplates("ctc", objConfig.lstCtcTemplates, [ctcSelectedFormat(objDraft.strCtcFormat)], (strFormat) => setObjDraft({ ...objDraft, strCtcFormat: toCtcFormat(strFormat, objDraft.strCtcFormat) }))}
         <Box sx={{ mt: 2 }}>
           <Typography sx={{ ...sxSubCaption, mb: 0.75 }}>Open CTC statements as</Typography>
           <ToggleButtonGroup
@@ -494,10 +492,9 @@ export default function PayrollDocumentFormatSettings({ strSection, onMessage }:
                 if (objPreview.strDocument === "payslip") {
                   setObjDraft({ ...objDraft, strPayslipFormat: objPreview.objTemplate.strFormat, ...(objPreview.objTemplate.blnHasViews ? { strPayslipView: objPreview.strView as PayslipView } : {}) });
                 } else if (objPreview.strDocument === "ctc") {
-                  const lstOffered: DocumentFormat[] = ctcFormats(objDraft.strCtcFormat);
                   setObjDraft({
                     ...objDraft,
-                    strCtcFormat: lstOffered.includes(objPreview.objTemplate.strFormat) ? objDraft.strCtcFormat : toggleCtcFormat(objDraft.strCtcFormat, objPreview.objTemplate.strFormat),
+                    strCtcFormat: toCtcFormat(objPreview.objTemplate.strFormat, objDraft.strCtcFormat),
                     strCtcPeriod: objPreview.strView as CtcPeriod,
                   });
                 } else {
