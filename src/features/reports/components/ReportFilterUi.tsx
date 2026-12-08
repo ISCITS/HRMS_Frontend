@@ -11,6 +11,47 @@ import styles from "@/features/payroll/components/PayrollScreen.module.css";
 // Shared filter pieces for report screens, matching the TDS Register layout:
 // a few primary filters inline, everything else behind a "More filters" popover.
 
+/**
+ * Month filter for every report screen, as on PF ECR: the browser month picker, shown as
+ * "October, 2026" with a calendar. Value is "YYYY-MM" ("" = not chosen, where the screen allows it).
+ * strMin / strMax ("YYYY-MM") limit the months the picker offers.
+ */
+export function ReportMonthField({
+  strLabel = "Payroll Month",
+  strValue,
+  fnOnChange,
+  strControlId,
+  blnDisabled = false,
+  blnRequired = false,
+  strMin,
+  strMax,
+}: {
+  strLabel?: string;
+  strValue: string;
+  fnOnChange: (strValue: string) => void;
+  strControlId: string;
+  blnDisabled?: boolean;
+  blnRequired?: boolean;
+  strMin?: string;
+  strMax?: string;
+}) {
+  return (
+    <TextField
+      className="app-mui-text-field"
+      size="small"
+      type="month"
+      label={strLabel}
+      value={strValue}
+      onChange={(objEvent) => fnOnChange(objEvent.target.value)}
+      disabled={blnDisabled}
+      required={blnRequired}
+      fullWidth
+      InputLabelProps={{ shrink: true }}
+      inputProps={{ min: strMin, max: strMax, "data-controlid": strControlId }}
+    />
+  );
+}
+
 export function SingleSelectFilter({
   strLabel,
   strValue,

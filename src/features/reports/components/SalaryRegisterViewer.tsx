@@ -6,7 +6,7 @@ import { FormControlLabel, Switch } from "@mui/material";
 import type { SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
 import { type SalaryRegisterColumn, sortSalaryRegisterRows } from "@/features/reports/utils/salaryRegisterExcel";
 import { reportColumnGroup, reportColumnTotal, reportCellValue } from "@/features/reports/utils/salaryRegisterViewer";
-import RegisterViewer, { type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 
 const groups = ["Employee Information", "Attendance", "Earnings", "Deductions", "Summary"];
 
@@ -20,7 +20,8 @@ type Props = {
   periodLabel: string;
   showArrears: boolean;
   onArrearsChange: (value: boolean) => void;
-  onExport: () => Promise<void>;
+  /** Gets the screen's current view so the Excel matches it (columns shown, their order, row order). */
+  onExport: (objView: RegisterExportView<SalaryRegisterRow>) => Promise<void>;
   onRetry: () => void;
 };
 

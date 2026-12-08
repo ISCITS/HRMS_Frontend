@@ -400,7 +400,7 @@ export default function PfEcrReportPage() {
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
         <RegisterViewer
           title="PF / ESIC ECR Report"
-          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} ? ${objReport.dicSummary.strEntityLabel}` : undefined}
+          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel}` : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
           groups={lstColumnGroups}

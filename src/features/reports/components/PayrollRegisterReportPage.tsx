@@ -15,7 +15,7 @@ import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from 
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
-import { ReportMoreFilters, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
+import { ReportMonthField, ReportMoreFilters, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
 import {
   hasPayrollReportCriteria,
   strPayrollReportCriteriaMessage,
@@ -464,7 +464,7 @@ export default function PayrollRegisterReportPage() {
           <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.payroll-register.run-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Payroll Month" strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} lstOptions={dicFilterOptions.lstMonths} strPlaceholder="Payroll Month" strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
+          <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
           <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.payroll-register.status.select" blnDisabled={blnPageLoading} />

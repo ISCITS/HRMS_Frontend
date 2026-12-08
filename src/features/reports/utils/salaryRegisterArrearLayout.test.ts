@@ -27,12 +27,12 @@ const lstRecoveries = ["PF", "PF on Arrears"];
 const lstArrears = ["Basic Arrear", "PF on Arrears"];
 
 describe("salary register arrear toggle", () => {
-  it("ON: arrears in their own columns, gross covers regular salary only", () => {
+  it("ON: each arrear in its own column beside its main component, gross covers regular salary only", () => {
     const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
-    expect(objLayout.lstPaymentColumns).toEqual(["Basic", "HRA"]);
-    expect(objLayout.lstArrearPaymentColumns).toEqual(["Basic Arrear"]);
-    expect(objLayout.lstRecoveryColumns).toEqual(["PF"]);
-    expect(objLayout.lstArrearRecoveryColumns).toEqual(["PF on Arrears"]);
+    expect(objLayout.lstPaymentColumns).toEqual(["Basic", "Basic Arrear", "HRA"]);
+    expect(objLayout.lstArrearPaymentColumns).toEqual([]);
+    expect(objLayout.lstRecoveryColumns).toEqual(["PF", "PF on Arrears"]);
+    expect(objLayout.lstArrearRecoveryColumns).toEqual([]);
     expect(objLayout.fnGrossEarning(makeRow())).toBe(14000);
     expect(objLayout.fnGrossDeduction(makeRow())).toBe(500);
   });

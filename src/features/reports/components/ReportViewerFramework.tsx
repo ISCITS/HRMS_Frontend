@@ -137,6 +137,11 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
 
   const viewer = <section className={unframedPreview ? `${styles.viewer} ${styles.unframedPreview}` : styles.viewer} aria-label={`${title} viewer`}>
     <div className={`${screen.controlsCard} ${styles.toolbar}`} role="group" aria-label="Document controls">
+      {/* Full screen only: the heading sits on the same line as the controls. */}
+      {expanded && <div className={styles.group} style={{ minWidth: 0, maxWidth: 360, flexDirection: "column", alignItems: "flex-start", gap: 0 }}>
+        <Typography id={`${id}-title`} fontWeight={700} noWrap sx={{ maxWidth: "100%" }}>{title}</Typography>
+        {report?.context && <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: "100%" }}>{report.context}</Typography>}
+      </div>}
       <div className={styles.group}>
         {!!exports?.length && <>
           <Button size="small" variant="outlined" startIcon={<DownloadOutlined />} endIcon={<ExpandMore />}
@@ -190,6 +195,7 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
           {fit === "custom" && <option value="custom">Custom zoom</option>}
         </TextField>
         {!expanded && <IconButton size="small" aria-label="Full screen" disabled={disabled} onClick={() => setExpanded(true)}><Fullscreen /></IconButton>}
+        {expanded && <Button size="small" variant="outlined" startIcon={<Close />} onClick={() => setExpanded(false)}>Exit full screen</Button>}
       </div>
     </div>
     {outputError && <Alert severity="error">{outputError}</Alert>}
@@ -205,10 +211,6 @@ export function FormattedViewer({ title, document: report, warnings, exports, ca
   return <>
     {expanded ? <Dialog fullScreen open onClose={() => setExpanded(false)} aria-labelledby={`${id}-title`}
       sx={{ zIndex: fullScreenLayer }} PaperProps={{ className: styles.fullScreen }}>
-      <div className={styles.fullScreenHeader}>
-        <div><Typography id={`${id}-title`} variant="h6" fontWeight={700}>{title}</Typography><Typography variant="body2" color="text.secondary">{report?.context}</Typography></div>
-        <Button size="small" variant="outlined" startIcon={<Close />} onClick={() => setExpanded(false)}>Exit full screen</Button>
-      </div>
       {viewer}
     </Dialog> : viewer}
     {canPrint && !onPrint && report && count > 0 && createPortal(

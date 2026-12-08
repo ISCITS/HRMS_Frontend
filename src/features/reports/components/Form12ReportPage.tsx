@@ -10,6 +10,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import PageNotices from "@/Common/components/PageNotices";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { FormattedViewer } from "./ReportViewerFramework";
+import { ReportMonthField } from "./ReportFilterUi";
 import Form12ConfigDialog from "@/features/reports/components/Form12ConfigDialog";
 import { Form12PayableGrid, Form12RegisterGrid } from "@/features/reports/components/Form12Grids";
 import Form14IssueSummary from "@/features/reports/components/Form14IssueSummary";
@@ -25,7 +26,6 @@ import {
 import { fmtDays } from "@/features/reports/utils/form12Grid";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
-const lstMonthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type TabKey = "register" | "payable";
 
@@ -194,17 +194,23 @@ export default function Form12ReportPage() {
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box className={styles.reportSearchPanelRow} sx={{ py: "0 !important" }}>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 110, minWidth: 100 }}>
-            <TextField className="app-mui-text-field" size="small" select label="Year" value={strYear} required fullWidth InputLabelProps={{ shrink: true }}
-              onChange={(objEvent) => { setStrYear(objEvent.target.value); clearReport(); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.year.select">
-              {(objOptions?.lstYears ?? []).map((intYear) => <MenuItem key={intYear} value={String(intYear)}>{intYear}</MenuItem>)}
-            </TextField>
-          </Box>
-          <Box className={styles.reportSearchField} sx={{ flexBasis: 140, minWidth: 130 }}>
-            <TextField className="app-mui-text-field" size="small" select label="Month" value={strMonth} required fullWidth InputLabelProps={{ shrink: true }}
-              onChange={(objEvent) => { setStrMonth(objEvent.target.value); clearReport(); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.month.select">
-              {lstMonthNames.map((strName, intIndex) => <MenuItem key={strName} value={String(intIndex + 1)}>{strName}</MenuItem>)}
-            </TextField>
+          <Box className={styles.reportSearchField} sx={{ flexBasis: 190, minWidth: 170 }}>
+            {/* One "Month, YYYY" picker (as on PF ECR) in place of separate Year / Month lists. */}
+            <ReportMonthField
+              strLabel="Month"
+              strValue={strYear && strMonth ? `${strYear}-${strMonth.padStart(2, "0")}` : ""}
+              fnOnChange={(strValue) => {
+                const [strNextYear = "", strNextMonth = ""] = strValue ? strValue.split("-") : [];
+                setStrYear(strNextYear);
+                setStrMonth(strNextMonth ? String(Number(strNextMonth)) : "");
+                clearReport();
+              }}
+              strControlId="reports.form12.month.input"
+              blnDisabled={blnBusy || !blnCanView}
+              blnRequired
+              strMin={objOptions?.lstYears?.length ? `${Math.min(...objOptions.lstYears)}-01` : undefined}
+              strMax={objOptions?.lstYears?.length ? `${Math.max(...objOptions.lstYears)}-12` : undefined}
+            />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 180px", minWidth: 160 }}>
             <TextField className="app-mui-text-field" size="small" select label="Department" value={strDepartmentID} fullWidth InputLabelProps={{ shrink: true }}

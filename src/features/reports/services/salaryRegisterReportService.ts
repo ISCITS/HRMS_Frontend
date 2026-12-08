@@ -91,4 +91,14 @@ export const salaryRegisterReportService = {
     }
     return { ...first, lstItems: items };
   },
+  /** "YYYY-MM" of the latest processed / finalized salary run, or null when none is processed yet. */
+  async getLatestProcessedPeriod(): Promise<string | null> {
+    const result = await requestEncryptedApi<{ strPeriod: string | null }>({
+      strPath: `${ApiRoutePrefix.ApiV1}/reports/salary/register/latest-period`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "SALARY_REGISTER",
+      blnUseAuthHeader: true,
+    });
+    return result.Data?.strPeriod ?? null;
+  },
 };

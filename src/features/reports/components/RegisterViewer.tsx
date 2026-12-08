@@ -67,7 +67,9 @@ export function registerColumnsFor<Row extends Record<string, ReactNode>>() {
   });
 }
 
-type RegisterExport = { label: string; run: () => void | Promise<void>; controlId?: string };
+/** What the screen shows at export time: visible columns in screen order (grouped) and rows in screen sort order. */
+export type RegisterExportView<Row> = { lstColumnKeys: string[]; lstRows: Row[] };
+type RegisterExport<Row> = { label: string; run: (objView: RegisterExportView<Row>) => void | Promise<void>; controlId?: string };
 
 type Props<Row> = {
   title: string;
@@ -84,7 +86,7 @@ type Props<Row> = {
   renderBeforeColumns?: (exitFullscreen: () => void) => ReactNode;
   toolbarContent?: ReactNode;
   notice?: ReactNode;
-  exports: RegisterExport[];
+  exports: RegisterExport<Row>[];
   exportsDisabled?: boolean;
   pageSizes: number[];
   pageResetKey: unknown;
@@ -201,8 +203,15 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
 
   const content = (
     <Box className="app-master-table-panel" sx={{ "&&": { flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", ...(fullscreen ? { position: "fixed", inset: 0, zIndex: registerViewerZIndex, borderRadius: 0, bgcolor: "background.paper" } : {}) } }}>
-      {fullscreen && <Box sx={{ px: 2, pt: 1.5 }}><Typography component="h1" fontWeight={700}>{props.title}</Typography>{props.periodLabel && <Typography variant="body2" color="text.secondary">{props.periodLabel}</Typography>}</Box>}
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, p: 1.5, flexShrink: 0, borderBottom: 1, borderColor: "divider" }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, p: 1.5, ...(fullscreen ? { px: 2 } : {}), flexShrink: 0, borderBottom: 1, borderColor: "divider" }}>
+        {/* Full screen only: the heading sits on the same line as the toolbar. */}
+        {fullscreen && <>
+          <Box sx={{ minWidth: 0, maxWidth: 360, mr: 0.5 }}>
+            <Typography component="h1" fontWeight={700} noWrap>{props.title}</Typography>
+            {props.periodLabel && <Typography variant="body2" color="text.secondary" noWrap>{props.periodLabel}</Typography>}
+          </Box>
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        </>}
         {props.exports.length > 0 && <Button className={buttonClass} startIcon={<DownloadRoundedIcon />} endIcon={<ExpandMoreRoundedIcon />} disabled={!ready || exporting || props.exportsDisabled} onClick={(event) => setExportAnchor(event.currentTarget)} aria-haspopup="menu">{exporting ? "Exporting…" : "Export"}</Button>}
         {props.renderBeforeColumns?.(() => setFullscreen(false))}
         <Button className={buttonClass} startIcon={<ViewColumnOutlinedIcon />} onClick={(event) => { setDraftHidden(hidden); setColumnSearch(""); setColumnAnchor(event.currentTarget); }} aria-haspopup="dialog">Columns</Button>
@@ -310,7 +319,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
             setExporting(true);
             setExportError("");
             try {
-              await run();
+              await run({ lstColumnKeys: columns.map((column) => column.strKey), lstRows: sortedRows });
             } catch {
               setExportError("Unable to export the report. Please try again.");
             } finally {

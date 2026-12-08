@@ -10,6 +10,7 @@ import SalaryRegisterViewer from "./SalaryRegisterViewer";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -21,7 +22,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
-import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook } from "@/features/reports/utils/salaryRegisterExcel";
+import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, type SalaryRegisterExportView } from "@/features/reports/utils/salaryRegisterExcel";
 
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
 // Per-user browser preference for the "Arrear columns separately" toggle.
@@ -62,9 +63,22 @@ function getCurrentPeriod() {
   return `${objDate.getFullYear()}-${String(objDate.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function getDefaultSearch(): SearchForm {
+function toPeriod(intYear: number, intMonth: number) {
+  return `${intYear}-${String(intMonth).padStart(2, "0")}`;
+}
+
+/** April..March of the current Indian financial year, as "YYYY-MM". */
+function getFinancialYearPeriods(objToday = new Date()): string[] {
+  const intStartYear = objToday.getMonth() >= 3 ? objToday.getFullYear() : objToday.getFullYear() - 1;
+  return Array.from({ length: 12 }, (_, intIndex) => {
+    const intMonthIndex = 3 + intIndex; // 3 = April
+    return toPeriod(intStartYear + Math.floor(intMonthIndex / 12), (intMonthIndex % 12) + 1);
+  });
+}
+
+function getDefaultSearch(strPeriod: string = getCurrentPeriod()): SearchForm {
   return {
-    strPeriod: getCurrentPeriod(),
+    strPeriod,
     strEmployeeIDs: "",
     strDepartmentIDs: "",
     strDesignationIDs: "",
@@ -80,9 +94,10 @@ async function downloadSalaryRegisterExcel(
   lstRows: SalaryRegisterRow[],
   objLayout: SalaryRegisterArrearLayout,
   strCompanyName: string,
-  strMonthLabel: string
+  strMonthLabel: string,
+  objView: SalaryRegisterExportView,
 ) {
-  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel);
+  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel, objView);
   const objBuffer = await objWorkbook.xlsx.writeBuffer();
   const objBlob = new Blob([objBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const strUrl = URL.createObjectURL(objBlob);
@@ -110,6 +125,9 @@ export default function SalaryRegisterReportPage() {
       : strView;
 
   const [dicSearch, setDicSearch] = useState<SearchForm>(getDefaultSearch());
+  // The month the screen opens on (and Clear returns to): the latest processed salary run,
+  // or the current month when nothing has been processed yet.
+  const [strDefaultPeriod, setStrDefaultPeriod] = useState(getCurrentPeriod);
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<SelectOption[]>([]);
   const [lstDepartmentOptions, setLstDepartmentOptions] = useState<SelectOption[]>([]);
   const [lstDesignationOptions, setLstDesignationOptions] = useState<SelectOption[]>([]);
@@ -156,9 +174,18 @@ export default function SalaryRegisterReportPage() {
     }
     let blnActive = true;
     setBlnLoadingMasters(true);
-    Promise.all([employeeService.getEmployees(), employeeService.getFormOptions()])
-      .then(([lstEmployees, dicOptions]) => {
+    Promise.all([
+      employeeService.getEmployees(),
+      employeeService.getFormOptions(),
+      // A failure here only means the screen opens on the current month.
+      salaryRegisterReportService.getLatestProcessedPeriod().catch(() => null),
+    ])
+      .then(([lstEmployees, dicOptions, strLatestPeriod]) => {
         if (!blnActive) return;
+        if (strLatestPeriod && /^\d{4}-(0[1-9]|1[0-2])$/.test(strLatestPeriod)) {
+          setStrDefaultPeriod(strLatestPeriod);
+          setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: strLatestPeriod }));
+        }
         setLstEmployeeOptions(lstEmployees.filter((dicEmployee) => !dicEmployee.blnIsPartialSave).map((dicEmployee) => ({
           strValue: String(dicEmployee.intID), strLabel: `${dicEmployee.strEmployeeCode} - ${dicEmployee.strFullName}`,
         })));
@@ -212,7 +239,7 @@ export default function SalaryRegisterReportPage() {
   }
 
   function clearFilters() {
-    setDicSearch(getDefaultSearch());
+    setDicSearch(getDefaultSearch(strDefaultPeriod));
     setDicMoreFiltersDraft({ strDesignationIDs: "", strLocationIDs: "" });
     setObjMoreFiltersAnchor(null);
     setLstRows([]);
@@ -236,19 +263,18 @@ export default function SalaryRegisterReportPage() {
   // Same columns, order and row order as the Excel export (shared definition).
   const lstRegisterColumns = useMemo(() => buildSalaryRegisterColumns(objArrearLayout), [objArrearLayout]);
 
-  async function exportExcel() {
-    await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel);
+  // The Excel is what the screen shows right now: its visible columns, order, grouping and row sort.
+  async function exportExcel(objView: SalaryRegisterExportView) {
+    await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel, objView);
   }
 
-  const monthOptions = Array.from(new Set([
-    dicSearch.strPeriod,
-    ...Array.from({ length: 121 }, (_, index) => {
-      const date = new Date();
-      date.setDate(1);
-      date.setMonth(date.getMonth() + 12 - index);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    }),
-  ])).filter(Boolean).sort().reverse();
+  // Current financial year (April..March), plus the last processed month when it falls in the
+  // previous year (e.g. in April, March is still the latest payroll).
+  // The month picker offers this range only.
+  const lstAllowedMonths = Array.from(new Set([
+    ...getFinancialYearPeriods(),
+    strDefaultPeriod,
+  ])).filter(Boolean).sort();
   function monthLabel(period: string) {
     const [year, month] = period.split("-").map(Number);
     return new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
@@ -283,19 +309,16 @@ export default function SalaryRegisterReportPage() {
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(6, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 }, "& .MuiFormControl-root": { minWidth: 0 }, "& .MuiFormLabel-asterisk": { color: "error.main" } }}>
           <Box className={styles.reportSearchField} sx={{ flex: "0 1 190px", minWidth: 170 }}>
-            <TextField
-              className="app-mui-text-field"
-              select
-              required
-              label="Month"
-              value={dicSearch.strPeriod}
-              onChange={(objEvent) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: objEvent.target.value }))}
-              disabled={blnPageLoading}
-              fullWidth
-              InputLabelProps={{ shrink: true }}
-            >
-              {monthOptions.map((period) => <MenuItem key={period} value={period}>{monthLabel(period)}</MenuItem>)}
-            </TextField>
+            <ReportMonthField
+              strLabel="Month"
+              strValue={dicSearch.strPeriod}
+              fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: strValue }))}
+              strControlId="reports.salary-register.month.input"
+              blnDisabled={blnPageLoading}
+              blnRequired
+              strMin={lstAllowedMonths[0]}
+              strMax={lstAllowedMonths[lstAllowedMonths.length - 1]}
+            />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 220px", minWidth: 200 }}>
             <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearch.strEmployeeIDs} lstOptions={lstEmployeeOptions} fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strEmployeeIDs: strValue }))} blnDisabled={blnPageLoading} />
@@ -406,7 +429,7 @@ export default function SalaryRegisterReportPage() {
         hasSearched={blnHasSearched}
         error={reportError}
         canExport={canDoAny("export")}
-        periodLabel={`${monthLabel(appliedSearch?.strPeriod ?? dicSearch.strPeriod)} ? ${appliedSearch?.strEmploymentStatus ?? dicSearch.strEmploymentStatus} employees`}
+        periodLabel={`${monthLabel(appliedSearch?.strPeriod ?? dicSearch.strPeriod)} · ${appliedSearch?.strEmploymentStatus ?? dicSearch.strEmploymentStatus} employees`}
         showArrears={blnShowArrearColumns}
         onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
         onExport={exportExcel}
