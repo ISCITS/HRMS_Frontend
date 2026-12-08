@@ -92,6 +92,8 @@ import {
 } from "@/features/employee/EmployeeFormUtils";
 import { useEmployeeDetailsLabels } from "@/features/employee/hooks/useEmployeeDetailsLabels";
 import { employeeService } from "@/features/employee/services/employeeService";
+import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import type {
   EmployeeAddressFormValues,
   EmployeeBankFormValues,
@@ -127,6 +129,7 @@ function sanitizeMobileNumberInput(strValue: string): string {
   return strValue.replace(/[^0-9+\- ]/g, "");
 }
 
+const lstAuditTrailModuleCodes = ["AUDIT_TRAIL"];
 const lstEmployeeModuleCodes = ["EMPLOYEE", "EMPLOYEES", "MASTER_EMPLOYEE"];
 
 type TabKey = "basicInfo" | "personalIdentification" | "serviceContract" | "additionalEmployment" | "address" | "bankDetails" | "statutory" | "experience" | "qualification" | "family";
@@ -408,6 +411,9 @@ export default function EmployeeEditorScreen({
   const objRouter = useRouter();
   const objSearchParams = useSearchParams();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstAccessModuleCodes);
+  // Audit Trail pilot: "View History" is shown to users holding the Audit Trail view right (HR screens only).
+  const { canViewAny: canViewAuditTrail } = useModuleActionAccess(lstAuditTrailModuleCodes);
+  const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
   const { strLabelError, t } = useEmployeeDetailsLabels();
   const [strActiveTab, setStrActiveTab] = useState<TabKey>(() => {
     const strRequestedTab = objSearchParams.get("tab");
@@ -2067,6 +2073,22 @@ export default function EmployeeEditorScreen({
             >
               {t("back_button", "Back")}
             </Button>
+            {strMode !== "add" && strEmployeeID && !strMenuActionOverride && canViewAuditTrail() ? (
+              <>
+                <Button
+                  data-controlid="employee.editor.view-history.button"
+                  className={styles.secondaryButton}
+                  variant="outlined"
+                  size="small"
+                  startIcon={<HistoryRoundedIcon />}
+                  onClick={() => setBlnHistoryOpen(true)}
+                  sx={{ height: 32, minHeight: 32, py: 0, px: "12px !important", minWidth: 0, fontSize: "0.8125rem !important", whiteSpace: "nowrap", flexShrink: 0 }}
+                >
+                  {t("view_history_button", "View History")}
+                </Button>
+                <EmployeeHistoryDialog blnOpen={blnHistoryOpen} strEmployeeID={strEmployeeID} onClose={() => setBlnHistoryOpen(false)} />
+              </>
+            ) : null}
             {objPageActionConfig && (strMode === "add" || dicBasicForm.blnIsPartialSave) ? (
               <Button
                 data-controlid="employee.editor.partial-save.button"

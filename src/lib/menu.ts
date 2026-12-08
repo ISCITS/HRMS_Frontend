@@ -17,6 +17,7 @@ const dicRouteAliases: Record<string, string> = {
   "/master/usergroups": "/security/user-groups",
   "/master/user-groups": "/security/user-groups",
   "/security/user-groups": "/security/user-groups",
+  "/security/audit-trail": "/security/audit-trail",
   "/master/version-logs": "/version-logs",
   "/masters/version-logs": "/version-logs",
   "/master/version-log-master": "/version-logs",
