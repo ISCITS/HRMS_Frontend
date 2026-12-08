@@ -7,14 +7,12 @@ import {
   Box,
   Button,
   MenuItem,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup
+  TextField
 } from "@mui/material";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import PageNotices from "@/Common/components/PageNotices";
-import { ctcFormatLabel, ctcReportService, type CtcDocument, type CtcEmployeeOption, type CtcLayout, type CtcPeriod } from "@/features/reports/services/ctcReportService";
+import { ctcFormatLabel, ctcReportService, type CtcDocument, type CtcEmployeeOption, type CtcPeriod } from "@/features/reports/services/ctcReportService";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import screen from "@/components/master/MasterScreen.module.css";
@@ -64,7 +62,6 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
   canExcel: boolean;
 }) {
   const [employees, setEmployees] = useState<CtcEmployeeOption[]>([]);
-  const [type, setType] = useState("All");
   const [selected, setSelected] = useState<CtcEmployeeOption | null>(null);
   const [month, setMonth] = useState(currentMonth);
   const [zeroStatutory, setZeroStatutory] = useState(false);
@@ -75,8 +72,10 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
   const [error, setError] = useState<{ source: "options" | "generate" | "empty" | "export"; message: string } | null>(null);
   const [reload, setReload] = useState(0);
   const [showRequired, setShowRequired] = useState(false);
-  // Format / period picked on this screen; until then the statement opens as Settings > Payroll > CTC Format says.
-  const [view, setView] = useState<{ layout?: CtcLayout; period?: CtcPeriod }>({});
+  // The format (our format / Format 1) always comes from Settings > Payroll > CTC Format.
+  // Period is a filter: it starts on the Settings period and is applied on Search.
+  const [defaultPeriod, setDefaultPeriod] = useState<CtcPeriod>("monthly");
+  const [period, setPeriod] = useState<CtcPeriod>("monthly");
   const generation = useRef(0);
   const { pages, width, height, measurement } = useCtcDocumentPages(statement?.document);
 
@@ -84,13 +83,17 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
     if (!canView) return;
     let active = true;
     ctcReportService.options()
-      .then(({ employees: people }) => { if (active) setEmployees(people.filter(row => !row.blnIsPartialSave)); })
+      .then(({ employees: people, period: settingsPeriod }) => {
+        if (!active) return;
+        setEmployees(people.filter(row => !row.blnIsPartialSave));
+        const startPeriod: CtcPeriod = settingsPeriod === "annual" ? "annual" : "monthly";
+        setDefaultPeriod(startPeriod); setPeriod(startPeriod);
+      })
       .catch(reason => { if (active) { setEmployees([]); setStatement(null); setError({ source: "options", message: reason instanceof Error ? reason.message : "Unable to load employees." }); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; generation.current += 1; };
   }, [canView, reload]);
 
-  const eligible = employees.filter(row => type === "All" || (row.blnIsWorker ? "Worker" : "Non-Worker") === type);
   const binding = !canView || loading;
   const noEmployeesMessage = viewScope === "self"
     ? "CTC View is set to Self. No eligible employee record is linked to your login in the selected company. For company-wide CTC access, an administrator can set CTC Statement View to All."
@@ -98,16 +101,16 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
       ? "CTC View is set to Team. No eligible employees were found in your reporting team for the selected company."
       : "No eligible employees were found in the selected company.";
   const busy = generating || !!downloading;
-  // The statement opens in the format set in Settings > Payroll > CTC Format (our format or Format 1,
-  // monthly or annual); downloads use the format the preview was generated in.
-  async function generate(next: { layout?: CtcLayout; period?: CtcPeriod } = view) {
+  // The statement uses the format set in Settings > Payroll > CTC Format and the Period filter;
+  // downloads use the format / period the preview was generated in.
+  async function generate() {
     if (!canView || busy) return;
     // Search stays clickable; a missing employee / month is flagged on the field instead of a dead button.
     if (!selected || !month) { setShowRequired(true); return; }
     const request = ++generation.current;
-    setGenerating(true); setError(null); setStatement(null); setView(next);
+    setGenerating(true); setError(null); setStatement(null);
     try {
-      const document = await ctcReportService.document(selected.strRecordUUID, month, zeroStatutory, next.layout, next.period);
+      const document = await ctcReportService.document(selected.strRecordUUID, month, zeroStatutory, undefined, period);
       if (request === generation.current) setStatement({ request, employee: selected, document, month, zeroStatutory });
     } catch (reason) {
       if (request === generation.current) setError({
@@ -171,20 +174,14 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
           !error && !binding && employees.length === 0
             ? { strKey: "no-employees", strSeverity: "info", objMessage: noEmployeesMessage }
             : null,
-          !error && !binding && employees.length > 0 && eligible.length === 0
-            ? { strKey: "no-type-employees", strSeverity: "info", objMessage: `No ${type} employees found. Try a different Worker / Non-Worker filter.` }
-            : null,
         ]}
       />}
       parameters={
         <Box component="form" className={screen.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }} onSubmit={event => { event.preventDefault(); void generate(); }}>
           <Box className={`${screen.searchRow} ${screen.searchRowCentered} ${styles.filterRow}`}>
             <TextField className="app-mui-text-field" fullWidth type="month" size="small" label="Month" required value={month} disabled={busy || binding} onChange={event => { setMonth(event.target.value); setStatement(null); setError(null); }} InputLabelProps={{ shrink: true }} data-testid="ctc.filter.month" />
-            <TextField className="app-mui-text-field" fullWidth select size="small" label="Worker / Non-Worker" value={type} disabled={busy || binding} onChange={event => { setType(event.target.value); setSelected(null); setStatement(null); setError(null); }} data-testid="ctc.filter.type">
-                {["All", "Worker", "Non-Worker"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
-            </TextField>
             <Box className={styles.employeeField}>
-              <Autocomplete options={eligible} value={selected} disabled={busy || !canView}
+              <Autocomplete options={employees} value={selected} disabled={busy || !canView}
                 size="small" fullWidth openOnFocus autoHighlight
                 loading={loading} loadingText="Loading employees..."
                 filterOptions={filterEmployees}
@@ -198,25 +195,17 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
             <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setStatement(null); setError(null); }} data-testid="ctc.filter.zeroStatutory">
                 {["Hide", "Show"].map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
             </TextField>
+            <TextField className="app-mui-text-field" fullWidth select size="small" label="Period" value={period} disabled={busy || binding} onChange={event => { setPeriod(event.target.value as CtcPeriod); setStatement(null); setError(null); }} data-testid="ctc.filter.period">
+                <MenuItem value="monthly">Monthly</MenuItem>
+                <MenuItem value="annual">Annual</MenuItem>
+            </TextField>
             <Box className={screen.searchActions}>
               <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={binding || busy} data-testid="ctc.generate">Search</Button>
-              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setShowRequired(false); setMonth(currentMonth()); setType("All"); setSelected(null); setZeroStatutory(false); setStatement(null); setView({}); setError(null); }}>Clear</Button>
+              <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setShowRequired(false); setMonth(currentMonth()); setSelected(null); setZeroStatutory(false); setPeriod(defaultPeriod); setStatement(null); setError(null); }}>Clear</Button>
             </Box>
           </Box>
         </Box>
       }
-      toolbar={<>
-          {statement && statement.document.layouts?.length > 1 && <ToggleButtonGroup exclusive size="small" color="primary" value={statement.document.layout} disabled={busy}
-            onChange={(_, layout: CtcLayout | null) => { if (layout && layout !== statement.document.layout) void generate({ layout, period: statement.document.period }); }} aria-label="CTC layout" data-testid="ctc.switch.layout">
-            <ToggleButton value="ours" sx={{ fontWeight: 700, textTransform: "none", px: 1.5, py: 0.25 }}>Our format</ToggleButton>
-            <ToggleButton value="format1" sx={{ fontWeight: 700, textTransform: "none", px: 1.5, py: 0.25 }}>Format 1</ToggleButton>
-          </ToggleButtonGroup>}
-          <ToggleButtonGroup exclusive size="small" color="primary" value={statement?.document.period ?? view.period ?? null} disabled={!statement || busy}
-            onChange={(_, period: CtcPeriod | null) => { if (statement && period && period !== statement.document.period) void generate({ layout: statement.document.layout, period }); }} aria-label="CTC period" data-testid="ctc.switch.period">
-            <ToggleButton value="monthly" sx={{ fontWeight: 700, textTransform: "none", px: 1.5, py: 0.25 }}>Monthly</ToggleButton>
-            <ToggleButton value="annual" sx={{ fontWeight: 700, textTransform: "none", px: 1.5, py: 0.25 }}>Annual</ToggleButton>
-          </ToggleButtonGroup>
-      </>}
     />
   </>;
 }

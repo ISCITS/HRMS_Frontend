@@ -1,5 +1,6 @@
 ﻿.filterRow {
-  grid-template-columns: minmax(140px, 0.55fr) minmax(160px, 0.65fr) minmax(220px, 1.3fr) minmax(150px, 0.65fr) auto !important;
+  /* Month | Employee Name | PF / ESIC with 0 value | Period | Search / Clear */
+  grid-template-columns: minmax(140px, 0.55fr) minmax(240px, 1.6fr) minmax(150px, 0.65fr) minmax(130px, 0.5fr) auto !important;
   overflow: visible;
 }
 .employeeField { min-width: 0; }

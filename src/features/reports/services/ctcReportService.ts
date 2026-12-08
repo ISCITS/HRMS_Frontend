@@ -44,7 +44,8 @@ export const ctcReportService = {
     get<CtcDocument>(`document/${encodeURIComponent(uuid)}?${query(month, zeroStatutory, layout, period)}`),
   download: (uuid: string, format: "xlsx" | "pdf", version: string, month: string, zeroStatutory = false, layout?: CtcLayout, period?: CtcPeriod) =>
     get<CtcDownload>(`document/${encodeURIComponent(uuid)}?format=${format}&version=${encodeURIComponent(version)}&${query(month, zeroStatutory, layout, period)}`),
-  options: () => get<{ employees: CtcEmployeeOption[] }>("options"),
+  /** period: the default from Settings > Payroll > CTC Format (the Period filter starts on it). */
+  options: () => get<{ employees: CtcEmployeeOption[]; period?: CtcPeriod }>("options"),
   detail: (uuid: string, action: "view" | "export" = "view") =>
     get<EmployeeSalaryDetailRecord>(`employee/${encodeURIComponent(uuid)}?action=${action}`),
 };
