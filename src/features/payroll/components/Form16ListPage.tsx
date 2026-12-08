@@ -1,18 +1,14 @@
 "use client";
 
-import AutorenewRoundedIcon from "@mui/icons-material/AutorenewRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
-  Checkbox,
   Chip,
-  FormControlLabel,
   Link,
   MenuItem,
   Stack,
@@ -24,23 +20,23 @@ import { useEffect, useMemo, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
-import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
+import { Form16ReportViewer } from "@/features/payroll/components/Form16DocumentPage";
 import { MasterAddColumnsControl, MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, type MasterOptionalColumn } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
-import { employeeService } from "@/features/employee/services/employeeService";
-import type { EmployeeListRecord } from "@/features/employee/types";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
+import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
+import { usePayrollReportFilterOptions } from "@/features/reports/hooks/usePayrollReportFilterOptions";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { form16Service } from "@/features/payroll/services/form16Service";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import RegisterViewer, { registerColumnsFor } from "@/features/reports/components/RegisterViewer";
 import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
-import type { Form16GenerateCompanySummary, Form16GenerateResultRow, Form16ListRecord } from "@/features/payroll/types";
+import type { Form16ListRecord } from "@/features/payroll/types";
 import { buildFinancialYearOptions, buildForm16FileName, downloadForm16Html, printForm16Html } from "@/features/payroll/utils/form16Document";
 
 const lstAdminModuleHints = ["FORM16", "FORM_16", "PAYROLL_FORM16", "REPORT_FORM16"];
 const lstEssModuleHints = ["MY_FORM16", "MY_FORM_16", "ESS_MY_FORM16"];
-const lstReportGroups = ["Employee Information", "Actions", "Certificate", "Salary and Tax"];
+const lstReportGroups = ["Employee Information", "Certificate", "Salary and Tax"];
 
 function formatCurrency(decValue?: number | null) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(
@@ -76,48 +72,49 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
 
   const lstFinancialYearOptions = useMemo(() => buildFinancialYearOptions(), []);
   const [strSelectedFinancialYear, setStrSelectedFinancialYear] = useState(lstFinancialYearOptions[0] ?? "");
-  const [lstRows, setLstRows] = useState<Form16ListRecord[]>([]);
-  const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
+  const [lstAllRows, setLstAllRows] = useState<Form16ListRecord[]>([]);
+  // Employee filter (codes, comma separated): the draft is what is picked, applied on Search.
+  const [strEmployeeFilter, setStrEmployeeFilter] = useState("");
+  const [strAppliedEmployeeFilter, setStrAppliedEmployeeFilter] = useState("");
   // Admin list is search-first (empty until Search); "My Form 16" shows the employee's own on open.
   const [blnLoading, setBlnLoading] = useState(!blnAdminMode);
   const [blnHasSearched, setBlnHasSearched] = useState(!blnAdminMode);
   const [strError, setStrError] = useState("");
   const [strActionError, setStrActionError] = useState("");
   const [strDownloadingKey, setStrDownloadingKey] = useState<string | null>(null);
-
-  const [blnGenerateDialogOpen, setBlnGenerateDialogOpen] = useState(false);
-  const [strGenerateFinancialYear, setStrGenerateFinancialYear] = useState(lstFinancialYearOptions[0] ?? "");
-  const [strGenerateScope, setStrGenerateScope] = useState<"single" | "company">("single");
-  const [intGenerateEmployeeID, setIntGenerateEmployeeID] = useState<number | "">("");
-  const [blnGenerateReissue, setBlnGenerateReissue] = useState(false);
-  const [strReissueReason, setStrReissueReason] = useState("");
-  const [blnGenerating, setBlnGenerating] = useState(false);
-  const [objGenerateSummary, setObjGenerateSummary] = useState<Form16GenerateCompanySummary | null>(null);
+  const [strViewForm16ID, setStrViewForm16ID] = useState<string | null>(null);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
 
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
-  const blnCanGenerate = blnAdminMode && (canDoAny("add") || canDoAny("generate") || canDoAny("export"));
   const blnBusy = blnLoading || blnRightsLoading;
+  // Generating Form 16 is its own screen (Payroll > Generate Form 16); this one lists and views.
+  const { lstEmployeeOptions } = usePayrollReportFilterOptions(blnAdminMode && !blnRightsLoading && blnCanView);
+  const lstRows = useMemo(() => {
+    if (!blnAdminMode || !strAppliedEmployeeFilter) return lstAllRows;
+    const setCodes = new Set(strAppliedEmployeeFilter.split(",").map((strCode) => strCode.trim().toUpperCase()).filter(Boolean));
+    return lstAllRows.filter((objRow) => setCodes.has((objRow.strEmployeeCode || "").trim().toUpperCase()));
+  }, [lstAllRows, strAppliedEmployeeFilter, blnAdminMode]);
   const lstOptionalColumns: MasterOptionalColumn<OptionalColumnKey>[] = [
     { strKey: "period", strLabel: t("table_period", "Period") },
   ];
 
   async function loadRows(strFinancialYearCode = strSelectedFinancialYear) {
     if (!blnCanView) {
-      setLstRows([]);
+      setLstAllRows([]);
       setBlnLoading(false);
       return;
     }
     setBlnLoading(true);
     setStrError("");
     setBlnHasSearched(true);
+    setStrAppliedEmployeeFilter(strEmployeeFilter);
     try {
       const lstResult = blnAdminMode
         ? await form16Service.listForCompany(strFinancialYearCode)
         : await form16Service.listMine();
-      setLstRows(lstResult);
+      setLstAllRows(lstResult);
     } catch (objError) {
-      if (blnAdminMode) setLstRows([]);
+      if (blnAdminMode) setLstAllRows([]);
       setStrError(
         objError instanceof Error ? objError.message : t("error_load_list", "Unable to load Form 16 records.")
       );
@@ -132,17 +129,14 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blnRightsLoading, blnCanView]);
 
-  useEffect(() => {
-    if (blnRightsLoading || !blnCanGenerate) return;
-    employeeService
-      .getEmployees()
-      .then((lstResult) => setLstEmployees(lstResult.filter((objEmployee) => !objEmployee.blnIsPartialSave)))
-      .catch(() => setLstEmployees([]));
-  }, [blnRightsLoading, blnCanGenerate]);
-
   function handleView(strRecordUUID: string) {
-    const strRoute = blnAdminMode ? "/reports/form16/document" : "/ess/my-form16/document";
-    objRouter.push(`${strRoute}/${strRecordUUID}`);
+    // Reports > Form 16 opens the document on this screen (like the CTC Statement); the list stays
+    // mounted underneath so "Back to list" returns to the same search. ESS keeps its own page.
+    if (blnAdminMode) {
+      setStrViewForm16ID(strRecordUUID);
+      return;
+    }
+    objRouter.push(`/ess/my-form16/document/${strRecordUUID}`);
   }
 
   async function handleDownload(objRow: Form16ListRecord, blnPrint: boolean) {
@@ -162,56 +156,6 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
       );
     } finally {
       setStrDownloadingKey(null);
-    }
-  }
-
-  function openGenerateDialog() {
-    setStrGenerateFinancialYear(strSelectedFinancialYear || lstFinancialYearOptions[0] || "");
-    setStrGenerateScope("single");
-    setIntGenerateEmployeeID("");
-    setBlnGenerateReissue(false);
-    setStrReissueReason("");
-    setObjGenerateSummary(null);
-    setBlnGenerateDialogOpen(true);
-  }
-
-  async function handleGenerateSubmit() {
-    setBlnGenerating(true);
-    setStrActionError("");
-    try {
-      const objResult = await form16Service.generate({
-        strFinancialYearCode: strGenerateFinancialYear,
-        blnCompanyWide: strGenerateScope === "company",
-        intEmployeeID: strGenerateScope === "single" && intGenerateEmployeeID ? Number(intGenerateEmployeeID) : undefined,
-        blnReissue: blnGenerateReissue,
-        strReissueReason: blnGenerateReissue ? strReissueReason : undefined,
-      });
-      if ("lstResults" in objResult) {
-        setObjGenerateSummary(objResult);
-      } else {
-        setObjGenerateSummary({
-          intGeneratedCount: 1,
-          intFailedCount: 0,
-          lstResults: [
-            {
-              intEmployeeID: intGenerateEmployeeID ? Number(intGenerateEmployeeID) : 0,
-              blnSuccess: true,
-              intForm16ID: objResult.intForm16ID,
-              strForm16Number: objResult.strForm16Number,
-              strEmployeeName: objResult.dicEmployee?.strEmployeeName ?? null,
-              strMessage: null,
-            },
-          ],
-        });
-      }
-      setStrSelectedFinancialYear(strGenerateFinancialYear);
-      await loadRows(strGenerateFinancialYear);
-    } catch (objError) {
-      setStrActionError(
-        objError instanceof Error ? objError.message : t("error_generate", "Unable to generate Form 16.")
-      );
-    } finally {
-      setBlnGenerating(false);
     }
   }
 
@@ -296,10 +240,6 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
     return [
       column("Employee Information", "strEmployeeName", t("table_employee_name", "Employee Name"), 225),
       column("Employee Information", "strEmployeeCode", t("table_employee_no", "Employee No"), 155),
-      {
-        ...column("Actions", "action", t("table_actions", "Actions"), 215),
-        fnSort: undefined,
-      },
       column("Certificate", "form16Number", t("table_form16_number", "Certificate No."), 225, {
         fnSort: (row) => row.form16NumberSortValue,
       }),
@@ -354,7 +294,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
         setStrSelectedFinancialYear(e.target.value);
         // ESS lists every year of the employee's own; the admin list waits for Search.
         if (blnAdminMode) {
-          setLstRows([]);
+          setLstAllRows([]);
           setBlnHasSearched(false);
           setStrError("");
         }
@@ -372,10 +312,24 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
     </TextField>
   );
 
+  const objViewRow = strViewForm16ID ? lstRows.find((objRow) => objRow.strRecordUUID === strViewForm16ID) : undefined;
+
   return (
+    <>
+    {strViewForm16ID ? (
+      <Form16ReportViewer
+        strForm16ID={strViewForm16ID}
+        strContext={objViewRow ? `${objViewRow.strEmployeeCode} - ${objViewRow.strEmployeeName || ""} · FY ${objViewRow.strFinancialYearCode}` : undefined}
+        strBackLabel={t("back_to_list", "Back to list")}
+        onBack={() => setStrViewForm16ID(null)}
+      />
+    ) : null}
     <Box
       className={blnAdminMode ? styles.page : masterStyles.page}
-      sx={blnAdminMode ? { "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } } : undefined}
+      sx={{
+        ...(blnAdminMode ? { "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } } : {}),
+        ...(strViewForm16ID ? { display: "none !important" } : {}),
+      }}
       data-controlid="form16.list.page"
     >
       {blnAdminMode ? (
@@ -389,9 +343,20 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
       )}
       <Box className={blnAdminMode ? styles.controlsCard : masterStyles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnAdminMode ? (
-          <Box className={styles.reportSearchPanelRow} aria-busy={blnBusy} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 240px) auto" }, gap: 1 } }}>
+          <Box className={styles.reportSearchPanelRow} aria-busy={blnBusy} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 200px) minmax(0, 320px) auto" }, gap: 1 } }}>
             <Box className={styles.reportSearchField} sx={{ "&&": { minWidth: 0 } }}>
               {objFinancialYearField}
+            </Box>
+            <Box className={styles.reportSearchField} sx={{ "&&": { minWidth: 0 } }}>
+              <CheckboxMultiSelectFilter
+                strLabel={t("filter_employee", "Employee")}
+                strValue={strEmployeeFilter}
+                fnOnChange={setStrEmployeeFilter}
+                lstOptions={lstEmployeeOptions}
+                strPlaceholder={t("all_employees", "All employees")}
+                strControlId="form16.list.employee.select"
+                blnDisabled={blnBusy}
+              />
             </Box>
             <Box className={styles.searchActions} sx={{ ml: { sm: "auto" }, "&&": { alignSelf: "center", flexWrap: "wrap" } }}>
               <Button
@@ -408,7 +373,9 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
                 startIcon={<ClearRoundedIcon />}
                 onClick={() => {
                   setStrSelectedFinancialYear(lstFinancialYearOptions[0] ?? "");
-                  setLstRows([]);
+                  setStrEmployeeFilter("");
+                  setStrAppliedEmployeeFilter("");
+                  setLstAllRows([]);
                   setBlnHasSearched(false);
                   setStrError("");
                   setStrActionError("");
@@ -443,20 +410,6 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
             hasSearched={blnHasSearched}
             error={strError}
             periodLabel={strSelectedFinancialYear}
-            renderBeforeColumns={blnCanView && blnCanGenerate ? (exitFullscreen) => (
-              <Button
-                className={styles.primaryButton}
-                startIcon={<AutorenewRoundedIcon />}
-                onClick={() => {
-                  exitFullscreen();
-                  openGenerateDialog();
-                }}
-                disabled={blnBusy}
-                data-controlid="form16.list.generate.button"
-              >
-                {t("generate_button", "Generate Form 16")}
-              </Button>
-            ) : undefined}
             exports={[]}
             pageSizes={[20, 50, 100]}
             pageResetKey={lstRows}
@@ -501,92 +454,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
           )}
         </Box>
       )}
-
-      <CommonPayrollDialog
-        blnOpen={blnGenerateDialogOpen}
-        strTitle={t("generate_dialog_title", "Generate Form 16")}
-        onClose={() => setBlnGenerateDialogOpen(false)}
-        strSecondaryLabel={t("close", "Close")}
-        strPrimaryLabel={blnGenerating ? t("generating", "Generating...") : t("generate_button", "Generate")}
-        onPrimaryAction={handleGenerateSubmit}
-        blnPrimaryDisabled={blnGenerating || (strGenerateScope === "single" && !intGenerateEmployeeID)}
-        maxWidth="sm"
-        nodeContent={
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <TextField
-              select
-              size="small"
-              label={t("financial_year", "Financial Year")}
-              value={strGenerateFinancialYear}
-              onChange={(e) => setStrGenerateFinancialYear(e.target.value)}
-            >
-              {lstFinancialYearOptions.map((strFY) => (
-                <MenuItem key={strFY} value={strFY}>
-                  {strFY}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              select
-              size="small"
-              label={t("scope", "Scope")}
-              value={strGenerateScope}
-              onChange={(e) => setStrGenerateScope(e.target.value as "single" | "company")}
-            >
-              <MenuItem value="company">{t("scope_company", "Entire company")}</MenuItem>
-              <MenuItem value="single">{t("scope_single", "Single employee")}</MenuItem>
-            </TextField>
-            {strGenerateScope === "single" ? (
-              <Autocomplete
-                size="small"
-                options={lstEmployees}
-                value={lstEmployees.find((objEmployee) => objEmployee.intID === intGenerateEmployeeID) ?? null}
-                getOptionLabel={(objEmployee) => `${objEmployee.strFullName} (${objEmployee.strEmployeeCode})`}
-                isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}
-                onChange={(_e, objEmployee) => setIntGenerateEmployeeID(objEmployee ? objEmployee.intID : "")}
-                renderInput={(params) => (
-                  <TextField {...params} label={t("employee", "Employee")} placeholder={t("search_employee", "Search employee...")}
-                    InputProps={{ ...params.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{params.InputProps.startAdornment}</>) }} />
-                )}
-              />
-            ) : null}
-            <FormControlLabel
-              control={<Checkbox checked={blnGenerateReissue} onChange={(e) => setBlnGenerateReissue(e.target.checked)} />}
-              label={t("reissue_checkbox", "Reissue (after a payroll correction)")}
-            />
-            {blnGenerateReissue ? (
-              <TextField
-                size="small"
-                multiline
-                minRows={2}
-                label={t("reissue_reason", "Reissue reason")}
-                value={strReissueReason}
-                onChange={(e) => setStrReissueReason(e.target.value)}
-              />
-            ) : null}
-            {objGenerateSummary ? (
-              <Box sx={{ border: "1px solid #d8e3f1", borderRadius: 1, p: 1.5 }}>
-                <Typography sx={{ fontWeight: 800, fontSize: "0.85rem", mb: 1 }}>
-                  {t("generate_result", "Result")}: {objGenerateSummary.intGeneratedCount} {t("succeeded", "succeeded")},{" "}
-                  {objGenerateSummary.intFailedCount} {t("failed", "failed")}
-                </Typography>
-                <Stack spacing={0.5} sx={{ maxHeight: 180, overflowY: "auto" }}>
-                  {objGenerateSummary.lstResults.map((objResultRow: Form16GenerateResultRow) => (
-                    <Typography
-                      key={objResultRow.intEmployeeID}
-                      sx={{ fontSize: "0.78rem", color: objResultRow.blnSuccess ? "#166534" : "#b91c1c" }}
-                    >
-                      {objResultRow.blnSuccess
-                        ? `✓ ${objResultRow.strEmployeeName || objResultRow.intEmployeeID} - ${objResultRow.strForm16Number}`
-                        : `✗ ${objResultRow.intEmployeeID} - ${objResultRow.strMessage}`}
-                    </Typography>
-                  ))}
-                </Stack>
-              </Box>
-            ) : null}
-          </Stack>
-        }
-      />
     </Box>
+    </>
   );
 }

@@ -1256,6 +1256,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/ess/reimbursements",
     "/ess/my-form16",
     "/reports/form16",
+    "/payroll/form16-generate",
     "/ess/work-on-holiday",
     "/salary/ess-declarations",
     "/salary/flexi-pay-declarations",

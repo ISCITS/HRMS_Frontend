@@ -9,7 +9,8 @@ import { Box, Button } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
+import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -24,10 +25,9 @@ import {
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import type { PayrollResultListRecord } from "@/features/payroll/types";
 
+// No Payroll Run / Status filters: the register is picked by Payroll Month (and optionally employee).
 type SearchForm = {
   strSearchEmployee: string;
-  strSearchRun: string;
-  strStatus: string;
   strDepartment: string;
   strLocation: string;
   strAllocationEntity: string;
@@ -36,8 +36,6 @@ type SearchForm = {
 
 const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
-  strSearchRun: "",
-  strStatus: "All",
   strDepartment: "",
   strLocation: "",
   strAllocationEntity: "",
@@ -78,7 +76,6 @@ type PayrollRegisterLabels = {
   strMonthlyTds: string;
   strEmployerContributions: string;
   strNetPay: string;
-  strStatus: string;
   strTotal: string;
   strReportTitle: string;
 };
@@ -107,7 +104,6 @@ function buildPayrollRegisterLabels(t: LabelFn): PayrollRegisterLabels {
     strMonthlyTds: t("monthly_tds", "Monthly TDS"),
     strEmployerContributions: t("employer_contributions", "Employer Contributions"),
     strNetPay: t("net_pay", "Net Pay"),
-    strStatus: t("status", "Status"),
     strTotal: t("grand_total", "Grand Total"),
     strReportTitle: t("payroll_register", "Payroll Register"),
   };
@@ -129,10 +125,6 @@ function formatCurrency(decValue: number) {
   }).format(decValue || 0);
 }
 
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
-}
-
 function getNumber(decValue: number | null | undefined) {
   return Number(decValue ?? 0);
 }
@@ -147,141 +139,6 @@ function getEmployeeDeductions(dicRow: PayrollResultListRecord) {
 
 function getTaxAmount(dicRow: PayrollResultListRecord) {
   return getNumber(dicRow.decTaxTotal ?? dicRow.decTaxAmount);
-}
-
-function downloadCsv(strFileName: string, lstRows: PayrollResultListRecord[], dicLabels: PayrollRegisterLabels) {
-  const lstHeaders = [
-    dicLabels.strEmployeeCode,
-    dicLabels.strEmployeeName,
-    dicLabels.strTaxRegime,
-    dicLabels.strPayrollRun,
-    dicLabels.strPayrollMonth,
-    dicLabels.strCalendarDays,
-    dicLabels.strPaidDays,
-    dicLabels.strLwpDays,
-    dicLabels.strLopDays,
-    dicLabels.strOriginalSalary,
-    dicLabels.strLwpReduction,
-    dicLabels.strGrossEarnings,
-    dicLabels.strEmployeeDeductions,
-    dicLabels.strTax,
-    dicLabels.strTaxableIncome,
-    dicLabels.strAnnualTax,
-    dicLabels.strMonthlyTds,
-    dicLabels.strEmployerContributions,
-    dicLabels.strNetPay,
-    dicLabels.strStatus,
-  ];
-  const lstLines = [
-    lstHeaders.join(","),
-    ...lstRows.map((dicRow) =>
-      [
-        dicRow.strEmployeeCode,
-        dicRow.strEmployeeName,
-        dicRow.strRegimeUsed ?? "",
-        dicRow.strRunName,
-        dicRow.dtPayrollMonth ?? "",
-        dicRow.decCalendarDays ?? "",
-        dicRow.decPaidDays ?? "",
-        dicRow.decLwpDays ?? "",
-        dicRow.decLopDays ?? "",
-        dicRow.decOriginalSalaryAmount ?? 0,
-        dicRow.decLwpReductionAmount ?? 0,
-        getGrossEarnings(dicRow),
-        getEmployeeDeductions(dicRow),
-        getTaxAmount(dicRow),
-        dicRow.decTaxableIncome,
-        dicRow.decAnnualTaxAmount,
-        dicRow.decMonthlyTds,
-        dicRow.decEmployerContributionTotal ?? 0,
-        dicRow.decNetPayAmount,
-        dicRow.strStatus,
-      ].map(toCsvValue).join(",")
-    ),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
-}
-
-function exportPdf(strTitle: string, lstRows: PayrollResultListRecord[], dicLabels: PayrollRegisterLabels) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const strRows = lstRows.map((dicRow) => `
-    <tr>
-      <td>${dicRow.strEmployeeCode}</td>
-      <td>${dicRow.strEmployeeName}</td>
-      <td>${dicRow.strRegimeUsed ?? "-"}</td>
-      <td>${formatMonth(dicRow.dtPayrollMonth)}</td>
-      <td>${dicRow.decCalendarDays ?? "-"}</td>
-      <td>${dicRow.decPaidDays ?? "-"}</td>
-      <td>${dicRow.decLwpDays ?? "-"}</td>
-      <td>${dicRow.decLopDays ?? "-"}</td>
-      <td>${formatCurrency(dicRow.decOriginalSalaryAmount ?? 0)}</td>
-      <td>${formatCurrency(dicRow.decLwpReductionAmount ?? 0)}</td>
-      <td>${formatCurrency(getGrossEarnings(dicRow))}</td>
-      <td>${formatCurrency(getEmployeeDeductions(dicRow))}</td>
-      <td>${formatCurrency(getTaxAmount(dicRow))}</td>
-      <td>${formatCurrency(dicRow.decTaxableIncome)}</td>
-      <td>${formatCurrency(dicRow.decAnnualTaxAmount)}</td>
-      <td>${formatCurrency(dicRow.decMonthlyTds)}</td>
-      <td>${formatCurrency(dicRow.decEmployerContributionTotal ?? 0)}</td>
-      <td>${formatCurrency(dicRow.decNetPayAmount)}</td>
-      <td>${dicRow.strStatus}</td>
-    </tr>
-  `).join("");
-  objWindow.document.write(`
-    <html>
-      <head>
-        <title>${strTitle}</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
-          h1 { margin: 0 0 16px; font-size: 22px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-          th { background: #e2e8f0; }
-        </style>
-      </head>
-      <body>
-        <h1>${strTitle}</h1>
-        <table>
-          <thead>
-            <tr>
-              <th>${dicLabels.strEmployeeCode}</th>
-              <th>${dicLabels.strEmployeeName}</th>
-              <th>${dicLabels.strTaxRegime}</th>
-              <th>${dicLabels.strPayrollPeriod}</th>
-              <th>${dicLabels.strCalendarDays}</th>
-              <th>${dicLabels.strPaidDays}</th>
-              <th>${dicLabels.strLwpDays}</th>
-              <th>${dicLabels.strLopDays}</th>
-              <th>${dicLabels.strOriginalSalary}</th>
-              <th>${dicLabels.strLwpReduction}</th>
-              <th>${dicLabels.strGrossEarnings}</th>
-              <th>${dicLabels.strEmployeeDeductions}</th>
-              <th>${dicLabels.strTax}</th>
-              <th>${dicLabels.strTaxableIncome}</th>
-              <th>${dicLabels.strAnnualTax}</th>
-              <th>${dicLabels.strMonthlyTds}</th>
-              <th>${dicLabels.strEmployerContributions}</th>
-              <th>${dicLabels.strNetPay}</th>
-              <th>${dicLabels.strStatus}</th>
-            </tr>
-          </thead>
-          <tbody>${strRows}</tbody>
-        </table>
-      </body>
-    </html>
-  `);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
 }
 
 export default function PayrollRegisterReportPage() {
@@ -306,9 +163,15 @@ export default function PayrollRegisterReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
+  // Payroll Month opens on the month of the last payroll generated (a ?month= link still wins).
+  const dicDefaultSearch = useMemo<SearchForm>(() => ({ ...dicEmptySearch, strPayrollMonth: strLatestPayrollMonth }), [strLatestPayrollMonth]);
+  useEffect(() => {
+    if (!strLatestPayrollMonth) return;
+    setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
+  }, [strLatestPayrollMonth]);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
@@ -356,7 +219,7 @@ export default function PayrollRegisterReportPage() {
   }
 
   function clearFilters() {
-    setDicSearchDraft(dicEmptySearch);
+    setDicSearchDraft(dicDefaultSearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setBlnShowCriteriaHint(false);
     setStrError("");
@@ -407,7 +270,6 @@ export default function PayrollRegisterReportPage() {
         decEmployerContributionTotalSortValue: Number(dicRow.decEmployerContributionTotal ?? 0),
         decNetPayAmount: formatCurrency(dicRow.decNetPayAmount),
         decNetPayAmountSortValue: Number(dicRow.decNetPayAmount ?? 0),
-        strStatus: dicRow.strStatus,
       })),
     [lstFilteredRows]
   );
@@ -433,17 +295,24 @@ export default function PayrollRegisterReportPage() {
     column("Deductions and Tax", "decMonthlyTds", dicLabels.strMonthlyTds, 140, { fnSort: (row) => row.decMonthlyTdsSortValue, strAlign: "right" }),
     column("Payroll Summary", "decEmployerContributionTotal", dicLabels.strEmployerContributions, 180, { fnSort: (row) => row.decEmployerContributionTotalSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decEmployerContribution) }),
     column("Payroll Summary", "decNetPayAmount", dicLabels.strNetPay, 140, { fnSort: (row) => row.decNetPayAmountSortValue, strAlign: "right", objTotal: formatCurrency(dicTotals.decNet) }),
-    column("Payroll Summary", "strStatus", dicLabels.strStatus, 120),
   ];
+  type PayrollRegisterTableRow = (typeof lstTableRows)[number];
+  const registerExportInput = (objView: RegisterExportView<PayrollRegisterTableRow>) => ({
+    strTitle: dicLabels.strReportTitle,
+    strSubtitle: dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : undefined,
+    lstColumns: lstTableColumns,
+    objView,
+  });
 
   const objViewerProps = {
     title: dicLabels.strReportTitle,
     loading: blnPageLoading,
     hasSearched: blnHasSearched,
     error: strError,
+    // Excel / PDF follow the screen: visible columns, their order and the current sort.
     exports: canDoAny("export") ? [
-      { label: "CSV (.csv)", controlId: "reports.payroll-register.export-excel.button", run: () => downloadCsv("payroll-register.csv", lstFilteredRows, dicLabels) },
-      { label: "Download PDF", controlId: "reports.payroll-register.download-pdf.button", run: () => exportPdf(dicLabels.strReportTitle, lstFilteredRows, dicLabels) },
+      { label: "Excel (.xlsx)", controlId: "reports.payroll-register.export-excel.button", run: (objView: RegisterExportView<PayrollRegisterTableRow>) => exportRegisterViewExcel(`payroll-register-${dicAppliedSearch.strPayrollMonth || "report"}.xlsx`, registerExportInput(objView)) },
+      { label: "Download PDF", controlId: "reports.payroll-register.download-pdf.button", run: (objView: RegisterExportView<PayrollRegisterTableRow>) => exportRegisterViewPdf(registerExportInput(objView)) },
     ] : [],
     totalLabel: dicLabels.strTotal,
     pageSizes: lstRowsPerPageOptions,
@@ -458,16 +327,10 @@ export default function PayrollRegisterReportPage() {
     <PayrollReportLayout>
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.payroll-register.employee-search.input" blnDisabled={blnPageLoading} />
-        </Box>
-        <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.payroll-register.run-search.input" blnDisabled={blnPageLoading} />
-        </Box>
-        <Box className={styles.reportSearchField}>
           <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.payroll-register.status.select" blnDisabled={blnPageLoading} />
+          <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.payroll-register.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <PayrollReportActions>
           <ReportMoreFilters

@@ -57,27 +57,55 @@ async function readSheet(blnShowArrearColumns: boolean) {
 }
 
 function amountColumns(lstHeaders: string[]) {
-  return lstHeaders.slice(lstHeaders.indexOf("Negative Salary Dtl") + 1, lstHeaders.indexOf("Salary Released For"));
+  return lstHeaders.slice(lstHeaders.indexOf("Payable Days") + 1, lstHeaders.indexOf("Employee UAN"));
 }
 
+describe("salary register Excel header and columns", () => {
+  it("has no Negative Salary Dtl / Salary Released For columns", async () => {
+    const { lstHeaders } = await readSheet(true);
+    expect(lstHeaders).not.toContain("Negative Salary Dtl");
+    expect(lstHeaders).not.toContain("Salary Released For");
+  });
+
+  it("prints every search filter left-aligned as 'Label: value'", async () => {
+    const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
+    const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, "Acme", "October 2026", undefined, [
+      { strLabel: "Department", strValue: "Production, Quality" },
+      { strLabel: "Location", strValue: "All" },
+    ]);
+    const objSheet = objWorkbook.getWorksheet("Salary Register")!;
+    const lstLines: string[] = [];
+    objSheet.eachRow((objRow) => {
+      const objValue = objRow.getCell(1).value as { richText?: Array<{ text: string }> } | null;
+      if (objValue && typeof objValue === "object" && objValue.richText) {
+        lstLines.push(objValue.richText.map((objPart) => objPart.text).join(""));
+        expect(objRow.getCell(1).alignment?.horizontal).toBe("left");
+      }
+    });
+    expect(lstLines).toContain("Department: Production, Quality");
+    expect(lstLines).toContain("Location: All");
+    expect(lstLines).toContain("Payroll Month: October 2026");
+  });
+});
+
 describe("salary register Excel follows the arrear toggle", () => {
-  it("ON: each arrear column beside its main component, gross = regular salary only", async () => {
+  it("ON: each arrear column beside its main component, and also included in gross", async () => {
     const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(true);
     expect(amountColumns(lstHeaders)).toEqual([
       "Basic", "Basic Arrear", "HRA", "Gross Earning",
       "PF", "PF on Arrears", "Gross Deduction", "Net Earning",
     ]);
     expect(dicAsha["Employee Name"]).toBe("Asha");
-    expect(dicAsha["Gross Earning"]).toBe(14000);
+    expect(dicAsha["Gross Earning"]).toBe(16000);
     expect(dicAsha["Basic Arrear"]).toBe(2000);
-    expect(dicAsha["Gross Deduction"]).toBe(500);
+    expect(dicAsha["Gross Deduction"]).toBe(740);
     expect(dicAsha["PF on Arrears"]).toBe(240);
     expect(dicAsha["Net Earning"]).toBe(15260);
     expect(dicBen["Gross Earning"]).toBe(11000);
     expect(dicBen["Basic Arrear"]).toBeNull();
-    expect(dicTotal["Gross Earning"]).toBe(25000);
+    expect(dicTotal["Gross Earning"]).toBe(27000);
     expect(dicTotal["Basic Arrear"]).toBe(2000);
-    expect(dicTotal["Gross Deduction"]).toBe(900);
+    expect(dicTotal["Gross Deduction"]).toBe(1140);
     expect(dicTotal["PF on Arrears"]).toBe(240);
     expect(dicTotal["Net Earning"]).toBe(25860);
   });
@@ -135,7 +163,9 @@ describe("salary register Excel follows the arrear toggle", () => {
       const objWorkbook = await buildSalaryRegisterWorkbook(lstSheetRows, objLayout, "Acme", "November 2026");
       let strFigures: unknown = null;
       objWorkbook.getWorksheet("Salary Register")!.eachRow((objRow) => {
-        if (objRow.getCell(1).value === "Figures:") strFigures = objRow.getCell(4).value;
+        const objValue = objRow.getCell(1).value as { richText?: Array<{ text: string }> } | null;
+        const strText = objValue && typeof objValue === "object" && objValue.richText ? objValue.richText.map((objPart) => objPart.text).join("") : "";
+        if (strText.startsWith("Figures: ")) strFigures = strText.slice("Figures: ".length);
       });
       return strFigures;
     };
@@ -177,13 +207,11 @@ describe("salary register Excel follows the arrear toggle", () => {
     expect(formatDateOfJoining("not a date")).toBe("");
   });
 
-  it("each data row foots in both modes: earnings - deductions = Net Earning", async () => {
+  it("each data row foots in both modes: Gross Earning - Gross Deduction = Net Earning", async () => {
     for (const blnShow of [true, false]) {
-      const { lstHeaders, dicAsha, dicBen, dicTotal } = await readSheet(blnShow);
+      const { dicAsha, dicBen, dicTotal } = await readSheet(blnShow);
       for (const dicRow of [dicAsha, dicBen, dicTotal]) {
-        const decArrearEarning = lstHeaders.includes("Basic Arrear") ? Number(dicRow["Basic Arrear"] || 0) : 0;
-        const decArrearDeduction = lstHeaders.includes("PF on Arrears") ? Number(dicRow["PF on Arrears"] || 0) : 0;
-        const decNet = Number(dicRow["Gross Earning"]) + decArrearEarning - Number(dicRow["Gross Deduction"]) - decArrearDeduction;
+        const decNet = Number(dicRow["Gross Earning"]) - Number(dicRow["Gross Deduction"]);
         expect(decNet).toBe(Number(dicRow["Net Earning"]));
       }
     }

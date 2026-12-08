@@ -13,6 +13,8 @@ import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { ArrearRegisterRow } from "@/features/payroll/types";
+import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
+import type { RegisterViewerColumn } from "./RegisterViewer";
 
 function getCurrentMonth() {
   const objDate = new Date();
@@ -62,12 +64,18 @@ export default function ArrearRegisterReport() {
     }
   }
 
-  async function downloadCsv() {
-    if (!blnRangeValid) return;
+  // Excel of the list as shown: same columns, same order (amounts as numbers).
+  async function downloadExcel() {
+    if (!lstDisplayRows.length) return;
     setStrError("");
     setBlnDownloading(true);
     try {
-      await payrollRunService.downloadArrearRegisterRange(strFromMonth, strToMonth);
+      await exportRegisterViewExcel(`arrear-register-${strFromMonth}-to-${strToMonth}.xlsx`, {
+        strTitle: "Arrear Register",
+        strSubtitle: `Payroll Months: ${strFromMonth} to ${strToMonth}`,
+        lstColumns: lstExportColumns,
+        objView: { lstColumnKeys: lstExportColumns.map((objColumn) => objColumn.strKey), lstRows: lstDisplayRows },
+      });
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to download the arrear register.");
     } finally {
@@ -120,7 +128,30 @@ export default function ArrearRegisterReport() {
     decAlreadyArrearedAmount: dicRow.decAlreadyArrearedAmount ? money(dicRow.decAlreadyArrearedAmount) : "",
     decArrearAmount: money(dicRow.decArrearAmount),
     strStatus: dicRow.strStatus,
+    // Raw amounts for the Excel export (the list shows formatted text).
+    decPaidRateSortValue: dicRow.decPaidRate ?? null,
+    decCorrectRateSortValue: dicRow.decCorrectRate ?? null,
+    decPaidAmountSortValue: dicRow.decPaidAmount ?? null,
+    decCorrectAmountSortValue: dicRow.decCorrectAmount ?? null,
+    decAlreadyArrearedAmountSortValue: dicRow.decAlreadyArrearedAmount || null,
+    decArrearAmountSortValue: dicRow.decArrearAmount ?? null,
   })), [lstRows]);
+
+  const lstExportColumns = useMemo<RegisterViewerColumn<Record<string, ReactNode>>[]>(() => lstColumns.map((objColumn) => {
+    const strKey = String(objColumn.field);
+    return {
+      strKey,
+      strLabel: String(objColumn.headerName ?? ""),
+      strGroup: "",
+      intScreenWidth: objColumn.width ?? 120,
+      strAlign: objColumn.align,
+      fnCell: (objRow) => objRow[strKey],
+      fnSort: (objRow) => {
+        const objRaw = objRow[`${strKey}SortValue`];
+        return objRaw === null || objRaw === undefined ? objRow[strKey] : Number(objRaw);
+      },
+    };
+  }), [lstColumns]);
 
   const decTotalArrear = useMemo(
     () => lstRows.filter((dicRow) => dicRow.strLineKind === "earning").reduce((decSum, dicRow) => decSum + Number(dicRow.decArrearAmount || 0), 0),
@@ -198,8 +229,8 @@ export default function ArrearRegisterReport() {
           onRowClick={() => undefined}
           toolbarLeft={(
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-              <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => void downloadCsv()} disabled={blnDownloading || !blnRangeValid} data-controlid="reports.arrear-register.download.button" sx={{ whiteSpace: "nowrap" }}>
-                {blnDownloading ? "Downloading..." : "Download CSV"}
+              <Button className={styles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => void downloadExcel()} disabled={blnDownloading || !lstDisplayRows.length} data-controlid="reports.arrear-register.download.button" sx={{ whiteSpace: "nowrap" }}>
+                {blnDownloading ? "Downloading..." : "Download Excel"}
               </Button>
               {lstRows.length ? (
                 <Typography sx={{ color: "#48638d", fontSize: "0.85rem" }}>

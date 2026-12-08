@@ -8,7 +8,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Autocomplete, Box, Button, Divider, FormControlLabel, IconButton, Popover, Switch, TextField, Typography } from "@mui/material";
-import { type InputHTMLAttributes, useMemo, useState } from "react";
+import { type InputHTMLAttributes, useEffect, useMemo, useState } from "react";
 
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import PageNotices from "@/Common/components/PageNotices";
@@ -24,13 +24,12 @@ import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView } from "./RegisterViewer";
-import { exportRegisterViewExcel, registerCellValue } from "@/features/reports/utils/registerViewExport";
+import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 
+// Payroll Run and Status are not filters on this report: the payroll month picks the figures.
 type SearchForm = {
   strSearchEmployee: string;
-  strSearchRun: string;
-  strStatus: string;
   strDepartment: string;
   strLocation: string;
   strAllocationEntity: string;
@@ -39,15 +38,13 @@ type SearchForm = {
 
 const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
-  strSearchRun: "",
-  strStatus: "All",
   strDepartment: "",
   strLocation: "",
   strAllocationEntity: "",
   strPayrollMonth: "",
 };
 const lstRowsPerPageOptions = [10, 20, 50];
-const lstColumnGroups = ["Employee Information", "Payroll Details", "Income Tax", "TDS Deductions", "Status"];
+const lstColumnGroups = ["Employee Information", "Payroll Details", "Income Tax", "TDS Deductions"];
 type MoreFiltersForm = Pick<SearchForm, "strDepartment" | "strLocation" | "strAllocationEntity">;
 const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "", strAllocationEntity: "" };
 
@@ -127,9 +124,15 @@ export default function TdsReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
+  // Payroll Month opens on the month of the last payroll generated (latest month with results).
+  const dicDefaultSearch = useMemo<SearchForm>(() => ({ ...dicEmptySearch, strPayrollMonth: strLatestPayrollMonth }), [strLatestPayrollMonth]);
+  useEffect(() => {
+    if (!strLatestPayrollMonth) return;
+    setDicSearchDraft((dicPrevious) => (dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestPayrollMonth }));
+  }, [strLatestPayrollMonth]);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
@@ -178,7 +181,7 @@ export default function TdsReportPage() {
   }
 
   function clearFilters() {
-    setDicSearchDraft(dicEmptySearch);
+    setDicSearchDraft(dicDefaultSearch);
     setDicMoreFiltersDraft(dicEmptyMoreFilters);
     setObjMoreFiltersAnchor(null);
     setBlnShowCriteriaHint(false);
@@ -220,7 +223,6 @@ export default function TdsReportPage() {
         strTdsSource: dicRow.strTdsSourceLabel ?? "System calculated",
         decTaxDeductedYtd: formatCurrency(dicRow.decTaxDeductedYtd),
         decTaxDeductedYtdSortValue: Number(dicRow.decTaxDeductedYtd ?? 0),
-        strStatus: dicRow.strStatus,
       })),
     [lstVisibleRows],
   );
@@ -235,12 +237,11 @@ export default function TdsReportPage() {
     column("Income Tax", "strRegimeUsed", "Regime", 110),
     column("Income Tax", "decNetTaxableIncome", "Net Taxable Income", 170, { strAlign: "right", fnSort: (row) => row.decNetTaxableIncomeSortValue }),
     column("Income Tax", "decTotalTaxLiability", "Total Tax Liability", 170, { strAlign: "right", fnSort: (row) => row.decTotalTaxLiabilitySortValue, objTotal: formatCurrency(dicTotals.decTotalTaxLiability) }),
-    column("TDS Deductions", "decMonthlyTds", "TDS This Month", 150, { strAlign: "right", fnSort: (row) => row.decMonthlyTdsSortValue, objTotal: formatCurrency(dicTotals.decMonthlyTds) }),
-    column("TDS Deductions", "decSystemTds", "System TDS", 140, { strAlign: "right", fnSort: (row) => row.decSystemTdsSortValue, objTotal: formatCurrency(dicTotals.decSystemTds) }),
+    column("TDS Deductions", "decMonthlyTds", "Actual TDS", 150, { strAlign: "right", fnSort: (row) => row.decMonthlyTdsSortValue, objTotal: formatCurrency(dicTotals.decMonthlyTds) }),
+    column("TDS Deductions", "decSystemTds", "Calculated TDS", 150, { strAlign: "right", fnSort: (row) => row.decSystemTdsSortValue, objTotal: formatCurrency(dicTotals.decSystemTds) }),
     column("TDS Deductions", "decTdsDifference", "Difference", 130, { strAlign: "right", fnSort: (row) => row.decTdsDifferenceSortValue, objTotal: formatCurrency(dicTotals.decTdsDifference) }),
     column("TDS Deductions", "strTdsSource", "TDS Source", 170),
     column("TDS Deductions", "decTaxDeductedYtd", "TDS Deducted YTD", 160, { strAlign: "right", fnSort: (row) => row.decTaxDeductedYtdSortValue, objTotal: formatCurrency(dicTotals.decTaxDeductedYtd) }),
-    column("Status", "strStatus", "Status", 120),
   ];
   const blnFiltersChanged = objAppliedFilters !== null &&
     Object.entries(objAppliedFilters).some(([strKey, strValue]) => dicSearchDraft[strKey as keyof SearchForm] !== strValue);
@@ -249,18 +250,12 @@ export default function TdsReportPage() {
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
       <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.tds.employee-search.input" blnDisabled={blnPageLoading} />
-          </Box>
-          <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Payroll Period / Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll period or run" strControlId="reports.tds.run-search.input" blnDisabled={blnPageLoading} />
-          </Box>
+        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(2, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
           <Box className={styles.reportSearchField}>
             <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.tds.payroll-month.input" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField}>
-            <SingleSelectFilter strLabel="Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Calculated", "Approved", "Published", "Paid"]} strPlaceholder="All Statuses" strControlId="reports.tds.status.select" blnDisabled={blnPageLoading} />
+            <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.tds.employee-search.input" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.searchActions} sx={{ gridColumn: { xs: "1 / -1", lg: "auto" }, ml: "auto", flexWrap: "wrap" }}>
             <Button
@@ -355,7 +350,6 @@ export default function TdsReportPage() {
               strSubtitle: objAppliedFilters?.strPayrollMonth ? `Payroll Month: ${formatMonth(`${objAppliedFilters.strPayrollMonth}-01`)}` : undefined,
               lstColumns: lstTableColumns,
               objView,
-              fnValue: registerCellValue,
             }) },
           ] : []}
           pageSizes={lstRowsPerPageOptions}
@@ -375,7 +369,7 @@ export default function TdsReportPage() {
                   inputProps={{ "data-controlid": "reports.tds.only-differences.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
                 />
               }
-              label={`Only TDS different from system (${intDifferenceCount})`}
+              label={`Show Only where Actual TDS different from Calculated (${intDifferenceCount})`}
               sx={{ m: 0, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
             />
           }

@@ -1,11 +1,12 @@
 "use client";
 
 import { Box, Button, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import type { ReactNode } from "react";
 
 import type { PayslipDocumentView, PayslipView } from "@/features/payroll/services/payslipService";
 import { downloadPayslipHtml, printPayslipHtml } from "@/features/payroll/utils/payslipDocument";
 import ReportHtmlPage from "@/features/reports/components/ReportHtmlPage";
-import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
+import ReportViewerFramework, { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 
 type PayslipHtmlPreviewProps = {
   strHtml: string;
@@ -14,7 +15,12 @@ type PayslipHtmlPreviewProps = {
   strView?: PayslipView;
   onViewChange?: (strView: PayslipView) => void;
   blnViewChanging?: boolean;
-  formatted?: { documentId: string; documentView?: PayslipDocumentView | null; fileName?: string };
+  formatted?: {
+    documentId: string;
+    documentView?: PayslipDocumentView | null;
+    fileName?: string;
+    framework?: { reportHref: string; headerActions?: ReactNode; context?: string };
+  };
 };
 
 const TAX_SUMMARY_HEADING = "<h3>Tax Summary</h3>";
@@ -38,41 +44,54 @@ export function FormattedPayslipPreview({
   fileName,
   outputError,
   unframedPreview,
+  framework,
 }: PayslipHtmlPreviewProps & {
   documentId: string;
   documentView?: PayslipDocumentView | null;
   fileName?: string;
   outputError?: string;
   unframedPreview?: boolean;
+  /** Open as a report screen like the CTC Statement: breadcrumbs, header actions (Back) and the framed viewer. */
+  framework?: { reportHref: string; headerActions?: ReactNode; context?: string };
 }) {
   const id = `${documentId}-${documentView ?? "default"}`;
   const pdf = /type="application\/pdf;base64"/.test(strHtml);
 
-  return <FormattedViewer
-    title="Payslip"
-    busy={blnViewChanging}
-    outputError={outputError}
-    unframedPreview={unframedPreview}
-    document={{
+  const viewerProps = {
+    title: "Payslip",
+    busy: blnViewChanging,
+    outputError,
+    document: {
       id,
       width: documentView === "format3" ? 1280 : 1000,
       height: documentView === "format3" ? 794 : 1123,
-      context: "Payslip",
+      context: framework?.context ?? "Payslip",
       pages: [<ReportHtmlPage key={id} html={strHtml} title="Payslip" transparentBackground={unframedPreview} />],
-    }}
-    toolbar={<>
+    },
+    toolbar: <>
       {strView && onViewChange && <PayslipViewSwitch strView={strView} onViewChange={onViewChange} blnDisabled={blnViewChanging} />}
       {strTaxInformationUrl && (
         <Button className="app-btn app-btn-outline" href={strTaxInformationUrl} target="_blank" rel="noopener noreferrer">
           Tax Information
         </Button>
       )}
-    </>}
-    exports={fileName ? [{ label: "Download payslip", description: pdf ? "PDF document" : "HTML document",
-      format: pdf ? "pdf" : "html", run: () => downloadPayslipHtml(strHtml, fileName) }] : undefined}
-    canPrint={Boolean(fileName)}
-    onPrint={fileName ? () => printPayslipHtml(strHtml, fileName, strTaxInformationUrl, documentView ?? undefined, false) : undefined}
-  />;
+    </>,
+    exports: fileName ? [{ label: "Download payslip", description: pdf ? "PDF document" : "HTML document",
+      format: (pdf ? "pdf" : "html") as "pdf" | "html", run: () => downloadPayslipHtml(strHtml, fileName) }] : undefined,
+    canPrint: Boolean(fileName),
+    onPrint: fileName ? () => printPayslipHtml(strHtml, fileName, strTaxInformationUrl, documentView ?? undefined, false) : undefined,
+  };
+
+  if (framework) {
+    return <ReportViewerFramework
+      mode="formatted"
+      reportHref={framework.reportHref}
+      showRequiredFields={false}
+      headerActions={framework.headerActions}
+      {...viewerProps}
+    />;
+  }
+  return <FormattedViewer {...viewerProps} unframedPreview={unframedPreview} />;
 }
 
 /** Monthly / Detailed switch for a payslip (also usable on its own, e.g. next to print buttons). */

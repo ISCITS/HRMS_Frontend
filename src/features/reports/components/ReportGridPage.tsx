@@ -13,7 +13,7 @@ import masterStyles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import payrollStyles from "@/features/payroll/components/PayrollScreen.module.css";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
-import RegisterViewer, { type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 
 export type ReportDisplayRow = Record<string, ReactNode>;
 export type ReportGridColumn<Row extends ReportDisplayRow> = CommonTableColumn<Row> & {
@@ -75,8 +75,13 @@ function csvTimestamp() {
   return `${objNow.getFullYear()}${fnPad(objNow.getMonth() + 1)}${fnPad(objNow.getDate())}_${fnPad(objNow.getHours())}${fnPad(objNow.getMinutes())}${fnPad(objNow.getSeconds())}`;
 }
 
-async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<ReportDisplayRow>[], lstRows: ReportDisplayRow[]) {
-  const lstExportColumns = lstColumns.filter((objColumn) => objColumn.field && objColumn.exportable !== false);
+/** Export follows the screen: only visible columns, in screen order, rows in the screen's sort order. */
+async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<ReportDisplayRow>[], objView: RegisterExportView<ReportDisplayRow>) {
+  const dicByField = new Map(lstColumns.map((objColumn) => [String(objColumn.field), objColumn]));
+  const lstExportColumns = objView.lstColumnKeys
+    .map((strKey) => dicByField.get(strKey))
+    .filter((objColumn): objColumn is CommonTableColumn<ReportDisplayRow> => Boolean(objColumn && objColumn.field && objColumn.exportable !== false));
+  const lstRows = objView.lstRows;
   const { Workbook } = await import("exceljs");
   const objWorkbook = new Workbook();
   const objSheet = objWorkbook.addWorksheet("Report");
@@ -372,7 +377,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           exports={canDoAny("export") ? [{
             label: "Excel (.xlsx)",
             controlId: `${strControlPrefix}.export.button`,
-            run: () => downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, lstRows),
+            run: (objView: RegisterExportView<ReportDisplayRow>) => downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, objView),
           }] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}

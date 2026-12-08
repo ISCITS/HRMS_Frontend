@@ -15,7 +15,8 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import { useReportFilterOptions } from "../hooks/useReportFilterOptions";
 import { leaveAttendanceReportService, type AttendanceExceptionRow } from "../services/leaveAttendanceReportService";
 import { toRegisterViewerColumns, type ReportFilterOption, type ReportGridColumn } from "./ReportGridPage";
-import RegisterViewer from "./RegisterViewer";
+import RegisterViewer, { type RegisterExportView } from "./RegisterViewer";
+import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
 
 type SearchForm = {
   strFromDate: string;
@@ -44,42 +45,10 @@ const lstRowsPerPageOptions = [10, 20, 50];
 // Every status, sent explicitly so a cleared Status never falls back to the server's default.
 const STATUS_ALL = "OPEN,UNDER_REVIEW,RESOLVED,IGNORED";
 
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
-}
-
 function csvTimestamp() {
   const objNow = new Date();
   const fnPad = (intValue: number) => String(intValue).padStart(2, "0");
   return `${objNow.getFullYear()}${fnPad(objNow.getMonth() + 1)}${fnPad(objNow.getDate())}_${fnPad(objNow.getHours())}${fnPad(objNow.getMinutes())}${fnPad(objNow.getSeconds())}`;
-}
-
-function downloadCsv(strFileName: string, lstRows: AttendanceExceptionRow[]) {
-  const lstHeaders = ["Date", "Employee Code", "Employee", "Exception Type", "Severity", "Status", "Message", "Detected", "Assigned To", "Ageing (d)", "Reg. Ref", "Resolution"];
-  const lstLines = [
-    lstHeaders.map(toCsvValue).join(","),
-    ...lstRows.map((dicRow) => [
-      dicRow.dtWorkDate ?? "",
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      dicRow.strExceptionType,
-      dicRow.strSeverity,
-      dicRow.strStatus,
-      dicRow.strMessage,
-      dicRow.dtDetectedOn ? dicRow.dtDetectedOn.slice(0, 10) : "",
-      dicRow.strAssignedTo ?? "",
-      dicRow.intAgeingDays ?? "",
-      dicRow.intRegularizationRequestID ?? "",
-      dicRow.strResolutionCode ?? "",
-    ].map(toCsvValue).join(",")),
-  ];
-  const objBlob = new Blob(["\uFEFF" + lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
 }
 
 function SingleSelectFilter({
@@ -344,9 +313,14 @@ export default function AttendanceExceptionReportPage() {
           hasSearched={blnHasSearched}
           error={strError}
           exports={canDoAny("export") ? [{
-            label: "CSV (.csv)",
+            // Excel follows the screen: visible columns, their order and the current sort.
+            label: "Excel (.xlsx)",
             controlId: "reports.attendance-exceptions.export.button",
-            run: () => downloadCsv(`attendance-exceptions_${csvTimestamp()}.csv`, lstRows),
+            run: (objView: RegisterExportView<DisplayRow>) => exportRegisterViewExcel(`attendance-exceptions_${csvTimestamp()}.xlsx`, {
+              strTitle: t("attendance_exceptions", "Attendance Exception Report"),
+              lstColumns: toRegisterViewerColumns(lstColumns),
+              objView,
+            }),
           }] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}

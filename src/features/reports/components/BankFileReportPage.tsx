@@ -8,7 +8,8 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, FormControlLabel, Switch, Tooltip } from "@mui/material";
 import { useMemo, useState, type InputHTMLAttributes } from "react";
 
-import RegisterViewer, { registerColumnsFor, type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
+import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -107,60 +108,6 @@ function downloadCsv(strFileName: string, lstRows: PayrollResultListRecord[], bl
   objLink.download = strFileName;
   objLink.click();
   URL.revokeObjectURL(strUrl);
-}
-
-function exportPdf(strTitle: string, lstRows: PayrollResultListRecord[], blnFullAccount: boolean) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const strRows = lstRows.map((dicRow) => `
-    <tr>
-      <td>${dicRow.strEmployeeCode}</td>
-      <td>${dicRow.strEmployeeName}</td>
-      <td>${formatMonth(dicRow.dtPayrollMonth)}</td>
-      <td>${displayValue(dicRow.strBankName)}</td>
-      <td>${displayValue(accountNumberFor(dicRow, blnFullAccount))}</td>
-      <td>${displayValue(dicRow.strIfscCode)}</td>
-      <td>${formatCurrency(dicRow.decNetPayAmount)}</td>
-      <td>${dicRow.strStatus === "Paid" ? "Paid" : "Payment Required"}</td>
-    </tr>
-  `).join("");
-  objWindow.document.write(`
-    <html>
-      <head>
-        <title>${strTitle}</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
-          h1 { margin: 0 0 16px; font-size: 22px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-          th { background: #e2e8f0; }
-        </style>
-      </head>
-      <body>
-        <h1>${strTitle}</h1>
-        <table>
-          <thead>
-            <tr>
-              <th>Employee Code</th>
-              <th>Employee Name</th>
-              <th>Payroll Period</th>
-              <th>Bank Name</th>
-              <th>Account Number</th>
-              <th>IFSC/Routing Code</th>
-              <th>Net Pay</th>
-              <th>Payment Status</th>
-            </tr>
-          </thead>
-          <tbody>${strRows}</tbody>
-        </table>
-      </body>
-    </html>
-  `);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
 }
 
 export default function BankFileReportPage() {
@@ -271,7 +218,8 @@ export default function BankFileReportPage() {
   );
 
   const lstColumnGroups = ["Employee Information", "Bank Details", "Payment"];
-  const column = registerColumnsFor<(typeof lstTableRows)[number]>();
+  type BankFileTableRow = (typeof lstTableRows)[number];
+  const column = registerColumnsFor<BankFileTableRow>();
   const lstTableColumns: RegisterViewerColumn<(typeof lstTableRows)[number]>[] = [
     column("Employee Information", "strEmployeeName", "Employee Name", 220),
     column("Employee Information", "strEmployeeCode", "Employee Code", 150),
@@ -289,8 +237,11 @@ export default function BankFileReportPage() {
     hasSearched: blnHasSearched,
     error: strError,
     exports: canDoAny("export") ? [
+      // Bank upload file: fixed bank format, independent of the on-screen columns.
       { label: "Generate Bank File", controlId: "reports.bank-file.generate.button", run: () => downloadCsv("bank-file.csv", lstFilteredRows, blnFullAccount) },
-      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: () => exportPdf("Bank File", lstFilteredRows, blnFullAccount) },
+      // Excel / PDF follow the screen: visible columns, their order and the current sort.
+      { label: "Excel (.xlsx)", controlId: "reports.bank-file.export-excel.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewExcel(`bank-file-${dicAppliedSearch.strPayrollMonth || "report"}.xlsx`, { strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
+      { label: "Download PDF", controlId: "reports.bank-file.download-pdf.button", run: (objView: RegisterExportView<BankFileTableRow>) => exportRegisterViewPdf({ strTitle: "Bank File", lstColumns: lstTableColumns, objView }) },
     ] : [],
     pageSizes: lstRowsPerPageOptions,
     pageResetKey: lstFilteredRows,

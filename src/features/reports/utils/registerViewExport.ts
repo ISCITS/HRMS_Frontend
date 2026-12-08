@@ -1,17 +1,30 @@
+import type { ReactNode } from "react";
+
 import type { RegisterExportView, RegisterViewerColumn } from "@/features/reports/components/RegisterViewer";
 
 /**
  * Export what a RegisterViewer screen shows right now: only its visible columns, in the screen's
  * order, rows in the screen's sort order. Hiding a column on screen leaves it out of the file.
+ * Applies to every report built on RegisterViewer.
  */
 export type RegisterViewExportInput<Row> = {
   strTitle: string;
   strSubtitle?: string;
   lstColumns: RegisterViewerColumn<Row>[];
   objView: RegisterExportView<Row>;
-  /** Cell value; numbers stay numbers in Excel (amount columns are right-aligned on screen). */
-  fnValue: (objRow: Row, strKey: string) => string | number | null | undefined;
+  /** Optional cell value override; by default the value comes from the column itself (see registerColumnValue). */
+  fnValue?: (objRow: Row, strKey: string) => string | number | null | undefined;
 };
+
+/** Plain text of a screen cell; unwraps simple React elements (e.g. a coloured span) to their text. */
+export function registerNodeText(objValue: ReactNode): string {
+  if (objValue === null || objValue === undefined || typeof objValue === "boolean") return "";
+  if (Array.isArray(objValue)) return objValue.map(registerNodeText).join("");
+  if (typeof objValue === "object" && "props" in objValue) {
+    return registerNodeText((objValue as { props?: { children?: ReactNode } }).props?.children);
+  }
+  return String(objValue);
+}
 
 /** Cell text as shown on screen. */
 export function registerCellText(objRow: Record<string, unknown>, strKey: string) {
@@ -23,7 +36,23 @@ export function registerCellText(objRow: Record<string, unknown>, strKey: string
 export function registerCellValue(objRow: Record<string, unknown>, strKey: string) {
   const objSort = objRow[`${strKey}SortValue`];
   if (strKey.startsWith("dec") && typeof objSort === "number") return objSort;
+  const objValue = objRow[strKey];
+  if (typeof objValue === "number") return objValue;
   return registerCellText(objRow, strKey);
+}
+
+/**
+ * Excel cell value taken from the column definition: a right-aligned (amount / count) column whose
+ * sort value is a number exports that number; everything else exports the text shown on screen.
+ */
+export function registerColumnValue<Row>(objColumn: RegisterViewerColumn<Row>, objRow: Row): string | number {
+  const objCell = objColumn.fnCell(objRow, 0);
+  if (typeof objCell === "number") return objCell;
+  if (objColumn.strAlign === "right") {
+    const objSort = objColumn.fnSort?.(objRow);
+    if (typeof objSort === "number" && Number.isFinite(objSort)) return objSort;
+  }
+  return registerNodeText(objCell);
 }
 
 function visibleColumns<Row>(objInput: RegisterViewExportInput<Row>) {
@@ -33,13 +62,17 @@ function visibleColumns<Row>(objInput: RegisterViewExportInput<Row>) {
     .filter((objColumn): objColumn is RegisterViewerColumn<Row> => Boolean(objColumn));
 }
 
+function cellValue<Row>(objInput: RegisterViewExportInput<Row>, objColumn: RegisterViewerColumn<Row>, objRow: Row) {
+  return objInput.fnValue ? objInput.fnValue(objRow, objColumn.strKey) : registerColumnValue(objColumn, objRow);
+}
+
 function hasTotal<Row>(objColumn: RegisterViewerColumn<Row>) {
   return objColumn.objTotal !== undefined && objColumn.objTotal !== null && objColumn.objTotal !== "";
 }
 
-function sumColumn<Row>(objInput: RegisterViewExportInput<Row>, strKey: string) {
+function sumColumn<Row>(objInput: RegisterViewExportInput<Row>, objColumn: RegisterViewerColumn<Row>) {
   return objInput.objView.lstRows.reduce((decTotal, objRow) => {
-    const objValue = objInput.fnValue(objRow, strKey);
+    const objValue = cellValue(objInput, objColumn, objRow);
     return decTotal + (typeof objValue === "number" ? objValue : 0);
   }, 0);
 }
@@ -83,13 +116,13 @@ export async function exportRegisterViewExcel<Row>(strFileName: string, objInput
   };
 
   objInput.objView.lstRows.forEach((objRow) => {
-    fnStyle(objSheet.addRow(lstColumns.map((objColumn) => objInput.fnValue(objRow, objColumn.strKey) ?? "")), false);
+    fnStyle(objSheet.addRow(lstColumns.map((objColumn) => cellValue(objInput, objColumn, objRow) ?? "")), false);
   });
 
   if (lstColumns.some(hasTotal)) {
     const objTotalRow = objSheet.addRow(lstColumns.map((objColumn, intIndex) => {
       if (intIndex === 0) return "Total";
-      return hasTotal(objColumn) ? sumColumn(objInput, objColumn.strKey) : "";
+      return hasTotal(objColumn) ? sumColumn(objInput, objColumn) : "";
     }));
     fnStyle(objTotalRow, true);
   }
@@ -108,15 +141,17 @@ function escapeHtml(objValue: unknown) {
 }
 
 /** Printable PDF (browser print) with the same columns and order as the screen. */
-export function exportRegisterViewPdf<Row>(objInput: RegisterViewExportInput<Row>, fnDisplay: (objRow: Row, strKey: string) => string) {
+export function exportRegisterViewPdf<Row>(objInput: RegisterViewExportInput<Row>, fnDisplay?: (objRow: Row, strKey: string) => string) {
   const lstColumns = visibleColumns(objInput);
   const objWindow = window.open("", "_blank", "width=1280,height=800");
   if (!objWindow) return;
+  const fnText = (objRow: Row, objColumn: RegisterViewerColumn<Row>) =>
+    fnDisplay ? fnDisplay(objRow, objColumn.strKey) : registerNodeText(objColumn.fnCell(objRow, 0));
   const strHeaders = lstColumns.map((objColumn) => `<th>${escapeHtml(objColumn.strLabel)}</th>`).join("");
   const strRows = objInput.objView.lstRows.map((objRow) => `<tr>${lstColumns.map((objColumn) =>
-    `<td class="${objColumn.strAlign === "right" ? "num" : ""}">${escapeHtml(fnDisplay(objRow, objColumn.strKey))}</td>`).join("")}</tr>`).join("");
+    `<td class="${objColumn.strAlign === "right" ? "num" : ""}">${escapeHtml(fnText(objRow, objColumn))}</td>`).join("")}</tr>`).join("");
   const strTotal = lstColumns.some(hasTotal)
-    ? `<tr class="total">${lstColumns.map((objColumn, intIndex) => `<td class="${objColumn.strAlign === "right" ? "num" : ""}">${intIndex === 0 ? "Total" : hasTotal(objColumn) ? escapeHtml(objColumn.objTotal) : ""}</td>`).join("")}</tr>`
+    ? `<tr class="total">${lstColumns.map((objColumn, intIndex) => `<td class="${objColumn.strAlign === "right" ? "num" : ""}">${intIndex === 0 ? "Total" : hasTotal(objColumn) ? escapeHtml(registerNodeText(objColumn.objTotal)) : ""}</td>`).join("")}</tr>`
     : "";
   objWindow.document.write(`<html><head><title>${escapeHtml(objInput.strTitle)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 4px;font-size:20px}p{margin:0 0 14px;color:#475569}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#e2e8f0}td.num{text-align:right}tr.total td{font-weight:700}</style></head><body><h1>${escapeHtml(objInput.strTitle)}</h1>${objInput.strSubtitle ? `<p>${escapeHtml(objInput.strSubtitle)}</p>` : ""}<table><thead><tr>${strHeaders}</tr></thead><tbody>${strRows}${strTotal}</tbody></table></body></html>`);
   objWindow.document.close();

@@ -106,6 +106,8 @@ export type PayslipFilterLookup = {
     dtPayrollMonth: string | null;
     strPayslipStatus?: string | null;
   }>;
+  /** Starting value of the "Show Leave Balance" switch (Settings > Payroll). */
+  blnShowLeaveBalance?: boolean;
 };
 
 type PayslipRunLike = Pick<PayslipFilterRow, "strRunCode" | "strRunName" | "dtPayrollMonth">;
@@ -160,6 +162,14 @@ export function getPayslipRunServerFilter(strValue: string) {
     .join(",");
 }
 
+/** One dropdown option per employee: "code - name" (code alone when there is no name). */
+export function formatPayslipEmployeeOption(dicEmployee: Pick<PayslipFilterRow, "strEmployeeCode" | "strEmployeeName">) {
+  const strCode = String(dicEmployee.strEmployeeCode ?? "").trim();
+  const strName = String(dicEmployee.strEmployeeName ?? "").trim();
+  if (!strCode) return strName;
+  return strName ? `${strCode} - ${strName}` : strCode;
+}
+
 function getUniqueSorted(lstValues: Array<string | null | undefined>) {
   return Array.from(new Set(lstValues.map((strValue) => String(strValue ?? "").trim()).filter(Boolean)))
     .sort((strLeft, strRight) => strLeft.localeCompare(strRight));
@@ -177,11 +187,7 @@ export function buildPayslipFilterOptions(lstRows: PayslipFilterRow[], dicDraft:
   const lstRunRows = lstNewestFirst.filter((dicRow) => matchesMonth(dicDraft.strPayrollMonth, dicRow));
   const lstMonthRows = lstNewestFirst.filter((dicRow) => matchesRun(splitPayslipFilterValue(dicDraft.strSearchRun), dicRow));
   return {
-    lstEmployees: getUniqueSorted(lstRows.flatMap((dicRow) => [
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      `${dicRow.strEmployeeCode} - ${dicRow.strEmployeeName}`,
-    ])),
+    lstEmployees: getUniqueSorted(lstRows.map(formatPayslipEmployeeOption)),
     lstRuns: Array.from(new Set(lstRunRows.map(formatPayslipRunOption).filter(Boolean))),
     lstMonths: Array.from(new Set(
       lstMonthRows.map((dicRow) => getPayslipMonthKey(dicRow.dtPayrollMonth)).filter(Boolean).map(formatPayslipMonthOption)
@@ -205,11 +211,7 @@ export function buildPayslipFilterOptionsFromLookup(
   const lstRunRows = lstNewestFirst.filter((dicRun) => matchesMonth(dicDraft.strPayrollMonth, dicRun));
   const lstMonthRows = lstNewestFirst.filter((dicRun) => matchesRun(splitPayslipFilterValue(dicDraft.strSearchRun), dicRun));
   return {
-    lstEmployees: getUniqueSorted(lstEmployees.flatMap((dicEmployee) => [
-      dicEmployee.strEmployeeCode,
-      dicEmployee.strEmployeeName,
-      `${dicEmployee.strEmployeeCode} - ${dicEmployee.strEmployeeName}`,
-    ])),
+    lstEmployees: getUniqueSorted(lstEmployees.map(formatPayslipEmployeeOption)),
     lstRuns: Array.from(new Set(lstRunRows.map(formatPayslipRunOption).filter(Boolean))),
     lstMonths: Array.from(new Set(
       lstMonthRows.map((dicRun) => getPayslipMonthKey(dicRun.dtPayrollMonth)).filter(Boolean).map(formatPayslipMonthOption)

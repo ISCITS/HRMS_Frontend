@@ -5,6 +5,9 @@ import { reportColumnGroup } from "@/features/reports/utils/salaryRegisterViewer
 /** The screen at export time: visible columns in screen order and rows in screen order. */
 export type SalaryRegisterExportView = { lstColumnKeys: string[]; lstRows: SalaryRegisterRow[] };
 
+/** One search filter printed in the sheet header, e.g. { strLabel: "Department", strValue: "Production, Quality" }. */
+export type SalaryRegisterExportFilter = { strLabel: string; strValue: string };
+
 function collapseValues(lstRows: SalaryRegisterRow[], fnGetValue: (dicRow: SalaryRegisterRow) => string | null | undefined, strFallback: string) {
   const setValues = new Set(lstRows.map((dicRow) => (fnGetValue(dicRow) || "").trim()).filter(Boolean));
   if (setValues.size === 1) return Array.from(setValues)[0];
@@ -99,15 +102,10 @@ function amountColumn(
   };
 }
 
-function negativeNet(dicRow: SalaryRegisterRow) {
-  // Only a processed, fully-computed negative net shows here; projected rows have no final net.
-  return !dicRow.blnStatutoryPending && dicRow.decNetEarning < 0 ? dicRow.decNetEarning : undefined;
-}
-
 /**
  * The Salary Register columns, in order. The screen and the Excel sheet both use this list, so
- * they always show the same columns. Arrear columns (toggle ON) sit just before the gross they
- * belong to.
+ * they always show the same columns. Arrear columns (toggle ON) sit beside their main component,
+ * and Gross Earning / Gross Deduction include the arrear amounts in both modes.
  */
 export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout): SalaryRegisterColumn[] {
   const { lstPaymentColumns, lstArrearPaymentColumns, lstRecoveryColumns, lstArrearRecoveryColumns, fnGrossEarning, fnGrossDeduction } = objLayout;
@@ -138,7 +136,6 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     textColumn("strIfscCode", "IFSC Code", (dicRow) => dicRow.strIfscCode, "", 130),
     textColumn("strPanNumber", "PAN No", (dicRow) => dicRow.strPanNumber, "", 130),
     amountColumn("decTotalPresentDays", "Payable Days", (dicRow) => dicRow.decTotalPresentDays, { intScreenWidth: 120 }),
-    amountColumn("decNegativeSalary", "Negative Salary Dtl", negativeNet),
     ...lstPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
     ...lstArrearPaymentColumns.map((strColumn) => amountColumn(`pay:${strColumn}`, strColumn, (dicRow) => dicRow.dicPayments[strColumn], { intScreenWidth: 150 })),
     amountColumn("decGrossEarning", "Gross Earning", fnGrossEarning),
@@ -148,7 +145,6 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     amountColumn("decNetEarning", "Net Earning", (dicRow) => dicRow.decNetEarning, { blnPendingAware: true }),
     // TDS: only the amount actually deducted (manual / client or system) is shown, as a deduction
     // column above. System TDS and the TDS source belong to the TDS Register.
-    textColumn("strSalaryReleasedFor", "Salary Released For", () => ""), // no source data yet
     textColumn("strUanNumber", "Employee UAN", (dicRow) => dicRow.strUanNumber, "", 150),
     textColumn("strWorkgroup", "WorkGroup Name", (dicRow) => dicRow.strWorkgroup, "", 160),
   ];
@@ -163,11 +159,16 @@ export async function buildSalaryRegisterWorkbook(
   strCompanyName: string,
   strMonthLabel: string,
   objView?: SalaryRegisterExportView,
+  lstFilters?: SalaryRegisterExportFilter[],
 ) {
   const { Workbook } = await import("exceljs");
-  const strAllocationEntity = collapseValues(lstRows, (dicRow) => dicRow.strAllocationEntity, "All");
   const strPayCycle = collapseValues(lstRows, (dicRow) => dicRow.strPayCycle, "Monthly");
-  const strEmployeeCategory = collapseValues(lstRows, (dicRow) => dicRow.strEmployeeCategory, "All");
+  // The filters the search used (what was picked, "All" where nothing was); without them, the
+  // values the rows share.
+  const lstFilterLines: SalaryRegisterExportFilter[] = lstFilters ?? [
+    { strLabel: "Allocation Entity", strValue: collapseValues(lstRows, (dicRow) => dicRow.strAllocationEntity, "All") },
+    { strLabel: "Employee Category", strValue: collapseValues(lstRows, (dicRow) => dicRow.strEmployeeCategory, "All") },
+  ];
 
   const lstAllColumns = buildSalaryRegisterColumns(objLayout);
   const dicColumnByKey = new Map(lstAllColumns.map((objColumn) => [objColumn.strKey, objColumn]));
@@ -194,23 +195,21 @@ export async function buildSalaryRegisterWorkbook(
   fnTitleRow(strCompanyName, 14);
   fnTitleRow(`Salary register for the month ${strMonthLabel}`, 12);
 
-  const fnMetaRow = (strLabel: string, strValue: string) => {
-    const objRow = objSheet.addRow([strLabel, "", "", strValue]);
-    objSheet.mergeCells(objRow.number, 1, objRow.number, 3);
-    objSheet.mergeCells(objRow.number, 4, objRow.number, Math.max(4, intColumnCount));
-    objRow.getCell(1).font = { bold: true };
-    objRow.getCell(1).alignment = { horizontal: "left" };
-    objRow.getCell(4).alignment = { horizontal: "left" };
+  // "Label: value" in one left-aligned cell across the sheet (label bold), so the value sits right
+  // after its label.
+  const fnMetaRow = (strLabel: string, strValue: string, objValueFont: Record<string, unknown> = {}) => {
+    const objRow = objSheet.addRow([""]);
+    objSheet.mergeCells(objRow.number, 1, objRow.number, Math.max(1, intColumnCount));
+    objRow.getCell(1).value = { richText: [{ text: `${strLabel}: `, font: { bold: true } }, { text: strValue, font: objValueFont }] };
+    objRow.getCell(1).alignment = { horizontal: "left", vertical: "middle", wrapText: false };
   };
-  fnMetaRow("Date And Time:", formatExportTimestamp(new Date()));
-  fnMetaRow("Payroll Month:", strMonthLabel);
-  fnMetaRow("Allocation Entity:", strAllocationEntity);
-  fnMetaRow("Pay Cycle:", strPayCycle);
-  fnMetaRow("Employee Category:", strEmployeeCategory);
+  fnMetaRow("Date And Time", formatExportTimestamp(new Date()));
+  fnMetaRow("Payroll Month", strMonthLabel);
+  lstFilterLines.forEach((objFilter) => fnMetaRow(objFilter.strLabel, objFilter.strValue || "All"));
+  fnMetaRow("Pay Cycle", strPayCycle);
   // Month without a processed payroll: the figures are a projection, said so on the sheet itself.
   if (lstRows.some((dicRow) => dicRow.strDataSource === "Configured")) {
-    fnMetaRow("Figures:", "Projected from salary structures - no payroll processed for this month");
-    objSheet.lastRow!.getCell(4).font = { bold: true, color: { argb: "FFC00000" } };
+    fnMetaRow("Figures", "Projected from salary structures - no payroll processed for this month", { bold: true, color: { argb: "FFC00000" } });
   }
   objSheet.addRow([]);
 

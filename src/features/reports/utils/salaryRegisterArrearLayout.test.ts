@@ -27,14 +27,14 @@ const lstRecoveries = ["PF", "PF on Arrears"];
 const lstArrears = ["Basic Arrear", "PF on Arrears"];
 
 describe("salary register arrear toggle", () => {
-  it("ON: each arrear in its own column beside its main component, gross covers regular salary only", () => {
+  it("ON: each arrear in its own column beside its main component, and also included in gross", () => {
     const objLayout = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
     expect(objLayout.lstPaymentColumns).toEqual(["Basic", "Basic Arrear", "HRA"]);
     expect(objLayout.lstArrearPaymentColumns).toEqual([]);
     expect(objLayout.lstRecoveryColumns).toEqual(["PF", "PF on Arrears"]);
     expect(objLayout.lstArrearRecoveryColumns).toEqual([]);
-    expect(objLayout.fnGrossEarning(makeRow())).toBe(14000);
-    expect(objLayout.fnGrossDeduction(makeRow())).toBe(500);
+    expect(objLayout.fnGrossEarning(makeRow())).toBe(16000);
+    expect(objLayout.fnGrossDeduction(makeRow())).toBe(740);
   });
 
   it("OFF: arrear columns hidden, arrear amounts added into gross", () => {
@@ -47,11 +47,11 @@ describe("salary register arrear toggle", () => {
     expect(objLayout.fnGrossDeduction(makeRow())).toBe(740);
   });
 
-  it("net pay is the same in both modes and foots in each", () => {
+  it("net pay = gross earning - gross deduction in both modes", () => {
     const dicRow = makeRow();
     const objOn = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, true);
     const objOff = buildSalaryRegisterArrearLayout(lstPayments, lstRecoveries, lstArrears, false);
-    const decNetOn = objOn.fnGrossEarning(dicRow) + 2000 - (objOn.fnGrossDeduction(dicRow) + 240);
+    const decNetOn = objOn.fnGrossEarning(dicRow) - objOn.fnGrossDeduction(dicRow);
     const decNetOff = objOff.fnGrossEarning(dicRow) - objOff.fnGrossDeduction(dicRow);
     expect(decNetOn).toBe(dicRow.decNetEarning);
     expect(decNetOff).toBe(dicRow.decNetEarning);
@@ -73,9 +73,9 @@ describe("salary register arrear toggle", () => {
     expect(objOn.fnGrossEarning(dicRow)).toBe(objOff.fnGrossEarning(dicRow));
   });
 
-  it("keeps paise precise when removing arrears", () => {
+  it("keeps paise precise with arrears in gross", () => {
     const dicRow = makeRow({ dicPayments: { Basic: 10000.1, "Basic Arrear": 1234.57 }, decGrossEarning: 11234.67 });
     const objOn = buildSalaryRegisterArrearLayout(["Basic", "Basic Arrear"], [], ["Basic Arrear"], true);
-    expect(objOn.fnGrossEarning(dicRow)).toBe(10000.1);
+    expect(objOn.fnGrossEarning(dicRow)).toBe(11234.67);
   });
 });

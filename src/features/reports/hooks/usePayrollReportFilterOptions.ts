@@ -50,11 +50,12 @@ export function usePayrollReportFilterOptions(blnEnabled: boolean, blnVariablePa
   }, [blnEnabled, blnVariablePayRunsOnly]);
 
   const dicFilterOptions = useMemo<PayrollReportFilterOptions>(() => ({
-    lstEmployees: getUniqueOptions((objLookup?.lstEmployees ?? []).flatMap((dicEmployee) => [
-      dicEmployee.strEmployeeCode,
-      dicEmployee.strEmployeeName,
-      `${dicEmployee.strEmployeeCode} - ${dicEmployee.strEmployeeName}`,
-    ])),
+    // One option per employee ("code - name"), not separate code and name entries too.
+    lstEmployees: getUniqueOptions((objLookup?.lstEmployees ?? []).map((dicEmployee) => {
+      const strCode = (dicEmployee.strEmployeeCode || "").trim();
+      const strName = (dicEmployee.strEmployeeName || "").trim();
+      return strCode && strName ? `${strCode} - ${strName}` : strCode || strName;
+    })),
     lstRuns: getUniqueOptions((objLookup?.lstRuns ?? []).flatMap((dicRun) => [dicRun.strRunCode, dicRun.strRunName])),
     lstMonths: getUniqueOptions((objLookup?.lstRuns ?? []).map((dicRun) => dicRun.dtPayrollMonth?.slice(0, 7))),
     lstDepartments: objLookup?.lstDepartments ?? [],

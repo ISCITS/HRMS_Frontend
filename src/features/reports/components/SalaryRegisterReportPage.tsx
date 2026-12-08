@@ -22,7 +22,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
-import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, type SalaryRegisterExportView } from "@/features/reports/utils/salaryRegisterExcel";
+import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, type SalaryRegisterExportFilter, type SalaryRegisterExportView } from "@/features/reports/utils/salaryRegisterExcel";
 
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
 // Per-user browser preference for the "Arrear columns separately" toggle.
@@ -96,8 +96,9 @@ async function downloadSalaryRegisterExcel(
   strCompanyName: string,
   strMonthLabel: string,
   objView: SalaryRegisterExportView,
+  lstFilters: SalaryRegisterExportFilter[],
 ) {
-  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel, objView);
+  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel, objView, lstFilters);
   const objBuffer = await objWorkbook.xlsx.writeBuffer();
   const objBlob = new Blob([objBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const strUrl = URL.createObjectURL(objBlob);
@@ -149,11 +150,10 @@ export default function SalaryRegisterReportPage() {
   const [lstAllPaymentColumns, setLstPaymentColumns] = useState<string[]>([]);
   const [lstAllRecoveryColumns, setLstRecoveryColumns] = useState<string[]>([]);
   const [lstArrearColumns, setLstArrearColumns] = useState<string[]>([]);
-  // On: arrear lines get their own columns and Gross excludes them. Off: those columns are
-  // hidden and the arrear amounts are added into Gross Earning / Gross Deduction.
+  // On: each arrear gets its own column beside its component. Off: those columns are hidden.
+  // Gross Earning / Gross Deduction include the arrear amounts either way.
   const [blnShowArrearColumns, setBlnShowArrearColumns] = useState(true);
   useEffect(() => { setBlnShowArrearColumns(readShowArrearColumnsPreference()); }, []);
-  // ON: arrear columns just before Gross, Gross = regular salary only. OFF: arrears folded into Gross.
   const objArrearLayout = useMemo(
     () => buildSalaryRegisterArrearLayout(lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns, blnShowArrearColumns),
     [blnShowArrearColumns, lstAllPaymentColumns, lstAllRecoveryColumns, lstArrearColumns],
@@ -265,7 +265,27 @@ export default function SalaryRegisterReportPage() {
 
   // The Excel is what the screen shows right now: its visible columns, order, grouping and row sort.
   async function exportExcel(objView: SalaryRegisterExportView) {
-    await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel, objView);
+    await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel, objView, exportFilters(appliedSearch ?? dicSearch));
+  }
+
+  // Every filter of the search that loaded the rows, as printed in the Excel header:
+  // the picked names (comma-separated) or "All".
+  function exportFilters(objSearch: SearchForm): SalaryRegisterExportFilter[] {
+    const fnPicked = (strIDs: string, lstOptions: Array<{ strValue: string; strLabel: string }>) => {
+      const lstIDs = strIDs.split(",").map((strID) => strID.trim()).filter(Boolean);
+      if (!lstIDs.length) return "All";
+      const dicLabelByID = new Map(lstOptions.map((objOption) => [objOption.strValue, objOption.strLabel]));
+      return lstIDs.map((strID) => dicLabelByID.get(strID) ?? strID).join(", ");
+    };
+    return [
+      { strLabel: "Employee", strValue: fnPicked(objSearch.strEmployeeIDs, lstEmployeeOptions) },
+      { strLabel: "Department", strValue: fnPicked(objSearch.strDepartmentIDs, lstDepartmentOptions) },
+      { strLabel: "Allocation Entity", strValue: fnPicked(objSearch.strAllocationEntityIDs, lstAllocationEntityOptions) },
+      { strLabel: "Employee Category", strValue: fnPicked(objSearch.strEmployeeCategoryIDs, lstEmployeeCategoryOptions) },
+      { strLabel: "Employment Status", strValue: objSearch.strEmploymentStatus || "All" },
+      { strLabel: "Designation", strValue: fnPicked(objSearch.strDesignationIDs, lstDesignationOptions) },
+      { strLabel: "Location", strValue: fnPicked(objSearch.strLocationIDs, lstLocationOptions) },
+    ];
   }
 
   // Current financial year (April..March), plus the last processed month when it falls in the

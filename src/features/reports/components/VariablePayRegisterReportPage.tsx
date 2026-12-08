@@ -5,7 +5,8 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button } from "@mui/material";
 import { useMemo, useState, type ReactNode } from "react";
 
-import RegisterViewer, { type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
+import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
@@ -104,10 +105,6 @@ function formatCurrency(decValue: number) {
   }).format(decValue || 0);
 }
 
-function toCsvValue(objValue: unknown) {
-  return `"${String(objValue ?? "").replace(/"/g, '""')}"`;
-}
-
 /** Allocation entities (e.g. RPL / AZAD) present in the rows, in entity display order - one
  * register column each, showing how much of the paid incentive belongs to that entity. */
 function getEntityColumnNames(lstRows: VariablePayRegisterRow[]): string[] {
@@ -127,125 +124,6 @@ function getEntityAmount(dicRow: VariablePayRegisterRow, strEntityName: string):
   return (dicRow.lstEntityBreakup ?? [])
     .filter((dicEntity) => dicEntity.strEntityName === strEntityName)
     .reduce((decTotal, dicEntity) => decTotal + (dicEntity.decAmount || 0), 0);
-}
-
-function downloadCsv(strFileName: string, lstRows: VariablePayRegisterRow[], dicLabels: VariablePayRegisterLabels) {
-  const lstEntityNames = getEntityColumnNames(lstRows);
-  const lstHeaders = [
-    dicLabels.strEmployeeCode,
-    dicLabels.strEmployeeName,
-    dicLabels.strVariablePayType,
-    dicLabels.strComponent,
-    dicLabels.strPayrollPeriod,
-    dicLabels.strInputAmount,
-    dicLabels.strApprovedAmount,
-    dicLabels.strFinalAmount,
-    ...lstEntityNames,
-    dicLabels.strTransactionStatus,
-    dicLabels.strTaxRegime,
-    dicLabels.strGrossEarnings,
-    dicLabels.strTaxDeducted,
-    dicLabels.strNetPay,
-    dicLabels.strRunStatus,
-  ];
-  const lstLines = [
-    lstHeaders.join(","),
-    ...lstRows.map((dicRow) =>
-      [
-        dicRow.strEmployeeCode,
-        dicRow.strEmployeeName,
-        dicRow.strVariablePayTypeName,
-        dicRow.strComponentName,
-        dicRow.dtPayrollMonth ?? "",
-        dicRow.decInputAmount ?? 0,
-        dicRow.decApprovedAmount ?? 0,
-        dicRow.decFinalAmount ?? 0,
-        ...lstEntityNames.map((strEntityName) => getEntityAmount(dicRow, strEntityName)),
-        dicRow.strTransactionStatus,
-        dicRow.strRegimeUsed ?? "",
-        dicRow.decGrossEarningsAmount ?? 0,
-        dicRow.decTaxTotal ?? 0,
-        dicRow.decNetPayAmount ?? 0,
-        dicRow.strPayrollRunStatus,
-      ].map(toCsvValue).join(",")
-    ),
-  ];
-  const objBlob = new Blob([lstLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const strUrl = URL.createObjectURL(objBlob);
-  const objLink = document.createElement("a");
-  objLink.href = strUrl;
-  objLink.download = strFileName;
-  objLink.click();
-  URL.revokeObjectURL(strUrl);
-}
-
-function exportPdf(strTitle: string, lstRows: VariablePayRegisterRow[], dicLabels: VariablePayRegisterLabels) {
-  const objWindow = window.open("", "_blank", "width=1280,height=800");
-  if (!objWindow) {
-    return;
-  }
-  const lstEntityNames = getEntityColumnNames(lstRows);
-  const strRows = lstRows.map((dicRow) => `
-    <tr>
-      <td>${dicRow.strEmployeeCode}</td>
-      <td>${dicRow.strEmployeeName}</td>
-      <td>${dicRow.strVariablePayTypeName}</td>
-      <td>${dicRow.strComponentName}</td>
-      <td>${formatMonth(dicRow.dtPayrollMonth)}</td>
-      <td>${formatCurrency(dicRow.decInputAmount)}</td>
-      <td>${formatCurrency(dicRow.decApprovedAmount)}</td>
-      <td>${formatCurrency(dicRow.decFinalAmount)}</td>
-      ${lstEntityNames.map((strEntityName) => `<td>${formatCurrency(getEntityAmount(dicRow, strEntityName))}</td>`).join("")}
-      <td>${dicRow.strTransactionStatus}</td>
-      <td>${dicRow.strRegimeUsed ?? "-"}</td>
-      <td>${formatCurrency(dicRow.decGrossEarningsAmount)}</td>
-      <td>${formatCurrency(dicRow.decTaxTotal)}</td>
-      <td>${formatCurrency(dicRow.decNetPayAmount)}</td>
-      <td>${dicRow.strPayrollRunStatus}</td>
-    </tr>
-  `).join("");
-  objWindow.document.write(`
-    <html>
-      <head>
-        <title>${strTitle}</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
-          h1 { margin: 0 0 16px; font-size: 22px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-          th { background: #e2e8f0; }
-        </style>
-      </head>
-      <body>
-        <h1>${strTitle}</h1>
-        <table>
-          <thead>
-            <tr>
-              <th>${dicLabels.strEmployeeCode}</th>
-              <th>${dicLabels.strEmployeeName}</th>
-              <th>${dicLabels.strVariablePayType}</th>
-              <th>${dicLabels.strComponent}</th>
-              <th>${dicLabels.strPayrollPeriod}</th>
-              <th>${dicLabels.strInputAmount}</th>
-              <th>${dicLabels.strApprovedAmount}</th>
-              <th>${dicLabels.strFinalAmount}</th>
-              ${lstEntityNames.map((strEntityName) => `<th>${strEntityName}</th>`).join("")}
-              <th>${dicLabels.strTransactionStatus}</th>
-              <th>${dicLabels.strTaxRegime}</th>
-              <th>${dicLabels.strGrossEarnings}</th>
-              <th>${dicLabels.strTaxDeducted}</th>
-              <th>${dicLabels.strNetPay}</th>
-              <th>${dicLabels.strRunStatus}</th>
-            </tr>
-          </thead>
-          <tbody>${strRows}</tbody>
-        </table>
-      </body>
-    </html>
-  `);
-  objWindow.document.close();
-  objWindow.focus();
-  objWindow.print();
 }
 
 export default function VariablePayRegisterReportPage() {
@@ -429,8 +307,9 @@ export default function VariablePayRegisterReportPage() {
           hasSearched={blnHasSearched}
           error={strError}
           exports={canDoAny("export") ? [
-            { label: "CSV (.csv)", controlId: "reports.variable-pay-register.export-excel.button", run: () => downloadCsv("variable-pay-register.csv", lstRows, dicLabels) },
-            { label: "Download PDF", controlId: "reports.variable-pay-register.download-pdf.button", run: () => exportPdf(dicLabels.strReportTitle, lstRows, dicLabels) },
+            // Excel / PDF follow the screen: visible columns, their order and the current sort.
+            { label: "Excel (.xlsx)", controlId: "reports.variable-pay-register.export-excel.button", run: (objView: RegisterExportView<VariablePayRegisterRow>) => exportRegisterViewExcel(`variable-pay-register-${dicAppliedSearch.strPayrollMonth || "report"}.xlsx`, { strTitle: dicLabels.strReportTitle, lstColumns: lstTableColumns, objView }) },
+            { label: "Download PDF", controlId: "reports.variable-pay-register.download-pdf.button", run: (objView: RegisterExportView<VariablePayRegisterRow>) => exportRegisterViewPdf({ strTitle: dicLabels.strReportTitle, lstColumns: lstTableColumns, objView }) },
           ] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}

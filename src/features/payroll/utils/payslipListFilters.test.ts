@@ -124,7 +124,8 @@ describe("payslip search-first screen", () => {
       },
       { strSearchRun: "", strPayrollMonth: "Sep 2026" }
     );
-    expect(dicOptions.lstEmployees).toContain("E001 - Asha");
+    // One option per employee: "code - name", not the code and the name again on their own.
+    expect(dicOptions.lstEmployees).toEqual(["E001 - Asha"]);
     expect(dicOptions.lstMonths).toEqual(["Sep 2026", "Aug 2026"]);
     expect(dicOptions.lstRuns).toEqual(["Sep Payroll (R2)"]);
     expect(dicOptions.lstDepartments).toEqual(["HR"]);

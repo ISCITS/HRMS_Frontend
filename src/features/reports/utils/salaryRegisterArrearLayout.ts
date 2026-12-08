@@ -5,8 +5,8 @@ import type { SalaryRegisterRow } from "@/features/reports/services/salaryRegist
  *
  * ON  - each arrear column is shown right beside its main component:
  *       Basic | Basic Arrear | HRA | HRA Arrear ... Gross Earning | PF | PF on Arrears ... Gross Deduction | Net
- *       Gross Earning / Gross Deduction cover the regular (current-month) components only.
- * OFF - arrear columns are hidden and their amounts are added into Gross Earning / Gross Deduction.
+ * OFF - arrear columns are hidden.
+ * In both modes Gross Earning / Gross Deduction include the arrear amounts.
  *
  * Net Earning is the actual pay in both modes (backend value, already includes arrears).
  */
@@ -19,10 +19,6 @@ export type SalaryRegisterArrearLayout = {
   fnGrossEarning: (dicRow: SalaryRegisterRow) => number;
   fnGrossDeduction: (dicRow: SalaryRegisterRow) => number;
 };
-
-function sumColumns(dicAmounts: Record<string, number>, lstColumns: string[]) {
-  return lstColumns.reduce((decTotal, strColumn) => decTotal + Number(dicAmounts[strColumn] || 0), 0);
-}
 
 function round2(decValue: number) {
   return Math.round(decValue * 100) / 100;
@@ -67,9 +63,7 @@ export function buildSalaryRegisterArrearLayout(
 ): SalaryRegisterArrearLayout {
   const setArrear = new Set(lstArrearColumns);
   const lstRegularPayments = lstAllPaymentColumns.filter((strColumn) => !setArrear.has(strColumn));
-  const lstArrearPayments = lstAllPaymentColumns.filter((strColumn) => setArrear.has(strColumn));
   const lstRegularRecoveries = lstAllRecoveryColumns.filter((strColumn) => !setArrear.has(strColumn));
-  const lstArrearRecoveries = lstAllRecoveryColumns.filter((strColumn) => setArrear.has(strColumn));
 
   return {
     blnShowArrearColumns,
@@ -78,12 +72,9 @@ export function buildSalaryRegisterArrearLayout(
     lstArrearPaymentColumns: [],
     lstRecoveryColumns: blnShowArrearColumns ? placeArrearsBesideMain(lstAllRecoveryColumns, setArrear) : lstRegularRecoveries,
     lstArrearRecoveryColumns: [],
-    // Backend gross already includes arrears: OFF uses it as-is, ON takes the arrears out.
-    fnGrossEarning: (dicRow) => (blnShowArrearColumns
-      ? round2(Number(dicRow.decGrossEarning || 0) - sumColumns(dicRow.dicPayments, lstArrearPayments))
-      : Number(dicRow.decGrossEarning || 0)),
-    fnGrossDeduction: (dicRow) => (blnShowArrearColumns
-      ? round2(Number(dicRow.decGrossDeduction || 0) - sumColumns(dicRow.dicRecoveries, lstArrearRecoveries))
-      : Number(dicRow.decGrossDeduction || 0)),
+    // Gross always includes arrears (the backend gross already does): ON only adds the arrear
+    // columns so they can be seen separately, so Net = Gross Earning - Gross Deduction in both modes.
+    fnGrossEarning: (dicRow) => round2(Number(dicRow.decGrossEarning || 0)),
+    fnGrossDeduction: (dicRow) => round2(Number(dicRow.decGrossDeduction || 0)),
   };
 }

@@ -121,9 +121,12 @@ export const payslipService = {
     intEmployeeID: number,
     strView: PayslipDocumentView,
     strPurpose: "view" | "export" = "view",
+    // Reports > Payslips "Show Leave Balance" switch; undefined = the payroll setting.
+    blnShowLeaveBalance?: boolean,
   ): Promise<string> {
+    const strLeave = blnShowLeaveBalance === undefined ? "" : `&showLeaveBalance=${blnShowLeaveBalance}`;
     return getHtml(
-      `/payroll/runs/${strRunID}/employees/${intEmployeeID}/payslip/document?${buildViewQuery(strView)}&purpose=${strPurpose}`,
+      `/payroll/runs/${strRunID}/employees/${intEmployeeID}/payslip/document?${buildViewQuery(strView)}&purpose=${strPurpose}${strLeave}`,
       strPurpose === "export" ? "PAYSLIP_EXPORT" : "PAYSLIP_VIEW",
     );
   },
@@ -135,13 +138,15 @@ export const payslipService = {
   async getBulkPayslipDocument(
     lstItems: Array<{ strRunID: string; intEmployeeID: number }>,
     strView: PayslipDocumentView,
+    blnShowLeaveBalance?: boolean,
   ): Promise<{ strHtml: string; strFileName: string }> {
+    const dicLeave = blnShowLeaveBalance === undefined ? {} : { blnShowLeaveBalance };
     const objResult = await requestApi<{ strHtml: string; strFileName: string }>({
       strPath: "/payroll/payslips/bulk-document",
       strMethod: "POST",
       objBody: isPayslipLayoutView(strView)
-        ? { lstItems, strView: "monthly", strFormat: strView }
-        : { lstItems, strView, strFormat: "default" },
+        ? { lstItems, strView: "monthly", strFormat: strView, ...dicLeave }
+        : { lstItems, strView, strFormat: "default", ...dicLeave },
       strMenuAction: "PAYSLIP_EXPORT",
     });
     return objResult.Data;

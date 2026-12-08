@@ -98,6 +98,32 @@ export default function PayslipDocumentPage({ strPayslipID, strBackRoute }: Pays
     return <BlockingLoader blnOpen strLabel={t("loading_payslip", "Preparing latest payslip...")} />;
   }
 
+  // Reports > Payslips: the payslip opens as a report screen like the CTC Statement.
+  if (strBackRoute === "/reports/payslips" && strHtml && !strError) {
+    return <>
+      {objPayslipViewChooser}
+      <PayslipHtmlPreview
+        strHtml={strHtml}
+        formatted={{
+          documentId: strPayslipID, documentView: strView, fileName: buildPayslipFileName("payslip", strPayslipID),
+          framework: {
+            reportHref: strBackRoute,
+            headerActions: <Button variant="outlined" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />} onClick={() => objRouter.push(strBackRoute)}>
+              {t("back_button", "Back")}
+            </Button>,
+          },
+        }}
+        strView={getPayslipSwitchView(strView, blnCanSwitchView)}
+        blnViewChanging={blnChangingView}
+        onViewChange={getPayslipSwitchView(strView, blnCanSwitchView) ? (strNext) => {
+          setBlnChangingView(true);
+          setStrView(strNext);
+        } : undefined}
+        strTaxInformationUrl={intResultID ? `/reports/payslips/${intResultID}/tax-information?backRoute=${encodeURIComponent(strBackRoute)}` : undefined}
+      />
+    </>;
+  }
+
   return (
     <Box className={styles.page}>
       <DetailPageHeader
