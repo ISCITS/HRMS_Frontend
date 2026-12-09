@@ -60,6 +60,8 @@ type Filters = {
   strEmployeeID: string;
   strChangeAction: string;
   strEntityName: string;
+  strModule: string;
+  strSourceTable: string;
 };
 
 const lstModuleCodes = ["AUDIT_TRAIL"];
@@ -79,7 +81,9 @@ function createInitialFilters(): Filters {
     strOutcome: "",
     strEmployeeID: "",
     strChangeAction: "",
-    strEntityName: ""
+    strEntityName: "",
+    strModule: "",
+    strSourceTable: ""
   };
 }
 
@@ -189,7 +193,13 @@ export default function AuditTrailPage() {
       } else if (strTab === "security") {
         setObjTimeline(await auditTrailService.getSecurityEvents({ ...dicBase, strOutcome: dicFilters.strOutcome }));
       } else if (strTab === "changes") {
-        setObjChanges(await auditTrailService.getDataChanges({ ...dicBase, strEmployeeID: dicFilters.strEmployeeID, strAction: dicFilters.strChangeAction }));
+        setObjChanges(await auditTrailService.getDataChanges({
+          ...dicBase,
+          strEmployeeID: dicFilters.strEmployeeID,
+          strAction: dicFilters.strChangeAction,
+          strModule: dicFilters.strModule,
+          strSourceTable: dicFilters.strSourceTable
+        }));
       } else {
         setObjCritical(await auditTrailService.getCriticalEvents({ ...dicBase, strEntityName: dicFilters.strEntityName }));
       }
@@ -247,6 +257,9 @@ export default function AuditTrailPage() {
   const objActivePage = strTab === "changes" ? objChanges : strTab === "critical" ? objCritical : objTimeline;
   const lstUsers = dicOptions?.lstUsers ?? [];
   const lstMenus = dicOptions?.lstMenus ?? [];
+  const lstHistoryTables = dicOptions?.lstHistoryTables ?? [];
+  const lstHistoryModules = Array.from(new Set(lstHistoryTables.map((objTable) => objTable.strModule)));
+  const lstModuleTables = lstHistoryTables.filter((objTable) => !dicFilters.strModule || objTable.strModule === dicFilters.strModule);
 
   function setFilter<TKey extends keyof Filters>(strKey: TKey, objValue: Filters[TKey]) {
     setDicFilters((dicPrevious) => ({ ...dicPrevious, [strKey]: objValue }));
@@ -480,6 +493,22 @@ export default function AuditTrailPage() {
 
               {strTab === "changes" ? (
                 <>
+                  <TextField select className="app-mui-text-field" size="small" label={t("module", "Module")} value={dicFilters.strModule}
+                    onChange={(objEvent) => setDicFilters((dicPrevious) => ({ ...dicPrevious, strModule: objEvent.target.value, strSourceTable: "" }))}
+                    disabled={blnBusy} inputProps={{ "data-controlid": "audit-trail.filter.module.input" }}>
+                    <MenuItem value="">{t("all", "All")}</MenuItem>
+                    {lstHistoryModules.map((strModule) => <MenuItem key={strModule} value={strModule}>{t(`module_${strModule}`, strModule)}</MenuItem>)}
+                  </TextField>
+                  <Autocomplete size="small" options={lstModuleTables}
+                    value={lstModuleTables.find((objTable) => objTable.strTable === dicFilters.strSourceTable) ?? null}
+                    getOptionLabel={(objTable) => t(`table_${objTable.strTable}`, objTable.strLabel)}
+                    groupBy={dicFilters.strModule ? undefined : (objTable) => objTable.strModule}
+                    isOptionEqualToValue={(objA, objB) => objA.strTable === objB.strTable}
+                    onChange={(_objEvent, objTable) => setFilter("strSourceTable", objTable ? objTable.strTable : "")} disabled={blnBusy}
+                    renderInput={(params) => (
+                      <TextField {...params} className="app-mui-text-field" size="small" label={t("section", "Section")}
+                        inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.section.input" }} />
+                    )} />
                   {lstEmployees.length ? (
                     <Autocomplete size="small" options={lstEmployees} value={lstEmployees.find((objEmp) => objEmp.strID === dicFilters.strEmployeeID) ?? null}
                       getOptionLabel={(objEmp) => objEmp.strLabel} isOptionEqualToValue={(objA, objB) => objA.strID === objB.strID}

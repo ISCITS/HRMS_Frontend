@@ -9,8 +9,12 @@ export type AuditTrailFormOptions = {
   lstActionCodes: string[];
   lstOutcomes: AuditOutcome[];
   lstCriticalEntities: string[];
+  /** Audited tables installed in this tenant's database (Data Changes module / table filters). */
+  lstHistoryTables: AuditHistoryTable[];
   intMaxRangeDays: number;
 };
+
+export type AuditHistoryTable = { strTable: string; strLabel: string; strModule: string };
 
 export type AuditFieldChange = {
   strField: string;
@@ -29,8 +33,15 @@ export type AuditHistoryRecord = {
   strChangedBy: string | null;
   blnUnattributed: boolean;
   strApiUUID: string | null;
-  intEmployeeID: number;
-  strEmployeePublicID: string;
+  /** Audited table the change was made in, e.g. tblemployeebankaccount, and its display label. */
+  strSourceTable: string;
+  strSourceLabel: string;
+  strModule: string | null;
+  intSourceID: number | null;
+  blnRecordDeleted: boolean;
+  /** Employee the changed row belongs to (null for masters such as Department). */
+  intEmployeeID: number | null;
+  strEmployeePublicID: string | null;
   strEmployeeCode: string | null;
   strEmployeeName: string | null;
   blnEmployeeDeleted: boolean;
@@ -93,7 +104,6 @@ export type AuditHistoryPage = AuditPage<{ lstRecords: AuditHistoryRecord[] }>;
 
 export type AuditEmployeeHistoryPage = AuditHistoryPage & {
   dicEmployee: { strEmployeeCode: string | null; strEmployeeName: string | null; blnIsCurrent: boolean };
-  strCoverageNote: string;
 };
 
 export type AuditCriticalEvent = {

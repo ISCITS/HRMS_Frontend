@@ -142,14 +142,16 @@ export function AuditHistoryList({
       blnStripe: boolean;
       strChangedBy: string;
       strEmployee: string;
+      strSection: string;
     }[] = [];
     lstRecords.forEach((objRecord, intRecordIndex) => {
       const strChangedBy = objRecord.blnUnattributed
         ? t("changed_outside_app", "Outside the application")
         : objRecord.strChangedBy ?? `#${objRecord.intChangedByUserID}`;
       const strEmployee =
-        [objRecord.strEmployeeCode, objRecord.strEmployeeName].filter(Boolean).join(" - ") +
+        ([objRecord.strEmployeeCode, objRecord.strEmployeeName].filter(Boolean).join(" - ") || "-") +
         (objRecord.blnEmployeeDeleted ? ` (${t("employee_deleted", "deleted")})` : "");
+      const strSection = t(`table_${objRecord.strSourceTable}`, objRecord.strSourceLabel || objRecord.strSourceTable);
       const lstChanges: (AuditFieldChange | null)[] = objRecord.lstChanges.length ? objRecord.lstChanges : [null];
       lstChanges.forEach((objChange) =>
         lstFlat.push({
@@ -158,7 +160,8 @@ export function AuditHistoryList({
           objChange,
           blnStripe: intRecordIndex % 2 === 1,
           strChangedBy,
-          strEmployee
+          strEmployee,
+          strSection
         })
       );
     });
@@ -171,6 +174,7 @@ export function AuditHistoryList({
         formatAuditDateTime(objRow.objRecord.dtChangedOn),
         objRow.strChangedBy,
         blnShowEmployee ? objRow.strEmployee : "",
+        objRow.strSection,
         objRow.objChange ? t(`field_${objRow.objChange.strField}`, humanizeField(objRow.objChange.strField)) : "",
         objRow.objChange ? changeValueText(objRow.objChange, false) : "",
         objRow.objChange ? changeValueText(objRow.objChange, true) : ""
@@ -183,7 +187,7 @@ export function AuditHistoryList({
 
   const sxHead = { fontWeight: 600, fontSize: 13, color: "#475569", backgroundColor: "#f1f5f9", whiteSpace: "nowrap", py: 1.25 } as const;
   const sxCell = { fontSize: 13, py: 1.25, borderBottom: "1px solid #e2e8f0" } as const;
-  const intColumns = blnShowEmployee ? 6 : 5;
+  const intColumns = blnShowEmployee ? 7 : 6;
 
   return (
     <Box sx={{ border: "1px solid #e2e8f0", borderRadius: "8px", backgroundColor: "#fff" }} data-controlid={strControlId}>
@@ -219,6 +223,7 @@ export function AuditHistoryList({
               <TableCell sx={{ ...sxHead, width: 170 }}>{t("changed_on", "Changed On")}</TableCell>
               <TableCell sx={{ ...sxHead, width: 150 }}>{t("changed_by_column", "Changed By")}</TableCell>
               {blnShowEmployee ? <TableCell sx={{ ...sxHead, width: 200 }}>{t("employee", "Employee")}</TableCell> : null}
+              <TableCell sx={{ ...sxHead, width: 170 }}>{t("section", "Section")}</TableCell>
               <TableCell sx={{ ...sxHead, width: 170 }}>{t("field", "Field")}</TableCell>
               <TableCell sx={sxHead}>{t("previous_value", "Previous Value")}</TableCell>
               <TableCell sx={sxHead}>{t("new_value", "New Value")}</TableCell>
@@ -251,6 +256,10 @@ export function AuditHistoryList({
                 </TableCell>
                 <TableCell sx={sxCell}>{objRow.strChangedBy}</TableCell>
                 {blnShowEmployee ? <TableCell sx={sxCell}>{objRow.strEmployee}</TableCell> : null}
+                <TableCell sx={{ ...sxCell, color: "#475569" }}>
+                  {objRow.strSection}
+                  {objRow.objRecord.blnRecordDeleted && objRow.objRecord.strAction !== "DELETE" ? ` (${t("record_removed", "removed")})` : ""}
+                </TableCell>
                 {objRow.objChange ? (
                   <>
                     <TableCell sx={{ ...sxCell, fontWeight: 500 }}>
