@@ -3,6 +3,7 @@
 import { callAPI } from "@/lib/apiClient";
 import type { ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import { authHelpers } from "@/lib/auth";
+import { groupReportsHubRights } from "@/features/security/utils/reportsHubRights";
 import type {
   ActionRightsData,
   UserGroupAuthorizationMetadata,
@@ -78,12 +79,14 @@ export const securityApiService = {
   },
 
   async getUserGroupRights(intUserGroupID: number, strGroupType?: string) {
-    return requestApi<SecurityMenuNode[]>(
+    const lstNodes = await requestApi<SecurityMenuNode[]>(
       `/security/user-groups/${intUserGroupID}/rights`,
       "GET",
       null,
       { intLanguageID: authHelpers.getLanguageID() ?? 1, strGroupType: strGroupType ?? "" }
     );
+    // Reports Hub is shown in the hub's categories (Payroll, Statutory, ...); saved rights are unchanged.
+    return Array.isArray(lstNodes) ? groupReportsHubRights(lstNodes) : lstNodes;
   },
 
   async getUserGroupAuthorizationMetadata(intUserGroupID: number) {

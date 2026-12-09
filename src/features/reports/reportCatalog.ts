@@ -1,4 +1,6 @@
 export type Report = { href: string; title: string; description: string; category: string };
+/** Reports Hub categories in hub order (the hub page and the User Rights tree both follow it). */
+export const reportCategoryOrder = ["Payroll", "Statutory", "Compensation", "FNF", "Leave", "Attendance"];
 export const catalog: Report[] = [
   { href: "/reports/salary-register", title: "Salary Register", description: "Employee-wise earnings, deductions and net pay for a selected period.", category: "Payroll" },
   { href: "/reports/payslips", title: "Payslips", description: "Individual employee salary statements for a selected month.", category: "Payroll" },
