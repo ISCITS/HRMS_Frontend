@@ -10,6 +10,9 @@ import type {
   LeaveApplyRequest,
   LeaveApplicationAttachmentDto,
   LeaveBalanceDto,
+  LeaveImportCommitItem,
+  LeaveImportCommitResult,
+  LeaveImportPreviewResult,
   LeaveLedgerDto,
   LedgerEmployeeDto,
   LeaveDecisionRequest,
@@ -258,6 +261,69 @@ export const leaveService = {
   },
 
   // HR: view any employee's ledger (gated by the Leave view right on the backend).
+  // ---- HR: leave-taken file import ----
+  async downloadLeaveImportTemplate(): Promise<void> {
+    try {
+      const objResponse = await axiosInstance.request<Blob>({
+        method: ApiRequestMethod.Get,
+        url: `${ApiRoutePrefix.ApiV1}/leave/plan-assignments/import/template`,
+        responseType: "blob",
+        csrfMenuAction: LEAVE_VIEW,
+      } as ApiRequestConfig);
+      const strObjectUrl = URL.createObjectURL(objResponse.data);
+      const objAnchor = document.createElement("a");
+      objAnchor.href = strObjectUrl;
+      objAnchor.download = "leave_taken_import_template.xlsx";
+      document.body.appendChild(objAnchor);
+      objAnchor.click();
+      document.body.removeChild(objAnchor);
+      URL.revokeObjectURL(strObjectUrl);
+    } catch (objError) {
+      throw await createApiRequestError<void>(objError);
+    }
+  },
+
+  // FormData bodies skip JSON payload-encryption (see axiosInstance.ts), so this calls axiosInstance directly.
+  async previewLeaveImport(
+    objFile: File,
+    objPeriod?: { intMonth: number; intYear: number; intLeaveYear?: number },
+  ): Promise<LeaveImportPreviewResult> {
+    const objFormData = new FormData();
+    objFormData.append("objFile", objFile);
+    if (objPeriod) {
+      objFormData.append("intMonth", String(objPeriod.intMonth));
+      objFormData.append("intYear", String(objPeriod.intYear));
+      if (objPeriod.intLeaveYear) objFormData.append("intLeaveYear", String(objPeriod.intLeaveYear));
+    }
+    try {
+      const objResponse = await axiosInstance.request<{ Data: LeaveImportPreviewResult }>({
+        method: ApiRequestMethod.Post,
+        url: `${ApiRoutePrefix.ApiV1}/leave/plan-assignments/import/preview`,
+        data: objFormData,
+        csrfMenuAction: LEAVE_MANAGE,
+      } as ApiRequestConfig);
+      return objResponse.data.Data;
+    } catch (objError) {
+      throw await createApiRequestError<LeaveImportPreviewResult>(objError);
+    }
+  },
+
+  async commitLeaveImport(objBody: {
+    lstItems: LeaveImportCommitItem[];
+    intMonth: number;
+    intYear: number;
+    intLeaveYear: number;
+    strFileName: string;
+  }): Promise<LeaveImportCommitResult> {
+    const objResult = await requestApi<LeaveImportCommitResult>({
+      strPath: "/leave/plan-assignments/import/commit",
+      strMethod: ApiRequestMethod.Post,
+      objBody,
+      strMenuAction: LEAVE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
   async getHrLedger(intLeaveYear: number, intEmployeeID: number): Promise<LeaveLedgerDto[]> {
     const objResult = await requestApi<LeaveLedgerDto[]>({
       strPath: `/leave/ledger?leave_year=${intLeaveYear}&employee_id=${intEmployeeID}`,

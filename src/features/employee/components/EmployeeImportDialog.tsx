@@ -7,11 +7,12 @@ import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { ApiRoutePrefix } from "@/Common/enums/AppEnums";
 
-type Mode = "add" | "exit" | "location";
+type Mode = "add" | "exit" | "location" | "assignment";
 type ImportRow = { file: string; sheet: string; row: number; employeeCode: string; column: string; message: string; status: string; previous?: string; proposed?: string; warnings?: string[] };
-type ImportResult = { phase: string; digest: string; total: number; valid: number; success: number; failed: number; duplicates: number; blocked: boolean; rows: ImportRow[]; errors: ImportRow[] };
-const modeLabels: Record<Mode, string> = { add: "Add New Employees", exit: "Update Exit Date", location: "Update Location" };
-const templateNames: Record<Mode, string> = { add: "AddNewEmployees.xls", exit: "UpdateExitDate.xls", location: "UpdateLocation.xls" };
+type ImportResult = { phase: string; digest: string; total: number; valid: number; success: number; failed: number; duplicates: number; unchanged?: number; blocked: boolean; rows: ImportRow[]; errors: ImportRow[] };
+const modeLabels: Record<Mode, string> = { add: "Add New Employees", exit: "Update Exit Date", location: "Update Location", assignment: "Update Designation / Category / Department / Shift" };
+const templateNames: Record<Mode, string> = { add: "AddNewEmployees.xls", exit: "UpdateExitDate.xls", location: "UpdateLocation.xls", assignment: "UpdateEmployeeAssignment.xlsx" };
+const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
 const baseUrl = `${ApiRoutePrefix.ApiV1}/masters/employee/import`;
 
 function download(blob: Blob, name: string) {
@@ -32,7 +33,9 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
+  const [effectiveDate, setEffectiveDate] = useState(todayIso);
   const allowed = mode === "add" ? canAdd : canEdit;
+  const dateMissing = mode === "assignment" && !effectiveDate;
   const rows = result ? [...result.errors, ...result.rows] : [];
 
   async function run(phase: "preview" | "commit") {
@@ -41,6 +44,7 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
       const form = new FormData();
       files.forEach(file => form.append("files", file));
       form.append("phase", phase);
+      if (mode === "assignment") form.append("effectiveDate", effectiveDate);
       if (phase === "commit" && result) form.append("digest", result.digest);
       const response = await axiosInstance.post(`${baseUrl}/${mode}`, form, { csrfMenuAction: mode === "add" ? "MASTER_EMPLOYEE_CREATE" : "MASTER_EMPLOYEE_UPDATE" } as ApiRequestConfig);
       if (response.data.ResultCode !== 1) throw new Error(response.data.Msg);
@@ -95,16 +99,23 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
           }} />
         </Button>
         {files.length > 0 && <Button disabled={busy} onClick={() => { setFiles([]); setResult(null); setError(""); setPage(0); }}>Clear Files</Button>}
-        <Button variant="contained" disabled={busy || !files.length || !allowed} onClick={() => run("preview")}>Validate &amp; Preview</Button>
+        <Button variant="contained" disabled={busy || !files.length || !allowed || dateMissing} onClick={() => run("preview")}>Validate &amp; Preview</Button>
       </Box>
+      {mode === "assignment" && <TextField
+        type="date" label="Effective date" required value={effectiveDate} disabled={busy}
+        onChange={event => { setEffectiveDate(event.target.value); setResult(null); setError(""); setPage(0); }}
+        InputLabelProps={{ shrink: true }} helperText="New shifts start from this date. The previous shift is ended the day before; its history is kept."
+        sx={{ mb: 2, minWidth: 280 }}
+      />}
       <Typography variant="body2" sx={{ mb: 2 }}>{files.length ? files.map(file => file.name).join(", ") : "No files selected."}</Typography>
       {mode === "add" && <Alert severity="info" sx={{ mb: 2 }}>Location comes from Current Place Of Posting when supplied; otherwise Current Location from the new-employee sheet is used. You can also select a separate posting file together with the basic-details files; rows are matched by Employee Code / Emp No. The download uses your supplied AddNewEmployees.xls layout, including employee, bank and statutory columns. Use master codes or names for references. Employee and child records are saved together.</Alert>}
-      {mode !== "add" && <Alert severity="info" sx={{ mb: 2 }}>This operation updates only {mode === "exit" ? "Exit Date" : "Current Place of Posting"} and modification audit fields. Blank values are rejected. Existing employee status and other details are preserved.</Alert>}
+      {mode === "assignment" && <Alert severity="info" sx={{ mb: 2 }}>Employees are matched by Employee Code, and only employees that already exist are updated; nothing is created. Only the columns in your file are changed (Designation, Category, Department, Shift), and blank cells never clear an existing value. Shifts can be written as a shift code/name or like &quot;General @ 8.30&quot; (matched by start time). Rows with an unknown value are skipped and listed so you can fix them; the Employee Name column is only used to flag a mismatch.</Alert>}
+      {mode !== "add" && mode !== "assignment" && <Alert severity="info" sx={{ mb: 2 }}>This operation updates only {mode === "exit" ? "Exit Date" : "Current Place of Posting"} and modification audit fields. Blank values are rejected. Existing employee status and other details are preserved.</Alert>}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {busy && <CircularProgress size={24} aria-label="Processing employee import" />}
       {result && <>
         <Alert severity={result.blocked ? "error" : "info"} sx={{ mb: 2 }}>
-          {result.phase === "preview" ? "Preview" : "Import complete"}: Total {result.total} · Valid {result.valid} · Successful {result.success} · Failed {result.failed} · Duplicates {result.duplicates}.
+          {result.phase === "preview" ? "Preview" : "Import complete"}: Total {result.total} · Valid {result.valid} · Successful {result.success} · Failed {result.failed} · Duplicates {result.duplicates}{result.unchanged ? ` · Already up to date ${result.unchanged}` : ""}.
           {result.blocked ? " Correct file/dependent-record errors and validate again." : result.phase === "preview" ? " Confirm Import will save the valid rows. Failed and duplicate rows are skipped." : ""}
         </Alert>
         <Button onClick={downloadReport} disabled={busy}>Download Results (.xlsx)</Button>
@@ -119,7 +130,7 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
     </DialogContent>
     <DialogActions>
       <Button variant="outlined" onClick={onClose} disabled={busy}>Close</Button>
-      <Button variant="contained" disabled={busy || !allowed || !result || result.phase !== "preview" || result.blocked || result.valid === 0} onClick={() => run("commit")}>Confirm Import{result?.phase === "preview" ? ` (${result.valid})` : ""}</Button>
+      <Button variant="contained" disabled={busy || !allowed || dateMissing || !result || result.phase !== "preview" || result.blocked || result.valid === 0} onClick={() => run("commit")}>Confirm Import{result?.phase === "preview" ? ` (${result.valid})` : ""}</Button>
     </DialogActions>
   </Dialog>;
 }

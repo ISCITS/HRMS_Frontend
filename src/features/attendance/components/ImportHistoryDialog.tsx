@@ -33,6 +33,7 @@ const lstModules: { strCode: string; strLabel: string }[] = [
   { strCode: "PAYROLL_TDS", strLabel: "Payroll TDS" },
   { strCode: "PAYROLL_PAYABLE_DAYS", strLabel: "Payroll Payable Days" },
   { strCode: "VARIABLE_PAY", strLabel: "Variable Pay" },
+  { strCode: "LEAVE", strLabel: "Leave Taken" },
 ];
 
 const intPageSize = 50;

@@ -28,6 +28,7 @@ import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/components/master/MasterScreen.module.css";
 import { MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
 import { employeeService } from "@/features/employee/services/employeeService";
+import LeaveImportPanel from "@/features/leave/components/LeaveImportPanel";
 import { leaveService } from "@/features/leave/services/leaveService";
 import type { LeaveLedgerDto, LedgerEmployeeDto } from "@/features/leave/types";
 
@@ -87,11 +88,13 @@ function mapLedgerActivity(objRow: LeaveLedgerDto): LedgerActivity {
       if (strRemarks.includes("cancel")) return { strLabel: "Leave Canceled After Approval", strColor: "default", blnHidden: false };
       return { strLabel: "Leave Rejected", strColor: "default", blnHidden: false };
     case "ADJUSTMENT_CREDIT":
+      if (strRemarks.includes("imported leave taken")) return { strLabel: "Leave Taken (Import Correction)", strColor: "default", blnHidden: false };
       if (strRemarks.includes("cancel")) return { strLabel: "Leave Canceled After Approval", strColor: "default", blnHidden: false };
       if (strRemarks.includes("reversed") || strRemarks.includes("withdraw"))
         return { strLabel: "Leave Withdraw", strColor: "default", blnHidden: false };
       return { strLabel: "Adjustment Credit", strColor: "default", blnHidden: false };
     case "ADJUSTMENT_DEBIT":
+      if (strRemarks.includes("imported leave taken")) return { strLabel: "Leave Taken (Imported)", strColor: "default", blnHidden: false };
       return { strLabel: "Adjustment Debit", strColor: "default", blnHidden: false };
     case "ENTITLEMENT":
       return { strLabel: "Entitlement", strColor: "default", blnHidden: false };
@@ -165,6 +168,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
   const [objSelectedEmployee, setObjSelectedEmployee] = useState<LedgerEmployeeDto | null>(null);
   const [blnEmployeesResolved, setBlnEmployeesResolved] = useState(false);
   const [blnLoading, setBlnLoading] = useState(true);
+  const [intReloadToken, setIntReloadToken] = useState(0); // bumped after a leave import to refetch the ledger
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
   // Load the selectable employees once. ESS: self + direct reports, defaulting to self. HR: every
@@ -237,7 +241,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
     return () => {
       blnActive = false;
     };
-  }, [intLeaveYear, intSelectedEmployeeID, blnEmployeesResolved, blnHrMode]);
+  }, [intLeaveYear, intSelectedEmployeeID, blnEmployeesResolved, blnHrMode, intReloadToken]);
 
   function toggleCollapse(intLeaveTypeID: number) {
     setSetCollapsed((setPrev) => {
@@ -352,6 +356,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
   return (
     <Stack spacing={1.5}>
       <MasterBreadcrumbs strSection="Leave Management" strTitle={blnHrMode ? "Leave Ledger" : "My Leave Ledger"} />
+      {blnHrMode ? <LeaveImportPanel onImported={() => setIntReloadToken((intPrev) => intPrev + 1)} /> : null}
       <Box className={styles.controlsCard} data-control-id="leave-ledger.filters.card" sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           className={styles.searchRow}
