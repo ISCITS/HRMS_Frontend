@@ -300,6 +300,42 @@ export type AttendanceImportInvalidRow = {
   intEmployeeID: number | null;
   strStatus: string | null;
   strMessage: string;
+  // Kept so a row held for an unknown employee can be re-applied later.
+  strFirstIn?: string | null;
+  strLastOut?: string | null;
+  intShiftID?: number | null;
+};
+
+export type UnmatchedImportEmployee = {
+  intID: number;
+  strEmployeeCode: string;
+  strStatus: "PENDING" | "LINKED" | "IGNORED";
+  intLinkedEmployeeID: number | null;
+  intOpenRowCount: number;
+  dtFirstWorkDate: string | null;
+  dtLastWorkDate: string | null;
+  dtFirstSeenOn: string | null;
+  dtLastSeenOn: string | null;
+  strLastFileName: string | null;
+  strResolutionRemarks: string | null;
+  dtResolvedOn: string | null;
+};
+
+export type UnmatchedImportEmployeeList = {
+  lstItems: UnmatchedImportEmployee[];
+  intTotal: number;
+  intPage: number;
+  intPageSize: number;
+};
+
+export type UnmatchedImportLinkResult = {
+  intID: number;
+  strStatus: string;
+  intLinkedEmployeeID: number;
+  intRowsFound: number;
+  intRowsApplied: number;
+  intRowsNotApplied: number;
+  lstNotApplied: { intExcelRowNumber: number; strMessage: string }[];
 };
 
 export type AttendanceImportCommitFailure = {

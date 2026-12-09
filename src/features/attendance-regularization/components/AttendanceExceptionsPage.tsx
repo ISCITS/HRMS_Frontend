@@ -32,6 +32,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
+import UnmatchedImportEmployeesPanel from "@/features/attendance/components/UnmatchedImportEmployeesPanel";
 import { attendanceRegularizationService } from "@/features/attendance-regularization/services/attendanceRegularizationService";
 import type {
   DateContext,
@@ -334,6 +335,7 @@ export default function AttendanceExceptionsPage() {
     <Box className={styles.page} sx={{ position: "relative", "& .MuiAlert-root": { borderRadius: "9px" } }}>
       <BlockingLoader blnOpen={blnWorking} strLabel={t("working", "Please wait...")} />
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} />
+      <UnmatchedImportEmployeesPanel blnCanManage={blnCanResolve} onChanged={() => void loadQueue()} />
       {/* Keep actions and severity summaries in one row so the queue begins below a single toolbar. */}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="stretch">
