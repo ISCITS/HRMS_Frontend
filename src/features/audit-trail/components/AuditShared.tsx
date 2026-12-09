@@ -2,7 +2,24 @@
 
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
-import { Box, Button, Chip, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import {
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  InputAdornment,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography
+} from "@mui/material";
+import { useMemo, useState } from "react";
 
 import type { AuditFieldChange, AuditHistoryRecord, AuditOutcome } from "@/features/audit-trail/types";
 
@@ -25,7 +42,7 @@ export function formatAuditDateTime(strValue: string | null | undefined): string
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit"
+    hour12: false
   });
 }
 
@@ -92,6 +109,13 @@ export function AuditChangeList({ lstChanges, t, strControlId }: { lstChanges: A
   );
 }
 
+function changeValueText(objChange: AuditFieldChange, blnNew: boolean): string {
+  if (objChange.strState !== "VALUE" && (blnNew || objChange.strState === "REDACTED")) {
+    return objChange.strState;
+  }
+  return (blnNew ? objChange.strNewValue : objChange.strOldValue) ?? "";
+}
+
 export function AuditHistoryList({
   lstRecords,
   t,
@@ -103,32 +127,143 @@ export function AuditHistoryList({
   blnShowEmployee: boolean;
   strControlId: string;
 }) {
+  const [strSearch, setStrSearch] = useState("");
+
+  // Flat table, one row per changed field (same idea as a request status history grid).
+  // Rows of the same save share a background colour; the colour alternates between saves.
+  const lstRows = useMemo(() => {
+    const lstFlat: {
+      strKey: string;
+      objRecord: AuditHistoryRecord;
+      objChange: AuditFieldChange | null;
+      blnStripe: boolean;
+      strChangedBy: string;
+      strEmployee: string;
+    }[] = [];
+    lstRecords.forEach((objRecord, intRecordIndex) => {
+      const strChangedBy = objRecord.blnUnattributed
+        ? t("changed_outside_app", "Outside the application")
+        : objRecord.strChangedBy ?? `#${objRecord.intChangedByUserID}`;
+      const strEmployee =
+        [objRecord.strEmployeeCode, objRecord.strEmployeeName].filter(Boolean).join(" - ") +
+        (objRecord.blnEmployeeDeleted ? ` (${t("employee_deleted", "deleted")})` : "");
+      const lstChanges: (AuditFieldChange | null)[] = objRecord.lstChanges.length ? objRecord.lstChanges : [null];
+      lstChanges.forEach((objChange) =>
+        lstFlat.push({
+          strKey: `${objRecord.intHistoryID}.${objChange?.strField ?? "none"}`,
+          objRecord,
+          objChange,
+          blnStripe: intRecordIndex % 2 === 1,
+          strChangedBy,
+          strEmployee
+        })
+      );
+    });
+    const strNeedle = strSearch.trim().toLowerCase();
+    if (!strNeedle) {
+      return lstFlat;
+    }
+    return lstFlat.filter((objRow) =>
+      [
+        formatAuditDateTime(objRow.objRecord.dtChangedOn),
+        objRow.strChangedBy,
+        blnShowEmployee ? objRow.strEmployee : "",
+        objRow.objChange ? t(`field_${objRow.objChange.strField}`, humanizeField(objRow.objChange.strField)) : "",
+        objRow.objChange ? changeValueText(objRow.objChange, false) : "",
+        objRow.objChange ? changeValueText(objRow.objChange, true) : ""
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(strNeedle)
+    );
+  }, [lstRecords, strSearch, blnShowEmployee, t]);
+
+  const sxHead = { fontWeight: 600, fontSize: 13, color: "#475569", backgroundColor: "#f1f5f9", whiteSpace: "nowrap", py: 1.25 } as const;
+  const sxCell = { fontSize: 13, py: 1.25, borderBottom: "1px solid #e2e8f0" } as const;
+  const intColumns = blnShowEmployee ? 6 : 5;
+
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }} data-controlid={strControlId}>
-      {lstRecords.map((objRecord) => (
-        <Box key={objRecord.intHistoryID} sx={{ border: "1px solid #e2e8f0", borderRadius: "10px", p: 1.5 }}>
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center", mb: 1 }}>
-            <Chip size="small" color={objRecord.strAction === "DELETE" ? "error" : "primary"} variant="outlined"
-              label={objRecord.strAction === "DELETE" ? t("action_delete", "Deleted") : t("action_update", "Updated")} />
-            <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{formatAuditDateTime(objRecord.dtChangedOn)}</Typography>
-            <Typography sx={{ fontSize: 13, color: "#475569" }}>
-              {objRecord.blnUnattributed
-                ? t("changed_outside_app", "Changed outside the application (no user recorded)")
-                : `${t("changed_by", "by")} ${objRecord.strChangedBy ?? `#${objRecord.intChangedByUserID}`}`}
-            </Typography>
-            {blnShowEmployee ? (
-              <Typography sx={{ fontSize: 13, color: "#0f172a", ml: { md: "auto" } }}>
-                {[objRecord.strEmployeeCode, objRecord.strEmployeeName].filter(Boolean).join(" - ")}
-                {objRecord.blnEmployeeDeleted ? ` (${t("employee_deleted", "deleted")})` : ""}
-              </Typography>
+    <Box sx={{ border: "1px solid #e2e8f0", borderRadius: "8px", backgroundColor: "#fff" }} data-controlid={strControlId}>
+      <Box sx={{ display: "flex", justifyContent: "flex-end", px: 1.5, py: 1 }}>
+        <TextField
+          size="small"
+          variant="standard"
+          value={strSearch}
+          onChange={(objEvent) => setStrSearch(objEvent.target.value)}
+          placeholder={t("search_here", "Search here")}
+          inputProps={{ "data-controlid": `${strControlId}.search` }}
+          sx={{ width: 260 }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchRoundedIcon fontSize="small" color="primary" />
+              </InputAdornment>
+            ),
+            endAdornment: strSearch ? (
+              <InputAdornment position="end">
+                <IconButton size="small" aria-label={t("clear_search", "Clear search")} data-controlid={`${strControlId}.search.clear`} onClick={() => setStrSearch("")}>
+                  <CloseRoundedIcon fontSize="small" color="primary" />
+                </IconButton>
+              </InputAdornment>
+            ) : null
+          }}
+        />
+      </Box>
+      <TableContainer sx={{ maxHeight: "60vh" }}>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ ...sxHead, width: 170 }}>{t("changed_on", "Changed On")}</TableCell>
+              <TableCell sx={{ ...sxHead, width: 150 }}>{t("changed_by_column", "Changed By")}</TableCell>
+              {blnShowEmployee ? <TableCell sx={{ ...sxHead, width: 200 }}>{t("employee", "Employee")}</TableCell> : null}
+              <TableCell sx={{ ...sxHead, width: 170 }}>{t("field", "Field")}</TableCell>
+              <TableCell sx={sxHead}>{t("previous_value", "Previous Value")}</TableCell>
+              <TableCell sx={sxHead}>{t("new_value", "New Value")}</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {lstRows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={intColumns} sx={{ ...sxCell, color: "#64748b", textAlign: "center" }}>
+                  {t("no_matching_changes", "No matching changes.")}
+                </TableCell>
+              </TableRow>
             ) : null}
-          </Box>
-          <AuditChangeList lstChanges={objRecord.lstChanges} t={t} strControlId={`${strControlId}.changes.${objRecord.intHistoryID}`} />
-        </Box>
-      ))}
+            {lstRows.map((objRow) => (
+              <TableRow
+                key={objRow.strKey}
+                hover
+                data-controlid={`${strControlId}.row.${objRow.strKey}`}
+                sx={{ backgroundColor: objRow.blnStripe ? "#e6f4fa" : "#fff" }}
+              >
+                <TableCell sx={{ ...sxCell, whiteSpace: "nowrap" }}>
+                  {formatAuditDateTime(objRow.objRecord.dtChangedOn)}
+                  {objRow.objRecord.strAction === "DELETE" ? (
+                    <Chip size="small" color="error" variant="outlined" label={t("action_delete", "Deleted")} sx={{ ml: 1 }} />
+                  ) : null}
+                </TableCell>
+                <TableCell sx={sxCell}>{objRow.strChangedBy}</TableCell>
+                {blnShowEmployee ? <TableCell sx={sxCell}>{objRow.strEmployee}</TableCell> : null}
+                {objRow.objChange ? (
+                  <>
+                    <TableCell sx={{ ...sxCell, fontWeight: 500 }}>
+                      {t(`field_${objRow.objChange.strField}`, humanizeField(objRow.objChange.strField))}
+                    </TableCell>
+                    <TableCell sx={{ ...sxCell, color: "#64748b" }}><ChangeValue objChange={objRow.objChange} blnNew={false} t={t} /></TableCell>
+                    <TableCell sx={sxCell}><ChangeValue objChange={objRow.objChange} blnNew t={t} /></TableCell>
+                  </>
+                ) : (
+                  <TableCell colSpan={3} sx={{ ...sxCell, color: "#64748b" }}>{t("no_field_changes", "No field changes recorded.")}</TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
     </Box>
   );
 }
+
 
 export function AuditPager({
   intPage,

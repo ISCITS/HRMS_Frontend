@@ -48,7 +48,7 @@ export default function EmployeeHistoryDialog({ blnOpen, strEmployeeID, onClose 
   const strTitle = [objData?.dicEmployee.strEmployeeCode, objData?.dicEmployee.strEmployeeName].filter(Boolean).join(" - ");
 
   return (
-    <Dialog open={blnOpen} onClose={onClose} maxWidth="md" fullWidth data-controlid="employee.history.dialog">
+    <Dialog open={blnOpen} onClose={onClose} maxWidth="lg" fullWidth data-controlid="employee.history.dialog">
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ flex: 1 }}>
           <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{t("employee_history_title", "Employee History")}</Typography>

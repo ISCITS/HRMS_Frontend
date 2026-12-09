@@ -67,7 +67,7 @@ export default function ApiEventDialog({ strApiUUID, onClose, t }: ApiEventDialo
     : [];
 
   return (
-    <Dialog open={Boolean(strApiUUID)} onClose={onClose} maxWidth="md" fullWidth data-controlid="audit-trail.event.dialog">
+    <Dialog open={Boolean(strApiUUID)} onClose={onClose} maxWidth="lg" fullWidth data-controlid="audit-trail.event.dialog">
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 18, flex: 1 }}>{t("event_details", "Event Details")}</Typography>
         {objEvent ? <OutcomeChip strOutcome={objEvent.strOutcome} t={t} /> : null}
