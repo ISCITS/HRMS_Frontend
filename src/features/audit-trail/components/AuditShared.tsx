@@ -19,7 +19,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import type { AuditFieldChange, AuditHistoryRecord, AuditOutcome } from "@/features/audit-trail/types";
 
@@ -120,12 +120,15 @@ export function AuditHistoryList({
   lstRecords,
   t,
   blnShowEmployee,
-  strControlId
+  strControlId,
+  nodeEmpty
 }: {
   lstRecords: AuditHistoryRecord[];
   t: AuditTranslate;
   blnShowEmployee: boolean;
   strControlId: string;
+  /** Shown inside the grid when there are no records at all (search prompt, error, no data). */
+  nodeEmpty?: ReactNode;
 }) {
   const [strSearch, setStrSearch] = useState("");
 
@@ -225,7 +228,11 @@ export function AuditHistoryList({
             {lstRows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={intColumns} sx={{ ...sxCell, color: "#64748b", textAlign: "center" }}>
-                  {t("no_matching_changes", "No matching changes.")}
+                  {!lstRecords.length && nodeEmpty
+                    ? nodeEmpty
+                    : lstRecords.length
+                      ? t("no_matching_changes", "No matching changes.")
+                      : t("no_field_changes_found", "No changes found.")}
                 </TableCell>
               </TableRow>
             ) : null}

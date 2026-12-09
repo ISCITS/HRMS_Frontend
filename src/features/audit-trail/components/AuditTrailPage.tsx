@@ -47,6 +47,8 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 
 type AuditTab = "activity" | "changes" | "security" | "critical";
 
+type FieldErrors = { strUser?: string; strFrom?: string; strTo?: string };
+
 type Filters = {
   strFrom: string;
   strTo: string;
@@ -128,7 +130,7 @@ export default function AuditTrailPage() {
   const [intPage, setIntPage] = useState(1);
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
-  const [strHint, setStrHint] = useState("");
+  const [dicFieldErrors, setDicFieldErrors] = useState<FieldErrors>({});
   const [objTimeline, setObjTimeline] = useState<AuditTimelinePage | null>(null);
   const [objChanges, setObjChanges] = useState<AuditHistoryPage | null>(null);
   const [objCritical, setObjCritical] = useState<AuditCriticalPage | null>(null);
@@ -156,15 +158,22 @@ export default function AuditTrailPage() {
   }
 
   async function search(intRequestedPage = 1) {
-    if (!dicFilters.strFrom || !dicFilters.strTo || new Date(dicFilters.strTo) <= new Date(dicFilters.strFrom)) {
-      setStrHint(t("range_invalid", "Select a valid From and To date/time."));
-      return;
-    }
+    const dicErrors: FieldErrors = {};
     if (strTab === "activity" && !dicFilters.intUserID) {
-      setStrHint(t("select_user", "Select a user to see their activity timeline."));
+      dicErrors.strUser = t("select_user", "Select a user.");
+    }
+    if (!dicFilters.strFrom) {
+      dicErrors.strFrom = t("from_required", "Select the From date/time.");
+    }
+    if (!dicFilters.strTo) {
+      dicErrors.strTo = t("to_required", "Select the To date/time.");
+    } else if (dicFilters.strFrom && new Date(dicFilters.strTo) <= new Date(dicFilters.strFrom)) {
+      dicErrors.strTo = t("to_after_from", "To must be after From.");
+    }
+    setDicFieldErrors(dicErrors);
+    if (Object.keys(dicErrors).length) {
       return;
     }
-    setStrHint("");
     setStrError("");
     setBlnLoading(true);
     try {
@@ -198,7 +207,8 @@ export default function AuditTrailPage() {
     setObjTimeline(null);
     setObjChanges(null);
     setObjCritical(null);
-    setStrHint("");
+    setDicFieldErrors({});
+    setStrError("");
   }
 
   function clearFilters() {
@@ -206,7 +216,8 @@ export default function AuditTrailPage() {
     setObjTimeline(null);
     setObjChanges(null);
     setObjCritical(null);
-    setStrHint("");
+    setDicFieldErrors({});
+    setStrError("");
   }
 
   // Requests sharing a validated correlation id collapse into the newest one; the dialog lists them all.
@@ -233,11 +244,16 @@ export default function AuditTrailPage() {
   }, [objTimeline]);
 
   const blnBusy = blnLoading || blnRightsLoading;
+  const objActivePage = strTab === "changes" ? objChanges : strTab === "critical" ? objCritical : objTimeline;
   const lstUsers = dicOptions?.lstUsers ?? [];
   const lstMenus = dicOptions?.lstMenus ?? [];
 
   function setFilter<TKey extends keyof Filters>(strKey: TKey, objValue: Filters[TKey]) {
     setDicFilters((dicPrevious) => ({ ...dicPrevious, [strKey]: objValue }));
+  }
+
+  function clearFieldError(strKey: keyof FieldErrors) {
+    setDicFieldErrors((dicPrevious) => (dicPrevious[strKey] ? { ...dicPrevious, [strKey]: undefined } : dicPrevious));
   }
 
   const objUserPicker = (
@@ -247,21 +263,53 @@ export default function AuditTrailPage() {
       value={lstUsers.find((objUser) => objUser.intID === dicFilters.intUserID) ?? null}
       getOptionLabel={(objUser) => `${objUser.strLabel}${objUser.blnIsActive ? "" : ` (${t("inactive", "inactive")})`}`}
       isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}
-      onChange={(_objEvent, objUser) => setDicFilters((dicPrevious) => ({ ...dicPrevious, intUserID: objUser ? objUser.intID : "", intSessionID: "" }))}
+      onChange={(_objEvent, objUser) => {
+        setDicFilters((dicPrevious) => ({ ...dicPrevious, intUserID: objUser ? objUser.intID : "", intSessionID: "" }));
+        clearFieldError("strUser");
+      }}
       disabled={blnBusy}
       renderInput={(params) => (
-        <TextField {...params} className="app-mui-text-field" size="small" label={strTab === "activity" ? t("user_required", "User *") : t("user", "User")} inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.user.input" }} />
+        <TextField {...params} className="app-mui-text-field" size="small" label={t("user", "User")} required={strTab === "activity"}
+          error={Boolean(dicFieldErrors.strUser)} helperText={dicFieldErrors.strUser} inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.user.input" }} />
       )}
     />
   );
 
+  // Messages (search prompt, load error, no data) are shown inside the grid, not above it.
+  function gridMessage(blnHasData: boolean): { strText: string; blnError: boolean } | null {
+    if (strError) {
+      return { strText: strError, blnError: true };
+    }
+    if (!objActivePage) {
+      return {
+        strText: strTab === "activity"
+          ? t("activity_prompt", "Select a user and a date/time range, then search.")
+          : t("search_prompt", "Select a date/time range, then search."),
+        blnError: false
+      };
+    }
+    return blnHasData ? null : { strText: t("no_events", "No events found for the selected filters."), blnError: false };
+  }
+
+  function renderMessage(objMessage: { strText: string; blnError: boolean }) {
+    return (
+      <Typography data-controlid="audit-trail.grid.message" sx={{ fontSize: 13, textAlign: "center", py: 3, color: objMessage.blnError ? "#d32f2f" : "#64748b" }}>
+        {objMessage.strText}
+      </Typography>
+    );
+  }
+
+  function renderMessageRow(intColumns: number) {
+    const objMessage = gridMessage(false);
+    return objMessage ? (
+      <TableRow>
+        <TableCell colSpan={intColumns}>{renderMessage(objMessage)}</TableCell>
+      </TableRow>
+    ) : null;
+  }
+
   function renderTimelineTable() {
-    if (!objTimeline) {
-      return null;
-    }
-    if (!lstTimelineRows.length) {
-      return <Box className={styles.emptyState}><Typography>{t("no_events", "No events found for the selected filters.")}</Typography></Box>;
-    }
+    const intColumns = strTab === "security" ? 9 : 8;
     return (
       <Box sx={{ overflowX: "auto" }}>
         <Table size="small" data-controlid="audit-trail.timeline.table" sx={{ minWidth: 1100 }}>
@@ -279,6 +327,7 @@ export default function AuditTrailPage() {
             </TableRow>
           </TableHead>
           <TableBody>
+            {!objTimeline || !lstTimelineRows.length ? renderMessageRow(intColumns) : null}
             {lstTimelineRows.map(({ objEvent, intGroupSize }) => {
               const blnClickable = objEvent.strSource === "API" && Boolean(objEvent.strApiUUID);
               return (
@@ -324,12 +373,6 @@ export default function AuditTrailPage() {
   }
 
   function renderCriticalTable() {
-    if (!objCritical) {
-      return null;
-    }
-    if (!objCritical.lstRecords.length) {
-      return <Box className={styles.emptyState}><Typography>{t("no_events", "No events found for the selected filters.")}</Typography></Box>;
-    }
     return (
       <Table size="small" data-controlid="audit-trail.critical.table">
         <TableHead>
@@ -342,7 +385,8 @@ export default function AuditTrailPage() {
           </TableRow>
         </TableHead>
         <TableBody>
-          {objCritical.lstRecords.map((objRow) => (
+          {!objCritical || !objCritical.lstRecords.length ? renderMessageRow(5) : null}
+          {(objCritical?.lstRecords ?? []).map((objRow) => (
             <TableRow key={objRow.intID}>
               <TableCell sx={{ fontSize: 13, whiteSpace: "nowrap" }}>{formatAuditDateTime(objRow.dtEventOn)}</TableCell>
               <TableCell sx={{ fontSize: 13 }}>{objRow.strUser ?? "-"}</TableCell>
@@ -356,8 +400,6 @@ export default function AuditTrailPage() {
     );
   }
 
-  const objActivePage = strTab === "changes" ? objChanges : strTab === "critical" ? objCritical : objTimeline;
-
   return (
     <Box className={styles.page}>
       <MasterBreadcrumbs
@@ -365,7 +407,6 @@ export default function AuditTrailPage() {
         strTitle={t("breadcrumb_title", "Audit Trail")}
         lstNotices={[
           strRightsError && !blnCanView && !blnBusy ? { strKey: "rights", strSeverity: "warning", objMessage: strRightsError } : null,
-          strHint ? { strKey: "hint", strSeverity: "warning", objMessage: strHint, fnDismiss: () => setStrHint("") } : null,
           objTimeline?.intStalePendingCount ? {
             strKey: "pending",
             strSeverity: "warning",
@@ -390,14 +431,16 @@ export default function AuditTrailPage() {
           <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
             <Box
               onKeyDown={onSearchEnter(() => { if (!blnBusy) search(1).catch(() => undefined); })}
-              sx={{ display: "grid", gap: 1.5, alignItems: "center", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}
+              sx={{ display: "grid", gap: 1.5, alignItems: "start", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}
             >
               {objUserPicker}
-              <TextField className="app-mui-text-field" size="small" type="datetime-local" label={t("from", "From")} value={dicFilters.strFrom}
-                onChange={(objEvent) => setFilter("strFrom", objEvent.target.value)} InputLabelProps={{ shrink: true }} disabled={blnBusy}
+              <TextField className="app-mui-text-field" size="small" type="datetime-local" label={t("from", "From")} value={dicFilters.strFrom} required
+                error={Boolean(dicFieldErrors.strFrom)} helperText={dicFieldErrors.strFrom}
+                onChange={(objEvent) => { setFilter("strFrom", objEvent.target.value); clearFieldError("strFrom"); }} InputLabelProps={{ shrink: true }} disabled={blnBusy}
                 inputProps={{ "data-controlid": "audit-trail.filter.from.input" }} />
-              <TextField className="app-mui-text-field" size="small" type="datetime-local" label={t("to", "To")} value={dicFilters.strTo}
-                onChange={(objEvent) => setFilter("strTo", objEvent.target.value)} InputLabelProps={{ shrink: true }} disabled={blnBusy}
+              <TextField className="app-mui-text-field" size="small" type="datetime-local" label={t("to", "To")} value={dicFilters.strTo} required
+                error={Boolean(dicFieldErrors.strTo)} helperText={dicFieldErrors.strTo}
+                onChange={(objEvent) => { setFilter("strTo", objEvent.target.value); clearFieldError("strTo"); }} InputLabelProps={{ shrink: true }} disabled={blnBusy}
                 inputProps={{ "data-controlid": "audit-trail.filter.to.input" }} />
 
               {strTab === "activity" ? (
@@ -474,39 +517,30 @@ export default function AuditTrailPage() {
             </Typography>
           </Box>
 
-          {strError ? <Alert severity="error" sx={{ my: 1 }}>{strError}</Alert> : null}
           {(objTimeline?.lstCoverageNotes ?? []).map((strNote) => <Alert key={strNote} severity="info" sx={{ my: 1 }}>{strNote}</Alert>)}
-          {strTab === "changes" ? (
-            <Alert severity="info" sx={{ my: 1 }}>
-              {t("changes_coverage", "Covers Employee master fields only. Address, bank, statutory, experience, qualification and family changes are not yet captured.")}
-            </Alert>
-          ) : null}
 
           <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
             {blnBusy ? (
               <MasterGridSkeleton strControlId="audit-trail.skeleton" intColumns={7} />
-            ) : !objActivePage ? (
-              <Box className={styles.emptyState}>
-                <Typography sx={{ color: "#64748b" }}>
-                  {strTab === "activity"
-                    ? t("activity_prompt", "Select a user and a date/time range, then search.")
-                    : t("search_prompt", "Select a date/time range, then search.")}
-                </Typography>
-              </Box>
             ) : strTab === "changes" ? (
-              objChanges && objChanges.lstRecords.length ? (
-                <Box sx={{ p: 1.5 }}>
-                  <AuditHistoryList lstRecords={objChanges.lstRecords} t={t} blnShowEmployee strControlId="audit-trail.changes.list" />
-                </Box>
-              ) : (
-                <Box className={styles.emptyState}><Typography>{t("no_events", "No events found for the selected filters.")}</Typography></Box>
-              )
+              <Box sx={{ p: 1.5 }}>
+                <AuditHistoryList
+                  lstRecords={objChanges?.lstRecords ?? []}
+                  t={t}
+                  blnShowEmployee
+                  strControlId="audit-trail.changes.list"
+                  nodeEmpty={(() => {
+                    const objMessage = gridMessage(false);
+                    return objMessage ? renderMessage(objMessage) : null;
+                  })()}
+                />
+              </Box>
             ) : strTab === "critical" ? (
               renderCriticalTable()
             ) : (
               renderTimelineTable()
             )}
-            {objActivePage ? (
+            {objActivePage && !strError ? (
               <AuditPager intPage={intPage} blnHasMore={objActivePage.blnHasMore} blnBusy={blnBusy} onChange={(intNext) => search(intNext)} t={t} strControlId="audit-trail.pager" />
             ) : null}
           </Box>
