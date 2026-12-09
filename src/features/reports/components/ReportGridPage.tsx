@@ -66,6 +66,8 @@ export type ReportGridPageProps = {
   blnUseMasterStyle?: boolean;
   /** Opt-in TDS-style layout: show only the first N filters inline and put the rest behind a "More filters" popover. */
   intInlineFilterCount?: number;
+  /** Column keys hidden on open; all columns stay available in the Columns picker. */
+  lstDefaultHiddenColumns?: string[];
 };
 
 const lstRowsPerPageOptions = [10, 20, 50];
@@ -394,6 +396,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           emptyMessage={objProps.strEmptyMessage ?? "No records found for the current filters."}
           onRetry={() => void loadRows(appliedFilters.current)}
           controlPrefix={strControlPrefix}
+          defaultHiddenKeys={objProps.lstDefaultHiddenColumns}
           showTotals={false}
           filtersChanged={blnFiltersChanged}
         />

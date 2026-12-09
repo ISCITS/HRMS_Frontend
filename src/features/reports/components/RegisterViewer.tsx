@@ -101,6 +101,8 @@ type Props<Row> = {
   filtersChanged?: boolean;
   /** Leading columns pinned on the left (in this order) and always shown; default Employee Name, Employee Code. */
   frozenKeys?: string[];
+  /** Columns that start hidden; the user can turn them on from the Columns picker. */
+  defaultHiddenKeys?: string[];
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
@@ -120,7 +122,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const [pagination, setPagination] = useState({ key: props.pageResetKey, page: 1 });
   // Every list and report opens on 50 rows per page (when the screen offers it).
   const [pageSize, setPageSize] = useState(props.pageSizes.includes(50) ? 50 : props.pageSizes[0]);
-  const [hidden, setHidden] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>(props.defaultHiddenKeys ?? []);
   const [draftHidden, setDraftHidden] = useState<string[]>([]);
   const [columnSearch, setColumnSearch] = useState("");
   const [columnAnchor, setColumnAnchor] = useState<HTMLElement | null>(null);

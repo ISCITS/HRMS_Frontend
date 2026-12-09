@@ -9,6 +9,13 @@ import { leaveAttendanceReportService, type MonthlyAttendanceRow } from "../serv
 import { salaryRegisterReportService } from "../services/salaryRegisterReportService";
 import ReportGridPage, { type ReportDisplayRow, type ReportGridColumn, type ReportFilterField } from "./ReportGridPage";
 
+// Opens on the standard attendance layout; every other column is one click away in "Columns".
+const lstDefaultHiddenColumns = [
+  "strSource", "intDayLateMinutes", "intDayEarlyMinutes",
+  "intDaysRecorded", "intPresent", "intHalfDay", "intPaidLeave", "intLwp", "intAbsent",
+  "intHoliday", "intWeeklyOff", "intOnDuty", "intPaidDays", "intLateMinutes", "decOtHours",
+];
+
 function currentMonth(): string {
   const objNow = new Date();
   return `${objNow.getFullYear()}-${String(objNow.getMonth() + 1).padStart(2, "0")}`;
@@ -28,22 +35,37 @@ export default function MonthlyAttendanceReportPage() {
   }, []);
 
   const lstColumns = useMemo<ReportGridColumn<ReportDisplayRow>[]>(() => [
-    { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
-    { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 160 },
+    { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee", "Employee"), width: 140 },
+    { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 200 },
+    { group: "Employee Information", field: "strGrade", headerName: t("grade", "Grade"), width: 130 },
+    { group: "Employee Information", field: "strDesignation", headerName: t("designation", "Designation"), width: 170 },
+    { group: "Employee Information", field: "strCategory", headerName: t("category", "Category"), width: 130 },
+    { group: "Employee Information", field: "strLocation", headerName: t("location", "Location"), width: 160 },
     { group: "Employee Information", field: "strDepartment", headerName: t("department", "Department"), width: 160 },
     { group: "Employee Information", field: "strSource", headerName: t("attendance_source", "Source"), width: 150 },
-    { group: "Attendance", field: "intDaysRecorded", headerName: t("days_recorded", "Days"), width: 90, align: "right" },
-    { group: "Attendance", field: "intPresent", headerName: t("present", "Present"), width: 105, align: "right" },
-    { group: "Attendance", field: "intHalfDay", headerName: t("half_day", "Half Day"), width: 110, align: "right" },
-    { group: "Attendance", field: "intPaidLeave", headerName: t("paid_leave", "Paid Leave"), width: 120, align: "right" },
-    { group: "Attendance", field: "intLwp", headerName: t("lwp", "LWP"), width: 80, align: "right" },
-    { group: "Attendance", field: "intAbsent", headerName: t("absent", "Absent"), width: 90, align: "right" },
-    { group: "Attendance", field: "intHoliday", headerName: t("holiday", "Holiday"), width: 90, align: "right" },
-    { group: "Attendance", field: "intWeeklyOff", headerName: t("weekly_off", "Weekly Off"), width: 130, align: "right" },
-    { group: "Attendance", field: "intOnDuty", headerName: t("on_duty", "On Duty"), width: 100, align: "right" },
-    { group: "Attendance", field: "intPaidDays", headerName: t("paid_days", "Paid Days"), width: 120, align: "right" },
-    { group: "Time", field: "intLateMinutes", headerName: t("late_minutes", "Late (min)"), width: 120, align: "right" },
-    { group: "Time", field: "decOtHours", headerName: t("ot_hours", "OT (hrs)"), width: 100, align: "right" },
+    { group: "Daily Attendance", field: "strShift", headerName: t("shift", "Shift"), width: 150 },
+    { group: "Daily Attendance", field: "dtAttendanceInDate", headerName: t("attendance_in_date", "Attendance In Date"), width: 170 },
+    { group: "Daily Attendance", field: "dtAttendanceOutDate", headerName: t("attendance_out_date", "Attendance Out Date"), width: 180 },
+    { group: "Daily Attendance", field: "strInTime", headerName: t("in_time", "In Time"), width: 110 },
+    { group: "Daily Attendance", field: "strOutTime", headerName: t("out_time", "Out Time"), width: 110 },
+    { group: "Daily Attendance", field: "strAttendanceStatus", headerName: t("attendance_status", "Attendance Status"), width: 170 },
+    { group: "Daily Attendance", field: "decTotalHours", headerName: t("total_hrs", "Total Hrs"), width: 110, align: "right" },
+    { group: "Daily Attendance", field: "strEarlyGoingFlag", headerName: t("early_going_flag", "EarlyGoing Flag"), width: 150 },
+    { group: "Daily Attendance", field: "strLateComingFlag", headerName: t("late_coming_flag", "LateComing Flag"), width: 150 },
+    { group: "Daily Attendance", field: "intDayLateMinutes", headerName: t("day_late_minutes", "Late Minutes (day)"), width: 160, align: "right" },
+    { group: "Daily Attendance", field: "intDayEarlyMinutes", headerName: t("day_early_minutes", "Early Minutes (day)"), width: 170, align: "right" },
+    { group: "Month Totals", field: "intDaysRecorded", headerName: t("days_recorded", "Days"), width: 90, align: "right" },
+    { group: "Month Totals", field: "intPresent", headerName: t("present", "Present"), width: 105, align: "right" },
+    { group: "Month Totals", field: "intHalfDay", headerName: t("half_day", "Half Day"), width: 110, align: "right" },
+    { group: "Month Totals", field: "intPaidLeave", headerName: t("paid_leave", "Paid Leave"), width: 120, align: "right" },
+    { group: "Month Totals", field: "intLwp", headerName: t("lwp", "LWP"), width: 80, align: "right" },
+    { group: "Month Totals", field: "intAbsent", headerName: t("absent", "Absent"), width: 90, align: "right" },
+    { group: "Month Totals", field: "intHoliday", headerName: t("holiday", "Holiday"), width: 90, align: "right" },
+    { group: "Month Totals", field: "intWeeklyOff", headerName: t("weekly_off", "Weekly Off"), width: 130, align: "right" },
+    { group: "Month Totals", field: "intOnDuty", headerName: t("on_duty", "On Duty"), width: 100, align: "right" },
+    { group: "Month Totals", field: "intPaidDays", headerName: t("paid_days", "Paid Days"), width: 120, align: "right" },
+    { group: "Month Totals", field: "intLateMinutes", headerName: t("late_minutes", "Late (min)"), width: 120, align: "right" },
+    { group: "Month Totals", field: "decOtHours", headerName: t("ot_hours", "OT (hrs)"), width: 100, align: "right" },
   ], [t]);
 
   const lstFilters: ReportFilterField[] = [
@@ -56,10 +78,27 @@ export default function MonthlyAttendanceReportPage() {
   function mapRow(dicRow: MonthlyAttendanceRow): ReportDisplayRow {
     return {
       intEmployeeID: dicRow.intEmployeeID,
+      strRowKey: `${dicRow.intEmployeeID}|${dicRow.dtAttendanceInDate ?? ""}`,
       strEmployeeCode: dicRow.strEmployeeCode,
       strEmployeeName: dicRow.strEmployeeName,
+      strGrade: dicRow.strGrade ?? "-",
+      strDesignation: dicRow.strDesignation ?? "-",
+      strCategory: dicRow.strCategory ?? "-",
+      strLocation: dicRow.strLocation ?? "-",
       strDepartment: dicRow.strDepartment ?? "-",
       strSource: dicRow.strSource ?? "Daily attendance",
+      // Day-level fields; payroll-input rows have no daily detail.
+      strShift: dicRow.strShift ?? "-",
+      dtAttendanceInDate: dicRow.dtAttendanceInDate ?? "-",
+      dtAttendanceOutDate: dicRow.dtAttendanceOutDate ?? "-",
+      strInTime: dicRow.strInTime ?? "-",
+      strOutTime: dicRow.strOutTime ?? "-",
+      strAttendanceStatus: dicRow.strAttendanceStatus ?? "-",
+      decTotalHours: dicRow.decTotalHours ?? "-",
+      strEarlyGoingFlag: dicRow.strEarlyGoingFlag ?? "-",
+      strLateComingFlag: dicRow.strLateComingFlag ?? "-",
+      intDayLateMinutes: dicRow.intDayLateMinutes ?? "-",
+      intDayEarlyMinutes: dicRow.intDayEarlyMinutes ?? "-",
       // Payroll-input rows hold only days, LWP and paid days; the other counts show "-".
       intDaysRecorded: dicRow.intDaysRecorded ?? "-",
       intPresent: dicRow.intPresent ?? "-",
@@ -83,7 +122,8 @@ export default function MonthlyAttendanceReportPage() {
       lstFilters={lstFilters}
       key={strDefaultMonth}
       dicDefaultFilters={{ month: strDefaultMonth }}
-      strRowIdField="intEmployeeID"
+      strRowIdField="strRowKey"
+      lstDefaultHiddenColumns={lstDefaultHiddenColumns}
       strCsvFileName="monthly-attendance"
       blnEqualSearchFilterWidths
       blnUseMasterStyle
