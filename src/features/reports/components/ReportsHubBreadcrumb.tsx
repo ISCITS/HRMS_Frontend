@@ -25,7 +25,11 @@ function ReportsHubBreadcrumb() {
   );
 }
 
-export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs-master", sx, reportHref, children, beforeBack }: Pick<BreadcrumbsProps, "className" | "sx"> & { reportHref?: string; children?: ReactNode; beforeBack?: ReactNode }) {
+export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs-master", sx, reportHref, children, beforeBack, onBack }: Pick<BreadcrumbsProps, "className" | "sx"> & {
+  reportHref?: string; children?: ReactNode; beforeBack?: ReactNode;
+  /** When given, Back runs this (e.g. closes an opened document back to the list) instead of going to the Reports Hub. */
+  onBack?: () => void;
+}) {
   const pathname = usePathname().replace(/\/$/, "");
   const report = catalog.find((entry) => entry.href === (reportHref ?? pathname));
 
@@ -41,9 +45,15 @@ export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs
       {children}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, ml: "auto" }}>
         {beforeBack}
-        <Button component={Link} href="/reports" variant="outlined" size="small" startIcon={<ArrowBackRoundedIcon />} sx={{ flexShrink: 0 }}>
-          Back
-        </Button>
+        {onBack ? (
+          <Button onClick={onBack} variant="outlined" size="small" startIcon={<ArrowBackRoundedIcon />} sx={{ flexShrink: 0 }}>
+            Back
+          </Button>
+        ) : (
+          <Button component={Link} href="/reports" variant="outlined" size="small" startIcon={<ArrowBackRoundedIcon />} sx={{ flexShrink: 0 }}>
+            Back
+          </Button>
+        )}
       </Box>
     </Box>
   );

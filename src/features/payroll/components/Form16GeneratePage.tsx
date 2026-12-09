@@ -29,7 +29,16 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 
 const lstModuleHints = ["FORM16_GENERATE", "PAYROLL_FORM16_GENERATE", "GENERATE_FORM16"];
 const lstSeparatorLabels: Record<string, string> = { "-": "Hyphen ( - )", "/": "Slash ( / )", "_": "Underscore ( _ )", "": "None" };
-const lstFyStyleLabels: Record<string, string> = { full: "202627", short: "2627", code: "2026-27" };
+// "Financial year as": the style's name with how the chosen year looks in it, e.g. "With hyphen (2026-27)".
+const lstFyStyleOrder = ["code", "full", "short"];
+const lstFyStyleNames: Record<string, string> = { code: "With hyphen", full: "Digits only", short: "Short" };
+function fyStyleLabel(strStyle: string, strFinancialYearCode: string) {
+  const strDigits = strFinancialYearCode.replace(/[^0-9]/g, "");
+  const strSample = strStyle === "code" ? strFinancialYearCode
+    : strStyle === "short" && strDigits.length >= 6 ? strDigits.slice(2, 4) + strDigits.slice(-2)
+      : strDigits;
+  return `${lstFyStyleNames[strStyle] ?? strStyle} (${strSample})`;
+}
 
 /** Mirrors app/services/Form16NumberFormat.py so the sample updates while typing. */
 export function previewForm16Number(objFormat: Form16NumberFormat, strFinancialYearCode: string, strEmployeeCode = "EMP0001") {
@@ -152,7 +161,13 @@ export default function Form16GeneratePage() {
     { strKey: "error", strSeverity: "error" as const, objMessage: strError, fnDismiss: () => setStrError("") },
     { strKey: "success", strSeverity: "success" as const, objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
   ];
-  const dicCardSx = { p: "16px !important", borderRadius: "10px !important", boxShadow: "none" };
+  // Both cards are the same height; fields sit in the body and each card's action row (Generate /
+  // sample + Save) is pushed to the bottom, so the two buttons line up across the page.
+  const dicCardSx = { p: "16px !important", borderRadius: "10px !important", boxShadow: "none", display: "flex", flexDirection: "column" };
+  const dicCardTitleSx = { fontWeight: 800, fontSize: "0.95rem", mb: 2 };
+  const dicCardBodySx = { display: "flex", flexDirection: "column", gap: 2, flex: 1, pt: 0.5 };
+  const dicTwoColumnSx = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2 };
+  const dicActionRowSx = { display: "flex", alignItems: "center", gap: 2, mt: "auto" };
 
   return (
     <Box className={styles.page} data-controlid="form16.generate.page">
@@ -164,19 +179,21 @@ export default function Form16GeneratePage() {
       {!blnRightsLoading && !blnCanGenerate ? (
         <Alert severity="warning">{t("no_generate_access", "Form 16 generation is not available for your user group.")}</Alert>
       ) : (
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "stretch" }}>
           <Box className={styles.controlsCard} sx={dicCardSx}>
-            <Typography sx={{ fontWeight: 800, fontSize: "0.95rem", mb: 1.5 }}>{t("generate_section", "Generate")}</Typography>
-            <Stack spacing={2}>
-              <TextField select size="small" label={t("financial_year", "Financial Year")} value={strFinancialYear}
-                onChange={(e) => setStrFinancialYear(e.target.value)} inputProps={{ "data-controlid": "form16.generate.financial-year.select" }}>
-                {lstFinancialYearOptions.map((strFY) => <MenuItem key={strFY} value={strFY}>{strFY}</MenuItem>)}
-              </TextField>
-              <TextField select size="small" label={t("scope", "Scope")} value={strScope}
-                onChange={(e) => setStrScope(e.target.value as "single" | "company")} inputProps={{ "data-controlid": "form16.generate.scope.select" }}>
-                <MenuItem value="company">{t("scope_company", "Entire company")}</MenuItem>
-                <MenuItem value="single">{t("scope_single", "Single employee")}</MenuItem>
-              </TextField>
+            <Typography sx={dicCardTitleSx}>{t("generate_section", "Generate")}</Typography>
+            <Box sx={dicCardBodySx}>
+              <Box sx={dicTwoColumnSx}>
+                <TextField select size="small" label={t("financial_year", "Financial Year")} value={strFinancialYear}
+                  onChange={(e) => setStrFinancialYear(e.target.value)} inputProps={{ "data-controlid": "form16.generate.financial-year.select" }}>
+                  {lstFinancialYearOptions.map((strFY) => <MenuItem key={strFY} value={strFY}>{strFY}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" label={t("scope", "Scope")} value={strScope}
+                  onChange={(e) => setStrScope(e.target.value as "single" | "company")} inputProps={{ "data-controlid": "form16.generate.scope.select" }}>
+                  <MenuItem value="company">{t("scope_company", "Entire company")}</MenuItem>
+                  <MenuItem value="single">{t("scope_single", "Single employee")}</MenuItem>
+                </TextField>
+              </Box>
               {strScope === "single" ? (
                 <Autocomplete
                   size="small"
@@ -193,14 +210,15 @@ export default function Form16GeneratePage() {
                 />
               ) : null}
               <FormControlLabel
-                control={<Checkbox checked={blnReissue} onChange={(e) => setBlnReissue(e.target.checked)} />}
+                sx={{ m: 0, mt: -0.5 }}
+                control={<Checkbox size="small" checked={blnReissue} onChange={(e) => setBlnReissue(e.target.checked)} />}
                 label={t("reissue_checkbox", "Reissue (after a payroll correction)")}
               />
               {blnReissue ? (
                 <TextField size="small" multiline minRows={2} label={t("reissue_reason", "Reissue reason")} value={strReissueReason}
                   onChange={(e) => setStrReissueReason(e.target.value)} />
               ) : null}
-              <Box>
+              <Box sx={dicActionRowSx}>
                 <Button className={styles.primaryButton} startIcon={<AutorenewRoundedIcon />}
                   disabled={blnGenerating || blnRightsLoading || !strFinancialYear || (strScope === "single" && !intEmployeeID) || (blnReissue && !strReissueReason.trim())}
                   onClick={() => void handleGenerate()} data-controlid="form16.generate.submit.button">
@@ -226,16 +244,16 @@ export default function Form16GeneratePage() {
                   </Typography>
                 </Box>
               ) : null}
-            </Stack>
+            </Box>
           </Box>
 
           <Box className={styles.controlsCard} sx={dicCardSx} data-controlid="form16.number-format.card">
-            <Typography sx={{ fontWeight: 800, fontSize: "0.95rem", mb: 1.5 }}>{t("number_format_section", "Certificate No. format")}</Typography>
+            <Typography sx={dicCardTitleSx}>{t("number_format_section", "Certificate No. format")}</Typography>
             {!objFormat ? (
               <Typography sx={{ fontSize: "0.85rem", color: "#64748b" }}>{t("loading", "Loading...")}</Typography>
             ) : (
-              <Stack spacing={2}>
-                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
+              <Box sx={dicCardBodySx}>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" }, gap: 2 }}>
                   <TextField size="small" label={t("number_prefix", "Prefix")} value={objFormat.strPrefix} disabled={!blnCanEditFormat}
                     onChange={(e) => updateFormat({ strPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9/_-]/g, "").slice(0, objConfig?.intMaxPrefixLength ?? 20) })}
                     inputProps={{ "data-controlid": "form16.number-format.prefix.input" }} />
@@ -247,7 +265,9 @@ export default function Form16GeneratePage() {
                     disabled={!blnCanEditFormat || !objFormat.blnIncludeFinancialYear}
                     onChange={(e) => updateFormat({ strFinancialYearStyle: e.target.value as Form16NumberFormat["strFinancialYearStyle"] })}
                     inputProps={{ "data-controlid": "form16.number-format.fy-style.select" }}>
-                    {(objConfig?.lstFinancialYearStyles ?? ["full", "short", "code"]).map((strStyle) => <MenuItem key={strStyle} value={strStyle}>{lstFyStyleLabels[strStyle] ?? strStyle}</MenuItem>)}
+                    {[...(objConfig?.lstFinancialYearStyles ?? lstFyStyleOrder)]
+                      .sort((strA, strB) => lstFyStyleOrder.indexOf(strA) - lstFyStyleOrder.indexOf(strB))
+                      .map((strStyle) => <MenuItem key={strStyle} value={strStyle}>{fyStyleLabel(strStyle, strFinancialYear)}</MenuItem>)}
                   </TextField>
                   <TextField size="small" type="number" label={t("number_digits", "Running number digits")} value={objFormat.intSequenceDigits} disabled={!blnCanEditFormat}
                     onChange={(e) => updateFormat({ intSequenceDigits: Math.min(objConfig?.intMaxDigits ?? 10, Math.max(1, Number(e.target.value) || 1)) })}
@@ -256,27 +276,27 @@ export default function Form16GeneratePage() {
                     onChange={(e) => updateFormat({ intStartNumber: Math.max(1, Math.floor(Number(e.target.value) || 1)) })}
                     inputProps={{ min: 1, "data-controlid": "form16.number-format.start.input" }} />
                 </Box>
-                <Stack direction="row" spacing={2} flexWrap="wrap">
-                  <FormControlLabel disabled={!blnCanEditFormat}
-                    control={<Checkbox checked={objFormat.blnIncludeFinancialYear} onChange={(e) => updateFormat({ blnIncludeFinancialYear: e.target.checked })} />}
+                <Stack direction="row" spacing={3} flexWrap="wrap" sx={{ mt: -0.5 }}>
+                  <FormControlLabel disabled={!blnCanEditFormat} sx={{ m: 0 }}
+                    control={<Checkbox size="small" checked={objFormat.blnIncludeFinancialYear} onChange={(e) => updateFormat({ blnIncludeFinancialYear: e.target.checked })} />}
                     label={t("number_include_fy", "Include financial year")} />
-                  <FormControlLabel disabled={!blnCanEditFormat}
-                    control={<Checkbox checked={objFormat.blnIncludeEmployeeCode} onChange={(e) => updateFormat({ blnIncludeEmployeeCode: e.target.checked })} />}
+                  <FormControlLabel disabled={!blnCanEditFormat} sx={{ m: 0 }}
+                    control={<Checkbox size="small" checked={objFormat.blnIncludeEmployeeCode} onChange={(e) => updateFormat({ blnIncludeEmployeeCode: e.target.checked })} />}
                     label={t("number_include_employee", "Include employee code")} />
                 </Stack>
-                <Box sx={{ border: "1px dashed #b6c8e0", borderRadius: 1, px: 1.5, py: 1, background: "#f8fbff" }}>
-                  <Typography sx={{ fontSize: "0.76rem", color: "#64748b" }}>{t("number_preview", "Sample certificate number")}</Typography>
-                  <Typography sx={{ fontWeight: 800, fontSize: "1rem", fontFamily: "monospace" }} data-controlid="form16.number-format.preview">{strPreview}</Typography>
-                </Box>
-                {blnCanEditFormat ? (
-                  <Box>
+                <Box sx={{ ...dicActionRowSx, justifyContent: "space-between" }}>
+                  <Box sx={{ border: "1px dashed #b6c8e0", borderRadius: 1, px: 1.5, py: 0.75, background: "#f8fbff", flex: "1 1 auto", minWidth: 0 }}>
+                    <Typography sx={{ fontSize: "0.76rem", color: "#64748b" }}>{t("number_preview", "Sample certificate number")}</Typography>
+                    <Typography sx={{ fontWeight: 800, fontSize: "1rem", fontFamily: "monospace", overflowWrap: "anywhere" }} data-controlid="form16.number-format.preview">{strPreview}</Typography>
+                  </Box>
+                  {blnCanEditFormat ? (
                     <Button className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={!blnFormatChanged || blnSavingFormat}
-                      onClick={() => void handleSaveFormat()} data-controlid="form16.number-format.save.button">
+                      onClick={() => void handleSaveFormat()} data-controlid="form16.number-format.save.button" sx={{ flexShrink: 0 }}>
                       {blnSavingFormat ? t("saving", "Saving...") : t("save", "Save")}
                     </Button>
-                  </Box>
-                ) : null}
-              </Stack>
+                  ) : null}
+                </Box>
+              </Box>
             )}
           </Box>
         </Box>

@@ -31,6 +31,10 @@ export function PayrollReportFilters({ children }: { children: ReactNode }) {
             gap: 1,
           },
           "&& > div, & .MuiFormControl-root": { minWidth: 0 },
+          // Every field the same 40px height: the month picker's native input is taller than the
+          // other small fields, which left the row's fields and buttons out of line.
+          "& .MuiInputBase-root": { minHeight: 40 },
+          "& input[type='month']": { boxSizing: "content-box", height: "23px", py: "8.5px" },
           "& .MuiFormLabel-asterisk": { color: "error.main" },
         }}
       >
@@ -42,7 +46,9 @@ export function PayrollReportFilters({ children }: { children: ReactNode }) {
 
 export function PayrollReportActions({ children }: { children: ReactNode }) {
   return (
-    <Box className={styles.searchActions} sx={{ gridColumn: { xs: "1 / -1", lg: "auto" }, justifySelf: "end", maxWidth: "100%", flexWrap: "wrap", "&&": { alignSelf: "center" } }}>
+    // Always the last grid column, so More filters / Search / Clear sit at the right edge whatever
+    // the number of fields (with fewer than four they used to float mid-row).
+    <Box className={styles.searchActions} sx={{ gridColumn: { xs: "1 / -1", lg: "-2 / -1" }, justifySelf: "end", maxWidth: "100%", flexWrap: "wrap", "&&": { alignSelf: "center" } }}>
       {children}
     </Box>
   );

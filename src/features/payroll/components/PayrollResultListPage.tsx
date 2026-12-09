@@ -4,7 +4,6 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import {
   Box,
   Button,
@@ -867,25 +866,18 @@ export default function PayrollResultListPage({
   // Reports > Payslips: an opened payslip shows like the CTC Statement - the breadcrumbs and
   // filters stay fixed on top and the framed viewer (Export / Print / zoom / full screen) opens
   // below them in place of the list. While the payslip is fetched the viewer shows
-  // "Generating report...". The list stays mounted, only hidden, so "Back to list" returns to the
-  // same search, page and selection.
+  // "Generating report...". The list stays mounted, only hidden; the page's Back button (top right)
+  // closes the payslip and returns to the same search, page and selection.
   function closePayslipViewer() {
     setPayslipPreview(null);
     setPayslipPreviewError("");
     setObjSelectedPreview(null);
   }
-  const backToListButton = (blnDisabled: boolean, strControlId: string) => (
-    <Button variant="outlined" size="small" className={styles.secondaryButton} startIcon={<ArrowBackRoundedIcon />}
-      disabled={blnDisabled} onClick={closePayslipViewer} data-controlid={strControlId}>
-      {t("back_to_list", "Back to list")}
-    </Button>
-  );
   const objPayslipViewer = objPayslipOpening ? (
     <FormattedViewer
       title={t("payslip", "Payslip")}
       busy
       status={{ state: "loading", heading: t("generating_payslip", "Generating payslip…"), detail: `${t("preparing_payslip_for", "Preparing the payslip for")} ${objPayslipOpening.context}.` }}
-      toolbar={backToListButton(true, "reports.payslips.viewer.back.button")}
     />
   ) : payslipPreview ? (() => {
     const { row, html, view } = payslipPreview;
@@ -904,7 +896,6 @@ export default function PayrollResultListPage({
       blnViewChanging={busy}
       outputError={payslipPreviewError}
       context={`${row.strEmployeeCode} - ${row.strEmployeeName} · ${formatMonth(row.dtPayrollMonth)}`}
-      toolbarStart={backToListButton(busy, "reports.payslips.viewer.back.button")}
     />;
   })() : objSelectedPreview ? (
     <FormattedPayslipPreview
@@ -913,7 +904,6 @@ export default function PayrollResultListPage({
       fileName={objSelectedPreview.fileName}
       strHtml={objSelectedPreview.html}
       context={`${objSelectedPreview.count} ${t("selected_payslips", "payslips selected")}`}
-      toolbarStart={backToListButton(false, "reports.payslips.selected-viewer.back.button")}
     />
   ) : null;
 
@@ -930,7 +920,9 @@ export default function PayrollResultListPage({
         fnTranslate={t}
       />
       <MasterBreadcrumbs
-        objBreadcrumbs={blnReportsPayslips ? <ReportBreadcrumbs /> : undefined}
+        objBreadcrumbs={blnReportsPayslips
+          ? <ReportBreadcrumbs onBack={objPayslipViewer ? closePayslipViewer : undefined} />
+          : undefined}
         strSection={blnPayslipScreen && blnEssMode ? t("ess_breadcrumb_section", "Employee Services") : t("breadcrumb_section", "Payroll")}
         strTitle={blnPayslipScreen
           ? (blnEssMode
