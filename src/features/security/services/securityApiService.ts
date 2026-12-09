@@ -79,14 +79,15 @@ export const securityApiService = {
   },
 
   async getUserGroupRights(intUserGroupID: number, strGroupType?: string) {
-    const lstNodes = await requestApi<SecurityMenuNode[]>(
+    const objResult = await requestApi<SecurityMenuNode[]>(
       `/security/user-groups/${intUserGroupID}/rights`,
       "GET",
       null,
       { intLanguageID: authHelpers.getLanguageID() ?? 1, strGroupType: strGroupType ?? "" }
     );
     // Reports Hub is shown in the hub's categories (Payroll, Statutory, ...); saved rights are unchanged.
-    return Array.isArray(lstNodes) ? groupReportsHubRights(lstNodes) : lstNodes;
+    // The tree is in the envelope's Data.
+    return objResult && Array.isArray(objResult.Data) ? { ...objResult, Data: groupReportsHubRights(objResult.Data) } : objResult;
   },
 
   async getUserGroupAuthorizationMetadata(intUserGroupID: number) {
