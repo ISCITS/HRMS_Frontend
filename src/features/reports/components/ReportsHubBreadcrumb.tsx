@@ -20,7 +20,7 @@ function ReportsHubBreadcrumb() {
         "&:hover": { textDecoration: "underline" },
       }}
     >
-      Reports Hub
+      Reporting Hub
     </Typography>
   );
 }

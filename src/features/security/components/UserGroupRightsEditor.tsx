@@ -44,6 +44,7 @@ function normalizeRightsMenuName(objNode: SecurityMenuNode): string {
   const strRoute = (objNode.strRoutePath ?? "").toLowerCase();
   const strMenuCode = objNode.strMenuCode.toLowerCase();
   const strMenuName = objNode.strMenuName;
+  if (strRoute.replace(/\/+$/, "") === "/reports" && ["reports", "report", "reports hub", ""].includes(strMenuName.trim().toLowerCase())) return "Reporting Hub";
   if (strRoute.includes("/ess/my-payslip") || strRoute.includes("/ess/my-payslips")) return "Payslips";
   if (strRoute.includes("/hr/it-declaration") || strRoute.includes("/salary/ess-declarations") || strRoute.includes("/salary/it-declaration")) return "IT Declaration";
   if (strRoute.includes("/payroll-cycles") || strRoute.includes("/payroll/cycles")) return strMenuName || "Payroll Schedules";

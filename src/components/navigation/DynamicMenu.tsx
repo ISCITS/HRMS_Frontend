@@ -1274,8 +1274,9 @@ export default function DynamicMenu({
 
     if (strRoute === "/reports") {
       const strNormalizedName = strModuleName.toLowerCase();
-      return !strModuleName || strNormalizedName === "reports" || strNormalizedName === "report"
-        ? "Reports Hub"
+      // The menu is named Reporting Hub; older names in the menu master still show the new one.
+      return !strModuleName || ["reports", "report", "reports hub"].includes(strNormalizedName)
+        ? "Reporting Hub"
         : strModuleName;
     }
 

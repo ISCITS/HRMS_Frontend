@@ -146,8 +146,8 @@ export default function ReportsPage() {
   return (
     <Box className={`${styles.page} app-master-page-relative`} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } }}>
       <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" separator="/" aria-label="breadcrumb" sx={{ flexShrink: 0, mb: 1 }}>
-        <Typography className="app-breadcrumb-label">Reports</Typography>
-        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Reports Hub</Typography>
+        {/* The hub is a top-level menu: only its own name, no parent crumb. */}
+        <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">Reporting Hub</Typography>
       </Breadcrumbs>
       <Box className="app-master-table-panel" sx={{ "&&": { p: { xs: 1.5, sm: 2 } } }}>
       <TextField className="app-mui-text-field app-mui-text-field--rounded" fullWidth size="small" sx={{ flexShrink: 0 }} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reports by name or keyword..." inputProps={{ "aria-label": tab === "favorites" ? "Search favorite reports" : "Search all authorized reports" }}
