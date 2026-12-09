@@ -27,3 +27,26 @@ export function useFNFRights() {
 
   return { ...objAccess, can, canView };
 }
+
+/** The three F&F reports have their own rights under Reports Hub > FNF (View / Export each). The codes
+ * match FNFSettlementRoutes FNF_REPORT_*; they contain no "FNF" on purpose (see the backend note). */
+export const FNF_REPORT_RIGHTS = {
+  register: "REPORT_FF_SETTLEMENT_REGISTER",
+  documents: "REPORT_FF_DOCUMENTS",
+  detail: "REPORT_FF_DETAIL",
+} as const;
+export type FNFReportKey = keyof typeof FNF_REPORT_RIGHTS;
+
+export function useFNFReportRights(strReport: FNFReportKey) {
+  const objAccess = useModuleActionAccess([FNF_REPORT_RIGHTS[strReport]]);
+
+  function can(strAction: "view" | "export") {
+    return objAccess.canDoAny(strAction);
+  }
+
+  function canView() {
+    return objAccess.canViewAny() || can("view");
+  }
+
+  return { ...objAccess, can, canView };
+}

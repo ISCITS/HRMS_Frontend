@@ -10,7 +10,7 @@ import { MasterAddColumnsControl, MasterGridSkeleton, type MasterOptionalColumn 
 import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/components/FNFReportHeader";
 import styles from "@/components/master/MasterScreen.module.css";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
-import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
+import { useFNFReportRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPayslipEmployeeOption, FNFReportRow, FNFSettlementRecord } from "@/features/payroll/types";
 
@@ -210,7 +210,8 @@ function FNFReportDetailDialog({ objRow, onClose }: { objRow: FNFReportRow | nul
 
 // ---------------------------------------------------------------- page
 export default function FNFReportPage() {
-  const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
+  // Own rights: Reports Hub > FNF > F&F Register Report (View / Export).
+  const { blnLoading: blnRightsLoading, can, canView } = useFNFReportRights("detail");
   const blnCanView = canView();
   const blnCanExport = can("export");
   const [lstEmployees, setLstEmployees] = useState<FNFPayslipEmployeeOption[]>([]);

@@ -12,7 +12,7 @@ import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/component
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
-import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
+import { useFNFReportRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPayslipDocument, FNFPayslipEmployeeOption, FNFPayslipRecord, FNFRegularPayslipRecord } from "@/features/payroll/types";
 import { downloadPayslipHtml, getEmbeddedPayslipPdf } from "@/features/payroll/utils/payslipDocument";
@@ -69,7 +69,8 @@ function statusPill(strStatus: string) {
 }
 
 export default function FNFPayslipsPage() {
-  const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
+  // Own rights: Reports Hub > FNF > F&F Reports (View / Export).
+  const { blnLoading: blnRightsLoading, can, canView } = useFNFReportRights("documents");
   const { chooseFormats, objFormatChooser } = useReportFormatChooser();
   const blnCanView = canView();
   const blnCanExport = can("export");

@@ -12,7 +12,7 @@ import styles from "@/components/master/MasterScreen.module.css";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPaymentAdviceRow, FNFRegisterResponse, FNFRegisterRow } from "@/features/payroll/types";
-import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
+import { useFNFReportRights, useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { buildFNFRegisterColumns, buildFNFRegisterRows, type FNFRegisterGridRow } from "@/features/payroll/utils/fnfRegisterGrid";
 
 const lstStatuses = ["All", "calculated", "under_review", "approved", "locked", "paid", "recovered"];
@@ -53,7 +53,11 @@ function downloadPaymentAdvice(lstRows: FNFPaymentAdviceRow[]) {
 
 export default function FNFRegisterPage() {
   const objRouter = useRouter();
-  const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
+  // Own rights: Reports Hub > FNF > F&F Register (View / Export). Payment Advice holds account numbers,
+  // so it still needs Mark Paid on the Full & Final Settlement menu.
+  const { blnLoading: blnReportRightsLoading, can, canView } = useFNFReportRights("register");
+  const objSettlementRights = useFNFRights();
+  const blnRightsLoading = blnReportRightsLoading || objSettlementRights.blnLoading;
   const [dicDefaultFilters] = useState(() => {
     const { strFrom, strTo } = getMonthBounds();
     return { lwd_from: strFrom, lwd_to: strTo, status: "All" };
@@ -64,7 +68,7 @@ export default function FNFRegisterPage() {
   const [strInfo, setStrInfo] = useState("");
   const [blnLoading, setBlnLoading] = useState(false);
   const blnCanView = canView();
-  const blnCanDownloadAdvice = can("mark_paid");
+  const blnCanDownloadAdvice = objSettlementRights.can("mark_paid");
   const blnCanExport = can("export");
 
   async function loadRegister() {

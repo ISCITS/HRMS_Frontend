@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
-import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { catalog, type Report } from "@/features/reports/reportCatalog";
 import { useEffect, useState } from "react";
 import {
@@ -63,12 +62,8 @@ export default function ReportsPage() {
   const [menuReports, setReports] = useState<Report[]>([]);
   const rights = useActionRights();
   const canViewCtc = !rights.blnLoading && hasCtcAction(rights.objRights, "view");
-  const fnfRights = useFNFRights();
-  // F&F reports have no menu rows of their own: the F&F view right opens them.
-  const fnfReports = !fnfRights.blnLoading && fnfRights.canView()
-    ? catalog.filter((report) => report.category === "FNF" && !menuReports.some((entry) => entry.href === report.href))
-    : [];
-  const reports = [...menuReports, ...fnfReports]
+  // F&F reports are menu rows under Reports Hub (their own View rights), so they come with the menu.
+  const reports = menuReports
     .filter(report => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc)
     .sort((a, b) => catalogOrder(a.href) - catalogOrder(b.href));
   const [loading, setLoading] = useState(true);
