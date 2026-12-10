@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
-import DownloadIcon from "@mui/icons-material/Download";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import {
   Alert,
@@ -69,6 +68,8 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
   const lstErrorRows = useMemo(() => (objPreview ? objPreview.lstRows.filter((objRow) => objRow.lstErrors.length > 0) : []), [objPreview]);
   const intWillAssign = objPreview?.objSummary.intWillAssign ?? 0;
 
+  const intUnknownCodes = objPreview?.lstRows.filter((objRow) => objRow.blnUnknownCode).length ?? 0;
+
   // Re-run the preview whenever the file or the effective date changes (it is read-only).
   useEffect(() => {
     if (!objFile || !strEffectiveFrom) return;
@@ -106,18 +107,6 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
       return;
     }
     onClose();
-  }
-
-  async function handleDownloadTemplate() {
-    setStrError("");
-    try {
-      setBlnBusy(true);
-      await shiftAssignmentImportService.downloadTemplate();
-    } catch (objError) {
-      setStrError(objError instanceof Error ? objError.message : t("shift_import_template_failed", "Failed to download the template."));
-    } finally {
-      setBlnBusy(false);
-    }
   }
 
   function handleFileSelected(objEvent: ChangeEvent<HTMLInputElement>) {
@@ -173,15 +162,17 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
               {objResult.intAssigned} {t("shift_import_assigned", "employee(s) assigned")} · {objResult.intUnchanged}{" "}
               {t("shift_import_left_alone", "already on that shift (left as is)")} · {objResult.intSkippedWithErrors}{" "}
               {t("shift_import_skipped", "skipped because of errors")}
+              {objResult.intUnmatchedRecorded > 0 ? (
+                <Typography sx={{ fontSize: "0.85rem" }}>
+                  {objResult.intUnmatchedRecorded} {t("shift_import_unmatched_saved", "unknown employee code(s) saved on the Attendance Exceptions screen.")}
+                </Typography>
+              ) : null}
             </Alert>
           ) : (
             <>
               <Box sx={{ border: "1px solid #e2e8f0", borderRadius: "10px", bgcolor: "#fff", p: 2, mb: 2 }}>
                 <Typography sx={{ fontWeight: 800, mb: 1.5 }}>1. {t("shift_import_step_file", "Choose the sheet and the effective date")}</Typography>
                 <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" }}>
-                  <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownloadTemplate} data-control-id="attendance.shift-import.template.button">
-                    {t("shift_import_download_template", "Download Template")}
-                  </Button>
                   <TextField
                     data-control-id="attendance.shift-import.effective-from.input"
                     type="date"
@@ -292,27 +283,32 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
             {objResult ? t("close", "Close") : t("cancel", "Cancel")}
           </Button>
           {!objResult ? (
-            <Button variant="contained" onClick={() => setBlnConfirmOpen(true)} disabled={blnBusy || !objPreview || intWillAssign === 0} data-control-id="attendance.shift-import.confirm.button">
-              {t("shift_import_assign", "Assign")} {objPreview ? `(${intWillAssign})` : ""}
+            <Button variant="contained" onClick={() => setBlnConfirmOpen(true)} disabled={blnBusy || !objPreview || (intWillAssign === 0 && intUnknownCodes === 0)} data-control-id="attendance.shift-import.confirm.button">
+              {intWillAssign === 0 && intUnknownCodes > 0
+                ? t("shift_import_save_unmatched", "Save Unknown Codes")
+                : `${t("shift_import_assign", "Assign")} ${objPreview ? `(${intWillAssign})` : ""}`}
             </Button>
           ) : null}
         </DialogActions>
       </Dialog>
 
       <Dialog open={blnConfirmOpen} onClose={() => setBlnConfirmOpen(false)} maxWidth="sm" fullWidth data-control-id="attendance.shift-import.final-confirm.dialog">
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("shift_import_confirm_title", "Assign these shifts?")}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>{intWillAssign === 0 ? t("shift_import_confirm_unmatched_title", "Save unknown employee codes?") : t("shift_import_confirm_title", "Assign these shifts?")}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: "0.9rem" }}>
-            {t(
-              "shift_import_confirm_text",
-              "{{count}} employee(s) will be moved to their shift from {{date}}; each previous shift ends the day before. Rows with errors are skipped. All are saved together; if anything fails, nothing is saved.",
-            ).replace("{{count}}", String(intWillAssign)).replace("{{date}}", strEffectiveFrom)}
+            {intWillAssign > 0
+              ? t(
+                "shift_import_confirm_text",
+                "{{count}} employee(s) will be moved to their shift from {{date}}; each previous shift ends the day before. Rows with errors are skipped. All are saved together; if anything fails, nothing is saved.",
+              ).replace("{{count}}", String(intWillAssign)).replace("{{date}}", strEffectiveFrom)
+              : null}
+            {intUnknownCodes > 0 ? ` ${t("shift_import_confirm_unmatched", "Unknown employee codes are saved on the Attendance Exceptions screen. Import the file again after adding those employees.")}` : null}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setBlnConfirmOpen(false)} data-control-id="attendance.shift-import.final-confirm.cancel.button">{t("cancel", "Cancel")}</Button>
           <Button variant="contained" onClick={() => void handleImport()} data-control-id="attendance.shift-import.final-confirm.ok.button">
-            {t("shift_import_assign", "Assign")} ({intWillAssign})
+            {intWillAssign === 0 ? t("shift_import_save_unmatched", "Save Unknown Codes") : `${t("shift_import_assign", "Assign")} (${intWillAssign})`}
           </Button>
         </DialogActions>
       </Dialog>

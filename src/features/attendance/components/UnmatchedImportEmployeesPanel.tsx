@@ -32,7 +32,7 @@ function formatRange(strFrom: string | null, strTo: string | null) {
   return strFrom === strTo || !strTo ? strFrom : `${strFrom} to ${strTo}`;
 }
 
-/** Employee codes from attendance import files that are not in the HRMS. HR adds the employee
+/** Employee codes from attendance and shift import files that are not in the HRMS. HR adds the employee
  *  and links the code (held rows are then applied), or ignores the code. */
 export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boolean; onChanged?: () => void }) {
   const [strStatus, setStrStatus] = useState("PENDING");
@@ -63,8 +63,10 @@ export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boo
     try {
       const objResult = await attendanceService.linkUnmatchedImportEmployee(objItem.intID);
       setStrInfo(
-        `${objItem.strEmployeeCode}: ${objResult.intRowsApplied} of ${objResult.intRowsFound} held row(s) applied` +
-          (objResult.intRowsNotApplied ? `; ${objResult.intRowsNotApplied} remain as exceptions.` : "."),
+        objResult.intRowsFound === 0
+          ? `${objItem.strEmployeeCode}: linked. No attendance rows were held; for a shift import, import the file again.`
+          : `${objItem.strEmployeeCode}: ${objResult.intRowsApplied} of ${objResult.intRowsFound} held row(s) applied` +
+            (objResult.intRowsNotApplied ? `; ${objResult.intRowsNotApplied} remain as exceptions.` : "."),
       );
       await load();
       props.onChanged?.();

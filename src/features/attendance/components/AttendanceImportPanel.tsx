@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "r
 
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import DownloadIcon from "@mui/icons-material/Download";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import HistoryIcon from "@mui/icons-material/History";
 import {
@@ -61,7 +60,7 @@ type AttendanceImportPanelProps = {
   nodeRowStart?: ReactNode;
   /** Rendered at the end of the action row, after the Import menu (e.g. Generate / Finalize buttons). */
   nodeRowEnd?: ReactNode;
-  /** Reports when an import / template download is running so the screen can show its grid skeleton. */
+  /** Reports when an import is running so the screen can show its grid skeleton. */
   onBusyChange?: (blnBusy: boolean) => void;
 };
 
@@ -87,17 +86,6 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
   const [objScheduledResult, setObjScheduledResult] = useState<ScheduledImportRunResult | null>(null);
   const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
   useEffect(() => { onBusyChange?.(blnBusy); }, [blnBusy, onBusyChange]);
-
-  async function handleDownloadTemplate() {
-    try {
-      setBlnBusy(true);
-      await attendanceService.downloadImportTemplate();
-    } catch (objErr) {
-      setStrError((objErr as Error)?.message || t("import_template_download_failed", "Failed to download the import template."));
-    } finally {
-      setBlnBusy(false);
-    }
-  }
 
   async function handleRunScheduledImport() {
     try {
@@ -257,13 +245,6 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
           onClose={() => setObjImportMenuAnchor(null)}
           MenuListProps={{ "aria-labelledby": "attendance-daily-import-menu-button" }}
         >
-          <MenuItem
-            data-control-id="attendance.daily.import.download-template.button"
-            onClick={() => { setObjImportMenuAnchor(null); void handleDownloadTemplate(); }}
-          >
-            <ListItemIcon><DownloadIcon fontSize="small" /></ListItemIcon>
-            {t("download_template", "Download Template")}
-          </MenuItem>
           {blnCanManage ? (
             <MenuItem
               data-control-id="attendance.daily.import.import-data.button"
@@ -345,10 +326,12 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
             <Button
               data-control-id="attendance.daily.import.import-valid.button"
               className={styles.primaryButton}
-              disabled={objReview.objPreview.intValid === 0}
+              disabled={objReview.objPreview.intValid === 0 && objReview.objPreview.intErrors === 0}
               onClick={handleImportValidRows}
             >
-              {t("import_valid_rows", "Import Valid Rows")}
+              {objReview.objPreview.intValid === 0 && objReview.objPreview.intErrors > 0
+                ? t("send_to_exceptions", "Send to Exceptions")
+                : t("import_valid_rows", "Import Valid Rows")}
             </Button>
             <Button className={styles.secondaryButton} onClick={handleCancelReview} data-control-id="attendance.daily.import.cancel-review.button">
               {t("cancel", "Cancel")}

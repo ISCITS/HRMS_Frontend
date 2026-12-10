@@ -16,6 +16,7 @@ export type ShiftImportRow = {
   strOutcome: ShiftImportOutcome;
   lstErrors: string[];
   lstWarnings: string[];
+  blnUnknownCode: boolean;
 };
 
 export type ShiftImportPreview = {
@@ -28,6 +29,7 @@ export type ShiftImportPreview = {
 
 export type ShiftImportResult = {
   intAssigned: number;
+  intUnmatchedRecorded: number;
   intPreviousClosed: number;
   intUnchanged: number;
   intSkippedWithErrors: number;
@@ -52,20 +54,6 @@ function saveBlob(objBlob: Blob, strFileName: string) {
 // FormData bodies skip JSON payload-encryption (see axiosInstance.ts), so these call axiosInstance
 // directly, the same as attendanceService.previewImport.
 export const shiftAssignmentImportService = {
-  async downloadTemplate(): Promise<void> {
-    try {
-      const objResponse = await axiosInstance.request<Blob>({
-        method: ApiRequestMethod.Get,
-        url: `${strBasePath}/template`,
-        responseType: "blob",
-        csrfMenuAction: ATTENDANCE_MANAGE,
-      } as ApiRequestConfig);
-      saveBlob(objResponse.data, "shift_assignment_import.xlsx");
-    } catch (objError) {
-      throw await createApiRequestError<void>(objError);
-    }
-  },
-
   async preview(objFile: File, strEffectiveFrom: string): Promise<ShiftImportPreview> {
     const objFormData = new FormData();
     objFormData.append("objFile", objFile);

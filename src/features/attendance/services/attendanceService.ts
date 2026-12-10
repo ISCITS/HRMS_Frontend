@@ -472,27 +472,6 @@ export const attendanceService = {
   },
 
   // ---- Import (bulk Excel upload for employees who don't punch through the app) ----
-  async downloadImportTemplate(): Promise<void> {
-    try {
-      const objResponse = await axiosInstance.request<Blob>({
-        method: ApiRequestMethod.Get,
-        url: `${ApiRoutePrefix.ApiV1}/attendance/import/template`,
-        responseType: "blob",
-        csrfMenuAction: ATTENDANCE_VIEW,
-      } as ApiRequestConfig);
-      const strObjectUrl = URL.createObjectURL(objResponse.data);
-      const objAnchor = document.createElement("a");
-      objAnchor.href = strObjectUrl;
-      objAnchor.download = "attendance_import_template.xlsx";
-      document.body.appendChild(objAnchor);
-      objAnchor.click();
-      document.body.removeChild(objAnchor);
-      URL.revokeObjectURL(strObjectUrl);
-    } catch (objError) {
-      throw await createApiRequestError<void>(objError);
-    }
-  },
-
   // FormData bodies skip JSON payload-encryption automatically (see axiosInstance.ts),
   // so this bypasses requestEncryptedApi and calls axiosInstance directly - same pattern
   // as fileUploadService.uploadFile/reimbursementService.
