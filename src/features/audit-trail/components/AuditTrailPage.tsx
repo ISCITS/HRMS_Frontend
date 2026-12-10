@@ -30,7 +30,6 @@ import {
   OutcomeChip,
   formatAuditDateTime,
   humanizeField,
-  strBrowserTimeZone,
   type AuditTranslate
 } from "@/features/audit-trail/components/AuditShared";
 import { useAuditTrailLabels } from "@/features/audit-trail/hooks/useAuditTrailLabels";
@@ -541,9 +540,6 @@ export default function AuditTrailPage() {
                 </Button>
               </Box>
             </Box>
-            <Typography sx={{ fontSize: 12, color: "#64748b", mt: 1 }}>
-              {t("times_shown_in", "Times shown in")} {strBrowserTimeZone} · {t("range_limit", "Maximum range")} {dicOptions?.intMaxRangeDays ?? 92} {t("days", "days")}
-            </Typography>
           </Box>
 
           {(objTimeline?.lstCoverageNotes ?? []).map((strNote) => <Alert key={strNote} severity="info" sx={{ my: 1 }}>{strNote}</Alert>)}

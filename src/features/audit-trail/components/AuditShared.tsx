@@ -25,9 +25,6 @@ import type { AuditFieldChange, AuditHistoryRecord, AuditOutcome } from "@/featu
 
 export type AuditTranslate = (strKey: string, strFallback?: string) => string;
 
-export const strBrowserTimeZone =
-  typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
-
 export function formatAuditDateTime(strValue: string | null | undefined): string {
   if (!strValue) {
     return "-";

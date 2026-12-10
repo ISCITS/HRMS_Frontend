@@ -4,7 +4,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { Alert, Box, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 
-import { AuditHistoryList, AuditPager, strBrowserTimeZone } from "@/features/audit-trail/components/AuditShared";
+import { AuditHistoryList, AuditPager } from "@/features/audit-trail/components/AuditShared";
 import { useAuditTrailLabels } from "@/features/audit-trail/hooks/useAuditTrailLabels";
 import { auditTrailService } from "@/features/audit-trail/services/auditTrailService";
 import type { AuditEmployeeHistoryPage } from "@/features/audit-trail/types";
@@ -59,9 +59,6 @@ export default function EmployeeHistoryDialog({ blnOpen, strEmployeeID, onClose 
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        <Typography sx={{ fontSize: 12, color: "#64748b", mb: 1 }}>
-          {t("times_shown_in", "Times shown in")} {strBrowserTimeZone}
-        </Typography>
         {strError ? <Alert severity="error">{strError}</Alert> : null}
         {blnLoading ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}><CircularProgress size={28} /></Box>
