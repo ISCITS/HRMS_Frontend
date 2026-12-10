@@ -112,14 +112,60 @@ function isQuietView(objEvent: AuditTimelineEvent): boolean {
   return strAction === "VIEW" || (!strAction && (objEvent.strMethod ?? "").toUpperCase() === "GET");
 }
 
-/** "Employees - Saved" style title of one timeline event. */
-function activityTitle(objEvent: AuditTimelineEvent, t: AuditTranslate): string {
-  const strMenu = objEvent.strMenuName ?? (objEvent.strSource === "CRITICAL" ? objEvent.strEntityName : null);
-  const strAction = actionLabel(objEvent.strActionCode, t);
-  if (strMenu && strAction) {
-    return `${strMenu} - ${strAction}`;
+/** "Payroll Run" from tblpayroll_run; "File Name" from strFileName; "Document Format" from document-format. */
+function readableName(strRaw: string): string {
+  return strRaw
+    .replace(/^tbl/i, "")
+    .replace(/^(int|str|bln|dec|dt|lst|dic|obj)(?=[A-Z])/, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[_\-\s]+/)
+    .filter(Boolean)
+    .map((strPart) => strPart.charAt(0).toUpperCase() + strPart.slice(1))
+    .join(" ");
+}
+
+/** Readable name of a request path without method, version, ids or placeholders. */
+function pathName(strEndpoint: string | null | undefined): string {
+  return (strEndpoint ?? "")
+    .split("?")[0]
+    .split("/")
+    .filter((strPart) => strPart && !/^(api|v\d+)$/i.test(strPart) && !/[{}]/.test(strPart) && !/^[0-9a-f-]{6,}$/i.test(strPart))
+    .map(readableName)
+    .join(" ");
+}
+
+/** Server message as a title: "Payroll document formats saved successfully." -> "Payroll document formats saved". */
+function messageTitle(strMessage: string | null | undefined): string {
+  return (strMessage ?? "").trim().replace(/\s+successfully\.?$/i, "").replace(/\.$/, "");
+}
+
+/**
+ * Row title and description in user terms only (never HTTP methods or URLs):
+ * menu + action when the request has a menu, else the server's own message, else a readable path name.
+ */
+function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTitle: string; strDescription: string } {
+  // A derived (method-based) Added/Saved/Deleted is shown only when data really changed; a POST that only
+  // reads data must not look like an add.
+  const strDerived = effectiveAction(objEvent);
+  const blnTrustDerived = Boolean(objEvent.strActionCode) || strDerived === "VIEW" || Boolean(objEvent.intDataChangeCount);
+  const strAction = actionLabel(objEvent.strActionCode || (blnTrustDerived ? strDerived : ""), t);
+  if (objEvent.strSource === "CRITICAL") {
+    const strEntity = objEvent.strEntityName ? readableName(objEvent.strEntityName) : "";
+    const strFields = (objEvent.strDescription ?? "").split(",").map((strKey) => readableName(strKey.trim())).filter(Boolean).join(", ");
+    return { strTitle: [strEntity, strAction].filter(Boolean).join(" - ") || "-", strDescription: strFields };
   }
-  return strMenu || strAction || (objEvent.strEndpoint ? `${objEvent.strMethod ?? ""} ${objEvent.strEndpoint}`.trim() : "-");
+  if (objEvent.strMenuName) {
+    return { strTitle: strAction ? `${objEvent.strMenuName} - ${strAction}` : objEvent.strMenuName, strDescription: objEvent.strDescription ?? "" };
+  }
+  if (objEvent.strSource === "API" || objEvent.strSource === "API_LEGACY") {
+    const strFromMessage = messageTitle(objEvent.strDescription);
+    if (strFromMessage) {
+      return { strTitle: strFromMessage, strDescription: "" };
+    }
+    const strPath = pathName(objEvent.strEndpoint);
+    return { strTitle: [strPath, strAction].filter(Boolean).join(" - ") || "-", strDescription: "" };
+  }
+  return { strTitle: strAction || "-", strDescription: objEvent.strDescription ?? "" };
 }
 
 export default function AuditTrailPage() {
@@ -260,11 +306,11 @@ export default function AuditTrailPage() {
       });
     return lstGroups
       .map(({ objEvent, intGroupSize }) => {
-        const strTitle = activityTitle(objEvent, t);
+        const { strTitle, strDescription: strEventText } = activityText(objEvent, t);
         const strUser = objEvent.strUser ?? (objEvent.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
         const strUpdatedOn = formatAuditDateTime(objEvent.dtEventOn);
         const strEmployee = [objEvent.strEmployeeCode, objEvent.strEmployeeName].filter(Boolean).join(" - ");
-        const strDescription = [strEmployee, objEvent.strDescription].filter(Boolean).join(" · ");
+        const strDescription = [strEmployee, strEventText].filter(Boolean).join(" · ");
         const blnHasChanges = Boolean(objEvent.strApiUUID && objEvent.intDataChangeCount);
         return {
           strKey: objEvent.strEventKey,
