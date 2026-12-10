@@ -19,6 +19,8 @@ import type {
   AttendanceImportMapping,
   AttendanceImportPreviewResult,
   ScheduledImportRunResult,
+  UnmatchedImportEmployeeList,
+  UnmatchedImportLinkResult,
   AttendancePolicy,
   AttendancePolicyAssignmentEmployee,
   AttendancePolicyAssignmentHistory,
@@ -514,6 +516,44 @@ export const attendanceService = {
       strMenuAction: ATTENDANCE_MANAGE,
     });
     return objResult.Data;
+  },
+
+  // Employee codes found in import files that are not in the HRMS yet.
+  async listUnmatchedImportEmployees(
+    strStatus: string | undefined,
+    strSearch: string | undefined,
+    intPage: number,
+    intPageSize: number,
+  ): Promise<UnmatchedImportEmployeeList> {
+    const objQuery = new URLSearchParams({ page: String(intPage), page_size: String(intPageSize) });
+    if (strStatus) objQuery.set("status", strStatus);
+    if (strSearch) objQuery.set("search", strSearch);
+    const objResult = await requestApi<UnmatchedImportEmployeeList>({
+      strPath: `/attendance/import/unmatched-employees?${objQuery}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  // Re-checks the HRMS for this code (or links the given employee) and applies the held rows.
+  async linkUnmatchedImportEmployee(intID: number, intEmployeeID?: number, strRemarks?: string): Promise<UnmatchedImportLinkResult> {
+    const objResult = await requestApi<UnmatchedImportLinkResult>({
+      strPath: `/attendance/import/unmatched-employees/${intID}/link`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { intEmployeeID: intEmployeeID ?? null, strRemarks: strRemarks ?? null },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async ignoreUnmatchedImportEmployee(intID: number, strReason: string): Promise<void> {
+    await requestApi<unknown>({
+      strPath: `/attendance/import/unmatched-employees/${intID}/ignore`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { strReason },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
   },
 
   // Files uploaded to any bulk-import screen, newest first.

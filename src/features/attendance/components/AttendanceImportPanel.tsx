@@ -187,6 +187,9 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
           intEmployeeID: objRow.intEmployeeID,
           strStatus: objRow.strStatus || null,
           strMessage: objRow.strErrorMessage ?? "Row is invalid.",
+          strFirstIn: objRow.strFirstIn || null,
+          strLastOut: objRow.strLastOut || null,
+          intShiftID: objRow.intShiftID || null,
         }));
 
       let intCreated = 0;
