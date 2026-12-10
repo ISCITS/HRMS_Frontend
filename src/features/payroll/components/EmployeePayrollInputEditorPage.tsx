@@ -46,8 +46,11 @@ import {
   createEmptyEmployeePayrollInputLine,
   createInitialEmployeePayrollInputForm,
   employeePayrollInputService,
+  getFilledEmployeePayrollInputLines,
   toEmployeePayrollInputFormValues,
 } from "@/features/payroll/services/employeePayrollInputService";
+import { rememberPayrollInputListSearch } from "@/features/payroll/utils/payrollInputListSearch";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import type {
   EmployeePayrollInputFormLine,
   EmployeePayrollInputFormOptions,
@@ -283,10 +286,12 @@ export default function EmployeePayrollInputEditorPage({
     [dicForm.lstLines]
   );
 
-  const strSelectedRunStatus = (dicSelectedRun?.strStatus ?? "").trim().toLowerCase();
-  const blnSelectedRunProcessed = strSelectedRunStatus === "processed";
-  const blnSelectedRunBlocksInputChanges =
-    Boolean(dicSelectedRun?.blnIsLocked) && !blnSelectedRunProcessed;
+  // A locked payroll run takes no payroll input until it is unlocked on the payroll run screen.
+  const blnSelectedRunBlocksInputChanges = Boolean(dicSelectedRun?.blnIsLocked);
+  const strRunLockedWarning = t(
+    "payroll_run_locked_warning",
+    "This payroll run is locked. Payroll input is allowed only after the payroll run is unlocked.",
+  );
   const blnRecordLocked = dicForm.blnIsLocked || dicForm.strStatus === "Locked";
   const blnFormLocked =
     blnSaving || blnRightsLoading || !blnCanSave || blnReadOnly || blnRecordLocked || blnSelectedRunBlocksInputChanges;
@@ -296,7 +301,7 @@ export default function EmployeePayrollInputEditorPage({
     blnSaving ||
     !blnCanSave ||
     blnReadOnly ||
-    blnSelectedRunBlocksInputChanges ||
+    // A locked run leaves Save clickable on purpose: clicking it shows the "unlock first" warning.
     (strMode === "edit" && blnRecordLocked);
   const blnAttendanceSystemSourced = dicForm.strManualLwpSource === "SYSTEM_ATTENDANCE";
   const blnAttendanceFieldsLocked =
@@ -438,7 +443,24 @@ export default function EmployeePayrollInputEditorPage({
       return "";
     }
     if (blnSelectedRunBlocksInputChanges) {
-      return t("payroll_run_locked_error", "Locked payroll runs cannot accept payroll input changes.");
+      return strRunLockedWarning;
+    }
+    // Untouched adjustment rows are not inputs: payable days alone can be saved, without any
+    // salary component. At least one input (a day value or a component line) is still needed.
+    const lstFilledLines = getFilledEmployeePayrollInputLines(dicForm.lstLines);
+    const blnHasDayInput = [
+      dicForm.strCalendarDays,
+      dicForm.strWorkingDays,
+      dicForm.strPaidDays,
+      dicForm.strPayableDays,
+      dicForm.strLwpDays,
+      dicForm.strLopDays,
+    ].some((strValue) => strValue.trim() !== "");
+    if (!blnHasDayInput && lstFilledLines.length === 0) {
+      return t(
+        "input_required",
+        "Enter at least one input: payable days (or other days) or a payroll adjustment component.",
+      );
     }
     const lstDayFields = [
       { strValue: dicForm.strCalendarDays, strLabel: t("calendar_days", "Calendar Days") },
@@ -486,7 +508,7 @@ export default function EmployeePayrollInputEditorPage({
       return "";
     }
     if (
-      dicForm.lstLines.some(
+      lstFilledLines.some(
         (dicLine) => !dicLine.intSalaryComponentID || !dicLine.strAmount.trim()
       )
     ) {
@@ -496,11 +518,11 @@ export default function EmployeePayrollInputEditorPage({
       );
     }
     if (
-      dicForm.lstLines.some((dicLine) => Number.isNaN(Number(dicLine.strAmount)))
+      lstFilledLines.some((dicLine) => Number.isNaN(Number(dicLine.strAmount)))
     ) {
       return t("amount_invalid", "Each input line amount must be a valid number.");
     }
-    const lstComponentIDs = dicForm.lstLines.map((dicLine) =>
+    const lstComponentIDs = lstFilledLines.map((dicLine) =>
       Number(dicLine.intSalaryComponentID)
     );
     if (new Set(lstComponentIDs).size !== lstComponentIDs.length) {
@@ -544,6 +566,9 @@ export default function EmployeePayrollInputEditorPage({
         );
         setDicForm(createInitialEmployeePayrollInputForm());
       }
+      // Back on the list, the grid reopens on this payroll run (keeping any earlier filters)
+      // so the saved input is visible straight away.
+      rememberPayrollInputListSearch({ intPayrollRunID: Number(dicForm.intPayrollRunID) || null });
       window.setTimeout(() => {
         objRouter.push(strBackRoute || "/payroll/employee-payroll-inputs");
       }, 600);
@@ -731,7 +756,7 @@ export default function EmployeePayrollInputEditorPage({
           !blnCanView && !blnCanSave ? { strKey: "access-denied", strSeverity: "warning", objMessage: t("access_denied", "Payroll input access is not available for your user group.") } : null,
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
-          blnSelectedRunBlocksInputChanges && !objDismissedNotices.has("runBlocks") ? { strKey: "run-locked", strSeverity: "warning", objMessage: t("run_locked_input_warning", "Selected payroll run is locked, so payroll input cannot be edited."), fnDismiss: () => dismissNotice("runBlocks") } : null,
+          blnSelectedRunBlocksInputChanges && !objDismissedNotices.has("runBlocks") ? { strKey: "run-locked", strSeverity: "warning", objMessage: strRunLockedWarning, fnDismiss: () => dismissNotice("runBlocks") } : null,
         ]}
       >
             <Button
@@ -830,7 +855,8 @@ export default function EmployeePayrollInputEditorPage({
             getOptionLabel={(dicRun) => `${dicRun.strCode} - ${dicRun.strLabel}`}
             isOptionEqualToValue={(dicA, dicB) => dicA.intID === dicB.intID}
             onChange={(_objEvent, dicRun) => updateField("intPayrollRunID", dicRun ? dicRun.intID : "")}
-            disabled={blnFormLocked || strMode !== "add"}
+            // Picking a locked run must not trap the user: the run stays changeable in Add mode.
+            disabled={strMode !== "add" || blnSaving || blnRightsLoading || !blnCanSave || blnReadOnly || blnRecordLocked}
             fullWidth
             sx={objFieldSx}
             renderInput={(objParams) => (
@@ -853,7 +879,7 @@ export default function EmployeePayrollInputEditorPage({
             )}
           />
           <TextField label={t("employee_code", "Employee Code")} value={dicSelectedEmployee?.strCode ?? ""} InputProps={{ readOnly: true }} placeholder="Enter Employee Code" fullWidth sx={objReadOnlyFieldSx} />
-          <TextField label={`${t("payroll_month", "Payroll Month")} *`} value={dicSelectedRun?.dtPayrollMonth ?? ""} InputProps={{ readOnly: true, endAdornment: <InputAdornment position="end"><CalendarMonthOutlinedIcon sx={{ color: "#405789" }} /></InputAdornment> }} placeholder="Select Month" fullWidth sx={objReadOnlyFieldSx} />
+          <TextField label={`${t("payroll_month", "Payroll Month")} *`} value={formatPayrollMonth(dicSelectedRun?.dtPayrollMonth, "")} InputProps={{ readOnly: true, endAdornment: <InputAdornment position="end"><CalendarMonthOutlinedIcon sx={{ color: "#405789" }} /></InputAdornment> }} placeholder="Select Month" fullWidth sx={objReadOnlyFieldSx} />
         </Box>
       </Box>
 

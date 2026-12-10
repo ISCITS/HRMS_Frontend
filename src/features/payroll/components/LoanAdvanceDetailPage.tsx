@@ -30,6 +30,7 @@ import { createInitialLoanAdvanceForm, loanAdvanceService, toLoanAdvanceForm } f
 import type { LoanAdvanceCategoryRecord, LoanAdvanceFormValues, LoanAdvanceRecord, LoanAdvanceScheduleRecord } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authApiService } from "@/services/auth/AuthApiService";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const lstModuleCodes = ["PAYROLL_LOANS_ADVANCES", "LOANS_ADVANCES", "LOANS_AND_ADVANCES"];
 const lstEssModuleCodes = ["ESS_LOANS_ADVANCES", "ESS_LOANS_AND_ADVANCES", "LOANS_ADVANCES", "LOANS_AND_ADVANCES"];
@@ -624,7 +625,7 @@ export default function LoanAdvanceDetailPage({ strLoanAdvanceID, strMode = "pay
               return (
                 <tr key={`${objRow.intID}-${objRow.intInstallmentNo}`}>
                   <td>{objRow.intInstallmentNo}</td>
-                  <td>{formatDate(objRow.dtPayrollMonth).slice(0, 7)}</td>
+                  <td>{formatPayrollMonth(objRow.dtPayrollMonth)}</td>
                   <td>{formatCurrency(objRow.decOpeningPrincipalBalance)}</td>
                   <td>{formatCurrency(objRow.decPrincipalDueAmount)}</td>
                   <td>{formatCurrency(objRow.decActualInterestAmount)}</td>
@@ -816,7 +817,7 @@ export default function LoanAdvanceDetailPage({ strLoanAdvanceID, strMode = "pay
               value={dicActionValues.intScheduleID}
               options={lstDirectActionSchedules.map((objSchedule) => ({
                 intID: String(objSchedule.intID),
-                strLabel: `${t("schedule_no", "No.")} ${objSchedule.intInstallmentNo} - ${formatDate(objSchedule.dtPayrollMonth).slice(0, 7)} - ${formatCurrency(objSchedule.decTotalDueAmount)}`,
+                strLabel: `${t("schedule_no", "No.")} ${objSchedule.intInstallmentNo} - ${formatPayrollMonth(objSchedule.dtPayrollMonth)} -${formatCurrency(objSchedule.decTotalDueAmount)}`,
               }))}
               onChange={(strValue) => updateActionSchedule(String(strValue))}
             />

@@ -38,6 +38,7 @@ import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { loanAdvanceService } from "@/features/payroll/services/loanAdvanceService";
 import { loanRecoveryService } from "@/features/payroll/services/loanRecoveryService";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import { dicLoanRecoveryPostingStatus, type LoanAdvanceRecord, type LoanRecoveryRow, type LoanRecoveryRunOption } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
@@ -378,7 +379,7 @@ export default function LoanFinalizationPage() {
             fullWidth
             options={lstPayrollRuns}
             value={lstPayrollRuns.find((objOption) => objOption.strRecordUUID === strSelectedRunUUID) ?? null}
-            getOptionLabel={(objOption) => `${objOption.strRunName} (${objOption.dtPayrollMonth.slice(0, 7)})`}
+            getOptionLabel={(objOption) => `${objOption.strRunName} (${formatPayrollMonth(objOption.dtPayrollMonth)})`}
             isOptionEqualToValue={(objA, objB) => objA.strRecordUUID === objB.strRecordUUID}
             onChange={(_e, objOption) => selectRun(objOption ? objOption.strRecordUUID : "")}
             sx={{ minWidth: 0 }}
@@ -590,7 +591,7 @@ export default function LoanFinalizationPage() {
                     {(objHistoryLoan.lstSchedule || []).map((objInstallment) => (
                       <TableRow key={objInstallment.intID}>
                         <TableCell>{objInstallment.intInstallmentNo}</TableCell>
-                        <TableCell>{(objInstallment.dtPayrollMonth || "").slice(0, 7)}</TableCell>
+                        <TableCell>{formatPayrollMonth(objInstallment.dtPayrollMonth)}</TableCell>
                         <TableCell align="right">{formatCurrency(objInstallment.decTotalDueAmount)}</TableCell>
                         <TableCell align="right">{formatCurrency(objInstallment.decRecoveredTotalAmount)}</TableCell>
                         <TableCell>{t(`schedule_status_${objInstallment.strScheduleStatus}`, dicScheduleStatusFallbackLabels[objInstallment.strScheduleStatus] || objInstallment.strScheduleStatus.replaceAll("_", " "))}</TableCell>

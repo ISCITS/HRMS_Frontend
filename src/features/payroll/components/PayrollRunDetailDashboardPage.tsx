@@ -58,6 +58,13 @@ import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonT
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobProgressDialog";
+import PayrollJobResultDialog from "@/features/payroll/components/PayrollJobResultDialog";
+import {
+  buildPayrollJobError,
+  buildPayrollJobResult,
+  type PayrollJobResult,
+} from "@/features/payroll/utils/payrollJobResult";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import PayrollRunArrearsPanel from "@/features/payroll/components/PayrollRunArrearsPanel";
 import PayslipHtmlPreview from "@/features/payroll/components/PayslipHtmlPreview";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
@@ -129,10 +136,7 @@ function formatDateTime(strDate: string | null) {
 }
 
 function formatMonth(strDate: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {
@@ -453,6 +457,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnPayslipLoading, setBlnPayslipLoading] = useState(false);
   const [strActionLoaderLabel, setStrActionLoaderLabel] = useState("");
   const [objJobProgress, setObjJobProgress] = useState<PayrollJobStatus | null>(null);
+  // Process/Reprocess outcome (success + next step, or the errors) and lock warnings, in a dialog.
+  const [objJobResult, setObjJobResult] = useState<PayrollJobResult | null>(null);
   const refResumedJobRunID = useRef<string | null>(null);
   const [blnPayslipDialogOpen, setBlnPayslipDialogOpen] = useState(false);
   const [blnFinalizeDialogOpen, setBlnFinalizeDialogOpen] = useState(false);
@@ -590,7 +596,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       );
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
-      setStrSuccess(t("status_update_success", "Payroll run updated successfully."));
+      setStrSuccess(
+        dicRun.blnIsLocked
+          ? t("run_locked_success", "Payroll run locked. Payroll input and reprocess are blocked; the next step is Finalize.")
+          : t("run_unlocked_success", "Payroll run unlocked. Payroll input and reprocess are allowed again."),
+      );
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to update payroll run status.");
     } finally {
@@ -772,6 +782,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       await waitMilliseconds(1600);
     }
     setObjJobProgress(null);
+    if (strKind === "process" || strKind === "reprocess") {
+      setObjJobResult(buildPayrollJobResult(strKind, dicFinal));
+    }
     if (dicFinal.strStatus === "failed") {
       setStrError(
         dicFinal.strError ||
@@ -830,6 +843,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       await finishRunJob(await followRunJob(), strKind);
     } catch (objError) {
       setObjJobProgress(null);
+      if (strKind === "process" || strKind === "reprocess") {
+        setObjJobResult(buildPayrollJobError(strKind, objError instanceof Error ? objError.message : null));
+      }
       setStrError(
         objError instanceof Error
           ? objError.message
@@ -879,8 +895,19 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     await runPayrollJob("process", () => payrollRunService.startProcessPayrollRun(strRunID));
   }
 
+  function showRunLockedWarning(strTitle: string, strMessage: string) {
+    setObjJobResult({ strSeverity: "warning", strTitle, strMessage, lstDetails: [], intMoreCount: 0 });
+  }
+
   function openReprocessDialog() {
     if (!blnCanReprocess) {
+      return;
+    }
+    if (blnIsLocked) {
+      showRunLockedWarning(
+        t("reprocess_locked_title", "Payroll run is locked"),
+        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first."),
+      );
       return;
     }
     setStrReprocessReason("");
@@ -907,6 +934,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
   function openFinalizeDialog() {
     if (!blnCanFinalize) {
+      return;
+    }
+    if (!blnIsLocked) {
+      showRunLockedWarning(
+        t("finalize_lock_required_title", "Lock the payroll run first"),
+        t("finalize_lock_required_message", "A payroll run must be locked before it can be finalized. Check the results, click Lock, then Finalize."),
+      );
       return;
     }
     setStrError("");
@@ -1147,7 +1181,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const intHiddenValidationCount = lstScopedValidationRows.length - lstScopedValidationRows.filter(fnIsKeyIssue).length;
   const intBlockingCount = lstValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking).length;
   const intWarningCount = lstValidationRows.filter((dicIssue) => !dicIssue.blnIsBlocking).length;
-  const blnShowPayrollControls = ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus);
   const strScopeLabel = objRun.strScopeType === "SelectedEmployee"
     ? (objRun.strScopedEmployeeName
         ? `${objRun.strScopedEmployeeName}${objRun.strScopedEmployeeCode ? ` (${objRun.strScopedEmployeeCode})` : ""}`
@@ -1566,7 +1599,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Box>
 
           <Box sx={{ alignItems: "center", display: "flex", flex: "0 0 auto", gap: 0.75 }}>
-            {blnShowPayrollControls && blnCanEdit ? (
+            {/* Lock is the step between Process and Finalize: a Finalized run stays locked (Reopen unlocks it). */}
+            {objRun.strRunStatus === "PROCESSED" && blnCanEdit ? (
               <Button
                 className={styles.secondaryButton}
                 startIcon={blnIsLocked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}
@@ -2529,6 +2563,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
+      <PayrollJobResultDialog objResult={objJobResult} onClose={() => setObjJobResult(null)} />
       <PayrollJobProgressDialog
         objJob={objJobProgress}
         strTitle={

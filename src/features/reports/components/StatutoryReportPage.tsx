@@ -24,6 +24,7 @@ import {
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 type SearchForm = {
   strSearchEmployee: string;
@@ -56,10 +57,7 @@ const lstReportTypes: Array<{ strCode: StatutoryReportCode; strLabel: string; st
 ];
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {

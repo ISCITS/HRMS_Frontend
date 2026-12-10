@@ -17,6 +17,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import type { FNFPayslipDocument, FNFPayslipEmployeeOption, FNFPayslipRecord, FNFRegularPayslipRecord } from "@/features/payroll/types";
 import { downloadPayslipHtml, getEmbeddedPayslipPdf } from "@/features/payroll/utils/payslipDocument";
 import ReportHtmlPage from "@/features/reports/components/ReportHtmlPage";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 import { useReportFormatChooser, type FNFDocumentFormats } from "@/features/payroll/components/ReportFormatChooser";
 
@@ -51,9 +52,7 @@ function formatDate(strValue?: string | null) {
 }
 
 function formatMonth(strValue?: string | null) {
-  if (!strValue) return "-";
-  const objDate = new Date(`${strValue.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(objDate.getTime()) ? strValue : objDate.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  return formatPayrollMonth(strValue);
 }
 
 /** "YYYY-MM" of the month nBack months before the month of strDate. */

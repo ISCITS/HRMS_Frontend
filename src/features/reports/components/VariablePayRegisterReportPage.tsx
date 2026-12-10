@@ -21,6 +21,7 @@ import {
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import type { VariablePayRegisterRow } from "@/features/payroll/types";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const strVariablePayCriteriaMessage = "Select an employee, payroll month, run or variable pay type, then search.";
 
@@ -91,10 +92,7 @@ function buildVariablePayRegisterLabels(t: LabelFn): VariablePayRegisterLabels {
 }
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {

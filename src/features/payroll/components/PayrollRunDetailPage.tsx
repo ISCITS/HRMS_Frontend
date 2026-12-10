@@ -24,6 +24,7 @@ import { type InputHTMLAttributes, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import PageNotices from "@/Common/components/PageNotices";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -67,10 +68,7 @@ function formatDateTime(strDate: string | null) {
 }
 
 function formatMonth(strDate: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {

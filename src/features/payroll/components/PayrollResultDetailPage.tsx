@@ -32,6 +32,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { usePathname, useRouter } from "next/navigation";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import { DetailPageHeader } from "@/components/master/MasterListUi";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -101,13 +102,7 @@ type SummaryDisplayItem = {
 };
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {

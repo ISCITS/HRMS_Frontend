@@ -32,6 +32,7 @@ import { payrollRunService } from "@/features/payroll/services/payrollRunService
 import type { AttendanceIntegrationStatusRecord, PayrollRunListRecord, PayrollRunDetailRecord } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import masterStyles from "@/components/master/MasterScreen.module.css";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const lstAttendanceLeaveInputModuleCodes = [
   "PAYROLL_ATTENDANCE_INTEGRATION",
@@ -45,10 +46,7 @@ const lstAttendanceLeaveInputModuleCodes = [
 ];
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function getReviewStatusTone(strStatus: AttendanceLeaveInputRow["strReviewStatus"]) {

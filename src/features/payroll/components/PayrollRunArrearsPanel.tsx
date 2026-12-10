@@ -31,6 +31,7 @@ import { payrollRunService } from "@/features/payroll/services/payrollRunService
 import type { ArrearLineRecord, RunArrearEmployeeRecord, RunArrearsRecord } from "@/features/payroll/types";
 import { getArrearTabSummary, getArrearTotals, isArrearPreview, isRunFinalizedForArrears } from "@/features/payroll/utils/runArrearsTab";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const ARREAR_HOLD_RIGHT = "payroll_arrear_hold";
 const ARREAR_IMPORT_RIGHT = "payroll_arrear_import";
@@ -52,8 +53,7 @@ function money(decValue: number | null | undefined): string {
 }
 
 function monthLabel(strIsoDate: string): string {
-  const dtValue = new Date(`${strIsoDate}T00:00:00`);
-  return dtValue.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  return formatPayrollMonth(strIsoDate);
 }
 
 /**

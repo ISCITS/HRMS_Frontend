@@ -32,6 +32,7 @@ import type { FNFCalculationValidation, FNFLineFormValues, FNFSettlementFormValu
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { printPayslipHtml } from "@/features/payroll/utils/payslipDocument";
 import { useReportFormatChooser } from "@/features/payroll/components/ReportFormatChooser";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 function formatDate(strValue?: string | null) {
   if (!strValue) return "-";
@@ -40,8 +41,7 @@ function formatDate(strValue?: string | null) {
 }
 
 function formatMonth(strValue: string) {
-  const objDate = new Date(`${strValue.slice(0, 7)}-01T00:00:00`);
-  return Number.isNaN(objDate.getTime()) ? strValue : objDate.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  return formatPayrollMonth(strValue);
 }
 
 function formatLabel(strValue?: string | null) {

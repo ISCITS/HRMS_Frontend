@@ -20,6 +20,7 @@ import { usePayrollReportFilterOptions } from "@/features/reports/hooks/usePayro
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import type { PayrollResultListRecord } from "@/features/payroll/types";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 // Bank File filters: Payroll Month (mandatory, opens on the latest payroll month), Employee (one
 // entry per employee, pick one or many) and, under More filters, Department / Location /
@@ -45,10 +46,7 @@ const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "
 const strMonthRequiredMessage = "Select a payroll month, then search.";
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {

@@ -23,6 +23,7 @@ import { payrollReportService } from "@/features/reports/services/payrollReportS
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView } from "./RegisterViewer";
 import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
@@ -50,10 +51,7 @@ type MoreFiltersForm = Pick<SearchForm, "strDepartment" | "strLocation" | "strAl
 const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "", strAllocationEntity: "" };
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {
@@ -233,7 +231,7 @@ export default function TdsReportPage() {
   const lstTableColumns = [
     column("Employee Information", "strEmployeeName", "Employee Name", 220),
     column("Employee Information", "strEmployeeCode", "Employee Code", 140),
-    column("Payroll Details", "strPayrollPeriod", "Payroll Period", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Payroll Details", "strPayrollPeriod", "Payroll Month", 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
     column("Payroll Details", "strFinancialYearCode", "Financial Year", 130),
     column("Income Tax", "strRegimeUsed", "Regime", 110),
     column("Income Tax", "decNetTaxableIncome", "Net Taxable Income", 170, { strAlign: "right", fnSort: (row) => row.decNetTaxableIncomeSortValue }),

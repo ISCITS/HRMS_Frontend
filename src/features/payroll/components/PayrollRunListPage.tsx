@@ -24,6 +24,7 @@ import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { PayrollRunListRecord } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
 type SearchForm = {
   strSearch: string;
@@ -61,10 +62,7 @@ function getRunTypeFilterLabel(strRunTypeCode: string): string {
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
 
 function formatMonth(strDate: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function getStatusPillSx(strStatus: string) {
@@ -193,6 +191,7 @@ export default function PayrollRunListPage() {
           </Link>
         ),
         dtPayrollMonth: formatMonth(dicRow.dtPayrollMonth),
+        intPayrollMonthSort: payrollMonthSortValue(dicRow.dtPayrollMonth),
         strPayrollSchedule: dicRow.strPayrollGroupName ?? dicRow.strPayrollScheduleName ?? "-",
         intInputCount: dicRow.dicSummary.intInputCount,
         strRunStatus: (
@@ -210,7 +209,7 @@ export default function PayrollRunListPage() {
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
     () => [
       { field: "strRunName", headerName: t("run_name", "Payroll Run"), sortAccessor: (dicRow) => dicRow.strRunNameSort },
-      { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Period") },
+      { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.intPayrollMonthSort },
       { field: "strPayrollSchedule", headerName: t("payroll_group", "Payroll Schedule / Group") },
       { field: "intInputCount", headerName: t("inputs", "Employees"), align: "right" },
       { field: "strRunStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
@@ -265,10 +264,10 @@ export default function PayrollRunListPage() {
           <TextField
             className="app-mui-text-field"
             size="small"
-            label={t("payroll_month", "Payroll Period")}
+            label={t("payroll_month", "Payroll Month")}
             value={dicSearchDraft.strSearchMonth}
             onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchMonth: objEvent.target.value }))}
-            placeholder={t("month_placeholder", "Search payroll period")}
+            placeholder={t("month_placeholder", "e.g. Nov-2026")}
             disabled={blnBusy}
             fullWidth
           />

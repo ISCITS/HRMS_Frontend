@@ -31,17 +31,12 @@ import type {
   PayrollRunFormValues,
 } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
 
 function formatPayrollMonthLabel(strDate: string) {
-  if (!strDate) {
-    return "";
-  }
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate, "");
 }
 
 export default function PayrollRunEditorPage() {

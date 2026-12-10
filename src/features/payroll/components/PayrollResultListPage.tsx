@@ -46,6 +46,7 @@ import { usePayslipViewChooser } from "@/features/payroll/components/PayslipView
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
 import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 import { authApiService } from "@/services";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import type {
   PayrollResultDetailRecord,
   PayrollResultListRecord,
@@ -134,13 +135,7 @@ const lstPayrollResultAccessModuleHints = [
 ];
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatDateTime(strDate: string | null) {

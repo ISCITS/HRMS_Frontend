@@ -36,6 +36,7 @@ import {
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import type { PayrollValidationResultRecord } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import VariablePayImportPanel from "@/features/variable-pay/components/VariablePayImportPanel";
 import { variablePayService } from "@/features/variable-pay/services/variablePayService";
 import { variablePayCalculationService } from "@/features/variable-pay-calculation/services/variablePayCalculationService";
@@ -582,7 +583,7 @@ export default function PayrollRunVariablePayTab({
 
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5 }}>
         <Chip label={`${t("variable_pay_type", "Variable Pay Type")}: ${objWorkspace.strVariablePayTypeName}`} />
-        <Chip label={`${t("payroll_month", "Payroll Month")}: ${objWorkspace.dtPayrollMonth}`} />
+        <Chip label={`${t("payroll_month", "Payroll Month")}: ${formatPayrollMonth(objWorkspace.dtPayrollMonth)}`} />
         {objComponent ? <Chip color="primary" label={`${t("salary_component", "Salary Component")}: ${objComponent.strComponentName}`} /> : null}
         {objComponent?.blnAttendanceEligibilityApplicable ? (
           <Chip

@@ -26,6 +26,7 @@ import type { LoanAdvanceCategoryRecord, LoanAdvanceRecord } from "@/features/pa
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authApiService } from "@/services/auth/AuthApiService";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const lstModuleCodes = ["PAYROLL_LOANS_ADVANCES", "LOANS_ADVANCES", "LOANS_AND_ADVANCES"];
 const lstEssModuleCodes = ["ESS_LOANS_ADVANCES", "ESS_LOANS_AND_ADVANCES", "LOANS_ADVANCES", "LOANS_AND_ADVANCES"];
@@ -55,7 +56,7 @@ function formatCurrency(decValue?: number | null) {
 }
 
 function formatMonth(strValue?: string | null) {
-  return strValue ? strValue.slice(0, 7) : "-";
+  return formatPayrollMonth(strValue);
 }
 
 function formatLoanAdvanceStatusForSort(strStatus?: string | null) {

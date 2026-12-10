@@ -36,12 +36,14 @@ import type {
   PayrollRunOption,
 } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import {
+  readPayrollInputListSearch,
+  savePayrollInputListSearch,
+  type PayrollInputListSearch,
+} from "@/features/payroll/utils/payrollInputListSearch";
+import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
-type SearchForm = {
-  strSearchEmployee: string;
-  intPayrollRunID: number | null;
-  strStatus: "All" | "Draft" | "Submitted" | "Locked";
-};
+type SearchForm = PayrollInputListSearch;
 
 type ToastState = {
   blnOpen: boolean;
@@ -61,16 +63,6 @@ function hasInputSearchCriteria(objFilters: SearchForm) {
 }
 
 const lstEmployeePayrollInputModuleCodes =["EMPLOYEE_PAYROLL_INPUT", "EMPLOYEE_PAYROLL_INPUTS", "PAYROLL_INPUT", "PAYROLL_INPUTS"];
-function formatDate(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(strDate));
-}
 
 function formatNumber(decValue: number | null) {
   if (decValue === null) {
@@ -100,7 +92,12 @@ function EmployeePayrollInputSearchPage() {
 }
 
 function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number | null }) {
-  const dicInitialSearch = useMemo(() => ({ ...dicEmptySearch, intPayrollRunID: intInitialRunID }), [intInitialRunID]);
+  // A ?runId= link opens that run; otherwise the last search of this tab comes back (e.g. after
+  // saving an input), so the grid does not reopen blank.
+  const dicInitialSearch = useMemo<SearchForm>(
+    () => (intInitialRunID ? { ...dicEmptySearch, intPayrollRunID: intInitialRunID } : readPayrollInputListSearch() ?? dicEmptySearch),
+    [intInitialRunID],
+  );
   const { t } = useModuleLabels("employee-payroll-input");
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstEmployeePayrollInputModuleCodes);
   const [lstInputs, setLstInputs] = useState<EmployeePayrollInputListRecord[]>([]);
@@ -164,10 +161,17 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
     loadPayableDaysStatus(intSelectedRunID).catch(() => undefined);
   }, [blnRightsLoading, intSelectedRunID, loadPayableDaysStatus]);
 
-  const strSelectedRunLabel = useMemo(() => {
-    const objRun = lstPayrollRuns.find((dicRun) => dicRun.intID === intSelectedRunID);
-    return objRun ? `${objRun.strLabel} (${objRun.strCode})` : `#${intSelectedRunID ?? ""}`;
-  }, [lstPayrollRuns, intSelectedRunID]);
+  const objSelectedRun = useMemo(
+    () => lstPayrollRuns.find((dicRun) => dicRun.intID === intSelectedRunID) ?? null,
+    [lstPayrollRuns, intSelectedRunID],
+  );
+  const strSelectedRunLabel = objSelectedRun ? `${objSelectedRun.strLabel} (${objSelectedRun.strCode})` : `#${intSelectedRunID ?? ""}`;
+  // A locked payroll run takes no payroll input until it is unlocked on the payroll run screen.
+  const blnSelectedRunLocked = Boolean(objSelectedRun?.blnIsLocked);
+  const strRunLockedWarning = t(
+    "payroll_run_locked_warning",
+    "This payroll run is locked. Payroll input is allowed only after the payroll run is unlocked.",
+  );
 
   // Search-first: nothing loads on open (every run x every employee was fetched before); the user
   // picks a payroll run and/or employee and searches. A ?runId= link still opens that run directly.
@@ -286,8 +290,8 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
         ),
         strEmployeeCode: dicRow.strEmployeeCode,
         strRunName: dicRow.strRunName,
-        dtPayrollMonth: formatDate(dicRow.dtPayrollMonth),
-        dtPayrollMonthSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
+        dtPayrollMonth: formatPayrollMonth(dicRow.dtPayrollMonth),
+        dtPayrollMonthSortValue: payrollMonthSortValue(dicRow.dtPayrollMonth),
         strAttendanceSource:
           dicRow.strManualLwpSource === "CLIENT_PAYABLE_DAYS_IMPORT"
             ? t("source_client_import", "Client Payable Days Import")
@@ -315,7 +319,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
       { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code") },
       { field: "strRunName", headerName: t("payroll_run", "Payroll Run") },
-      { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Period"), sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
+      { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
       { field: "strAttendanceSource", headerName: t("attendance_source", "Attendance Source") },
       { field: "decPayableDays", headerName: t("payable_days", "Payable Days"), align: "right", sortAccessor: (dicRow) => dicRow.decPayableDaysSortValue },
       { field: "decPaidDays", headerName: t("paid_days", "Paid Days"), align: "right", sortAccessor: (dicRow) => dicRow.decPaidDaysSortValue },
@@ -336,7 +340,16 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       return;
     }
     setDicSearchApplied(dicSearchDraft);
+    savePayrollInputListSearch(dicSearchDraft);
     loadInputs(dicSearchDraft).catch(() => undefined);
+  }
+
+  function addPayrollInput() {
+    if (blnSelectedRunLocked) {
+      showToast(strRunLockedWarning, "error");
+      return;
+    }
+    navigateToFullScreen("/payroll/employee-payroll-inputs/new");
   }
 
   return (
@@ -349,6 +362,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strInputCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "run-options-error", strSeverity: "error", objMessage: strRunOptionsError, fnDismiss: () => setStrRunOptionsError("") },
+          { strKey: "run-locked", strSeverity: "warning", objMessage: blnSelectedRunLocked ? strRunLockedWarning : "" },
         ]}
       />
 
@@ -446,6 +460,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
               onClick={() => {
                 setDicSearchDraft(dicEmptySearch);
                 setDicSearchApplied(dicEmptySearch);
+                savePayrollInputListSearch(null);
                 setBlnShowCriteriaHint(false);
                 loadInputs(dicEmptySearch).catch(() => undefined);
               }}
@@ -483,7 +498,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                     controlId="employee-payroll-input.list.add.button"
                     className={styles.primaryButton}
                     startIcon={<AddRoundedIcon />}
-                    onClick={() => navigateToFullScreen("/payroll/employee-payroll-inputs/new")}
+                    onClick={addPayrollInput}
                   >
                     {t("employee_payroll_input_add_button", "Add Payroll Input")}
                   </Button>

@@ -25,6 +25,7 @@ import {
 import { payrollReportService } from "@/features/reports/services/payrollReportService";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
 import type { PayrollResultListRecord } from "@/features/payroll/types";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 // No Payroll Run / Status filters: the register is picked by Payroll Month (and optionally employee).
 type SearchForm = {
@@ -62,7 +63,6 @@ type PayrollRegisterLabels = {
   strEmployeeName: string;
   strTaxRegime: string;
   strPayrollRun: string;
-  strPayrollPeriod: string;
   strPayrollMonth: string;
   strCalendarDays: string;
   strPaidDays: string;
@@ -90,7 +90,6 @@ function buildPayrollRegisterLabels(t: LabelFn): PayrollRegisterLabels {
     strEmployeeName: t("employee_name", "Employee Name"),
     strTaxRegime: t("tax_regime", "Tax Regime"),
     strPayrollRun: t("payroll_run", "Payroll Run"),
-    strPayrollPeriod: t("payroll_period", "Payroll Period"),
     strPayrollMonth: t("payroll_month", "Payroll Month"),
     strCalendarDays: t("calendar_days", "Calendar Days"),
     strPaidDays: t("paid_days", "Paid Days"),
@@ -112,10 +111,7 @@ function buildPayrollRegisterLabels(t: LabelFn): PayrollRegisterLabels {
 }
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatCurrency(decValue: number) {
@@ -284,7 +280,7 @@ export default function PayrollRegisterReportPage() {
     column("Employee Information", "strEmployeeName", dicLabels.strEmployeeName, 220),
     column("Employee Information", "strEmployeeCode", dicLabels.strEmployeeCode, 150),
     column("Payroll Details", "strRegimeUsed", dicLabels.strTaxRegime, 140),
-    column("Payroll Details", "strPayrollPeriod", dicLabels.strPayrollPeriod, 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
+    column("Payroll Details", "strPayrollPeriod", dicLabels.strPayrollMonth, 140, { fnSort: (row) => row.strPayrollPeriodSortValue }),
     column("Attendance", "decCalendarDays", dicLabels.strCalendarDays, 120, { fnSort: (row) => row.decCalendarDays, strAlign: "right" }),
     column("Attendance", "decPaidDays", dicLabels.strPaidDays, 110, { fnSort: (row) => row.decPaidDays, strAlign: "right" }),
     column("Attendance", "decLwpDays", dicLabels.strLwpDays, 110, { fnSort: (row) => row.decLwpDays, strAlign: "right" }),
