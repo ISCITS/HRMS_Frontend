@@ -10,7 +10,7 @@ import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonT
 import { MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import DataChangesDialog from "@/features/audit-trail/components/DataChangesDialog";
-import { AuditPager, formatAuditDateTime, humanizeField, type AuditTranslate } from "@/features/audit-trail/components/AuditShared";
+import { formatAuditDateTime, humanizeField, type AuditTranslate } from "@/features/audit-trail/components/AuditShared";
 import { useAuditTrailLabels } from "@/features/audit-trail/hooks/useAuditTrailLabels";
 import { auditTrailService, toLocalInputValue, toUtcIso } from "@/features/audit-trail/services/auditTrailService";
 import type { AuditTimelineEvent, AuditTimelinePage, AuditTrailFormOptions } from "@/features/audit-trail/types";
@@ -40,7 +40,8 @@ type GridRow = {
 
 const lstModuleCodes = ["AUDIT_TRAIL"];
 const INT_LOGIN_ACTIVITY = -1;
-const INT_PAGE_SIZE = 100;
+const INT_FETCH_PAGE_SIZE = 1000;
+const INT_MAX_FETCH_PAGES = 5;
 
 function createInitialFilters(): Filters {
   const objNow = new Date();
@@ -85,6 +86,18 @@ function sourceLabel(strSource: AuditTimelineEvent["strSource"], t: AuditTransla
   return dicLabels[strSource] ?? strSource;
 }
 
+/** A successful read that changed nothing (list/detail fetches, option loads). */
+function isQuietView(objEvent: AuditTimelineEvent): boolean {
+  if (objEvent.strSource !== "API" && objEvent.strSource !== "API_LEGACY") {
+    return false;
+  }
+  if (objEvent.strOutcome !== "SUCCESS" || objEvent.intDataChangeCount) {
+    return false;
+  }
+  const strAction = (objEvent.strActionCode ?? "").toUpperCase();
+  return strAction === "VIEW" || (!strAction && (objEvent.strMethod ?? "").toUpperCase() === "GET");
+}
+
 /** "Employees - Saved" style title of one timeline event. */
 function activityTitle(objEvent: AuditTimelineEvent, t: AuditTranslate): string {
   const strMenu = objEvent.strMenuName ?? (objEvent.strSource === "CRITICAL" ? objEvent.strEntityName : null);
@@ -97,12 +110,12 @@ function activityTitle(objEvent: AuditTimelineEvent, t: AuditTranslate): string 
 
 export default function AuditTrailPage() {
   const { t } = useAuditTrailLabels();
-  const { blnLoading: blnRightsLoading, strError: strRightsError, canViewAny } = useModuleActionAccess(lstModuleCodes);
+  const { blnLoading: blnRightsLoading, strError: strRightsError, canViewAny, canDoAny } = useModuleActionAccess(lstModuleCodes);
   const blnCanView = canViewAny();
+  const blnCanExport = canDoAny("export");
 
   const [dicFilters, setDicFilters] = useState<Filters>(createInitialFilters);
   const [dicOptions, setDicOptions] = useState<AuditTrailFormOptions | null>(null);
-  const [intPage, setIntPage] = useState(1);
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   const [dicFieldErrors, setDicFieldErrors] = useState<FieldErrors>({});
@@ -125,7 +138,7 @@ export default function AuditTrailPage() {
     [dicOptions, t]
   );
 
-  async function search(intRequestedPage = 1) {
+  async function search() {
     const dicErrors: FieldErrors = {};
     if (!dicFilters.intUserID && dicFilters.intActivityID === "") {
       const strMessage = t("user_or_activity_required", "Select a User or an Activity.");
@@ -147,19 +160,25 @@ export default function AuditTrailPage() {
     setStrError("");
     setBlnLoading(true);
     try {
-      const dicQuery = {
-        dtFrom: toUtcIso(dicFilters.strFrom),
-        dtTo: toUtcIso(dicFilters.strTo),
-        intUserID: dicFilters.intUserID,
-        intPage: intRequestedPage,
-        intPageSize: INT_PAGE_SIZE
-      };
-      if (dicFilters.intActivityID === INT_LOGIN_ACTIVITY) {
-        setObjTimeline(await auditTrailService.getSecurityEvents(dicQuery));
-      } else {
-        setObjTimeline(await auditTrailService.getActivity({ ...dicQuery, intMenuID: dicFilters.intActivityID }));
+      // The whole result (up to INT_MAX_FETCH_PAGES server pages) is loaded; the grid pages it like other list screens.
+      let objMerged: AuditTimelinePage | null = null;
+      for (let intRequestPage = 1; intRequestPage <= INT_MAX_FETCH_PAGES; intRequestPage += 1) {
+        const dicQuery = {
+          dtFrom: toUtcIso(dicFilters.strFrom),
+          dtTo: toUtcIso(dicFilters.strTo),
+          intUserID: dicFilters.intUserID,
+          intPage: intRequestPage,
+          intPageSize: INT_FETCH_PAGE_SIZE
+        };
+        const objPage: AuditTimelinePage = dicFilters.intActivityID === INT_LOGIN_ACTIVITY
+          ? await auditTrailService.getSecurityEvents(dicQuery)
+          : await auditTrailService.getActivity({ ...dicQuery, intMenuID: dicFilters.intActivityID });
+        objMerged = objMerged ? { ...objPage, lstEvents: [...objMerged.lstEvents, ...objPage.lstEvents] } : objPage;
+        if (!objPage.blnHasMore) {
+          break;
+        }
       }
-      setIntPage(intRequestedPage);
+      setObjTimeline(objMerged);
     } catch (objError) {
       setObjTimeline(null);
       setStrError(objError instanceof Error ? objError.message : t("load_failed", "Unable to load the audit trail."));
@@ -179,29 +198,46 @@ export default function AuditTrailPage() {
     setDicFieldErrors((dicPrevious) => ({ ...dicPrevious, strUser: undefined, strActivity: undefined }));
   }
 
-  // Requests sharing a correlation id are one user action: keep only the newest row of each group.
+  // Requests sharing a correlation id are one user action: show one row per group - the request that
+  // changed data (so its View Changes button is not hidden behind a later reload), else the newest.
   const lstRows = useMemo<GridRow[]>(() => {
     const dicGroupSizes: Record<string, number> = {};
+    const dicRepresentative: Record<string, AuditTimelineEvent> = {};
     const lstEvents = objTimeline?.lstEvents ?? [];
     lstEvents.forEach((objEvent) => {
-      if (objEvent.strCorrelationID) {
-        dicGroupSizes[objEvent.strCorrelationID] = (dicGroupSizes[objEvent.strCorrelationID] ?? 0) + 1;
+      const strGroup = objEvent.strCorrelationID;
+      if (!strGroup) {
+        return;
+      }
+      dicGroupSizes[strGroup] = (dicGroupSizes[strGroup] ?? 0) + 1;
+      const objCurrent = dicRepresentative[strGroup];
+      if (!objCurrent || (!objCurrent.intDataChangeCount && objEvent.intDataChangeCount)) {
+        dicRepresentative[strGroup] = objEvent;
       }
     });
-    const setShown = new Set<string>();
-    return lstEvents
-      .filter((objEvent) => {
-        if (!objEvent.strCorrelationID) {
-          return true;
+    // Readable story (newest first): background reads outside any menu are hidden, and back-to-back
+    // views of the same menu by the same user become one row. Saves, logins and failures stay separate.
+    const lstGroups: { objEvent: AuditTimelineEvent; intGroupSize: number; blnViewGroup: boolean }[] = [];
+    lstEvents
+      .filter((objEvent) => !objEvent.strCorrelationID || dicRepresentative[objEvent.strCorrelationID] === objEvent)
+      .forEach((objEvent) => {
+        const intRequests = objEvent.strCorrelationID ? dicGroupSizes[objEvent.strCorrelationID] : 1;
+        if (!isQuietView(objEvent)) {
+          lstGroups.push({ objEvent, intGroupSize: intRequests, blnViewGroup: false });
+          return;
         }
-        if (setShown.has(objEvent.strCorrelationID)) {
-          return false;
+        if (!objEvent.intMenuID) {
+          return;
         }
-        setShown.add(objEvent.strCorrelationID);
-        return true;
-      })
-      .map((objEvent) => {
-        const intGroupSize = objEvent.strCorrelationID ? dicGroupSizes[objEvent.strCorrelationID] : 1;
+        const objLast = lstGroups[lstGroups.length - 1];
+        if (objLast && objLast.blnViewGroup && objLast.objEvent.intMenuID === objEvent.intMenuID && objLast.objEvent.intUserID === objEvent.intUserID) {
+          objLast.intGroupSize += intRequests;
+          return;
+        }
+        lstGroups.push({ objEvent, intGroupSize: intRequests, blnViewGroup: true });
+      });
+    return lstGroups
+      .map(({ objEvent, intGroupSize }) => {
         const strTitle = activityTitle(objEvent, t);
         const strUser = objEvent.strUser ?? (objEvent.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
         const strUpdatedOn = formatAuditDateTime(objEvent.dtEventOn);
@@ -280,7 +316,7 @@ export default function AuditTrailPage() {
         <>
           <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
             <Box
-              onKeyDown={onSearchEnter(() => { if (!blnBusy) search(1).catch(() => undefined); })}
+              onKeyDown={onSearchEnter(() => { if (!blnBusy) search().catch(() => undefined); })}
               sx={{
                 display: "grid",
                 gap: 1.5,
@@ -325,7 +361,7 @@ export default function AuditTrailPage() {
                 )}
               />
               <Box sx={{ display: "flex", gap: 1 }}>
-                <Button data-controlid="audit-trail.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => search(1)} disabled={blnBusy}>
+                <Button data-controlid="audit-trail.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => search()} disabled={blnBusy}>
                   {t("search", "Search")}
                 </Button>
                 <Button data-controlid="audit-trail.clear.button" className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy}>
@@ -343,18 +379,22 @@ export default function AuditTrailPage() {
                 columns={lstColumns}
                 rows={lstRows}
                 rowIdField="strKey"
-                hideToolbar
-                hideRowClickHint
                 minTableWidth={0}
                 wrapColumnHeaders={false}
-                defaultPageSize={INT_PAGE_SIZE}
-                pageSizeOptions={[INT_PAGE_SIZE]}
+                defaultPageSize={50}
+                pageSizeOptions={[10, 20, 50, 100]}
+                exportFileName="audit-trail"
+                showExportOptions={blnCanExport}
                 testIdPrefix="audit-trail.grid"
-                emptyMessage={strError || t("no_events", "No activity found for the selected filters.")}
-                searchPromptMessage={objTimeline || strError ? undefined : t("search_prompt", "Select a User or an Activity and a date/time range, then search.")}
-                footerContent={objTimeline && !strError ? (
-                  <AuditPager intPage={intPage} blnHasMore={objTimeline.blnHasMore} blnBusy={blnBusy} onChange={(intNext) => search(intNext)} t={t} strControlId="audit-trail.pager" />
+                showPaginationSummary
+                hideRowClickHint
+                emptyMessage={strError || (objTimeline ? t("no_events", "No activity found for the selected filters.") : t("search_prompt", "Select a User or an Activity, then Search."))}
+                toolbarLeft={objTimeline?.blnHasMore ? (
+                  <Typography data-controlid="audit-trail.grid.truncated" sx={{ fontSize: 13, color: "#b45309" }}>
+                    {t("result_truncated", "Showing the latest 5,000 entries. Narrow the date range to see older activity.")}
+                  </Typography>
                 ) : undefined}
+                getRowSx={() => ({ backgroundColor: "#fff", "&.MuiTableRow-hover:hover": { backgroundColor: "#f3f8ff" } })}
               />
             )}
           </Box>
