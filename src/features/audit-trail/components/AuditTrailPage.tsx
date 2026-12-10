@@ -3,7 +3,7 @@
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, Box, Button, Chip, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
@@ -24,6 +24,8 @@ type Filters = {
   intUserID: number | "";
   /** Menu id, INT_LOGIN_ACTIVITY for login & security events, or "" for every activity. */
   intActivityID: number | "";
+  /** VIEW / ADD / EDIT / DELETE / EXPORT, or "" for every action. */
+  strActionCode: string;
 };
 
 type ActivityOption = { intID: number; strLabel: string };
@@ -42,13 +44,25 @@ const lstModuleCodes = ["AUDIT_TRAIL"];
 const INT_LOGIN_ACTIVITY = -1;
 const INT_FETCH_PAGE_SIZE = 1000;
 const INT_MAX_FETCH_PAGES = 5;
+/** "-- Select --" entry of the User / Activity pickers (maps to no filter). */
+const INT_SELECT_NONE = 0;
+const lstActionFilterCodes = ["VIEW", "ADD", "EDIT", "DELETE", "EXPORT"];
+const dicMethodActions: Record<string, string> = { GET: "VIEW", POST: "ADD", PUT: "EDIT", PATCH: "EDIT", DELETE: "DELETE" };
+
+/** Action of an application request: its recorded action code, else derived from the HTTP method. */
+function effectiveAction(objEvent: AuditTimelineEvent): string {
+  if (objEvent.strSource !== "API" && objEvent.strSource !== "API_LEGACY") {
+    return "";
+  }
+  return (objEvent.strActionCode ?? "").toUpperCase() || dicMethodActions[(objEvent.strMethod ?? "").toUpperCase()] || "";
+}
 
 function createInitialFilters(): Filters {
   const objNow = new Date();
   const objStart = new Date(objNow);
   objStart.setHours(0, 0, 0, 0);
   const objEnd = new Date(objNow.getTime() + 60_000);
-  return { strFrom: toLocalInputValue(objStart), strTo: toLocalInputValue(objEnd), intUserID: "", intActivityID: "" };
+  return { strFrom: toLocalInputValue(objStart), strTo: toLocalInputValue(objEnd), intUserID: "", intActivityID: "", strActionCode: "" };
 }
 
 function actionLabel(strCode: string | null | undefined, t: AuditTranslate): string {
@@ -110,9 +124,8 @@ function activityTitle(objEvent: AuditTimelineEvent, t: AuditTranslate): string 
 
 export default function AuditTrailPage() {
   const { t } = useAuditTrailLabels();
-  const { blnLoading: blnRightsLoading, strError: strRightsError, canViewAny, canDoAny } = useModuleActionAccess(lstModuleCodes);
+  const { blnLoading: blnRightsLoading, strError: strRightsError, canViewAny } = useModuleActionAccess(lstModuleCodes);
   const blnCanView = canViewAny();
-  const blnCanExport = canDoAny("export");
 
   const [dicFilters, setDicFilters] = useState<Filters>(createInitialFilters);
   const [dicOptions, setDicOptions] = useState<AuditTrailFormOptions | null>(null);
@@ -120,6 +133,8 @@ export default function AuditTrailPage() {
   const [strError, setStrError] = useState("");
   const [dicFieldErrors, setDicFieldErrors] = useState<FieldErrors>({});
   const [objTimeline, setObjTimeline] = useState<AuditTimelinePage | null>(null);
+  /** Action filter as of the last Search (applied to the loaded rows). */
+  const [strAppliedAction, setStrAppliedAction] = useState("");
   const [objOpenChanges, setObjOpenChanges] = useState<{ strApiUUID: string; strSubtitle: string } | null>(null);
 
   useEffect(() => {
@@ -129,13 +144,18 @@ export default function AuditTrailPage() {
     auditTrailService.getFormOptions().then(setDicOptions).catch((objError) => setStrError(objError instanceof Error ? objError.message : t("load_options_failed", "Unable to load filter options.")));
   }, [blnRightsLoading, blnCanView]);
 
-  const lstUsers = dicOptions?.lstUsers ?? [];
+  const strSelectLabel = t("select_option", "-- Select --");
+  const lstUsers = useMemo(
+    () => [{ intID: INT_SELECT_NONE, strLabel: strSelectLabel, blnIsActive: true }, ...(dicOptions?.lstUsers ?? [])],
+    [dicOptions, strSelectLabel]
+  );
   const lstActivities = useMemo<ActivityOption[]>(
     () => [
+      { intID: INT_SELECT_NONE, strLabel: strSelectLabel },
       { intID: INT_LOGIN_ACTIVITY, strLabel: t("activity_login", "Login & Logout") },
       ...(dicOptions?.lstMenus ?? []).map((objMenu) => ({ intID: objMenu.intID, strLabel: objMenu.strLabel }))
     ],
-    [dicOptions, t]
+    [dicOptions, t, strSelectLabel]
   );
 
   async function search() {
@@ -179,6 +199,7 @@ export default function AuditTrailPage() {
         }
       }
       setObjTimeline(objMerged);
+      setStrAppliedAction(dicFilters.intActivityID === INT_LOGIN_ACTIVITY ? "" : dicFilters.strActionCode);
     } catch (objError) {
       setObjTimeline(null);
       setStrError(objError instanceof Error ? objError.message : t("load_failed", "Unable to load the audit trail."));
@@ -220,6 +241,7 @@ export default function AuditTrailPage() {
     const lstGroups: { objEvent: AuditTimelineEvent; intGroupSize: number; blnViewGroup: boolean }[] = [];
     lstEvents
       .filter((objEvent) => !objEvent.strCorrelationID || dicRepresentative[objEvent.strCorrelationID] === objEvent)
+      .filter((objEvent) => !strAppliedAction || effectiveAction(objEvent) === strAppliedAction)
       .forEach((objEvent) => {
         const intRequests = objEvent.strCorrelationID ? dicGroupSizes[objEvent.strCorrelationID] : 1;
         if (!isQuietView(objEvent)) {
@@ -282,7 +304,7 @@ export default function AuditTrailPage() {
           )
         };
       });
-  }, [objTimeline, t]);
+  }, [objTimeline, strAppliedAction, t]);
 
   const lstColumns: CommonTableColumn<GridRow>[] = [
     { field: "strUser", headerName: t("user", "User"), width: 200 },
@@ -321,23 +343,9 @@ export default function AuditTrailPage() {
                 display: "grid",
                 gap: 1.5,
                 alignItems: "start",
-                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto" }
+                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto" }
               }}
             >
-              <Autocomplete
-                size="small"
-                options={lstUsers}
-                value={lstUsers.find((objUser) => objUser.intID === dicFilters.intUserID) ?? null}
-                getOptionLabel={(objUser) => `${objUser.strLabel}${objUser.blnIsActive ? "" : ` (${t("inactive", "inactive")})`}`}
-                isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}
-                onChange={(_objEvent, objUser) => { setDicFilters((dicPrevious) => ({ ...dicPrevious, intUserID: objUser ? objUser.intID : "" })); clearSelectionErrors(); }}
-                disabled={blnBusy}
-                renderInput={(params) => (
-                  <TextField {...params} className="app-mui-text-field" size="small" label={t("user", "User")}
-                    error={Boolean(dicFieldErrors.strUser)} helperText={dicFieldErrors.strUser}
-                    inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.user.input" }} />
-                )}
-              />
               <TextField className="app-mui-text-field" size="small" type="datetime-local" label={t("from", "From")} value={dicFilters.strFrom} required
                 error={Boolean(dicFieldErrors.strFrom)} helperText={dicFieldErrors.strFrom}
                 onChange={(objEvent) => { setDicFilters((dicPrevious) => ({ ...dicPrevious, strFrom: objEvent.target.value })); setDicFieldErrors((dicPrevious) => ({ ...dicPrevious, strFrom: undefined })); }}
@@ -348,11 +356,27 @@ export default function AuditTrailPage() {
                 InputLabelProps={{ shrink: true }} disabled={blnBusy} inputProps={{ "data-controlid": "audit-trail.filter.to.input" }} />
               <Autocomplete
                 size="small"
-                options={lstActivities}
-                value={lstActivities.find((objActivity) => objActivity.intID === dicFilters.intActivityID) ?? null}
-                getOptionLabel={(objActivity) => objActivity.strLabel}
+                options={lstUsers}
+                value={lstUsers.find((objUser) => objUser.intID === (dicFilters.intUserID || INT_SELECT_NONE)) ?? lstUsers[0]}
+                getOptionLabel={(objUser) => `${objUser.strLabel}${objUser.blnIsActive ? "" : ` (${t("inactive", "inactive")})`}`}
+                disableClearable
                 isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}
-                onChange={(_objEvent, objActivity) => { setDicFilters((dicPrevious) => ({ ...dicPrevious, intActivityID: objActivity ? objActivity.intID : "" })); clearSelectionErrors(); }}
+                onChange={(_objEvent, objUser) => { setDicFilters((dicPrevious) => ({ ...dicPrevious, intUserID: objUser && objUser.intID !== INT_SELECT_NONE ? objUser.intID : "" })); clearSelectionErrors(); }}
+                disabled={blnBusy}
+                renderInput={(params) => (
+                  <TextField {...params} className="app-mui-text-field" size="small" label={t("user", "User")}
+                    error={Boolean(dicFieldErrors.strUser)} helperText={dicFieldErrors.strUser}
+                    inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.user.input" }} />
+                )}
+              />
+              <Autocomplete
+                size="small"
+                options={lstActivities}
+                value={lstActivities.find((objActivity) => objActivity.intID === (dicFilters.intActivityID === "" ? INT_SELECT_NONE : dicFilters.intActivityID)) ?? lstActivities[0]}
+                getOptionLabel={(objActivity) => objActivity.strLabel}
+                disableClearable
+                isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}
+                onChange={(_objEvent, objActivity) => { setDicFilters((dicPrevious) => ({ ...dicPrevious, intActivityID: objActivity && objActivity.intID !== INT_SELECT_NONE ? objActivity.intID : "" })); clearSelectionErrors(); }}
                 disabled={blnBusy}
                 renderInput={(params) => (
                   <TextField {...params} className="app-mui-text-field" size="small" label={t("activity_menu", "Activity (Menu / Module)")}
@@ -360,6 +384,13 @@ export default function AuditTrailPage() {
                     inputProps={{ ...params.inputProps, "data-controlid": "audit-trail.filter.activity.input" }} />
                 )}
               />
+              <TextField select className="app-mui-text-field" size="small" label={t("action", "Action")} value={dicFilters.strActionCode}
+                onChange={(objEvent) => setDicFilters((dicPrevious) => ({ ...dicPrevious, strActionCode: objEvent.target.value }))}
+                disabled={blnBusy || dicFilters.intActivityID === INT_LOGIN_ACTIVITY} InputLabelProps={{ shrink: true }}
+                SelectProps={{ displayEmpty: true }} inputProps={{ "data-controlid": "audit-trail.filter.action.input" }}>
+                <MenuItem value="">{strSelectLabel}</MenuItem>
+                {lstActionFilterCodes.map((strCode) => <MenuItem key={strCode} value={strCode}>{actionLabel(strCode, t)}</MenuItem>)}
+              </TextField>
               <Box sx={{ display: "flex", gap: 1 }}>
                 <Button data-controlid="audit-trail.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => search()} disabled={blnBusy}>
                   {t("search", "Search")}
@@ -384,7 +415,7 @@ export default function AuditTrailPage() {
                 defaultPageSize={50}
                 pageSizeOptions={[10, 20, 50, 100]}
                 exportFileName="audit-trail"
-                showExportOptions={blnCanExport}
+                showExportOptions
                 testIdPrefix="audit-trail.grid"
                 showPaginationSummary
                 hideRowClickHint
