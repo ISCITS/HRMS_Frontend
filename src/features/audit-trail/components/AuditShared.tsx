@@ -66,7 +66,7 @@ export function OutcomeChip({ strOutcome, t }: { strOutcome: AuditOutcome; t: Au
   return <Chip size="small" color={dicColors[strOutcome]} variant="outlined" label={dicLabels[strOutcome]} />;
 }
 
-function ChangeValue({ objChange, blnNew, t }: { objChange: AuditFieldChange; blnNew: boolean; t: AuditTranslate }) {
+export function ChangeValue({ objChange, blnNew, t }: { objChange: AuditFieldChange; blnNew: boolean; t: AuditTranslate }) {
   if (objChange.strState === "REDACTED") {
     return <Typography component="span" sx={{ fontSize: 13, color: "#64748b", fontStyle: "italic" }}>{t("value_withheld", "Changed — value withheld")}</Typography>;
   }
