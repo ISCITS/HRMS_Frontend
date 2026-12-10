@@ -57,6 +57,10 @@ export type AttendancePolicyAssignmentEmployee = {
   strEmployeeName: string;
   intDepartmentID: number | null;
   strDepartmentName: string | null;
+  intDesignationID: number | null;
+  strDesignationName: string | null;
+  intEntityID: number | null;
+  strEntityName: string | null;
   strEmployeeStatus: string;
   intCurrentPolicyID: number | null;
   strCurrentPolicyCode: string | null;

@@ -1,27 +1,22 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
-import { Box, Button, Tab, Tabs } from "@mui/material";
-
-import styles from "@/components/master/MasterScreen.module.css";
+import { Box, Tab, Tabs } from "@mui/material";
 
 export type ShiftAssignmentTab = "assignment" | "roster";
 
 type ShiftAssignmentTabsProps = {
   strActive: ShiftAssignmentTab;
   onChange: (strTab: ShiftAssignmentTab) => void;
-  /** Returns to the Shifts list. */
-  onManageShifts: () => void;
   t: (strKey: string, strDefault: string) => string;
 };
 
-// Shared header for the Shift Assignment screen: the Assign / Roster tabs plus a link back to Shifts.
+// Assign / Roster tabs of the Shift Assignment screen.
 // Both tabs render below the same breadcrumb so they read as one screen instead of two pages.
-export default function ShiftAssignmentTabs({ strActive, onChange, onManageShifts, t }: ShiftAssignmentTabsProps) {
+export default function ShiftAssignmentTabs({ strActive, onChange, t }: ShiftAssignmentTabsProps) {
   return (
     <Box
       data-control-id="attendance.shift-assignment.tabs"
-      sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, flexWrap: "wrap", borderBottom: "1px solid #d9e3ee" }}
+      sx={{ borderBottom: "1px solid #d9e3ee" }}
     >
       <Tabs
         value={strActive}
@@ -32,16 +27,6 @@ export default function ShiftAssignmentTabs({ strActive, onChange, onManageShift
         <Tab value="assignment" label={t("tab_assign", "Assign")} data-control-id="attendance.shift-assignment.tab.assign" />
         <Tab value="roster" label={t("tab_roster", "Roster")} data-control-id="attendance.shift-assignment.tab.roster" />
       </Tabs>
-      <Button
-        data-control-id="attendance.shift-assignment.manage-shifts.button"
-        className={styles.secondaryButton}
-        size="small"
-        startIcon={<ArrowBackRoundedIcon />}
-        onClick={onManageShifts}
-        sx={{ mb: 0.5 }}
-      >
-        {t("manage_shifts", "Manage shifts")}
-      </Button>
     </Box>
   );
 }

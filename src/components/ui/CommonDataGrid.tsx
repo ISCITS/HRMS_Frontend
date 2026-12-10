@@ -68,6 +68,8 @@ export type CommonDataGridProps<T extends Record<string, ReactNode>> = {
   onRowDoubleClick?: (row: T, event: MouseEvent<HTMLTableRowElement>) => void;
   rowIdField?: keyof T;
   defaultPageSize?: number;
+  /** Column the grid opens sorted on (ascending). */
+  defaultSortBy?: keyof T;
   pageSizeOptions?: number[];
   exportFileName?: string;
   exportButtonClassName?: string;
@@ -105,6 +107,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   rowIdField,
   // Every list and report opens on 50 rows per page.
   defaultPageSize = 50,
+  defaultSortBy,
   pageSizeOptions = [10, 20, 50, 100],
   exportFileName = dicConstant.commonDataGrid.defaultExportFileName,
   exportButtonClassName,
@@ -141,7 +144,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   - If PDF popup is blocked, export handler safely returns without crashing.
   */
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
-  const [sortBy, setSortBy] = useState<keyof T | null>(null);
+  const [sortBy, setSortBy] = useState<keyof T | null>(defaultSortBy ?? null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(defaultPageSize);

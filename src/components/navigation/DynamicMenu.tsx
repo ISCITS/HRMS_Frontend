@@ -398,8 +398,7 @@ function isReportMenuItem(objItem: MenuItem): boolean {
 }
 
 // Screens that were merged into another screen but may still be configured in the menu master.
-// Shift Assignment is opened from the Shifts screen (button), so it has no menu entry of its own.
-const SET_RETIRED_MENU_ROUTES = new Set(["/attendance/import", "/attendance/shift-assignment"]);
+const SET_RETIRED_MENU_ROUTES = new Set(["/attendance/import"]);
 
 function removeRetiredMenus(lstItems: MenuItem[]): MenuItem[] {
   return lstItems

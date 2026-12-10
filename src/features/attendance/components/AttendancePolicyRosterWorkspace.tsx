@@ -3,7 +3,6 @@
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import {
   Alert,
@@ -28,12 +27,11 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import styles from "@/components/master/MasterScreen.module.css";
-import { onSearchEnter, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
-import ShiftAssignmentTabs from "@/features/attendance/components/ShiftAssignmentTabs";
+import { MasterGridSkeleton } from "@/components/master/MasterListUi";
+import { formatShiftAssignmentDate as formatDate, type ShiftAssignmentFilters } from "@/features/attendance/components/ShiftAssignmentSearch";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
 import type {
   AttendancePolicy,
@@ -53,7 +51,7 @@ const intRosterPageSize = 25;
 type BulkDays = "all" | "mon_fri" | "mon_sat" | "sat_sun";
 const dicPickerRowSx = {
   display: "flex", alignItems: "center", gap: 1.25, width: "100%", p: "8px 10px", border: 0, borderRadius: "8px", bgcolor: "transparent",
-  font: "inherit", fontSize: 14, fontWeight: 700, color: "#102a43", cursor: "pointer",
+  font: "inherit", fontSize: "var(--app-grid-row-font-size)", color: "#102a43", cursor: "pointer",
   "&:hover": { bgcolor: "#f1f6fc" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: -2 },
 } as const;
 const objDefaultConfig: PolicyRosterConfig = { strPeriodType: "WEEKLY", intWeekStartDay: 0 };
@@ -99,28 +97,24 @@ function shiftTone(objPolicy: AttendancePolicy | undefined) {
   if (strIn < "11:00") return dicShiftTones.office;
   return dicShiftTones.afternoon;
 }
-function formatDate(strIso: string | null | undefined) { if (!strIso) return ""; const dtValue = fromIso(strIso.slice(0, 10)); return `${pad(dtValue.getDate())} ${lstMonthShort[dtValue.getMonth()]} ${dtValue.getFullYear()}`; }
 
 type RosterProps = {
   t: (strKey: string, strDefault: string) => string;
-  lstDepartments: [number, string][];
   blnReadOnly: boolean;
-  /** Back to the Shifts list. */
-  onBack: () => void;
-  /** Switch to the Assign tab. */
-  onOpenAssignment: () => void;
+  /** Breadcrumb, shared search card and tabs, rendered above the roster. */
+  nodeHeader: ReactNode;
+  /** Applied values of the shared search card; a new object reloads the grid. */
+  objFilters: ShiftAssignmentFilters;
+  strEmployeeCode: string;
   showToast: (strMessage: string, strSeverity: "success" | "error") => void;
 };
 
-export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, blnReadOnly, onBack, onOpenAssignment, showToast }: RosterProps) {
+export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHeader, objFilters, strEmployeeCode, showToast }: RosterProps) {
   const [objConfig, setObjConfig] = useState<PolicyRosterConfig>(objDefaultConfig);
   const [blnConfigLoaded, setBlnConfigLoaded] = useState(false);
   const [strAnchor, setStrAnchor] = useState(() => toIso(new Date()));
   const [lstPolicies, setLstPolicies] = useState<AttendancePolicy[]>([]);
   const [lstEmployees, setLstEmployees] = useState<PolicyRosterEmployee[]>([]);
-  const [intEmployeeFilterID, setIntEmployeeFilterID] = useState<number | "">("");
-  const [lstEmployeeOptions, setLstEmployeeOptions] = useState<Array<{ intID: number; strLabel: string; strCode: string }>>([]);
-  const [intDepartmentID, setIntDepartmentID] = useState<number | "">("");
   const [blnLoading, setBlnLoading] = useState(false);
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
@@ -166,10 +160,6 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
         if (!blnCancelled) setBlnConfigLoaded(true);
       }
     })();
-    // Employee dropdown options (active employees), loaded alongside the roster configuration.
-    void attendanceService.listPolicyAssignmentEmployees({ strEmployeeStatus: "Active" })
-      .then((lstResult) => { if (!blnCancelled) setLstEmployeeOptions(lstResult.map((objEmployee) => ({ intID: objEmployee.intEmployeeID, strCode: objEmployee.strEmployeeCode, strLabel: `${objEmployee.strEmployeeCode} - ${objEmployee.strEmployeeName}` }))); })
-      .catch(() => undefined);
     return () => { blnCancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -177,7 +167,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
   const loadGrid = useCallback(async () => {
     setBlnLoading(true); setStrError("");
     try {
-      const objGrid = await attendanceService.getPolicyRoster({ strFrom: objPeriod.strFrom, strTo: objPeriod.strTo, strSearch: lstEmployeeOptions.find((objOption) => objOption.intID === intEmployeeFilterID)?.strCode || undefined, intDepartmentID: intDepartmentID === "" ? undefined : intDepartmentID, strEmployeeStatus: "Active" });
+      const objGrid = await attendanceService.getPolicyRoster({ strFrom: objPeriod.strFrom, strTo: objPeriod.strTo, strSearch: strEmployeeCode || undefined, intEntityID: objFilters.intEntityID || undefined, intDepartmentID: objFilters.intDepartmentID || undefined, intDesignationID: objFilters.intDesignationID || undefined, intCurrentPolicyID: objFilters.intCurrentPolicyID || undefined, strEmployeeStatus: objFilters.strEmployeeStatus });
       setLstEmployees(objGrid.lstEmployees);
       setIntPage(0);
       setLstSelectedEmployeeIDs([]);
@@ -185,7 +175,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
       setStrError(objLoadError instanceof Error ? objLoadError.message : t("roster_load_failed", "Unable to load the roster."));
     } finally { setBlnLoading(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objPeriod.strFrom, objPeriod.strTo, intDepartmentID, intEmployeeFilterID]);
+  }, [objPeriod.strFrom, objPeriod.strTo, objFilters, strEmployeeCode]);
 
   useEffect(() => { if (blnConfigLoaded) void loadGrid(); }, [blnConfigLoaded, loadGrid]);
 
@@ -301,34 +291,26 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
 
   return (
     <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_shift_assignment", "Shift Assignment")} />
-      <ShiftAssignmentTabs strActive="roster" onChange={(strTab) => { if (strTab === "assignment") onOpenAssignment(); }} onManageShifts={onBack} t={t} />
+      {nodeHeader}
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      <Box className={styles.controlsCard}>
-        <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadGrid())} sx={{ gridTemplateColumns: "minmax(220px,1fr) minmax(190px,.6fr) auto auto !important" }}>
-          <CommonSearchableSelect controlId="attendance.roster.employee.select" label={t("employee", "Employee")} value={intEmployeeFilterID} onChange={(intValue) => setIntEmployeeFilterID(intValue)} placeholder={t("search_employee", "Search Employee")} options={lstEmployeeOptions.map((objOption) => ({ intID: objOption.intID, strLabel: objOption.strLabel }))} />
-          <CommonSearchableSelect controlId="attendance.roster.department.select" label={t("department", "Department")} value={intDepartmentID} onChange={(intValue) => setIntDepartmentID(intValue)} placeholder={t("all", "All")} options={lstDepartments.map(([intID, strName]) => ({ intID, strLabel: strName }))} />
-          <Button data-control-id="attendance.roster.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void loadGrid()}>{t("search", "Search")}</Button>
-          <Button data-control-id="attendance.roster.settings.button" className={styles.secondaryButton} startIcon={<SettingsRoundedIcon />} disabled={blnReadOnly} onClick={() => { setObjConfigDraft(objConfig); setBlnConfigOpen(true); }}>{t("roster_settings", "Roster Settings")}</Button>
-        </Box>
-      </Box>
       <Box className={styles.tableCard} sx={{ position: "relative" }}>
-        <Box className={styles.tableHeaderActions} sx={{ flexWrap: "wrap", gap: 1, justifyContent: "space-between" }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+        <Box className={styles.tableHeaderActions} sx={{ flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "center" }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
             <IconButton data-control-id="attendance.roster.prev.button" size="small" onClick={() => setStrAnchor((strCurrent) => shiftAnchor(strCurrent, objConfig, -1))} aria-label={t("previous_period", "Previous period")}><ChevronLeftRoundedIcon /></IconButton>
-            <Typography sx={{ fontWeight: 800, minWidth: 210, textAlign: "center" }}>{strPeriodLabel}</Typography>
+            <Typography sx={{ fontSize: "var(--app-grid-row-font-size)", fontWeight: 700, minWidth: 210, textAlign: "center" }}>{strPeriodLabel}</Typography>
             <IconButton data-control-id="attendance.roster.next.button" size="small" onClick={() => setStrAnchor((strCurrent) => shiftAnchor(strCurrent, objConfig, 1))} aria-label={t("next_period", "Next period")}><ChevronRightRoundedIcon /></IconButton>
             <Button data-control-id="attendance.roster.today.button" size="small" onClick={() => setStrAnchor(toIso(new Date()))}>{t("today", "Today")}</Button>
             <Chip size="small" label={objConfig.strPeriodType === "MONTHLY" ? t("roster_monthly", "Monthly") : t("roster_weekly", "Weekly")} />
+            <Box data-control-id="attendance.roster.legend" sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", ml: 1.5 }}>
+              {([["morning", t("roster_legend_morning", "Morning")], ["office", t("roster_legend_office", "Office")], ["afternoon", t("roster_legend_afternoon", "Afternoon")], ["night", t("roster_legend_night", "Night")]] as const).map(([strToneKey, strLegendLabel]) => (
+                <Box key={strToneKey} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                  <Box sx={{ width: 10, height: 10, borderRadius: "3px", bgcolor: dicShiftTones[strToneKey].fg }} />
+                  <Typography sx={{ fontSize: "var(--app-grid-row-font-size)", lineHeight: 1, color: "text.secondary" }}>{strLegendLabel}</Typography>
+                </Box>
+              ))}
+            </Box>
           </Box>
-          <Box data-control-id="attendance.roster.legend" sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-            {([["morning", t("roster_legend_morning", "Morning")], ["office", t("roster_legend_office", "Office")], ["afternoon", t("roster_legend_afternoon", "Afternoon")], ["night", t("roster_legend_night", "Night")]] as const).map(([strToneKey, strLegendLabel]) => (
-              <Box key={strToneKey} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-                <Box sx={{ width: 10, height: 10, borderRadius: "3px", bgcolor: dicShiftTones[strToneKey].fg }} />
-                <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{strLegendLabel}</Typography>
-              </Box>
-            ))}
-          </Box>
+          <Button data-control-id="attendance.roster.settings.button" className={styles.secondaryButton} size="small" startIcon={<SettingsRoundedIcon />} disabled={blnReadOnly} onClick={() => { setObjConfigDraft(objConfig); setBlnConfigOpen(true); }}>{t("roster_settings", "Roster Settings")}</Button>
         </Box>
 
         {lstAffectedEmployees.length > 0 ? (
@@ -378,8 +360,8 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
                   <TableCell sx={{ position: "sticky", left: 56, zIndex: 1, bgcolor: "#fff" }}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 800, fontSize: 14 }} noWrap>{objEmployee.strEmployeeName}</Typography>
-                        <Typography sx={{ fontSize: 12.5, color: "text.secondary" }} noWrap>{objEmployee.strEmployeeCode}</Typography>
+                        <Box sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{objEmployee.strEmployeeName}</Box>
+                        <Box sx={{ color: "text.secondary", overflow: "hidden", textOverflow: "ellipsis" }}>{objEmployee.strEmployeeCode}</Box>
                       </Box>
                       <Tooltip title={t("roster_history", "Roster history")}>
                         <IconButton data-control-id={`attendance.roster.employee.${objEmployee.intEmployeeID}.history.button`} size="small" onClick={() => void openHistory(objEmployee)} aria-label={t("roster_history", "Roster history")}><InfoOutlinedIcon fontSize="small" /></IconButton>
@@ -401,7 +383,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
                             data-control-id={`attendance.roster.cell.${objEmployee.intEmployeeID}.${strDate}`}
                             disabled={blnReadOnly}
                             onClick={(objEvent: React.MouseEvent<HTMLElement>) => { setBlnWholePeriod(false); setObjCellMenu({ objAnchor: objEvent.currentTarget, objEmployee, strDate }); }}
-                            sx={{ position: "relative", width: "100%", minWidth: 108, minHeight: 40, p: "4px 8px", borderRadius: "8px", font: "inherit", fontSize: 12.5, fontWeight: 700, lineHeight: 1.15, cursor: blnReadOnly ? "default" : "pointer", border: blnInactive ? "1px dashed #e0a32e" : `1px solid ${blnEdited ? "#f59e0b" : objTone.border}`, bgcolor: blnInactive ? "#fff6e5" : objTone.bg, color: blnInactive ? "#8a5300" : objPolicy ? objTone.fg : "#64748b", "&:hover:not(:disabled)": { filter: "brightness(.96)" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 1 } }}
+                            sx={{ position: "relative", width: "100%", minWidth: 108, minHeight: 40, p: "4px 8px", borderRadius: "8px", font: "inherit", lineHeight: 1.15, cursor: blnReadOnly ? "default" : "pointer", border: blnInactive ? "1px dashed #e0a32e" : `1px solid ${blnEdited ? "#f59e0b" : objTone.border}`, bgcolor: blnInactive ? "#fff6e5" : objTone.bg, color: blnInactive ? "#8a5300" : objPolicy ? objTone.fg : "#64748b", "&:hover:not(:disabled)": { filter: "brightness(.96)" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 1 } }}
                           >
                             {objPolicy ? (objPolicy.strPolicyName || objPolicy.strPolicyCode) : intValue !== null ? `#${intValue}` : t("roster_default_shift", "Default shift")}
                             {blnInactive ? <Box component="span" sx={{ display: "block", fontSize: 10, letterSpacing: 0.4, fontWeight: 700 }}>{t("roster_inactive_tag", "INACTIVE")}</Box> : null}
@@ -421,7 +403,7 @@ export default function AttendancePolicyRosterWorkspace({ t, lstDepartments, bln
 
         {!blnLoading ? (
           <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap", px: 1.5, py: 1 }}>
-            <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{t("roster_hint", "Click a day to change it. Tick rows to change many people at once.")}</Typography>
+            <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{t("roster_hint_carry_forward", "Click a day to change it. Tick rows to change many people at once. The latest day you change carries forward until the next change.")}</Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
               <Typography sx={{ fontSize: 12.5, color: "text.secondary", mr: 1 }}>{lstEmployees.length === 0 ? "0" : `${intPage * intRosterPageSize + 1}–${Math.min(lstEmployees.length, (intPage + 1) * intRosterPageSize)}`} {t("roster_of", "of")} {lstEmployees.length}</Typography>
               <IconButton data-control-id="attendance.roster.page.prev.button" size="small" disabled={intPage === 0} onClick={() => setIntPage((intCurrent) => Math.max(0, intCurrent - 1))} aria-label={t("previous_page", "Previous page")}><ChevronLeftRoundedIcon fontSize="small" /></IconButton>

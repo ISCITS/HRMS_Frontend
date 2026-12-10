@@ -162,6 +162,8 @@ export const attendanceService = {
     intCurrentPolicyID?: number;
     strEmployeeStatus?: string;
     strEffectiveOn?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
   }): Promise<AttendancePolicyAssignmentEmployee[]> {
     const objQuery = new URLSearchParams();
     if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);
@@ -169,6 +171,8 @@ export const attendanceService = {
     if (objFilters.intCurrentPolicyID) objQuery.set("current_policy_id", String(objFilters.intCurrentPolicyID));
     if (objFilters.strEmployeeStatus) objQuery.set("employee_status", objFilters.strEmployeeStatus);
     if (objFilters.strEffectiveOn) objQuery.set("effective_on", objFilters.strEffectiveOn);
+    if (objFilters.intEntityID) objQuery.set("entity_id", String(objFilters.intEntityID));
+    if (objFilters.intDesignationID) objQuery.set("designation_id", String(objFilters.intDesignationID));
     const objResult = await requestApi<AttendancePolicyAssignmentEmployee[]>({
       strPath: `/attendance/policies/assignments/employees?${objQuery.toString()}`,
       strMethod: ApiRequestMethod.Get,
@@ -224,11 +228,17 @@ export const attendanceService = {
     strSearch?: string;
     intDepartmentID?: number;
     strEmployeeStatus?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
+    intCurrentPolicyID?: number;
   }): Promise<PolicyRosterGrid> {
     const objQuery = new URLSearchParams({ from: objFilters.strFrom, to: objFilters.strTo });
     if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);
     if (objFilters.intDepartmentID) objQuery.set("department_id", String(objFilters.intDepartmentID));
     if (objFilters.strEmployeeStatus) objQuery.set("employee_status", objFilters.strEmployeeStatus);
+    if (objFilters.intEntityID) objQuery.set("entity_id", String(objFilters.intEntityID));
+    if (objFilters.intDesignationID) objQuery.set("designation_id", String(objFilters.intDesignationID));
+    if (objFilters.intCurrentPolicyID) objQuery.set("current_policy_id", String(objFilters.intCurrentPolicyID));
     const objResult = await requestApi<PolicyRosterGrid>({
       strPath: `/attendance/policies/roster?${objQuery.toString()}`,
       strMethod: ApiRequestMethod.Get,

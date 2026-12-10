@@ -77,6 +77,8 @@ export function useAttendancePoc(blnLoadPolicies = true) {
     intCurrentPolicyID?: number;
     strEmployeeStatus?: string;
     strEffectiveOn?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
   }): Promise<AttendancePolicyAssignmentEmployee[]> {
     setBlnLoading(true); try { return await attendanceService.listPolicyAssignmentEmployees(objFilters); } finally { setBlnLoading(false); }
   }
@@ -90,7 +92,7 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   async function savePolicyRosterConfig(objPayload: PolicyRosterConfig): Promise<PolicyRosterConfig> {
     setBlnSaving(true); try { return await attendanceService.savePolicyRosterConfig(objPayload); } finally { setBlnSaving(false); }
   }
-  async function getPolicyRoster(objFilters: { strFrom: string; strTo: string; strSearch?: string; intDepartmentID?: number; strEmployeeStatus?: string }): Promise<PolicyRosterGrid> {
+  async function getPolicyRoster(objFilters: { strFrom: string; strTo: string; strSearch?: string; intDepartmentID?: number; strEmployeeStatus?: string; intEntityID?: number; intDesignationID?: number; intCurrentPolicyID?: number }): Promise<PolicyRosterGrid> {
     return attendanceService.getPolicyRoster(objFilters);
   }
   async function savePolicyRoster(objPayload: { lstCells: PolicyRosterCell[]; strAssignmentReason?: string | null }): Promise<PolicyRosterSaveResult> {
