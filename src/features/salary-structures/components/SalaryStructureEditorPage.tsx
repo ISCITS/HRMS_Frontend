@@ -434,7 +434,7 @@ export default function SalaryStructureEditorPage({
   const objTopScrollRef = useRef<HTMLDivElement>(null);
   const objTableScrollRef = useRef<HTMLDivElement>(null);
   const objComponentTableRef = useRef<HTMLTableElement>(null);
-  const [intTableScrollWidth, setIntTableScrollWidth] = useState(0);
+  const [objTableScrollSize, setObjTableScrollSize] = useState({ intViewportWidth: 0, intContentWidth: 0 });
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
   const [strSuccess, setStrSuccess] = useState("");
@@ -458,11 +458,16 @@ export default function SalaryStructureEditorPage({
     const objContainer = objTableScrollRef.current;
     const objTable = objComponentTableRef.current;
     if (!objContainer || !objTable) return;
-    const updateScrollWidth = () => setIntTableScrollWidth(objContainer.scrollWidth);
-    const objObserver = new ResizeObserver(updateScrollWidth);
+    const updateTableScrollSize = () => {
+      setObjTableScrollSize({
+        intViewportWidth: objContainer.clientWidth,
+        intContentWidth: objContainer.scrollWidth
+      });
+    };
+    const objObserver = new ResizeObserver(updateTableScrollSize);
     objObserver.observe(objContainer);
     objObserver.observe(objTable);
-    updateScrollWidth();
+    updateTableScrollSize();
     return () => objObserver.disconnect();
   }, [blnLoading, blnRightsLoading, blnCanLoadWorkspace]);
   const blnFieldDisabled = blnSaving || blnReadOnly || !blnCanSave;
@@ -2041,7 +2046,7 @@ export default function SalaryStructureEditorPage({
       </Box>
 
       <Box>
-        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 300px" } }}>
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 300px" } }}>
           <Paper variant="outlined" sx={{ borderColor: "#d9e6ef", borderRadius: "8px", boxShadow: "0 1px 5px rgba(15, 23, 42, 0.08)", overflow: "hidden" }}>
             <Box sx={{ borderBottom: "1px solid #d9e6ef", backgroundColor: "#f8fafc", px: 2, py: 1.2 }}>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 6fr) minmax(0, 3fr) minmax(0, 1fr)" }, rowGap: 2, alignItems: "center" }}>
@@ -2157,20 +2162,35 @@ export default function SalaryStructureEditorPage({
             onScroll={(objEvent) => {
               if (objTableScrollRef.current) objTableScrollRef.current.scrollLeft = objEvent.currentTarget.scrollLeft;
             }}
-            sx={{ overflowX: "auto", overflowY: "hidden" }}
+            sx={{
+              display: objTableScrollSize.intContentWidth > objTableScrollSize.intViewportWidth ? "block" : "none",
+              width: `${objTableScrollSize.intViewportWidth}px`,
+              maxWidth: "100%",
+              height: "16px",
+              overflowX: "scroll",
+              overflowY: "hidden",
+              backgroundColor: "#eef4f8"
+            }}
             tabIndex={0}
             role="region"
             aria-label={t("component_lines_horizontal_scroll", "Scroll salary component lines horizontally")}
           >
-            <Box sx={{ width: intTableScrollWidth, height: 1 }} />
+            <div style={{ width: objTableScrollSize.intContentWidth, height: 1 }} />
           </Box>
           <Box
             ref={objTableScrollRef}
+            tabIndex={0}
+            role="region"
+            aria-label={t("component_line_configuration", "Salary Component Lines")}
             onScroll={(objEvent) => {
               if (objTopScrollRef.current) objTopScrollRef.current.scrollLeft = objEvent.currentTarget.scrollLeft;
             }}
             sx={{
-              overflowX: "auto",
+              maxHeight: "clamp(220px, 45vh, 480px)",
+              overflow: "auto",
+              "&& thead th": {
+                zIndex: 3
+              },
               "& .MuiInputBase-root.MuiInputBase-sizeSmall": {
                 minHeight: 34
               },

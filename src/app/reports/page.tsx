@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { catalog, type Report } from "@/features/reports/reportCatalog";
+import { groupReportMenu, normalizeReportMenuRoute } from "@/features/reports/reportMenuGrouping";
 import { useEffect, useState } from "react";
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, Chip,
@@ -24,48 +25,77 @@ import type { MenuItem as AuthMenuItem } from "@/models/AuthModels";
 import styles from "@/components/master/MasterScreen.module.css";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
-const categories = [
-  { name: "Payroll", icon: "payments" },
-  { name: "Statutory", icon: "account_balance" },
-  { name: "Compensation", icon: "currency_rupee" },
-  { name: "FNF", icon: "how_to_reg" },
-  { name: "Leave", icon: "event_available" },
-  { name: "Attendance", icon: "schedule" },
-];
+const categoryIcons = new Map([
+  ["Employee", "people"],
+  ["Payroll", "payments"],
+  ["Statutory", "account_balance"],
+  ["Compensation", "currency_rupee"],
+  ["FNF", "how_to_reg"],
+  ["Leave", "event_available"],
+  ["Attendance", "schedule"],
+]);
 
-function authorizedReports(items: AuthMenuItem[]): Report[] {
-  const found = new Map<string, Report>();
-  function visit(nodes: AuthMenuItem[], parentCategory = "") {
-    for (const item of nodes) {
-      const category = categories.find((entry) => entry.name.toLowerCase() === item.strModuleName.trim().toLowerCase())?.name ?? parentCategory;
-      const href = item.strRoute?.split("?")[0].replace(/\/$/, "");
+type ReportGroup = { id: string; name: string; icon: string; reports: Report[] };
+
+function authorizedReportGroups(items: AuthMenuItem[]): ReportGroup[] {
+  const { categories, other } = groupReportMenu(items.flatMap((root) => root.lstChildren), (node) => ({
+    code: node.strModuleCode,
+    route: node.strRoute,
+    children: node.lstChildren,
+  }));
+  const seen = new Set<string>();
+
+  function collectReports(nodes: AuthMenuItem[], category: string): Report[] {
+    return nodes.flatMap((item) => {
+      const href = item.strRoute?.split("?")[0].trim().replace(/\/+$/, "");
+      const path = normalizeReportMenuRoute(href);
+      const reports: Report[] = [];
       if (item.lstPermissionCodes.length && href?.startsWith("/") && !href.startsWith("//")
-        && href !== "/reports" && !href.includes("[")) {
-        const known = catalog.find((report) => report.href === href);
-        found.set(href, known ?? { href, title: item.strModuleName, description: `View ${item.strModuleName.toLowerCase()} details.`, category });
+        && path !== "/reports" && !href.includes("[") && !seen.has(path)) {
+        seen.add(path);
+        const known = catalog.find((report) => report.href === path);
+        reports.push({
+          href: known?.href ?? href,
+          title: known?.title ?? item.strModuleName,
+          description: known?.description ?? `View ${item.strModuleName.toLowerCase()} details.`,
+          category,
+        });
       }
-      visit(item.lstChildren ?? [], category);
+      return [...reports, ...collectReports(item.lstChildren, category)];
+    });
+  }
+
+  const groups = categories.map(({ name, reports }) => ({
+    id: `category-${name}`,
+    name,
+    icon: categoryIcons.get(name) ?? "folder",
+    reports: collectReports(reports, name),
+  }));
+  const ungrouped: ReportGroup = { id: "ungrouped", name: "", icon: "", reports: [] };
+  for (const node of other) {
+    if (node.lstChildren.length) {
+      groups.push({
+        id: `menu-${node.strModuleCode}-${node.strModuleName}`,
+        name: node.strModuleName,
+        icon: "folder",
+        reports: collectReports([node], node.strModuleName),
+      });
+    } else {
+      ungrouped.reports.push(...collectReports([node], ""));
     }
   }
-  for (const root of items) {
-    visit(root.lstChildren);
-  }
-  return [...found.values()];
-}
-
-function catalogOrder(href: string) {
-  const index = catalog.findIndex((report) => report.href === href);
-  return index < 0 ? catalog.length : index;
+  return [...groups, ungrouped];
 }
 
 export default function ReportsPage() {
-  const [menuReports, setReports] = useState<Report[]>([]);
+  const [menuGroups, setMenuGroups] = useState<ReportGroup[]>([]);
   const rights = useActionRights();
   const canViewCtc = !rights.blnLoading && hasCtcAction(rights.objRights, "view");
-  // F&F reports are menu rows under Reports Hub (their own View rights), so they come with the menu.
-  const reports = menuReports
-    .filter(report => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc)
-    .sort((a, b) => catalogOrder(a.href) - catalogOrder(b.href));
+  const groups = menuGroups.map((group) => ({
+    ...group,
+    reports: group.reports.filter((report) => report.href.toLowerCase() !== CTC_REPORT_ROUTE || canViewCtc),
+  })).filter((group) => group.reports.length > 0);
+  const reports = groups.flatMap((group) => group.reports);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -84,7 +114,7 @@ export default function ReportsPage() {
           authApiService.getCurrentUser(authHelpers.getLanguageID()),
         ]);
         if (!active) return;
-        setReports(authorizedReports(menu.Data.lstMenuItems));
+        setMenuGroups(authorizedReportGroups(menu.Data.lstMenuItems));
         const key = `hrms:report-favorites:${authHelpers.getTenantID()}:${authHelpers.getCompanyID()}:${user.Data.objUser.intUserID}`;
         setStorageKey(key);
         try {
@@ -101,18 +131,23 @@ export default function ReportsPage() {
   const favoriteReports = reports.filter((report) => favorites.includes(report.href));
   const scoped = tab === "favorites" ? favoriteReports : reports;
   const query = search.trim().toLowerCase();
-  const visible = scoped.filter((report) => (category === "All" || report.category === category)
-    && `${report.title} ${report.description} ${report.category}`.toLowerCase().includes(query));
-  const count = (name: string) => scoped.filter((report) => report.category === name).length;
-  const availableCategories = tab === "favorites" ? categories.filter((entry) => count(entry.name) > 0) : categories;
-  const ungroupedReports = reports.filter((report) => !categories.some((entry) => entry.name === report.category));
+  const scopedGroups = tab === "favorites" ? groups.map((group) => ({
+    ...group,
+    reports: group.reports.filter((report) => favorites.includes(report.href)),
+  })) : groups;
+  const availableCategories = scopedGroups.filter((group) => group.name && group.reports.length);
+  const visible = scopedGroups
+    .filter((group) => category === "All" || group.id === category)
+    .flatMap((group) => group.reports)
+    .filter((report) => `${report.title} ${report.description} ${report.category}`.toLowerCase().includes(query));
+  const ungroupedReports = groups.find((group) => !group.name)?.reports ?? [];
 
   function toggleFavorite(href: string) {
     const next = favorites.includes(href) ? favorites.filter((value) => value !== href) : [...favorites, href];
     setFavorites(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); }
     catch { setStorageWarning(true); }
-    if (tab === "favorites" && category !== "All" && !scoped.some((report) => report.category === category && report.href !== href)) setCategory("All");
+    if (tab === "favorites" && category !== "All" && !scopedGroups.find((group) => group.id === category)?.reports.some((report) => report.href !== href)) setCategory("All");
   }
 
   function reportList(rows: Report[], showCategory = false) {
@@ -159,28 +194,28 @@ export default function ReportsPage() {
       <Box role="tabpanel" id="reports-panel" aria-labelledby={`reports-tab-${tab}`} sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", flexShrink: 0, gap: 1, my: 1.5 }} aria-label="Report categories">
           <Button size="small" variant={category === "All" ? "contained" : "outlined"} onClick={() => setCategory("All")} aria-pressed={category === "All"} sx={{ borderRadius: 8, px: 3 }}>All{tab === "favorites" ? ` (${scoped.length})` : ""}</Button>
-          {availableCategories.map((entry) => <Button key={entry.name} size="small" variant={category === entry.name ? "contained" : "outlined"} onClick={() => setCategory(entry.name)} aria-pressed={category === entry.name} sx={{ borderRadius: 8, px: 2 }}>{entry.name} ({count(entry.name)})</Button>)}
+          {availableCategories.map((entry) => <Button key={entry.id} size="small" variant={category === entry.id ? "contained" : "outlined"} onClick={() => setCategory(entry.id)} aria-pressed={category === entry.id} sx={{ borderRadius: 8, px: 2 }}>{entry.name} ({entry.reports.length})</Button>)}
         </Box>
         <Box role="region" aria-label="Report list" tabIndex={0} sx={{ flex: "1 1 0", minHeight: 0, bgcolor: "#ffffff", overflowY: "scroll", overflowX: "hidden", overscrollBehaviorY: "contain", scrollbarGutter: "stable" }}>
         {storageWarning && <Alert severity="info" sx={{ mb: 2 }}>Favorites are available for this visit, but browser storage is unavailable.</Alert>}
         {loading ? <Box role="progressbar" aria-label="Loading reports" sx={{ py: 6, display: "flex", justifyContent: "center" }}><DottedLoader /></Box> : error ? <Alert severity="error">{error}</Alert> : (
           <>
-            {category === "All" && tab === "all" && !query ? <>
-            {categories.map((entry) => {
-              const rows = reports.filter((report) => report.category === entry.name);
-              return <Accordion key={entry.name} disableGutters elevation={0} sx={{ mb: 1, boxShadow: "none", border: 1, borderColor: "divider", borderRadius: "8px !important", overflow: "hidden", "&:before": { display: "none" } }}>
-                <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} id={`category-${categories.indexOf(entry)}`} aria-controls={`category-content-${categories.indexOf(entry)}`} sx={{ bgcolor: "#edf3f9", "&&": { minHeight: 44 }, "& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded": { my: 0.75 } }}>
+            {category === "All" && tab === "all" && !query && reports.length > 0 ? <>
+            {availableCategories.map((entry, index) => {
+              const rows = entry.reports;
+              return <Accordion key={entry.id} disableGutters elevation={0} sx={{ mb: 1, boxShadow: "none", border: 1, borderColor: "divider", borderRadius: "8px !important", overflow: "hidden", "&:before": { display: "none" } }}>
+                <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} id={`category-${index}`} aria-controls={`category-content-${index}`} sx={{ bgcolor: "#edf3f9", "&&": { minHeight: 44 }, "& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded": { my: 0.75 } }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}><Icon sx={{ color: "primary.main", fontSize: 26 }}>{entry.icon}</Icon><Typography fontWeight={600}>{entry.name}</Typography><Typography color="text.secondary">({rows.length})</Typography></Box>
                 </AccordionSummary>
-                <AccordionDetails id={`category-content-${categories.indexOf(entry)}`} sx={{ px: { xs: 0.5, sm: 1 }, py: 0 }}>{rows.length ? reportList(rows) : <Typography color="text.secondary" sx={{ p: 2 }}>No reports available in this category.</Typography>}</AccordionDetails>
+                <AccordionDetails sx={{ px: { xs: 0.5, sm: 1 }, py: 0 }}>{reportList(rows)}</AccordionDetails>
               </Accordion>;
             })}
             {ungroupedReports.length > 0 && <Box sx={{ border: 1, borderColor: "divider", borderRadius: "10px", overflow: "hidden" }}>{reportList(ungroupedReports)}</Box>}
             </> : <Box sx={{ border: 1, borderColor: "divider", borderRadius: "10px", overflow: "hidden" }}>
               {tab === "favorites" && visible.length > 0 && <Box sx={{ px: 2, py: 1.5, bgcolor: "action.hover", borderBottom: 1, borderColor: "divider" }}><Typography fontWeight={600}>Favorite reports <Chip size="small" label={visible.length} sx={{ ml: 1 }} /></Typography></Box>}
               {visible.length ? reportList(visible, tab === "favorites" || category === "All") : <Box sx={{ py: 6, px: 2, textAlign: "center" }}>
-                <Typography fontWeight={600}>{query ? "No matching reports" : tab === "favorites" ? "No favorite reports yet" : "No reports available in this category"}</Typography>
-                <Typography color="text.secondary" sx={{ mt: 1 }}>{query ? "Try another name or keyword, or select All categories." : tab === "favorites" ? "Select the star beside a report in All Reports to add it here." : "Choose another category to browse your reports."}</Typography>
+                <Typography fontWeight={600}>{query ? "No matching reports" : tab === "favorites" ? "No favorite reports yet" : "No reports available"}</Typography>
+                <Typography color="text.secondary" sx={{ mt: 1 }}>{query ? "Try another name or keyword, or select All categories." : tab === "favorites" ? "Select the star beside a report in All Reports to add it here." : ""}</Typography>
               </Box>}
             </Box>}
             <Typography variant="body2" color="text.secondary" aria-live="polite" sx={{ mt: 2 }}>{visible.length} {visible.length === 1 ? "report" : "reports"}{query ? ` matching “${search.trim()}”` : ""}</Typography>

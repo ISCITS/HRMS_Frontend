@@ -189,7 +189,7 @@ type HistoryGridRow = {
   strStructure: string;
   strEffectiveFrom: string;
   strEffectiveTo: string;
-  strGrossMonthly: string;
+  strGrossMonthly: ReactNode;
   strCtcAnnual: string;
   strEffectiveFromSort: string;
   strEffectiveToSort: string;
@@ -924,7 +924,6 @@ function getHistorySalaryDisplayAmounts(dicRow: EmployeeSalaryHistoryRecord) {
     (getNumberValue(dicRow.decFlexiBalanceAnnualAmount) + getNumberValue(dicRow.decFlexiAllocatedAnnualAmount));
 
   return {
-    decGrossMonthly: getNumberValue(dicRow.decGrossMonthly),
     decCtcAnnual: getNumberValue(dicRow.decCtcAnnual) + decFlexiBasketAnnual
   };
 }
@@ -1591,32 +1590,6 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
     });
   }, [objDetail, objFormOptions, strCurrencyCode, t]);
 
-  const lstHistoryRows: HistoryGridRow[] = useMemo(() => {
-    return (objDetail?.lstRevisionHistory ?? []).map((dicRow: EmployeeSalaryHistoryRecord) => {
-      const dicDisplayAmounts = getHistorySalaryDisplayAmounts(dicRow);
-      return {
-        intEmployeeSalaryStructureID: dicRow.intEmployeeSalaryStructureID,
-        strStructure: dicRow.strStructureName ?? dicRow.strStructureCode ?? "-",
-        strEffectiveFrom: formatDate(dicRow.dtEffectiveFrom),
-        strEffectiveTo: formatDate(dicRow.dtEffectiveTo),
-        strGrossMonthly: formatCurrency(dicDisplayAmounts.decGrossMonthly, strCurrencyCode),
-        strCtcAnnual: formatCurrency(dicDisplayAmounts.decCtcAnnual, strCurrencyCode),
-        strEffectiveFromSort: dicRow.dtEffectiveFrom ?? "",
-        strEffectiveToSort: dicRow.dtEffectiveTo ?? "",
-        decGrossMonthlySort: Number(dicDisplayAmounts.decGrossMonthly ?? 0),
-        decCtcAnnualSort: Number(dicDisplayAmounts.decCtcAnnual ?? 0),
-        blnIsCurrent: dicRow.blnIsCurrent,
-        strCurrent: dicRow.blnIsCurrent
-          ? t("employee_salary_current", "Current")
-          : t("employee_salary_history", "History"),
-        strDesignation: objFormOptions?.lstDesignations?.find((dicOption) => dicOption.intID === dicRow.intDesignationID)?.strLabel ?? "-",
-        strDepartment: objFormOptions?.lstDepartments?.find((dicOption) => dicOption.intID === dicRow.intDepartmentID)?.strLabel ?? "-",
-        strGrade: objFormOptions?.lstGrades?.find((dicOption) => dicOption.intID === dicRow.intGradeID)?.strLabel ?? "-",
-        strReason: dicRow.strRevisionReason ?? "-"
-      };
-    });
-  }, [objDetail, strCurrencyCode, t]);
-
   const objFlexiAllocation = useMemo(
     () => getFlexiAllocationSummary(objDetail),
     [objDetail]
@@ -1856,13 +1829,60 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
     () => calculateSalarySummaryMetrics(objDetail, dicFlexiTotals, lstFlexiRows, dicSalaryComponentByID),
     [dicFlexiTotals, dicSalaryComponentByID, lstFlexiRows, objDetail]
   );
+  const dicCalculationRows = useMemo(() => buildEmployeeSalaryCalculationRows(objDetail), [objDetail]);
+  const strGrossMonthlyCalculation = t(
+    "employee_salary_gross_monthly_calculation",
+    "Gross Monthly = monthly CTC-included earnings + monthly Flexi Bucket. Employer contributions, employee deductions, information-only components, flexi allocations and residual taxable amounts are excluded from the earnings sum."
+  );
+  const lstHistoryRows: HistoryGridRow[] = useMemo(() => {
+    return (objDetail?.lstRevisionHistory ?? []).map((dicRow: EmployeeSalaryHistoryRecord) => {
+      const dicDisplayAmounts = getHistorySalaryDisplayAmounts(dicRow);
+      const blnMatchesSummary = dicRow.intEmployeeSalaryStructureID === objDetail?.objCurrentSalarySnapshot?.intEmployeeSalaryStructureID;
+      const decGrossMonthly = blnMatchesSummary
+        ? dicSalarySummaryMetrics.decGrossMonthly
+        : getNumberValue(dicRow.decDisplayGrossMonthly ?? dicRow.decGrossMonthly);
+      const lstGrossMonthlyCalculationRows = blnMatchesSummary
+        ? dicCalculationRows.grossMonthly
+        : dicRow.lstGrossMonthlyCalculationRows;
+      const strGrossMonthly = formatCurrency(decGrossMonthly, strCurrencyCode);
+      return {
+        intEmployeeSalaryStructureID: dicRow.intEmployeeSalaryStructureID,
+        strStructure: dicRow.strStructureName ?? dicRow.strStructureCode ?? "-",
+        strEffectiveFrom: formatDate(dicRow.dtEffectiveFrom),
+        strEffectiveTo: formatDate(dicRow.dtEffectiveTo),
+        strGrossMonthly: lstGrossMonthlyCalculationRows ? (
+          <SalaryCalculationTooltip
+            rows={lstGrossMonthlyCalculationRows}
+            total={decGrossMonthly}
+            currency={strCurrencyCode}
+            title={strGrossMonthlyCalculation}
+          >
+            {strGrossMonthly}
+          </SalaryCalculationTooltip>
+        ) : strGrossMonthly,
+        strCtcAnnual: formatCurrency(dicDisplayAmounts.decCtcAnnual, strCurrencyCode),
+        strEffectiveFromSort: dicRow.dtEffectiveFrom ?? "",
+        strEffectiveToSort: dicRow.dtEffectiveTo ?? "",
+        decGrossMonthlySort: decGrossMonthly,
+        decCtcAnnualSort: Number(dicDisplayAmounts.decCtcAnnual ?? 0),
+        blnIsCurrent: dicRow.blnIsCurrent,
+        strCurrent: dicRow.blnIsCurrent
+          ? t("employee_salary_current", "Current")
+          : t("employee_salary_history", "History"),
+        strDesignation: objFormOptions?.lstDesignations?.find((dicOption) => dicOption.intID === dicRow.intDesignationID)?.strLabel ?? "-",
+        strDepartment: objFormOptions?.lstDepartments?.find((dicOption) => dicOption.intID === dicRow.intDepartmentID)?.strLabel ?? "-",
+        strGrade: objFormOptions?.lstGrades?.find((dicOption) => dicOption.intID === dicRow.intGradeID)?.strLabel ?? "-",
+        strReason: dicRow.strRevisionReason ?? "-"
+      };
+    });
+  }, [dicCalculationRows.grossMonthly, dicSalarySummaryMetrics.decGrossMonthly, objDetail, objFormOptions, strCurrencyCode, strGrossMonthlyCalculation, t]);
+
   const decGrossAnnual = dicSalarySummaryMetrics.decGrossMonthly * 12;
   const decNetMonthly = Math.max(
     dicSalarySummaryMetrics.decGrossMonthly - dicSalarySummaryMetrics.decEmployeeDeductionsMonthly,
     0
   );
   const decNetAnnual = decNetMonthly * 12;
-  const dicCalculationRows = buildEmployeeSalaryCalculationRows(objDetail);
   const lstNetMonthlyCalculationRows = [
     ...dicCalculationRows.grossMonthly,
     ...getEmployeeSalaryApplicableLines(objDetail)
@@ -2864,7 +2884,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
                 <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 15 }} />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ color: "#61738b", fontSize: "0.73rem", fontWeight: 700 }}><SalaryCalculationTooltip rows={dicCalculationRows.grossMonthly} total={dicSalarySummaryMetrics.decGrossMonthly} currency={strCurrencyCode} title={t("employee_salary_gross_monthly_calculation", "Gross Monthly = monthly CTC-included earnings + monthly Flexi Bucket. Employer contributions, employee deductions, information-only components, flexi allocations and residual taxable amounts are excluded from the earnings sum.")}>{t("employee_salary_gross_monthly", "Gross Monthly")}</SalaryCalculationTooltip></Typography>
+                <Typography sx={{ color: "#61738b", fontSize: "0.73rem", fontWeight: 700 }}><SalaryCalculationTooltip rows={dicCalculationRows.grossMonthly} total={dicSalarySummaryMetrics.decGrossMonthly} currency={strCurrencyCode} title={strGrossMonthlyCalculation}>{t("employee_salary_gross_monthly", "Gross Monthly")}</SalaryCalculationTooltip></Typography>
                 <Typography sx={{ color: "#172b4d", fontSize: "0.9rem", fontWeight: 700, whiteSpace: "nowrap" }}>{formatCurrency(dicSalarySummaryMetrics.decGrossMonthly, strCurrencyCode)}</Typography>
               </Box>
             </Stack>

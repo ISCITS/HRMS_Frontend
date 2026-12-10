@@ -40,6 +40,18 @@ describe("Reports Hub rights tree", () => {
     expect(objHub.lstChildren[0].blnIsAllowed).toBe(true);
   });
 
+  it("keeps configured reports under their menu parent, including uncataloged reports", () => {
+    const leaveParent = node(397, "reports_leave", "Leave Reports", null, [
+      node(457, "SALARY_REGISTER", "Salary Register", "/reports/salary-register"),
+      node(999, "CUSTOM_REPORT", "Custom Report", "/reports/custom"),
+    ]);
+    const [hub] = groupReportsHubRights([node(141, "reports", "Reports Hub", "/reports", [leaveParent])]);
+
+    expect(hub.lstChildren).toHaveLength(1);
+    expect(hub.lstChildren[0].strMenuName).toBe("Leave");
+    expect(hub.lstChildren[0].lstChildren).toEqual(leaveParent.lstChildren);
+  });
+
   it("leaves other modules alone and saves exactly the same rights", () => {
     expect(lstGrouped[0]).toEqual(lstTree[0]);
     const fnKeys = (lstNodes: SecurityMenuNode[]) => serializeRights(lstNodes).map((objRight) => `${objRight.intMenuID}-${objRight.intActionID}`).sort();

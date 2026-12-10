@@ -79,6 +79,7 @@ type Props<Row> = {
   rowKey: (row: Row) => string | number;
   onRowClick?: (row: Row) => void;
   groups: string[];
+  showColumnDividers?: boolean;
   loading: boolean;
   loadingIndicator?: ReactNode;
   hasSearched: boolean;
@@ -179,6 +180,10 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const ready = props.hasSearched && !props.loading && !props.error && sortedRows.length > 0;
   // Pinned columns sit side by side from the left edge; the last one carries the boundary line.
   const frozenColumns = columns.filter((column) => frozenKeys.includes(column.strKey));
+  const groupBoundaries = new Set(columns.filter((column, index) => {
+    const nextColumn = columns[index + 1];
+    return props.showColumnDividers && nextColumn && nextColumn.strGroup !== column.strGroup;
+  }).map((column) => column.strKey));
   const frozenStyle = (column: RegisterViewerColumn<Row>) => {
     const index = frozenColumns.findIndex((item) => item.strKey === column.strKey);
     return index < 0 ? {} : { left: frozenColumns.slice(0, index).reduce((sum, item) => sum + item.intScreenWidth, 0) };
@@ -186,6 +191,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const cellClass = (column: RegisterViewerColumn<Row>) => [
     frozenKeys.includes(column.strKey) ? tableStyles.frozenCell : "",
     column.strKey === frozenColumns[frozenColumns.length - 1]?.strKey ? tableStyles.frozenBoundary : "",
+    groupBoundaries.has(column.strKey) ? tableStyles.groupBoundary : "",
   ].filter(Boolean).join(" ");
   const tableWidth = columns.reduce((sum, column) => sum + column.intScreenWidth, 0);
   const frozenWidth = columns.reduce((sum, column) => sum + (frozenKeys.includes(column.strKey) ? column.intScreenWidth : 0), 0);
@@ -260,7 +266,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
           if (horizontalScrollbar.current) horizontalScrollbar.current.scrollLeft = event.currentTarget.scrollLeft;
         }}
       >
-        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
+        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={props.showColumnDividers ? `${tableStyles.reportTable} ${tableStyles.columnDividers}` : tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
           <colgroup>{columns.map((column) => <col key={column.strKey} style={{ width: column.intScreenWidth }} />)}</colgroup>
           <TableHead>
             <TableRow>
@@ -269,7 +275,8 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
                 const frozenCount = members.findIndex((column) => !frozenKeys.includes(column.strKey));
                 const frozenSpan = group === "Employee Information" ? (frozenCount === -1 ? members.length : frozenCount) : 0;
                 const scrollingSpan = members.length - frozenSpan;
-                const headingClass = index % 2 === 0 ? tableStyles.groupHeading : `${tableStyles.groupHeading} ${tableStyles.alternateGroupHeading}`;
+                const headingClass = props.showColumnDividers || index % 2 === 0
+                  ? tableStyles.groupHeading : `${tableStyles.groupHeading} ${tableStyles.alternateGroupHeading}`;
                 return (
                   <Fragment key={group}>
                     {frozenSpan > 0 && <TableCell scope="colgroup" colSpan={frozenSpan} align="center" className={`${headingClass} ${tableStyles.frozenGroupHeading}`}>{group}</TableCell>}

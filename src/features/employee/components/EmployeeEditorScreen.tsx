@@ -91,6 +91,7 @@ import {
   validateEmployeeForm
 } from "@/features/employee/EmployeeFormUtils";
 import { useEmployeeDetailsLabels } from "@/features/employee/hooks/useEmployeeDetailsLabels";
+import { rememberSavedEmployee } from "@/features/employee/employeeSaveReturn";
 import { employeeService } from "@/features/employee/services/employeeService";
 import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
@@ -1365,9 +1366,14 @@ export default function EmployeeEditorScreen({
         resetQualificationEditor();
       }
 
-      openAlertDialog("success", strMode === "add" ? t("save_success", dicConstant.employeeMaster.saveSuccess) : t("update_success", dicConstant.employeeMaster.updateSuccess));
-      if (strMode === "add") {
-        objRouter.replace(`/employees/edit/${dicSavedEmployee.strRecordUUID}`);
+      const strSuccessMessage = strMode === "add"
+        ? t("save_success", dicConstant.employeeMaster.saveSuccess)
+        : t("update_success", dicConstant.employeeMaster.updateSuccess);
+      if (!strMenuActionOverride && (strMode === "add" || strMode === "edit")) {
+        rememberSavedEmployee(dicSavedEmployee.intID, strSuccessMessage);
+        objRouter.replace("/employees");
+      } else {
+        openAlertDialog("success", strSuccessMessage);
       }
     } catch (objError) {
       openAlertDialog("error", objError instanceof Error ? objError.message : t("error_save_employee", "Unable to save employee."));
