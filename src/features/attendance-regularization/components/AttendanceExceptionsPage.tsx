@@ -17,6 +17,8 @@ import {
   Paper,
   Snackbar,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -67,6 +69,8 @@ export default function AttendanceExceptionsPage() {
   } = useModuleActionAccess(["ATTENDANCE_EXCEPTIONS"]);
   const [objLookups, setObjLookups] = useState<RegularizationLookups>({});
   const [objList, setObjList] = useState<ExceptionList | null>(null);
+  const [intTab, setIntTab] = useState(0);
+  const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
   const [objFilters, setObjFilters] = useState<ExceptionFilters>({
     strFromDate: monthStart(),
     strToDate: todayIso(),
@@ -335,7 +339,18 @@ export default function AttendanceExceptionsPage() {
     <Box className={styles.page} sx={{ position: "relative", "& .MuiAlert-root": { borderRadius: "9px" } }}>
       <BlockingLoader blnOpen={blnWorking} strLabel={t("working", "Please wait...")} />
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} />
-      <UnmatchedImportEmployeesPanel blnCanManage={blnCanResolve} onChanged={() => void loadQueue()} />
+      <Tabs value={intTab} onChange={(_objEvent, intValue: number) => setIntTab(intValue)} sx={{ flex: "0 0 auto", minHeight: 40 }}>
+        <Tab data-control-id="attendance-exceptions.queue.tab" label={t("tab_exceptions", "Exceptions")} />
+        <Tab
+          data-control-id="attendance-exceptions.unmatched.tab"
+          label={`${t("tab_unmatched", "Employees not found")}${intUnmatchedCount ? ` (${intUnmatchedCount})` : ""}`}
+        />
+      </Tabs>
+      {/* Both tabs stay mounted so filters survive switching and the pending count loads up front. */}
+      <Box sx={{ display: intTab === 1 ? "flex" : "none", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
+        <UnmatchedImportEmployeesPanel blnCanManage={blnCanResolve} onChanged={() => void loadQueue()} onPendingCount={setIntUnmatchedCount} />
+      </Box>
+      <Box sx={{ display: intTab === 0 ? "flex" : "none", flexDirection: "column", gap: "12px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
       {/* Keep actions and severity summaries in one row so the queue begins below a single toolbar. */}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="stretch">
@@ -614,7 +629,7 @@ export default function AttendanceExceptionsPage() {
           </Grid>
         </Grid>
       </Box>
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+      <Box className={styles.tableCard} sx={{ position: "relative", minHeight: "320px !important", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading ? <MasterGridSkeleton strControlId="attendance-exceptions.list.skeleton" intColumns={7} /> : (
           <CommonDataGrid
             columns={lstTableColumns}
@@ -637,6 +652,7 @@ export default function AttendanceExceptionsPage() {
             }}
           />
         )}
+      </Box>
       </Box>
       <Dialog
         data-control-id="attendance-exceptions.detail.dialog"

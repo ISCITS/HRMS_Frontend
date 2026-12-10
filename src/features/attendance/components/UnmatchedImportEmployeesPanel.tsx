@@ -15,7 +15,9 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Typography,
@@ -24,6 +26,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { attendanceService } from "@/features/attendance/services/attendanceService";
 import type { UnmatchedImportEmployee, UnmatchedImportEmployeeList } from "@/features/attendance/types";
+
+const PAGE_SIZE = 50;
 
 const arrStatusColor = { PENDING: "warning", LINKED: "success", IGNORED: "default" } as const;
 
@@ -34,8 +38,16 @@ function formatRange(strFrom: string | null, strTo: string | null) {
 
 /** Employee codes from attendance and shift import files that are not in the HRMS. HR adds the employee
  *  and links the code (held rows are then applied), or ignores the code. */
-export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boolean; onChanged?: () => void }) {
+export default function UnmatchedImportEmployeesPanel(props: {
+  blnCanManage: boolean;
+  onChanged?: () => void;
+  /** Reports the number of pending codes, for the tab label. */
+  onPendingCount?: (intCount: number) => void;
+}) {
+  const { onPendingCount } = props;
   const [strStatus, setStrStatus] = useState("PENDING");
+  const [strSearch, setStrSearch] = useState("");
+  const [intPage, setIntPage] = useState(0);
   const [objList, setObjList] = useState<UnmatchedImportEmployeeList | null>(null);
   const [strError, setStrError] = useState("");
   const [strInfo, setStrInfo] = useState("");
@@ -46,11 +58,20 @@ export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boo
   const load = useCallback(async () => {
     try {
       setStrError("");
-      setObjList(await attendanceService.listUnmatchedImportEmployees(strStatus || undefined, undefined, 1, 100));
+      const objResult = await attendanceService.listUnmatchedImportEmployees(
+        strStatus || undefined, strSearch.trim() || undefined, intPage + 1, PAGE_SIZE,
+      );
+      // Linking or ignoring the last code on a page leaves it empty: step back one page.
+      if (objResult.lstItems.length === 0 && intPage > 0) {
+        setIntPage(intPage - 1);
+        return;
+      }
+      setObjList(objResult);
+      if (strStatus === "PENDING" && !strSearch.trim()) onPendingCount?.(objResult.intTotal);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load unmatched employees.");
     }
-  }, [strStatus]);
+  }, [strStatus, strSearch, intPage, onPendingCount]);
 
   useEffect(() => {
     void load();
@@ -95,24 +116,37 @@ export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boo
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: "10px" }} data-control-id="attendance-unmatched.panel">
-      <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" mb={1}>
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: "10px", display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }} data-control-id="attendance-unmatched.panel">
+      <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }} justifyContent="space-between" mb={1.5}>
         <Box>
           <Typography variant="subtitle1" fontWeight={600}>Employees in import files not found in HRMS</Typography>
           <Typography variant="body2" color="text.secondary">
             Add the employee in HRMS, then use Link &amp; apply to bring their held attendance in. Ignore codes that are not staff.
           </Typography>
         </Box>
-        <TextField select size="small" label="Status" value={strStatus} onChange={(objEvent) => setStrStatus(objEvent.target.value)} sx={{ minWidth: 140 }}>
-          <MenuItem value="PENDING">Pending</MenuItem>
-          <MenuItem value="LINKED">Linked</MenuItem>
-          <MenuItem value="IGNORED">Ignored</MenuItem>
-          <MenuItem value="">All</MenuItem>
-        </TextField>
+        <Stack direction="row" spacing={1}>
+          <TextField
+            size="small" label="Search employee code" value={strSearch}
+            onChange={(objEvent) => { setStrSearch(objEvent.target.value); setIntPage(0); }}
+            inputProps={{ maxLength: 100, "data-control-id": "attendance-unmatched.search.input" }}
+          />
+          <TextField
+            select size="small" label="Status" value={strStatus}
+            onChange={(objEvent) => { setStrStatus(objEvent.target.value); setIntPage(0); }}
+            SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 140 }}
+            data-control-id="attendance-unmatched.status.select"
+          >
+            <MenuItem value="PENDING">Pending</MenuItem>
+            <MenuItem value="LINKED">Linked</MenuItem>
+            <MenuItem value="IGNORED">Ignored</MenuItem>
+            <MenuItem value="">All</MenuItem>
+          </TextField>
+        </Stack>
       </Stack>
       {strError ? <Alert severity="error" sx={{ mb: 1 }}>{strError}</Alert> : null}
       {strInfo ? <Alert severity="info" sx={{ mb: 1 }}>{strInfo}</Alert> : null}
-      <Table size="small">
+      <TableContainer sx={{ flex: "1 1 auto", minHeight: 160, overflow: "auto", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+      <Table size="small" stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell>Employee code</TableCell>
@@ -146,6 +180,16 @@ export default function UnmatchedImportEmployeesPanel(props: { blnCanManage: boo
           ) : null}
         </TableBody>
       </Table>
+      </TableContainer>
+      <TablePagination
+        component="div"
+        count={objList?.intTotal ?? 0}
+        page={objList ? intPage : 0}
+        rowsPerPage={PAGE_SIZE}
+        rowsPerPageOptions={[PAGE_SIZE]}
+        onPageChange={(_objEvent, intNext) => setIntPage(intNext)}
+        sx={{ flex: "0 0 auto" }}
+      />
 
       <Dialog open={objIgnoreTarget !== null} onClose={() => setObjIgnoreTarget(null)} fullWidth maxWidth="xs">
         <DialogTitle>Ignore {objIgnoreTarget?.strEmployeeCode}</DialogTitle>
