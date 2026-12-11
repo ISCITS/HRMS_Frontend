@@ -165,14 +165,29 @@ function pathName(strEndpoint: string | null | undefined): string {
     .join(" ");
 }
 
-/** Server message as a title: "Payroll document formats saved successfully." -> "Payroll document formats saved". */
-function messageTitle(strMessage: string | null | undefined): string {
-  return (strMessage ?? "").trim().replace(/\s+successfully\.?$/i, "").replace(/\.$/, "");
+/** Module of a request without a menu, from the first part of its path: /api/v1/payroll/... -> "Payroll". */
+const dicAreaNames: Record<string, string> = {
+  auth: "Sign-in & Access",
+  security: "User Management",
+  labels: "Labels",
+  masters: "Masters",
+  hr: "HR",
+  ess: "Employee Self Service",
+  reports: "Reports",
+  payroll: "Payroll"
+};
+
+function areaName(strEndpoint: string | null | undefined): string {
+  const strFirst = (strEndpoint ?? "")
+    .split("?")[0]
+    .split("/")
+    .find((strPart) => strPart && !/^(api|v\d+)$/i.test(strPart) && !/[{}]/.test(strPart));
+  return strFirst ? dicAreaNames[strFirst.toLowerCase()] ?? readableName(strFirst) : "";
 }
 
 /**
- * Row title and description in user terms only (never HTTP methods or URLs):
- * menu + action when the request has a menu, else the server's own message, else a readable path name.
+ * Row title and description in user terms only (never HTTP methods or URLs): the title is the menu
+ * (or module) and the action, the description is the server's own message (or what was used).
  */
 function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTitle: string; strDescription: string } {
   // A derived (method-based) Added/Saved/Deleted is shown only when data really changed; a POST that only
@@ -185,16 +200,13 @@ function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTit
     const strFields = (objEvent.strDescription ?? "").split(",").map((strKey) => readableName(strKey.trim())).filter(Boolean).join(", ");
     return { strTitle: [strEntity, strAction].filter(Boolean).join(" - ") || "-", strDescription: strFields };
   }
-  if (objEvent.strMenuName) {
-    return { strTitle: strAction ? `${objEvent.strMenuName} - ${strAction}` : objEvent.strMenuName, strDescription: objEvent.strDescription ?? "" };
-  }
   if (objEvent.strSource === "API" || objEvent.strSource === "API_LEGACY") {
-    const strFromMessage = messageTitle(objEvent.strDescription);
-    if (strFromMessage) {
-      return { strTitle: strFromMessage, strDescription: "" };
-    }
+    const strArea = objEvent.strMenuName || areaName(objEvent.strEndpoint);
     const strPath = pathName(objEvent.strEndpoint);
-    return { strTitle: [strPath, strAction].filter(Boolean).join(" - ") || "-", strDescription: "" };
+    return {
+      strTitle: [strArea, strAction].filter(Boolean).join(" - ") || strPath || "-",
+      strDescription: (objEvent.strDescription ?? "").trim() || strPath
+    };
   }
   return { strTitle: strAction || "-", strDescription: objEvent.strDescription ?? "" };
 }
