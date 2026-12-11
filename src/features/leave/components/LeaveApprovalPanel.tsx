@@ -1,5 +1,7 @@
 "use client";
 
+import { compactTabBarSx, compactTabsSx, getCompactTabSx } from "@/features/settings/components/settingsTabStyles";
+
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
@@ -201,11 +203,28 @@ export default function LeaveApprovalPanel() {
       <MasterBreadcrumbs strSection={t("breadcrumb_leave", "Leave Management")} strTitle={t("page_title", "Leave Requests & Approvals")} />
       <Button className={styles.secondaryButton} startIcon={<RefreshRoundedIcon />} onClick={() => void fnLoadTab(intTab, true)} sx={{ whiteSpace: "nowrap", flexShrink: 0 }} data-controlid="hr.leave.workbench.refresh">{t("refresh", "Refresh")}</Button>
     </Stack>
-    <Paper sx={{ borderRadius: "10px", border: "1px solid #e8eef5", boxShadow: "none", overflow: "hidden" }}>
-      <Tabs value={intTab} onChange={(_objEvent, intValue) => setIntTab(intValue)} variant="scrollable" scrollButtons="auto" sx={{ borderBottom: "1px solid #e2e8f0", px: 1 }}>
-        {lstTabs.map((objTab) => <Tab key={objTab.strLabel} label={objTab.strLabel} disabled={!objTab.blnShow} sx={{ fontWeight: 700, textTransform: "none", display: objTab.blnShow ? "inline-flex" : "none" }} />)}
+    <Paper variant="outlined" sx={compactTabBarSx}>
+      <Tabs
+        value={intTab}
+        onChange={(_objEvent, intValue) => setIntTab(intValue)}
+        variant="scrollable"
+        scrollButtons="auto"
+        textColor="inherit"
+        aria-label={t("page_title", "Leave Requests & Approvals")}
+        sx={compactTabsSx}
+      >
+        {lstTabs.map((objTab, intIndex) => (
+          <Tab
+            key={objTab.strLabel}
+            label={objTab.strLabel}
+            disabled={!objTab.blnShow}
+            sx={{ ...getCompactTabSx(intIndex === intTab), display: objTab.blnShow ? "inline-flex" : "none" }}
+          />
+        ))}
       </Tabs>
+    </Paper>
 
+    <Paper sx={{ borderRadius: "10px", border: "1px solid #e8eef5", boxShadow: "none", overflow: "hidden" }}>
       {strTabError ? <Box sx={{ p: 2 }}><Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void fnLoadTab(intTab, true)}>{t("retry", "Retry")}</Button>}>{strTabError}</Alert></Box> : null}
 
       {intTab === 4 ? (

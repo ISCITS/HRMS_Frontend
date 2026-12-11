@@ -1405,6 +1405,30 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
   const [blnAddingLine, setBlnAddingLine] = useState(false);
   const refRevisionPreviewRequest = useRef(0);
   const [blnIsRevisionMode, setBlnIsRevisionMode] = useState(blnRevisionMode);
+  const [objOverrideTableWrap, setObjOverrideTableWrap] = useState<HTMLDivElement | null>(null);
+  const refOverrideTopScroll = useRef<HTMLDivElement>(null);
+  const [intOverrideScrollWidth, setIntOverrideScrollWidth] = useState(0);
+
+  useEffect(() => {
+    const objTable = objOverrideTableWrap?.querySelector("table");
+    if (!objOverrideTableWrap || !objTable) return;
+
+    const updateScrollWidth = () => {
+      const { scrollWidth, clientWidth } = objOverrideTableWrap;
+      setIntOverrideScrollWidth(scrollWidth > clientWidth ? scrollWidth : 0);
+    };
+    const objObserver = new ResizeObserver(updateScrollWidth);
+    objObserver.observe(objOverrideTableWrap);
+    objObserver.observe(objTable);
+    updateScrollWidth();
+    return () => objObserver.disconnect();
+  }, [objOverrideTableWrap]);
+
+  useEffect(() => {
+    if (refOverrideTopScroll.current && objOverrideTableWrap) {
+      refOverrideTopScroll.current.scrollLeft = objOverrideTableWrap.scrollLeft;
+    }
+  }, [intOverrideScrollWidth, objOverrideTableWrap]);
   const [dicRevisionForm, setDicRevisionForm] = useState<EmployeeSalaryRevisionFormValues>(buildRevisionForm(null));
   const [strOverrideMode, setStrOverrideMode] = useState<"annual" | "monthly" | "both">("both");
   const strStructureOverrideMode = objFormOptions?.lstSalaryStructures.find(
@@ -3043,7 +3067,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
       ) : null}
 
       {blnIsRevisionMode ? (
-        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 4fr) minmax(260px, 1fr)" } }}>
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 4fr) minmax(260px, 1fr)" } }}>
         <Stack spacing={1.5} sx={{ minWidth: 0 }}>
           <Box className={`${styles.tableCard} ${styles.revisionCard}`}>
             <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", md: "center" }} spacing={1.5} sx={{ pb: 1, pl: "10px" }}>
@@ -3091,7 +3115,28 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
                 </RadioGroup>
               </Box>
             </Stack>
-            <Box className={`${styles.tableWrap} ${styles.revisionTableWrap}`}>
+            {intOverrideScrollWidth > 0 && (
+              <Box
+                ref={refOverrideTopScroll}
+                role="region"
+                aria-label={t("employee_salary_scroll_override_columns", "Scroll salary override columns")}
+                tabIndex={0}
+                className={styles.revisionColumnScroll}
+                onScroll={(objEvent) => {
+                  if (objOverrideTableWrap) objOverrideTableWrap.scrollLeft = objEvent.currentTarget.scrollLeft;
+                }}
+              >
+                <div style={{ width: intOverrideScrollWidth, height: 1 }} />
+              </Box>
+            )}
+            <Box
+              ref={setObjOverrideTableWrap}
+              className={`${styles.tableWrap} ${styles.revisionTableWrap} ${styles.revisionColumnScrollBottom}`}
+              style={{ scrollbarGutter: "auto" }}
+              onScroll={(objEvent) => {
+                if (refOverrideTopScroll.current) refOverrideTopScroll.current.scrollLeft = objEvent.currentTarget.scrollLeft;
+              }}
+            >
               <table className={`${styles.table} ${styles.overrideDetailedAmountTable}`}>
                 <thead>
                   <tr>

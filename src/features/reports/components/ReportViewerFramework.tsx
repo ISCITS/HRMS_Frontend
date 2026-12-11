@@ -67,9 +67,9 @@ function ReadyReportIcon() {
 
 function StatusPanel({ title, status }: { title: string; status: ReportStatus }) {
   const details = {
-    ready: `Select the required filters above and click Search to view the ${title}.`,
+    ready: `Select the required filters above and click Generate to view the ${title}.`,
     loading: "Preparing the document for the selected criteria.",
-    empty: "Try modifying the selected filters and search again.",
+    empty: "Adjust the filters and click Generate again.",
     error: "Your selected filters have been retained. Please try again.",
   };
 

@@ -148,7 +148,7 @@ export default function FNFRegisterPage() {
         exportFileName="fnf_register"
         showExportOptions={blnCanExport}
         emptyMessage={blnLoading ? "Loading..." : "No settlements for the selected period."}
-        searchPromptMessage={blnLoading || objRegister ? undefined : "Select the period and click Search to view the register."}
+        searchPromptMessage={blnLoading || objRegister ? undefined : "Select the period and click Generate to view the register."}
         testIdPrefix="payroll.fnf-register"
         showPaginationSummary
         onRowClick={(objRow) => { if (objRow.strRecordUUID) objRouter.push(`/payroll/fnf-settlements/${objRow.strRecordUUID}`); }}

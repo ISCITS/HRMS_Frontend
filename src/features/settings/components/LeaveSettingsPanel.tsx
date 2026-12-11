@@ -23,6 +23,7 @@ import ArrearSettingsPanel from "@/features/settings/components/ArrearSettingsPa
 import FNFRulesSettingsPanel from "@/features/settings/components/FNFRulesSettingsPanel";
 import PayrollDocumentFormatSettings from "@/features/settings/components/PayrollDocumentFormatSettings";
 import PayrollSettingsTabs, { LST_PAYROLL_SETTINGS_TABS, type PayrollSettingsTabCode } from "@/features/settings/components/PayrollSettingsTabs";
+import { getSettingsTabSx, settingsTabBarSx } from "./settingsTabStyles";
 import { settingsService } from "@/features/settings/services/settingsService";
 import type { ApproverEmployeeDto, ApproverSnapshotDto, DefaultApproverSource, LeaveSettingsConfigDto } from "@/features/settings/types";
 
@@ -315,7 +316,7 @@ export default function LeaveSettingsPanel() {
       </Box>
 
       {lstVisibleCategories.length ? (
-      <Paper variant="outlined" sx={{ display: "flex", flexWrap: { xs: "wrap", lg: "nowrap" }, alignItems: "stretch", minHeight: 64, borderRadius: "8px", borderColor: "#dce8f6", overflow: "hidden", boxShadow: "0 8px 20px rgba(37, 99, 235, 0.05)" }}>
+      <Paper variant="outlined" sx={{ display: "flex", flexWrap: { xs: "wrap", lg: "nowrap" }, alignItems: "stretch", ...settingsTabBarSx }}>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(3, minmax(92px, 1fr))", md: `repeat(${lstVisibleCategories.length + 1}, 138px)` }, flex: "0 1 auto", width: { xs: "100%", lg: "auto" } }}>
           {lstVisibleCategories.map((objCategory) => {
             const blnActive = objCategory.strKey === strActiveCategory;
@@ -324,45 +325,7 @@ export default function LeaveSettingsPanel() {
                 key={objCategory.strKey}
                 onClick={() => setStrActiveCategory(objCategory.strKey)}
                 controlId={`settings.category-${objCategory.strKey}.button`}
-                sx={{
-                  position: "relative",
-                  minHeight: 64,
-                  borderRadius: 0,
-                  borderRight: "1px solid #dce8f6",
-                  backgroundColor: blnActive ? "var(--app-primary-soft, #eef5ff)" : "#fff",
-                  color: blnActive ? "var(--app-primary-color, #1d5d96)" : "#2f4a73",
-                  textTransform: "none",
-                  fontWeight: blnActive ? 800 : 700,
-                  flexDirection: "column",
-                  gap: 0.25,
-                  overflow: "hidden",
-                  transition: "color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease",
-                  "& svg": { fontSize: 23, color: "var(--app-primary-color, #1d5d96)", transition: "transform 180ms ease, color 180ms ease" },
-                  "&::after": {
-                    content: '""',
-                    position: "absolute",
-                    left: blnActive ? 18 : "50%",
-                    right: blnActive ? 18 : "50%",
-                    bottom: 0,
-                    height: 3,
-                    borderRadius: "999px 999px 0 0",
-                    backgroundColor: "var(--app-primary-color, #1d5d96)",
-                    opacity: blnActive ? 1 : 0,
-                    transition: "left 260ms cubic-bezier(0.4, 0, 0.2, 1), right 260ms cubic-bezier(0.4, 0, 0.2, 1), opacity 190ms ease, background-color 180ms ease",
-                  },
-                  "&:hover": {
-                    color: "var(--app-primary-color, #1d5d96)",
-                    backgroundColor: "#f3f4f6",
-                    boxShadow: "inset 0 -1px 0 #d1d5db",
-                    transform: "translateY(-1px)",
-                    "& svg": { transform: "translateY(-1px)" },
-                    "&::after": { left: blnActive ? 4 : "50%", right: blnActive ? 4 : "50%", opacity: blnActive ? 1 : 0 },
-                  },
-                  "&:focus-visible": {
-                    outline: "2px solid var(--app-primary-color, #1d5d96)",
-                    outlineOffset: -2,
-                  },
-                }}
+                sx={getSettingsTabSx(blnActive)}
               >
                 {objCategory.objIcon}
                 <Box component="span" sx={{ fontSize: "0.78rem" }}>{objCategory.strLabel}</Box>

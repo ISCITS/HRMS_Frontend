@@ -321,7 +321,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
 
   const lstPageNotices: PageNoticeInput[] = [
     !blnRightsLoading && !blnCanView && !strError ? { strKey: "rights", strSeverity: "warning", objMessage: "This report is not available for your user group." } : null,
-    blnShowCriteriaHint ? { strKey: "criteria", strSeverity: "warning", objMessage: "Select at least one filter, then click Search.", fnDismiss: () => setBlnShowCriteriaHint(false) } : null,
+    blnShowCriteriaHint ? { strKey: "criteria", strSeverity: "warning", objMessage: "Select at least one filter, then click Generate.", fnDismiss: () => setBlnShowCriteriaHint(false) } : null,
     { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
   ];
 
@@ -369,7 +369,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
                 ))}
               </ReportMoreFilters>
             ) : null}
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => searchRows(dicFilters)} disabled={blnPageLoading} data-controlid={`reports.${objProps.strCsvFileName}.search.button`}>Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => searchRows(dicFilters)} disabled={blnPageLoading} data-controlid={`reports.${objProps.strCsvFileName}.search.button`}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid={`reports.${objProps.strCsvFileName}.clear.button`}>Clear</Button>
           </Box>
         </Box>
@@ -392,7 +392,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           }] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}
-          searchPrompt="Select filters and click Search to view records."
+          searchPrompt="Select filters and click Generate to view records."
           emptyMessage={objProps.strEmptyMessage ?? "No records found for the current filters."}
           onRetry={() => void loadRows(appliedFilters.current)}
           controlPrefix={strControlPrefix}

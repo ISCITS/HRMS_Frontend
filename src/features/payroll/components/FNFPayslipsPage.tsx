@@ -431,7 +431,7 @@ export default function FNFPayslipsPage() {
           </Box>
         </Box>
       ) : (
-        <Typography sx={{ color: "#64748b", mt: 2 }}>Select an employee and click Search to also see their regular payslips before resignation.</Typography>
+        <Typography sx={{ color: "#64748b", mt: 2 }}>Select an employee and click Generate to also see their regular payslips before resignation.</Typography>
       )}
       </Box>
       {objFormatChooser}

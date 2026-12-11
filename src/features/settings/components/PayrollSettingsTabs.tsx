@@ -1,6 +1,7 @@
 "use client";
 
 import { Paper, Tab, Tabs } from "@mui/material";
+import { compactTabBarSx, compactTabsSx, getCompactTabSx } from "./settingsTabStyles";
 
 /** The Payroll settings, each in its own tab (one opens at a time). */
 export const LST_PAYROLL_SETTINGS_TABS = [
@@ -22,23 +23,24 @@ type Props = {
 export default function PayrollSettingsTabs({ strActive, onChange }: Props) {
   const intActive = Math.max(0, LST_PAYROLL_SETTINGS_TABS.findIndex((objTab) => objTab.strCode === strActive));
   return (
-    <Paper sx={{ borderRadius: "8px !important", boxShadow: "none", border: "1px solid #dfe9f5" }}>
+    <Paper variant="outlined" sx={compactTabBarSx}>
       <Tabs
         value={intActive}
         onChange={(_objEvent, intIndex: number) => onChange(LST_PAYROLL_SETTINGS_TABS[intIndex].strCode)}
         variant="scrollable"
         scrollButtons="auto"
+        textColor="inherit"
         aria-label="Payroll settings"
-        sx={{ minHeight: 44, px: 1 }}
+        sx={compactTabsSx}
       >
-        {LST_PAYROLL_SETTINGS_TABS.map((objTab) => (
+        {LST_PAYROLL_SETTINGS_TABS.map((objTab, intIndex) => (
           <Tab
             key={objTab.strCode}
             label={objTab.strLabel}
             id={`settings-payroll-tab-${objTab.strCode}`}
             aria-controls={`settings-payroll-panel-${objTab.strCode}`}
             data-control-id={`settings.payroll.tabs.${objTab.strCode}.tab`}
-            sx={{ minHeight: 44, textTransform: "none", fontWeight: 600 }}
+            sx={getCompactTabSx(intIndex === intActive)}
           />
         ))}
       </Tabs>

@@ -379,7 +379,7 @@ export default function FNFReportPage() {
             hideRowClickHint
             minTableWidth={1300}
             emptyMessage="No F&F settlements match the filters."
-            searchPromptMessage={dicSearchApplied ? undefined : "Select filters and click Search to view settlements."}
+            searchPromptMessage={dicSearchApplied ? undefined : "Select filters and click Generate to view settlements."}
             className="app-master-common-table-reset"
             toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="payroll.fnf-report.list" lstColumns={lstOptionalColumns} lstVisibleKeys={lstVisibleOptional} onChange={setLstVisibleOptional} />}
           />

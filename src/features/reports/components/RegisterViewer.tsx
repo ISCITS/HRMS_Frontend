@@ -79,7 +79,6 @@ type Props<Row> = {
   rowKey: (row: Row) => string | number;
   onRowClick?: (row: Row) => void;
   groups: string[];
-  showColumnDividers?: boolean;
   loading: boolean;
   loadingIndicator?: ReactNode;
   hasSearched: boolean;
@@ -182,7 +181,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const frozenColumns = columns.filter((column) => frozenKeys.includes(column.strKey));
   const groupBoundaries = new Set(columns.filter((column, index) => {
     const nextColumn = columns[index + 1];
-    return props.showColumnDividers && nextColumn && nextColumn.strGroup !== column.strGroup;
+    return nextColumn && nextColumn.strGroup !== column.strGroup;
   }).map((column) => column.strKey));
   const frozenStyle = (column: RegisterViewerColumn<Row>) => {
     const index = frozenColumns.findIndex((item) => item.strKey === column.strKey);
@@ -266,21 +265,19 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
           if (horizontalScrollbar.current) horizontalScrollbar.current.scrollLeft = event.currentTarget.scrollLeft;
         }}
       >
-        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={props.showColumnDividers ? `${tableStyles.reportTable} ${tableStyles.columnDividers}` : tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
+        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={`${tableStyles.reportTable} ${tableStyles.columnDividers}`} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
           <colgroup>{columns.map((column) => <col key={column.strKey} style={{ width: column.intScreenWidth }} />)}</colgroup>
           <TableHead>
             <TableRow>
-              {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group, index) => {
+              {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group) => {
                 const members = columns.filter((column) => column.strGroup === group);
                 const frozenCount = members.findIndex((column) => !frozenKeys.includes(column.strKey));
                 const frozenSpan = group === "Employee Information" ? (frozenCount === -1 ? members.length : frozenCount) : 0;
                 const scrollingSpan = members.length - frozenSpan;
-                const headingClass = props.showColumnDividers || index % 2 === 0
-                  ? tableStyles.groupHeading : `${tableStyles.groupHeading} ${tableStyles.alternateGroupHeading}`;
                 return (
                   <Fragment key={group}>
-                    {frozenSpan > 0 && <TableCell scope="colgroup" colSpan={frozenSpan} align="center" className={`${headingClass} ${tableStyles.frozenGroupHeading}`}>{group}</TableCell>}
-                    {scrollingSpan > 0 && <TableCell scope="colgroup" colSpan={scrollingSpan} align="center" className={headingClass}>{frozenSpan === 0 ? group : null}</TableCell>}
+                    {frozenSpan > 0 && <TableCell scope="colgroup" colSpan={frozenSpan} align="center" className={`${tableStyles.groupHeading} ${tableStyles.frozenGroupHeading}`}>{group}</TableCell>}
+                    {scrollingSpan > 0 && <TableCell scope="colgroup" colSpan={scrollingSpan} align="center" className={tableStyles.groupHeading}>{frozenSpan === 0 ? group : null}</TableCell>}
                   </Fragment>
                 );
               })}
@@ -311,7 +308,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
         {!ready && <Box role="status" sx={{ position: "sticky", left: 0, py: 8, px: 3, textAlign: "center" }}>
           {props.loading ? (props.loadingIndicator ?? <DottedLoader intSize={32} sx={{ mx: "auto" }} />) : props.error ? <ErrorOutlineRoundedIcon sx={{ fontSize: 40, color: "text.secondary" }} /> : <DescriptionOutlinedIcon sx={{ fontSize: 40, color: "text.secondary" }} />}
           <Typography fontWeight={700} sx={{ mt: 2 }}>{props.loading ? "Generating report…" : props.error ? "Unable to generate report" : props.hasSearched ? "No records found" : "Ready to generate report"}</Typography>
-          <Typography color="text.secondary" sx={{ mt: 1 }}>{props.loading ? "Retrieving records for the selected criteria." : props.error ? "Your selected filters have been retained. Please try again." : props.hasSearched ? props.emptyMessage ?? "Try modifying the selected filters and search again." : props.searchPrompt}</Typography>
+          <Typography color="text.secondary" sx={{ mt: 1 }}>{props.loading ? "Retrieving records for the selected criteria." : props.error ? "Your selected filters have been retained. Please try again." : props.hasSearched ? props.emptyMessage ?? "Adjust the filters and click Generate again." : props.searchPrompt}</Typography>
           {props.error && <Button onClick={props.onRetry} sx={{ mt: 2 }}>Try again</Button>}
         </Box>}
       </Box>

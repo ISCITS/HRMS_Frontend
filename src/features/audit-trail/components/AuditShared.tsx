@@ -52,6 +52,77 @@ export function humanizeField(strField: string): string {
     .join(" ");
 }
 
+/** Yes/No flags shown as a status a reviewer understands: label plus the words for Yes and No. */
+const dicFlagFields: Record<string, { strLabel: string; strYes: string; strNo: string }> = {
+  is_locked: { strLabel: "Lock Status", strYes: "Locked", strNo: "Unlocked" },
+  is_active: { strLabel: "Status", strYes: "Active", strNo: "Inactive" },
+  is_deleted: { strLabel: "Record Status", strYes: "Deleted", strNo: "Active" },
+  is_approved: { strLabel: "Approval Status", strYes: "Approved", strNo: "Not Approved" },
+  is_finalized: { strLabel: "Finalization Status", strYes: "Finalized", strNo: "Not Finalized" },
+  is_finalised: { strLabel: "Finalization Status", strYes: "Finalized", strNo: "Not Finalized" },
+  is_closed: { strLabel: "Closure Status", strYes: "Closed", strNo: "Open" },
+  is_published: { strLabel: "Publish Status", strYes: "Published", strNo: "Not Published" },
+  is_default: { strLabel: "Default", strYes: "Default", strNo: "Not Default" },
+  is_mandatory: { strLabel: "Mandatory", strYes: "Mandatory", strNo: "Optional" },
+  is_paid: { strLabel: "Payment Status", strYes: "Paid", strNo: "Unpaid" },
+  is_processed: { strLabel: "Processing Status", strYes: "Processed", strNo: "Not Processed" },
+  is_enabled: { strLabel: "Status", strYes: "Enabled", strNo: "Disabled" },
+  is_blocked: { strLabel: "Block Status", strYes: "Blocked", strNo: "Not Blocked" }
+};
+
+/** Flag columns (is_x / has_x / bln_x) not listed above: "is_hold" -> "Hold" with "Hold" / "Not Hold". */
+function flagField(strField: string): { strLabel: string; strYes: string; strNo: string } | null {
+  const strKey = strField.toLowerCase();
+  if (dicFlagFields[strKey]) {
+    return dicFlagFields[strKey];
+  }
+  const objMatch = /^(is|bln|has)_(.+)$/.exec(strKey);
+  if (!objMatch) {
+    return null;
+  }
+  const strName = humanizeField(objMatch[2]);
+  return objMatch[1] === "has"
+    ? { strLabel: `Has ${strName}`, strYes: "Yes", strNo: "No" }
+    : { strLabel: strName, strYes: strName, strNo: `Not ${strName}` };
+}
+
+/** Field caption of a changed column: label override, then flag wording, then the column name in words. */
+export function fieldLabel(strField: string, t: AuditTranslate): string {
+  return t(`field_${strField}`, flagField(strField)?.strLabel ?? humanizeField(strField));
+}
+
+/** Value text of a change: Yes/No of a flag column become its status words. */
+export function fieldValue(strField: string, strValue: string | null | undefined, t: AuditTranslate): string | null {
+  if (strValue === null || strValue === undefined) {
+    return null;
+  }
+  const objFlag = flagField(strField);
+  if (objFlag && (strValue === "Yes" || strValue === "No")) {
+    const strKey = `value_${strField}_${strValue === "Yes" ? "yes" : "no"}`;
+    return t(strKey, strValue === "Yes" ? objFlag.strYes : objFlag.strNo);
+  }
+  return readableValue(strValue);
+}
+
+/** Stored values in the form a reviewer reads them: dates, amounts and status codes. */
+function readableValue(strValue: string): string {
+  const strTrimmed = strValue.trim();
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(strTrimmed)) {
+    return formatAuditDateTime(strTrimmed.replace(" ", "T"));
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(strTrimmed)) {
+    const objDate = new Date(`${strTrimmed}T00:00:00`);
+    return Number.isNaN(objDate.getTime()) ? strValue : objDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  }
+  if (/^-?\d+\.\d+$/.test(strTrimmed)) {
+    return Number(strTrimmed).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (/^[a-z]+(_[a-z]+)*$/.test(strTrimmed)) {
+    return strTrimmed.split("_").map((strPart) => strPart.charAt(0).toUpperCase() + strPart.slice(1)).join(" ");
+  }
+  return strValue;
+}
+
 export function OutcomeChip({ strOutcome, t }: { strOutcome: AuditOutcome; t: AuditTranslate }) {
   const dicColors: Record<AuditOutcome, "success" | "error" | "warning"> = {
     SUCCESS: "success",
@@ -68,7 +139,7 @@ export function OutcomeChip({ strOutcome, t }: { strOutcome: AuditOutcome; t: Au
 
 export function ChangeValue({ objChange, blnNew, t }: { objChange: AuditFieldChange; blnNew: boolean; t: AuditTranslate }) {
   if (objChange.strState === "REDACTED") {
-    return <Typography component="span" sx={{ fontSize: 13, color: "#64748b", fontStyle: "italic" }}>{t("value_withheld", "Changed — value withheld")}</Typography>;
+    return <Typography component="span" sx={{ fontSize: 13, color: "#64748b", fontStyle: "italic" }}>{t("value_withheld", "Changed (value withheld)")}</Typography>;
   }
   if (blnNew && objChange.strState === "DELETED") {
     return <Typography component="span" sx={{ fontSize: 13, color: "#64748b", fontStyle: "italic" }}>{t("record_deleted", "Record deleted")}</Typography>;
@@ -76,7 +147,7 @@ export function ChangeValue({ objChange, blnNew, t }: { objChange: AuditFieldCha
   if (blnNew && objChange.strState === "UNAVAILABLE") {
     return <Typography component="span" sx={{ fontSize: 13, color: "#64748b", fontStyle: "italic" }}>{t("value_unavailable", "Unavailable")}</Typography>;
   }
-  const strValue = blnNew ? objChange.strNewValue : objChange.strOldValue;
+  const strValue = fieldValue(objChange.strField, blnNew ? objChange.strNewValue : objChange.strOldValue, t);
   return <Typography component="span" sx={{ fontSize: 13 }}>{strValue ?? t("empty_value", "(blank)")}</Typography>;
 }
 
@@ -96,7 +167,7 @@ export function AuditChangeList({ lstChanges, t, strControlId }: { lstChanges: A
       <TableBody>
         {lstChanges.map((objChange) => (
           <TableRow key={objChange.strField}>
-            <TableCell sx={{ fontSize: 13 }}>{t(`field_${objChange.strField}`, humanizeField(objChange.strField))}</TableCell>
+            <TableCell sx={{ fontSize: 13 }}>{fieldLabel(objChange.strField, t)}</TableCell>
             <TableCell><ChangeValue objChange={objChange} blnNew={false} t={t} /></TableCell>
             <TableCell><ChangeValue objChange={objChange} blnNew t={t} /></TableCell>
           </TableRow>
@@ -110,7 +181,7 @@ function changeValueText(objChange: AuditFieldChange, blnNew: boolean): string {
   if (objChange.strState !== "VALUE" && (blnNew || objChange.strState === "REDACTED")) {
     return objChange.strState;
   }
-  return (blnNew ? objChange.strNewValue : objChange.strOldValue) ?? "";
+  return fieldValue(objChange.strField, blnNew ? objChange.strNewValue : objChange.strOldValue, (_strKey, strFallback) => strFallback ?? "") ?? "";
 }
 
 export function AuditHistoryList({
@@ -172,7 +243,7 @@ export function AuditHistoryList({
         objRow.strChangedBy,
         blnShowEmployee ? objRow.strEmployee : "",
         objRow.strSection,
-        objRow.objChange ? t(`field_${objRow.objChange.strField}`, humanizeField(objRow.objChange.strField)) : "",
+        objRow.objChange ? fieldLabel(objRow.objChange.strField, t) : "",
         objRow.objChange ? changeValueText(objRow.objChange, false) : "",
         objRow.objChange ? changeValueText(objRow.objChange, true) : ""
       ]
@@ -260,7 +331,7 @@ export function AuditHistoryList({
                 {objRow.objChange ? (
                   <>
                     <TableCell sx={{ ...sxCell, fontWeight: 500 }}>
-                      {t(`field_${objRow.objChange.strField}`, humanizeField(objRow.objChange.strField))}
+                      {fieldLabel(objRow.objChange.strField, t)}
                     </TableCell>
                     <TableCell sx={{ ...sxCell, color: "#64748b" }}><ChangeValue objChange={objRow.objChange} blnNew={false} t={t} /></TableCell>
                     <TableCell sx={sxCell}><ChangeValue objChange={objRow.objChange} blnNew t={t} /></TableCell>
