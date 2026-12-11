@@ -350,7 +350,7 @@ export default function PayrollRegisterReportPage() {
           >
             <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.payroll-register.allocation-entity.input" blnDisabled={blnPageLoading} />
           </ReportMoreFilters>
-          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.payroll-register.search.button">Search</Button>
+          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.payroll-register.search.button">Generate</Button>
           <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.payroll-register.clear.button">Clear</Button>
           <PageNotices
             strControlId="reports.payroll-register.notices"

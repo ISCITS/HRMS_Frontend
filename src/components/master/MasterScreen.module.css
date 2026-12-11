@@ -547,6 +547,50 @@
   overflow-y: visible;
 }
 
+.revisionColumnScroll {
+  flex: 0 0 auto;
+  height: 10px;
+  margin-bottom: 4px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+}
+
+.revisionColumnScroll,
+.revisionColumnScrollBottom {
+  scrollbar-color: #888 #f1f1f1;
+}
+
+.revisionColumnScroll {
+  scrollbar-width: thin;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .revisionColumnScroll,
+  .revisionColumnScrollBottom {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+
+  .revisionColumnScroll::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .revisionColumnScrollBottom::-webkit-scrollbar {
+    height: 12px;
+  }
+
+  .revisionColumnScroll::-webkit-scrollbar-track,
+  .revisionColumnScrollBottom::-webkit-scrollbar-track {
+    background: #f1f1f1;
+  }
+
+  .revisionColumnScroll::-webkit-scrollbar-thumb,
+  .revisionColumnScrollBottom::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 6px;
+  }
+}
+
 .table {
   border-collapse: collapse;
   min-width: 980px;

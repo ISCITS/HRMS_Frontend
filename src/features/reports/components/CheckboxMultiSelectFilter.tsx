@@ -21,6 +21,7 @@ export default function CheckboxMultiSelectFilter(objProps: {
   strPlaceholder?: string;
   strHelperText?: string;
   blnError?: boolean;
+  menuZIndex?: number;
 }) {
   const [strSearch, setStrSearch] = useState("");
   const lstSelectedValues = useMemo(() => (objProps.strValue ? objProps.strValue.split(",").map((value) => value.trim()).filter(Boolean) : []), [objProps.strValue]);
@@ -72,10 +73,14 @@ export default function CheckboxMultiSelectFilter(objProps: {
           if (!lstSelected.length) return <Box component="span">{objProps.strLabel === "Employee" ? "All employees" : "All"}</Box>;
           return lstSelected.map((strValue) => mapLabelByValue.get(strValue) ?? strValue).join(", ");
         },
-        MenuProps: { autoFocus: false, PaperProps: { style: { maxHeight: 340 }, sx: {
-          "& .MuiMenuItem-root.Mui-selected": { bgcolor: "var(--app-primary-soft)" },
-          "& .MuiMenuItem-root.Mui-selected:hover": { bgcolor: "var(--app-primary-soft)" },
-        } } },
+        MenuProps: {
+          autoFocus: false,
+          sx: { zIndex: objProps.menuZIndex },
+          PaperProps: { style: { maxHeight: 340 }, sx: {
+            "& .MuiMenuItem-root.Mui-selected": { bgcolor: "var(--app-primary-soft)" },
+            "& .MuiMenuItem-root.Mui-selected:hover": { bgcolor: "var(--app-primary-soft)" },
+          } },
+        },
       }}
       sx={{ minWidth: 0 }}
     >

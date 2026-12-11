@@ -379,7 +379,7 @@ export default function SalaryRegisterReportPage() {
             >
               More filters
             </Button>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => { loadReport(dicSearch).catch(() => undefined); }} disabled={blnPageLoading || !blnCanView || !dicSearch.strPeriod} sx={{ whiteSpace: "nowrap" }}>Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => { loadReport(dicSearch).catch(() => undefined); }} disabled={blnPageLoading || !blnCanView || !dicSearch.strPeriod} sx={{ whiteSpace: "nowrap" }}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} sx={{ whiteSpace: "nowrap" }}>Clear</Button>
             {/* Page title is hidden on this screen, so the notices icon sits with the search actions. */}
             <PageNotices

@@ -54,7 +54,7 @@ export default function SalaryRegisterViewer(props: Props) {
       exports={props.canExport ? [{ label: "Excel (.xlsx)", run: props.onExport }] : []}
       pageSizes={[20, 50, 100]}
       pageResetKey={props.rows}
-      searchPrompt="Select the required filters above and click Search to view the Salary Register."
+      searchPrompt="Select the required filters above and click Generate to view the Salary Register."
       onRetry={props.onRetry}
       filtersChanged={props.filtersChanged}
       frozenKeys={SALARY_REGISTER_FROZEN_KEYS}

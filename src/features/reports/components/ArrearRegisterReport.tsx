@@ -9,6 +9,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import PageNotices from "@/Common/components/PageNotices";
 import type { CommonTableColumn } from "@/Common/components/CommonTable";
 import CommonTable from "@/Common/components/CommonTable";
+import tableStyles from "./ReportTable.module.css";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
@@ -198,7 +199,7 @@ export default function ArrearRegisterReport() {
             />
           </Box>
           <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => void loadReport()} disabled={blnLoading || !blnRangeValid} data-controlid="reports.arrear-register.search.button" sx={{ whiteSpace: "nowrap" }}>Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => void loadReport()} disabled={blnLoading || !blnRangeValid} data-controlid="reports.arrear-register.search.button" sx={{ whiteSpace: "nowrap" }}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnLoading} data-controlid="reports.arrear-register.clear.button" sx={{ whiteSpace: "nowrap" }}>Clear</Button>
           </Box>
         </Box>
@@ -217,7 +218,7 @@ export default function ArrearRegisterReport() {
         />
       </Stack>
 
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+      <Box className={`${styles.tableCard} ${tableStyles.columnDividers}`} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <CommonTable
           columns={lstColumns}
           rows={lstDisplayRows}
@@ -225,7 +226,7 @@ export default function ArrearRegisterReport() {
           defaultPageSize={50}
           pageSizeOptions={[20, 50, 100]}
           emptyMessage="No arrears in the payroll runs of the selected months."
-          searchPromptMessage={blnHasSearched ? undefined : "Select the months and search to see the arrear register."}
+          searchPromptMessage={blnHasSearched ? undefined : "Select the months and click Generate to view the arrear register."}
           showPaginationSummary
           withPaper={false}
           wrapColumnHeaders

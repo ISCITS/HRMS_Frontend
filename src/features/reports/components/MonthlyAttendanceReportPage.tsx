@@ -133,7 +133,7 @@ export default function MonthlyAttendanceReportPage() {
         // A cleared Month must not silently show the current month's figures.
         const strMonth = dicFilters.month?.trim();
         if (!strMonth) {
-          throw new Error(t("monthly_attendance_month_required", "Select a month, then search."));
+          throw new Error(t("monthly_attendance_generate_month_required", "Select a month, then click Generate."));
         }
         const [strYear, strMonthNo] = strMonth.split("-");
         const objEnvelope = await leaveAttendanceReportService.getMonthlyAttendance({

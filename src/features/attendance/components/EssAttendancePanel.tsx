@@ -846,7 +846,19 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                 size="small"
                 startIcon={<AccessTimeRoundedIcon />}
                 onClick={() => setBlnTimelineDialogOpen(true)}
-                sx={{ minHeight: 52, minWidth: 0, px: 1, borderRadius: "10px", fontWeight: 700, boxShadow: "none", whiteSpace: "nowrap" }}
+                sx={{
+                  minHeight: blnHrMode ? undefined : 52,
+                  alignSelf: blnHrMode ? "center" : undefined,
+                  justifySelf: blnHrMode ? "start" : undefined,
+                  gridColumn: blnHrMode ? "1 / -1" : undefined,
+                  minWidth: blnHrMode ? "max-content" : 0,
+                  px: blnHrMode ? 1.5 : 1,
+                  py: blnHrMode ? 0.5 : undefined,
+                  borderRadius: "10px",
+                  fontWeight: 700,
+                  boxShadow: "none",
+                  whiteSpace: "nowrap",
+                }}
               >
                 {t("punch_timeline", "Punch Timeline")}
               </Button>

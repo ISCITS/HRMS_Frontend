@@ -372,7 +372,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
                 disabled={blnBusy || !blnCanView || !strSelectedFinancialYear}
                 data-controlid="form16.list.search.button"
               >
-                {t("search", "Search")}
+                {t("generate", "Generate")}
               </Button>
               <Button
                 className={styles.secondaryButton}
@@ -419,7 +419,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
             exports={[]}
             pageSizes={[20, 50, 100]}
             pageResetKey={lstRows}
-            searchPrompt="Select the financial year and click Search to view Form 16 records."
+            searchPrompt="Select the financial year and click Generate to view Form 16 records."
             emptyMessage={t("empty_message", "No Form 16 records found for this selection.")}
             onRetry={() => void loadRows()}
             controlPrefix="form16.list"

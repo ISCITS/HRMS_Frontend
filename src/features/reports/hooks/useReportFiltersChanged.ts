@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-export const strFiltersChangedMessage = "Filters changed - please Search to generate the report again.";
+export const strFiltersChangedMessage = "Filters changed. Click Generate to refresh the report.";
 
 function stableText(objValue: unknown): string {
   if (objValue === null || objValue === undefined) return "";

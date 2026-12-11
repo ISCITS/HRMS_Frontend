@@ -543,7 +543,7 @@ export default function SalaryStatementReportPage() {
                 </TextField>
               </Box>
               <Box className={styles.searchActions} sx={{ flex: "0 0 auto", ml: "auto" }}>
-                <Button type="submit" className={screen.primaryButton} startIcon={<SearchRoundedIcon />} disabled={blnLoadingReport || !blnCanView} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }} data-controlid="reports.salary-statement.search.button">Search</Button>
+                <Button type="submit" className={screen.primaryButton} startIcon={<SearchRoundedIcon />} disabled={blnLoadingReport || !blnCanView} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }} data-controlid="reports.salary-statement.search.button">Generate</Button>
                 <Button className={screen.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnLoadingReport} sx={{ minHeight: "30px !important", px: "8px !important", whiteSpace: "nowrap" }} data-controlid="reports.salary-statement.clear.button">Clear</Button>
               </Box>
             </Box>

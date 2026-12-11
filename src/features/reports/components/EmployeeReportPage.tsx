@@ -15,7 +15,7 @@ import { useReportFiltersChanged } from "../hooks/useReportFiltersChanged";
 import { exportEmployeeReport } from "../utils/employeeReportExcel";
 import { employeeGridSections, loadEmployeeGridRows, type EmployeeGridRow, type EmployeeGridSection } from "../utils/employeeReportGrid";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
-import RegisterViewer, { type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 
 const reportModules = ["EMPLOYEE_REPORT", "REPORT_EMPLOYEE_REPORT"];
@@ -210,13 +210,22 @@ export default function EmployeeReportPage() {
         }}
       >
         <Box className={styles.reportSearchPanelRow} sx={{
-          "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(5, minmax(0, 1fr)) auto" }, gap: 1 },
+          "&&": {
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "minmax(0, 1fr)",
+              sm: "repeat(2, minmax(0, 1fr))",
+              lg: "repeat(5, minmax(0, 1fr)) auto",
+            },
+            gap: 1,
+          },
           "&& > div": { minWidth: 0 },
         }}>
           {mainFields.map(({ key, label, options: choices }) => (
             <CheckboxMultiSelectFilter key={key} strLabel={label} strValue={filters[key]} lstOptions={choices}
               fnOnChange={(value) => setFilters((previous) => ({ ...previous, [key]: value }))}
-              strControlId={`reports.employee-report.${key}.input`} blnDisabled={searchDisabled} />
+              strControlId={`reports.employee-report.${key}.input`} blnDisabled={searchDisabled}
+              menuZIndex={key === "employee" ? registerViewerZIndex : undefined} />
           ))}
           {(["from", "to"] as const).map((key) => (
             <TextField key={key} className="app-mui-text-field" size="small" type="date" fullWidth
@@ -228,7 +237,7 @@ export default function EmployeeReportPage() {
                 setFilters((previous) => ({ ...previous, [key]: event.target.value }));
               }} />
           ))}
-          <Box className={styles.searchActions} sx={{ justifyContent: "flex-end", gridColumn: { sm: "1 / -1", xl: "auto" } }}>
+          <Box className={styles.searchActions} sx={{ gridColumn: { xs: "1 / -1", lg: "auto" }, flexWrap: "wrap" }}>
             <Button className={styles.secondaryButton} startIcon={<FilterListRoundedIcon />}
               aria-expanded={Boolean(anchor)} aria-haspopup="dialog" disabled={searchDisabled}
               onClick={(event) => {
@@ -237,7 +246,7 @@ export default function EmployeeReportPage() {
               }}>
               More filters{moreFilterCount ? ` (${moreFilterCount})` : ""}
             </Button>
-            <Button type="submit" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} disabled={searchDisabled}>Search</Button>
+            <Button type="submit" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} disabled={searchDisabled}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} disabled={searchDisabled} onClick={() => {
               setFilters(emptyFilters);
               setApplied(null);
@@ -273,7 +282,7 @@ export default function EmployeeReportPage() {
 
       <RegisterViewer
         title="Employee Report" columns={columns} rows={currentGrid?.rows ?? []} rowKey={(row) => row.key}
-        groups={groups} frozenKeys={frozenKeys} showColumnDividers
+        groups={groups} frozenKeys={frozenKeys}
         loading={loading || gridLoading} hasSearched={applied !== null} error={loadError || gridError} filtersChanged={filtersChanged}
         onRetry={() => {
           if (gridError) {
@@ -292,7 +301,7 @@ export default function EmployeeReportPage() {
         }] : []}
         exportsDisabled={filtersChanged}
         pageSizes={[25, 50, 100]} pageResetKey={gridRequest} showTotals={false}
-        searchPrompt="Select filters and click Search to view employees."
+        searchPrompt="Select filters and click Generate to view employees."
         emptyMessage="No employees match the selected filters."
         controlPrefix="reports.employee-report"
       />

@@ -48,10 +48,6 @@
   padding-bottom: 8px;
 }
 
-.reportTable .alternateGroupHeading {
-  background: var(--report-alternate-background);
-}
-
 .reportTable tbody td { color: var(--app-grid-row-color); overflow-wrap: anywhere; }
 .reportTable tbody td {
   background: var(--app-grid-background);

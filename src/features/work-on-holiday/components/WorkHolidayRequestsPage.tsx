@@ -226,7 +226,31 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
       <MasterBreadcrumbs strSection={t("breadcrumb_leave", blnEssManagerMode ? "Team" : "Leave Management")} strTitle={blnEssManagerMode ? t("breadcrumb_work_on_holiday_approvals", "Work on Holiday Approvals") : t("breadcrumb_work_on_holiday", "Work on Holiday Requests")} />
       {strNotice ? <Alert data-control-id="work-on-holiday.workbench.success.alert" severity="success" onClose={() => setStrNotice("")}>{strNotice}</Alert> : null}
       {strError || strListError ? <Alert data-control-id="work-on-holiday.workbench.error.alert" severity="error" onClose={() => setStrError("")}>{strError || strListError}</Alert> : null}
-      <Paper className={styles.workbenchTabsCard} sx={{ borderRadius: "10px !important", boxShadow: "none" }}><Tabs className="app-employee-tabs" value={Math.min(intTab, Math.max(lstTabs.length - 1, 0))} onChange={changeTab} variant="scrollable" aria-label={t("workbench_tabs", "Work on Holiday work queues")}>{lstTabs.map((objTab) => <Tab data-control-id={`work-on-holiday.workbench.${objTab.strCode}.tab`} key={objTab.strCode} label={<Box component="span" className="app-employee-tab-label">{objTab.strLabel}</Box>} />)}</Tabs></Paper>
+      <Paper
+        className={blnEssManagerMode ? styles.workbenchTabsCard : undefined}
+        sx={{
+          borderRadius: "10px !important",
+          boxShadow: "none",
+          ...(blnEssManagerMode ? {} : { border: "1px solid #dce7f5", px: { xs: 1, md: 1.5 } }),
+        }}
+      >
+        <Tabs
+          className="app-employee-tabs"
+          value={Math.min(intTab, Math.max(lstTabs.length - 1, 0))}
+          onChange={changeTab}
+          variant="scrollable"
+          aria-label={t("workbench_tabs", "Work on Holiday work queues")}
+          sx={blnEssManagerMode ? undefined : { "&& .MuiTab-root": { height: 52 } }}
+        >
+          {lstTabs.map((objTab) => (
+            <Tab
+              data-control-id={`work-on-holiday.workbench.${objTab.strCode}.tab`}
+              key={objTab.strCode}
+              label={<Box component="span" className="app-employee-tab-label">{objTab.strLabel}</Box>}
+            />
+          ))}
+        </Tabs>
+      </Paper>
       <Paper className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           component="form"

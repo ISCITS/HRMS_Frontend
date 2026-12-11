@@ -208,7 +208,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
                 <MenuItem value="annual">Annual</MenuItem>
             </TextField>
             <Box className={screen.searchActions}>
-              <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={binding || busy} data-testid="ctc.generate">Search</Button>
+              <Button type="submit" size="small" className={`${screen.primaryButton} ${styles.filterButton}`} startIcon={<SearchRoundedIcon />} disabled={binding || busy} data-testid="ctc.generate">Generate</Button>
               <Button size="small" className={`${screen.secondaryButton} ${styles.filterButton}`} startIcon={<ClearRoundedIcon />} disabled={busy || binding} onClick={() => { setShowRequired(false); setMonth(currentMonth()); setSelected(null); setZeroStatutory(false); setPeriod(defaultPeriod); setStatement(null); setError(null); }}>Clear</Button>
             </Box>
           </Box>

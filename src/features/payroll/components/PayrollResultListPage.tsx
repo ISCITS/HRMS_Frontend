@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import reportTableStyles from "@/features/reports/components/ReportTable.module.css";
 import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import { ReportMonthField, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
@@ -967,7 +968,7 @@ export default function PayrollResultListPage({
             ) : null}
             <Box className={masterStyles.searchActions}>
               <Button controlId="payroll-results.list.search.button" className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>
-                {t("search", "Search")}
+                {blnEssMode ? t("search", "Search") : t("generate", "Generate")}
               </Button>
             </Box>
             <Box className={masterStyles.searchActions}>
@@ -1118,11 +1119,14 @@ export default function PayrollResultListPage({
             <Typography sx={{ fontWeight: 600, color: blnShowCriteriaHint ? "#b45309" : "#334155" }}>
               {blnResultsSearchFirst
                 ? "Select filters (month, run, employee or status), then click Search to view payroll results."
-                : t("select_payslip_filters_prompt_v2", "Select a payroll month, employee, department or location, then click Search to view payslips.")}
+                : blnEssMode
+                  ? t("select_payslip_filters_prompt_v2", "Select a payroll month, employee, department or location, then click Search to view payslips.")
+                  : t("generate_payslip_filters_prompt", "Select a payroll month, employee, department or location, then click Generate to view payslips.")}
             </Typography>
           </Box>
         ) : (
         <CommonTable
+          className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
           rowIdField="id"
