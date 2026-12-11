@@ -37,13 +37,14 @@ const lstApproverSourceOptions: { strValue: DefaultApproverSource; strLabel: str
   { strValue: "HR", strLabel: "HR Approver" },
 ];
 const lstDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const lstCategories: { strKey: SettingsCategoryKey; strLabel: string; objIcon: ReactNode; strSubtitle: string }[] = [
-  { strKey: "leave", strLabel: "Leave", objIcon: <SpaRoundedIcon />, strSubtitle: "Configure leave calendar and default approval behaviour." },
-  { strKey: "attendance", strLabel: "Attendance", objIcon: <CalendarMonthRoundedIcon />, strSubtitle: "Configure default approval behaviour for attendance related requests." },
-  { strKey: "payroll", strLabel: "Payroll", objIcon: <PaymentsRoundedIcon />, strSubtitle: "Payslip, F&F report and CTC formats, payslip header, arrears and F&F rules." },
-  { strKey: "employee", strLabel: "Employee", objIcon: <GroupsRoundedIcon />, strSubtitle: "Employee settings will appear here when enabled." },
-  { strKey: "security", strLabel: "Security", objIcon: <SecurityRoundedIcon />, strSubtitle: "Security settings will appear here when enabled." },
-  { strKey: "notifications", strLabel: "Notifications", objIcon: <NotificationsRoundedIcon />, strSubtitle: "Notification settings will appear here when enabled." },
+/** The Settings tabs in order; each shows only to user groups holding its right on the Settings menu. */
+const lstCategories: { strKey: SettingsCategoryKey; strRight: string; strLabel: string; objIcon: ReactNode; strSubtitle: string }[] = [
+  { strKey: "payroll", strRight: "settings_tab_payroll", strLabel: "Payroll", objIcon: <PaymentsRoundedIcon />, strSubtitle: "Payslip, F&F report and CTC formats, payslip header, arrears and F&F rules." },
+  { strKey: "attendance", strRight: "settings_tab_attendance", strLabel: "Attendance", objIcon: <CalendarMonthRoundedIcon />, strSubtitle: "Configure default approval behaviour for attendance related requests." },
+  { strKey: "leave", strRight: "settings_tab_leave", strLabel: "Leave", objIcon: <SpaRoundedIcon />, strSubtitle: "Configure leave calendar and default approval behaviour." },
+  { strKey: "employee", strRight: "settings_tab_employee", strLabel: "Employee", objIcon: <GroupsRoundedIcon />, strSubtitle: "Employee settings will appear here when enabled." },
+  { strKey: "security", strRight: "settings_tab_security", strLabel: "Security", objIcon: <SecurityRoundedIcon />, strSubtitle: "Security settings will appear here when enabled." },
+  { strKey: "notifications", strRight: "settings_tab_notifications", strLabel: "Notifications", objIcon: <NotificationsRoundedIcon />, strSubtitle: "Notification settings will appear here when enabled." },
 ];
 const lstSearchOptions: SearchOption[] = [
   { strLabel: "Leave Year", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
@@ -73,7 +74,13 @@ export default function LeaveSettingsPanel() {
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
   const blnCanEdit = canDo("settings", "EDIT");
   const blnReadOnly = !blnCanEdit;
-  const [strActiveCategory, setStrActiveCategory] = useState<SettingsCategoryKey>("leave");
+  const lstAllowedCategories = lstCategories.filter((objCategory) => canDo("settings", objCategory.strRight));
+  const blnLeaveTab = lstAllowedCategories.some((objCategory) => objCategory.strKey === "leave");
+  const blnAttendanceTab = lstAllowedCategories.some((objCategory) => objCategory.strKey === "attendance");
+  const [strPickedCategory, setStrActiveCategory] = useState<SettingsCategoryKey | null>(null);
+  // The picked tab, or the first one this user may see.
+  const objActiveCategory = lstAllowedCategories.find((objCategory) => objCategory.strKey === strPickedCategory) ?? lstAllowedCategories[0] ?? null;
+  const strActiveCategory = objActiveCategory?.strKey ?? null;
   const [strPayrollTab, setStrPayrollTab] = useState<PayrollSettingsTabCode>("payslip-format");
   const [elMoreAnchor, setElMoreAnchor] = useState<HTMLElement | null>(null);
   const [blnLoading, setBlnLoading] = useState(true);
@@ -142,7 +149,11 @@ export default function LeaveSettingsPanel() {
   }
 
   useEffect(() => {
-    void loadConfig();
+    // Leave and Attendance share one saved config; a user without both tabs has nothing to load.
+    if (!blnRightsLoading && (blnLeaveTab || blnAttendanceTab)) void loadConfig();
+  }, [blnRightsLoading, blnLeaveTab, blnAttendanceTab]);
+
+  useEffect(() => {
     return () => {
       if (refSearchTimer.current) clearTimeout(refSearchTimer.current);
       if (refAttendanceSearchTimer.current) clearTimeout(refAttendanceSearchTimer.current);
@@ -180,26 +191,32 @@ export default function LeaveSettingsPanel() {
   const intMaxDay = lstDaysInMonth[intMonth - 1] ?? 31;
   const lstDayOptions = useMemo(() => Array.from({ length: intMaxDay }, (_, i) => i + 1), [intMaxDay]);
   const strYearStartPreview = `${String(Math.min(intDay, intMaxDay)).padStart(2, "0")} ${lstMonths[intMonth - 1]}`;
-  const objActiveCategory = lstCategories.find((objCategory) => objCategory.strKey === strActiveCategory) ?? lstCategories[0];
-  const lstVisibleCategories = lstCategories.slice(0, 6);
-  const lstOverflowCategories = lstCategories.slice(6);
-  const blnBusy = blnLoading || blnRightsLoading;
+  const lstVisibleCategories = lstAllowedCategories.slice(0, 6);
+  const lstOverflowCategories = lstAllowedCategories.slice(6);
+  const lstAllowedSearchOptions = lstSearchOptions.filter((objOption) => lstAllowedCategories.some((objCategory) => objCategory.strKey === objOption.strCategory));
+  const blnConfigTab = strActiveCategory === "leave" || strActiveCategory === "attendance";
+  const blnBusy = blnRightsLoading || (blnLoading && blnConfigTab);
 
   async function handleSave() {
     setBlnSaving(true);
     try {
       const objConfig = await settingsService.saveLeaveConfig({
-        intLeaveYearStartDay: intDay,
-        intLeaveYearStartMonth: intMonth,
-        strDefaultApproverSource: strSource,
-        intPrimaryHrApproverEmployeeID: objPrimary?.intEmployeeID ?? null,
-        intAlternateHrApproverEmployeeID: objAlternate?.intEmployeeID ?? null,
-        strAttendanceDefaultApproverSource: strAttSource,
-        intAttendancePrimaryHrApproverEmployeeID: objAttPrimary?.intEmployeeID ?? null,
-        intAttendanceAlternateHrApproverEmployeeID: objAttAlternate?.intEmployeeID ?? null,
-        strWorkHolidayDefaultApproverSource: strWorkHolidaySource,
-        intWorkHolidayPrimaryHrApproverEmployeeID: objWorkHolidayPrimary?.intEmployeeID ?? null,
-        intWorkHolidayAlternateHrApproverEmployeeID: objWorkHolidayAlternate?.intEmployeeID ?? null,
+        // Only the tabs this user may see are saved.
+        ...(blnLeaveTab ? {
+          intLeaveYearStartDay: intDay,
+          intLeaveYearStartMonth: intMonth,
+          strDefaultApproverSource: strSource,
+          intPrimaryHrApproverEmployeeID: objPrimary?.intEmployeeID ?? null,
+          intAlternateHrApproverEmployeeID: objAlternate?.intEmployeeID ?? null,
+        } : {}),
+        ...(blnAttendanceTab ? {
+          strAttendanceDefaultApproverSource: strAttSource,
+          intAttendancePrimaryHrApproverEmployeeID: objAttPrimary?.intEmployeeID ?? null,
+          intAttendanceAlternateHrApproverEmployeeID: objAttAlternate?.intEmployeeID ?? null,
+          strWorkHolidayDefaultApproverSource: strWorkHolidaySource,
+          intWorkHolidayPrimaryHrApproverEmployeeID: objWorkHolidayPrimary?.intEmployeeID ?? null,
+          intWorkHolidayAlternateHrApproverEmployeeID: objWorkHolidayAlternate?.intEmployeeID ?? null,
+        } : {}),
       });
       applyConfig(objConfig, true);
       showToast("Settings saved successfully.", "success");
@@ -287,8 +304,8 @@ export default function LeaveSettingsPanel() {
           <Typography className="app-master-dialog-required-fields">
             Required fields are marked <Box component="span" className="app-master-dialog-required-asterisk">*</Box>
           </Typography>
-          {/* The Payroll tab saves its own formats (own rights). */}
-          {!blnReadOnly && strActiveCategory !== "payroll" ? (
+          {/* Only Leave and Attendance save here; the Payroll tab saves its own formats (own rights). */}
+          {!blnReadOnly && blnConfigTab ? (
             <>
               <Button className="app-btn app-btn-outline" startIcon={<CancelRoundedIcon />} onClick={handleCancel} disabled={blnSaving || blnBusy} controlId="settings.cancel.button">Cancel</Button>
               <Button className="app-btn app-btn-primary" startIcon={<SaveRoundedIcon />} onClick={() => void handleSave()} disabled={blnSaving || blnBusy} controlId="settings.save.button">{blnSaving ? "Saving..." : "Save"}</Button>
@@ -297,6 +314,7 @@ export default function LeaveSettingsPanel() {
         </Stack>
       </Box>
 
+      {lstVisibleCategories.length ? (
       <Paper variant="outlined" sx={{ display: "flex", flexWrap: { xs: "wrap", lg: "nowrap" }, alignItems: "stretch", minHeight: 64, borderRadius: "8px", borderColor: "#dce8f6", overflow: "hidden", boxShadow: "0 8px 20px rgba(37, 99, 235, 0.05)" }}>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(3, minmax(92px, 1fr))", md: `repeat(${lstVisibleCategories.length + 1}, 138px)` }, flex: "0 1 auto", width: { xs: "100%", lg: "auto" } }}>
           {lstVisibleCategories.map((objCategory) => {
@@ -401,7 +419,7 @@ export default function LeaveSettingsPanel() {
         <Box sx={{ flex: 1, minWidth: { xs: "100%", lg: 280 }, display: "flex", alignItems: "center", px: { xs: 1.25, md: 2 }, py: 1 }}>
           <Autocomplete
             fullWidth
-            options={lstSearchOptions}
+            options={lstAllowedSearchOptions}
             getOptionLabel={(objOption) => objOption.strLabel}
             groupBy={(objOption) => lstCategories.find((objCategory) => objCategory.strKey === objOption.strCategory)?.strLabel ?? "Settings"}
             onChange={(_objEvent, objOption) => handleSearchSelect(objOption)}
@@ -417,6 +435,7 @@ export default function LeaveSettingsPanel() {
           />
         </Box>
       </Paper>
+      ) : null}
 
       <Menu anchorEl={elMoreAnchor} open={Boolean(elMoreAnchor)} onClose={() => setElMoreAnchor(null)}>
         {lstOverflowCategories.length ? lstOverflowCategories.map((objCategory) => (
@@ -424,6 +443,7 @@ export default function LeaveSettingsPanel() {
         )) : <MenuItem disabled>No additional categories</MenuItem>}
       </Menu>
 
+      {objActiveCategory ? (
       <Paper variant="outlined" sx={{ ...sxCard, display: "flex", alignItems: "center", gap: 1.75, py: 1.5 }}>
         <Box sx={{ width: 48, height: 48, borderRadius: "50%", backgroundColor: "var(--app-primary-soft, #eaf2ff)", color: "var(--app-primary-color, #1d5d96)", display: "grid", placeItems: "center", "& svg": { fontSize: 28, color: "var(--app-primary-color, #1d5d96)" } }}>{objActiveCategory.objIcon}</Box>
         <Box>
@@ -431,9 +451,12 @@ export default function LeaveSettingsPanel() {
           <Typography sx={{ color: "#48638d", fontSize: "0.8rem", mt: 0.5 }}>{objActiveCategory.strSubtitle}</Typography>
         </Box>
       </Paper>
+      ) : null}
 
       {blnBusy ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}><DottedLoader /></Box>
+      ) : !objActiveCategory ? (
+        <Alert severity="info">No Settings tab is available for your user group.</Alert>
       ) : strActiveCategory === "leave" ? (
         <>
           <Paper id="settings-section-leave-calendar" variant="outlined" sx={sxCard}>
