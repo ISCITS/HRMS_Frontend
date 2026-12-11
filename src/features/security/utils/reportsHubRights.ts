@@ -1,22 +1,24 @@
-import { groupReportMenu, normalizeReportMenuRoute } from "@/features/reports/reportMenuGrouping";
+import { groupReportMenu, normalizeReportMenuRoute, reportCategoryName } from "@/features/reports/reportMenuGrouping";
 import type { SecurityMenuNode } from "@/models/SecurityModels";
 
 function regroupReportsHub(hub: SecurityMenuNode): SecurityMenuNode {
   const { categories, other } = groupReportMenu(hub.lstChildren, (node) => ({
     code: node.strMenuCode,
+    name: node.strMenuName,
     route: node.strRoutePath,
     children: node.lstChildren,
   }));
 
   const groups = categories.map(({ name, parent, reports, index }): SecurityMenuNode => {
+    const displayName = reportCategoryName(name);
     const childAllowed = reports.some((report) => report.blnIsAllowed);
     if (parent) {
-      return { ...parent, strMenuName: name, lstChildren: reports, blnIsAllowed: parent.blnIsAllowed || childAllowed };
+      return { ...parent, strMenuName: displayName, lstChildren: reports, blnIsAllowed: parent.blnIsAllowed || childAllowed };
     }
     return {
       intMenuID: -(Math.abs(hub.intMenuID) * 100 + index + 1),
       strMenuCode: `reports_hub_category_${name.toLowerCase()}`,
-      strMenuName: name,
+      strMenuName: displayName,
       strRoutePath: null,
       strIconName: null,
       strModuleType: hub.strModuleType,

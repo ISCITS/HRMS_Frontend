@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { catalog, type Report } from "@/features/reports/reportCatalog";
-import { groupReportMenu, normalizeReportMenuRoute } from "@/features/reports/reportMenuGrouping";
+import { groupReportMenu, normalizeReportMenuRoute, reportCategoryName } from "@/features/reports/reportMenuGrouping";
 import { useEffect, useState } from "react";
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, Chip,
@@ -40,6 +40,7 @@ type ReportGroup = { id: string; name: string; icon: string; reports: Report[] }
 function authorizedReportGroups(items: AuthMenuItem[]): ReportGroup[] {
   const { categories, other } = groupReportMenu(items.flatMap((root) => root.lstChildren), (node) => ({
     code: node.strModuleCode,
+    name: node.strModuleName,
     route: node.strRoute,
     children: node.lstChildren,
   }));
@@ -67,9 +68,9 @@ function authorizedReportGroups(items: AuthMenuItem[]): ReportGroup[] {
 
   const groups = categories.map(({ name, reports }) => ({
     id: `category-${name}`,
-    name,
+    name: reportCategoryName(name),
     icon: categoryIcons.get(name) ?? "folder",
-    reports: collectReports(reports, name),
+    reports: collectReports(reports, reportCategoryName(name)),
   }));
   const ungrouped: ReportGroup = { id: "ungrouped", name: "", icon: "", reports: [] };
   for (const node of other) {

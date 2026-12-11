@@ -52,6 +52,16 @@ describe("Reports Hub rights tree", () => {
     expect(hub.lstChildren[0].lstChildren).toEqual(leaveParent.lstChildren);
   });
 
+  it("moves the Employee Information menu above Payroll and keeps its rights", () => {
+    const employeeReport = node(501, "EMPLOYEE_REPORT", "Employee Report", "/reports/employee-report");
+    const employeeInformation = node(500, "employee_information", "Employee Information", null, [employeeReport], true);
+    const payrollReport = node(457, "SALARY_REGISTER", "Salary Register", "/reports/salary-register");
+    const [hub] = groupReportsHubRights([node(141, "reports", "Reporting Hub", "/reports", [payrollReport, employeeInformation])]);
+
+    expect(hub.lstChildren.map((child) => child.strMenuName)).toEqual(["Employee Information", "Payroll"]);
+    expect(hub.lstChildren[0]).toEqual(employeeInformation);
+  });
+
   it("leaves other modules alone and saves exactly the same rights", () => {
     expect(lstGrouped[0]).toEqual(lstTree[0]);
     const fnKeys = (lstNodes: SecurityMenuNode[]) => serializeRights(lstNodes).map((objRight) => `${objRight.intMenuID}-${objRight.intActionID}`).sort();
