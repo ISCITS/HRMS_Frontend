@@ -186,6 +186,11 @@ function canProcessPayrollRun(objRun: PayrollRunDetailRecord, blnCanProcess: boo
   );
 }
 
+/** The Process step is called Reprocess once the run has been processed before (e.g. unlocked back to Draft). */
+function isReprocessStep(objRun: PayrollRunDetailRecord) {
+  return objRun.blnHasPayrollResults && (["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) || (objRun.intReprocessCount ?? 0) > 0);
+}
+
 function isWorkflowStepEnabled(
   strStep: string,
   objRun: PayrollRunDetailRecord,
@@ -596,10 +601,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       );
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
+      if (!dicRun.blnIsLocked) {
+        // Unlock moved the run to Draft: the earlier validation/process figures no longer apply.
+        setObjValidationSummary(null);
+        setObjProcessSummary(null);
+        setBlnValidationJustRun(false);
+        await loadRun(false);
+      }
       setStrSuccess(
         dicRun.blnIsLocked
           ? t("run_locked_success", "Payroll run locked. Payroll input and reprocess are blocked; the next step is Finalize.")
-          : t("run_unlocked_success", "Payroll run unlocked. Payroll input and reprocess are allowed again."),
+          : t("run_unlocked_to_draft", "Payroll run unlocked and moved back to Draft. Change the payroll input if needed, then Validate and Reprocess."),
       );
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to update payroll run status.");
@@ -906,7 +918,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (blnIsLocked) {
       showRunLockedWarning(
         t("reprocess_locked_title", "Payroll run is locked"),
-        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first."),
+        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first; it moves back to Draft so you can validate and reprocess it."),
       );
       return;
     }
@@ -1571,12 +1583,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       >
           <Box sx={{ alignItems: "center", display: "flex", flex: "0 1 auto", gap: 0.75, minWidth: 0, overflowX: "auto", pb: 0.25 }}>
             {lstWorkflowSteps.map((dicStep, intIndex) => {
-              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanProcess, blnCanFinalize);
+              const blnReprocessStep = dicStep.strStep === "Process" && isReprocessStep(objRun);
+              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanProcess || (blnReprocessStep && blnCanReprocess), blnCanFinalize);
               const fnOnClick =
                 dicStep.strStep === "Validate"
                   ? validateRun
                   : dicStep.strStep === "Process"
-                    ? processRun
+                    ? (blnReprocessStep && blnCanReprocess ? openReprocessDialog : processRun)
                     : dicStep.strStep === "Finalize"
                       ? openFinalizeDialog
                       : undefined;
@@ -1591,7 +1604,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                     sx={getWorkflowButtonSx(strVariant)}
                     controlId={`payroll.run-detail.workflow.${dicStep.strStep.toLowerCase().replaceAll(" ", "-")}.button`}
                   >
-                    {t(`workflow_${dicStep.strStep.toLowerCase().replaceAll(" ", "_")}`, dicStep.strStep)}
+                    {blnReprocessStep ? t("workflow_reprocess", "Reprocess") : t(`workflow_${dicStep.strStep.toLowerCase().replaceAll(" ", "_")}`, dicStep.strStep)}
                   </Button>
                 </Box>
               );

@@ -37,6 +37,7 @@ type GridRow = {
   strSource: string;
   strUpdatedOn: string;
   strSortActivity: string;
+  strExportActivity: string;
   strSortTime: string;
 };
 
@@ -44,7 +45,7 @@ const lstModuleCodes = ["AUDIT_TRAIL"];
 const INT_LOGIN_ACTIVITY = -1;
 const INT_FETCH_PAGE_SIZE = 1000;
 const INT_MAX_FETCH_PAGES = 5;
-/** "-- Select --" entry of the User / Activity pickers (maps to no filter). */
+/** "- Select -" entry of the User / Activity pickers (maps to no filter). */
 const INT_SELECT_NONE = 0;
 const lstActionFilterCodes = ["VIEW", "ADD", "EDIT", "DELETE", "EXPORT"];
 const dicMethodActions: Record<string, string> = { GET: "VIEW", POST: "ADD", PUT: "EDIT", PATCH: "EDIT", DELETE: "DELETE" };
@@ -100,16 +101,47 @@ function sourceLabel(strSource: AuditTimelineEvent["strSource"], t: AuditTransla
   return dicLabels[strSource] ?? strSource;
 }
 
-/** A successful read that changed nothing (list/detail fetches, option loads). */
-function isQuietView(objEvent: AuditTimelineEvent): boolean {
-  if (objEvent.strSource !== "API" && objEvent.strSource !== "API_LEGACY") {
-    return false;
-  }
-  if (objEvent.strOutcome !== "SUCCESS" || objEvent.intDataChangeCount) {
-    return false;
-  }
-  const strAction = (objEvent.strActionCode ?? "").toUpperCase();
-  return strAction === "VIEW" || (!strAction && (objEvent.strMethod ?? "").toUpperCase() === "GET");
+/** A request that wrote data: a recorded add / save / delete, or one with committed data changes. Reads never join a save's row. */
+function isWrite(objEvent: AuditTimelineEvent): boolean {
+  return ["ADD", "EDIT", "DELETE"].includes((objEvent.strActionCode ?? "").toUpperCase()) || Boolean(objEvent.intDataChangeCount);
+}
+
+/** Gap between requests of one save sent before correlation ids existed (e.g. employee + address + bank + statutory). */
+const INT_SAVE_GAP_MS = 5_000;
+
+/**
+ * One row per user action. Requests sent by one click carry the same correlation id; older requests
+ * without one are joined when they are writes of the same user, session and menu a few seconds apart.
+ * lstEvents is newest first, and so are the groups and the events inside each group.
+ */
+function groupActions(lstEvents: AuditTimelineEvent[]): AuditTimelineEvent[][] {
+  const lstGroups: AuditTimelineEvent[][] = [];
+  const dicByCorrelation: Record<string, AuditTimelineEvent[]> = {};
+  lstEvents.forEach((objEvent) => {
+    const strCorrelation = isWrite(objEvent) ? objEvent.strCorrelationID : null;
+    if (strCorrelation) {
+      if (dicByCorrelation[strCorrelation]) {
+        dicByCorrelation[strCorrelation].push(objEvent);
+        return;
+      }
+      dicByCorrelation[strCorrelation] = [objEvent];
+      lstGroups.push(dicByCorrelation[strCorrelation]);
+      return;
+    }
+    const lstLast = lstGroups[lstGroups.length - 1];
+    const objOldest = lstLast?.[lstLast.length - 1];
+    if (
+      objOldest && !objOldest.strCorrelationID && !objEvent.strCorrelationID && isWrite(objEvent) && isWrite(objOldest)
+      && objOldest.intUserID === objEvent.intUserID && objOldest.intSessionID === objEvent.intSessionID
+      && objOldest.intMenuID === objEvent.intMenuID
+      && new Date(objOldest.dtEventOn).getTime() - new Date(objEvent.dtEventOn).getTime() <= INT_SAVE_GAP_MS
+    ) {
+      lstLast.push(objEvent);
+      return;
+    }
+    lstGroups.push([objEvent]);
+  });
+  return lstGroups;
 }
 
 /** "Payroll Run" from tblpayroll_run; "File Name" from strFileName; "Document Format" from document-format. */
@@ -134,14 +166,58 @@ function pathName(strEndpoint: string | null | undefined): string {
     .join(" ");
 }
 
-/** Server message as a title: "Payroll document formats saved successfully." -> "Payroll document formats saved". */
-function messageTitle(strMessage: string | null | undefined): string {
-  return (strMessage ?? "").trim().replace(/\s+successfully\.?$/i, "").replace(/\.$/, "");
+/** Module of a request without a menu, from the first part of its path: /api/v1/payroll/... -> "Payroll". */
+const dicAreaNames: Record<string, string> = {
+  auth: "Sign-in & Access",
+  security: "User Management",
+  labels: "Labels",
+  masters: "Masters",
+  hr: "HR",
+  ess: "Employee Self Service",
+  reports: "Reports",
+  payroll: "Payroll"
+};
+
+function areaName(strEndpoint: string | null | undefined): string {
+  const strFirst = (strEndpoint ?? "")
+    .split("?")[0]
+    .split("/")
+    .find((strPart) => strPart && !/^(api|v\d+)$/i.test(strPart) && !/[{}]/.test(strPart));
+  return strFirst ? dicAreaNames[strFirst.toLowerCase()] ?? readableName(strFirst) : "";
 }
 
 /**
- * Row title and description in user terms only (never HTTP methods or URLs):
- * menu + action when the request has a menu, else the server's own message, else a readable path name.
+ * Why a request failed, as the user would describe it. Validation and conflict messages (400 / 409 / 422)
+ * are already written for users, so they are kept; other statuses get a plain reason.
+ */
+function failureText(objEvent: AuditTimelineEvent, t: AuditTranslate): string {
+  const intStatus = Number(objEvent.intStatus ?? 0);
+  const strMessage = (objEvent.strDescription ?? "").trim();
+  if ([400, 409, 422].includes(intStatus) && strMessage) {
+    return `${t("failed_reason_prefix", "Not completed")}: ${strMessage}`;
+  }
+  const dicReasons: Record<number, string> = {
+    400: t("failed_400", "Not completed: some details entered were invalid or missing."),
+    401: t("failed_401", "Not completed: the user's session had expired, so they had to sign in again."),
+    403: t("failed_403", "Not allowed: the user does not have the right to do this."),
+    404: t("failed_404", "Not completed: the record being opened was not found (it may have been deleted or not set up yet)."),
+    409: t("failed_409", "Not completed: the record already exists or was changed by someone else."),
+    413: t("failed_413", "Not completed: the uploaded file was too large."),
+    422: t("failed_422", "Not completed: some details entered were invalid or missing."),
+    429: t("failed_429", "Not completed: too many attempts in a short time.")
+  };
+  if (dicReasons[intStatus]) {
+    return dicReasons[intStatus];
+  }
+  if (intStatus >= 500) {
+    return t("failed_500", "Not completed: a system error occurred. Please report it to support if it repeats.");
+  }
+  return t("failed_other", "Not completed: the action could not be finished.");
+}
+
+/**
+ * Row title and description in user terms only (never HTTP methods or URLs): the title is the menu
+ * (or module) and the action, the description is the server's own message (or what was used).
  */
 function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTitle: string; strDescription: string } {
   // A derived (method-based) Added/Saved/Deleted is shown only when data really changed; a POST that only
@@ -154,16 +230,13 @@ function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTit
     const strFields = (objEvent.strDescription ?? "").split(",").map((strKey) => readableName(strKey.trim())).filter(Boolean).join(", ");
     return { strTitle: [strEntity, strAction].filter(Boolean).join(" - ") || "-", strDescription: strFields };
   }
-  if (objEvent.strMenuName) {
-    return { strTitle: strAction ? `${objEvent.strMenuName} - ${strAction}` : objEvent.strMenuName, strDescription: objEvent.strDescription ?? "" };
-  }
   if (objEvent.strSource === "API" || objEvent.strSource === "API_LEGACY") {
-    const strFromMessage = messageTitle(objEvent.strDescription);
-    if (strFromMessage) {
-      return { strTitle: strFromMessage, strDescription: "" };
-    }
+    const strArea = objEvent.strMenuName || areaName(objEvent.strEndpoint);
     const strPath = pathName(objEvent.strEndpoint);
-    return { strTitle: [strPath, strAction].filter(Boolean).join(" - ") || "-", strDescription: "" };
+    return {
+      strTitle: [strArea, strAction].filter(Boolean).join(" - ") || strPath || "-",
+      strDescription: objEvent.strOutcome === "FAILURE" ? failureText(objEvent, t) : (objEvent.strDescription ?? "").trim() || strPath
+    };
   }
   return { strTitle: strAction || "-", strDescription: objEvent.strDescription ?? "" };
 }
@@ -181,7 +254,7 @@ export default function AuditTrailPage() {
   const [objTimeline, setObjTimeline] = useState<AuditTimelinePage | null>(null);
   /** Action filter as of the last Search (applied to the loaded rows). */
   const [strAppliedAction, setStrAppliedAction] = useState("");
-  const [objOpenChanges, setObjOpenChanges] = useState<{ strApiUUID: string; strSubtitle: string } | null>(null);
+  const [objOpenChanges, setObjOpenChanges] = useState<{ lstApiUUIDs: string[]; strSubtitle: string } | null>(null);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) {
@@ -190,7 +263,7 @@ export default function AuditTrailPage() {
     auditTrailService.getFormOptions().then(setDicOptions).catch((objError) => setStrError(objError instanceof Error ? objError.message : t("load_options_failed", "Unable to load filter options.")));
   }, [blnRightsLoading, blnCanView]);
 
-  const strSelectLabel = t("select_option", "-- Select --");
+  const strSelectLabel = t("select_option", "- Select -");
   const lstUsers = useMemo(
     () => [{ intID: INT_SELECT_NONE, strLabel: strSelectLabel, blnIsActive: true }, ...(dicOptions?.lstUsers ?? [])],
     [dicOptions, strSelectLabel]
@@ -265,96 +338,70 @@ export default function AuditTrailPage() {
     setDicFieldErrors((dicPrevious) => ({ ...dicPrevious, strUser: undefined, strActivity: undefined }));
   }
 
-  // Requests sharing a correlation id are one user action: show one row per group - the request that
-  // changed data (so its View Changes button is not hidden behind a later reload), else the newest.
+  // Every activity is listed; only the requests of one user action (one Save click) share a row.
   const lstRows = useMemo<GridRow[]>(() => {
-    const dicGroupSizes: Record<string, number> = {};
-    const dicRepresentative: Record<string, AuditTimelineEvent> = {};
-    const lstEvents = objTimeline?.lstEvents ?? [];
-    lstEvents.forEach((objEvent) => {
-      const strGroup = objEvent.strCorrelationID;
-      if (!strGroup) {
-        return;
-      }
-      dicGroupSizes[strGroup] = (dicGroupSizes[strGroup] ?? 0) + 1;
-      const objCurrent = dicRepresentative[strGroup];
-      if (!objCurrent || (!objCurrent.intDataChangeCount && objEvent.intDataChangeCount)) {
-        dicRepresentative[strGroup] = objEvent;
-      }
-    });
-    // Readable story (newest first): background reads outside any menu are hidden, and back-to-back
-    // views of the same menu by the same user become one row. Saves, logins and failures stay separate.
-    const lstGroups: { objEvent: AuditTimelineEvent; intGroupSize: number; blnViewGroup: boolean }[] = [];
-    lstEvents
-      .filter((objEvent) => !objEvent.strCorrelationID || dicRepresentative[objEvent.strCorrelationID] === objEvent)
-      .filter((objEvent) => !strAppliedAction || effectiveAction(objEvent) === strAppliedAction)
-      .forEach((objEvent) => {
-        const intRequests = objEvent.strCorrelationID ? dicGroupSizes[objEvent.strCorrelationID] : 1;
-        if (!isQuietView(objEvent)) {
-          lstGroups.push({ objEvent, intGroupSize: intRequests, blnViewGroup: false });
-          return;
-        }
-        if (!objEvent.intMenuID) {
-          return;
-        }
-        const objLast = lstGroups[lstGroups.length - 1];
-        if (objLast && objLast.blnViewGroup && objLast.objEvent.intMenuID === objEvent.intMenuID && objLast.objEvent.intUserID === objEvent.intUserID) {
-          objLast.intGroupSize += intRequests;
-          return;
-        }
-        lstGroups.push({ objEvent, intGroupSize: intRequests, blnViewGroup: true });
-      });
-    return lstGroups
-      .map(({ objEvent, intGroupSize }) => {
-        const { strTitle, strDescription: strEventText } = activityText(objEvent, t);
-        const strUser = objEvent.strUser ?? (objEvent.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
-        const strUpdatedOn = formatAuditDateTime(objEvent.dtEventOn);
-        const strEmployee = [objEvent.strEmployeeCode, objEvent.strEmployeeName].filter(Boolean).join(" - ");
-        const strDescription = [strEmployee, strEventText].filter(Boolean).join(" · ");
-        const blnHasChanges = Boolean(objEvent.strApiUUID && objEvent.intDataChangeCount);
-        return {
-          strKey: objEvent.strEventKey,
-          strUser,
-          strSource: sourceLabel(objEvent.strSource, t),
-          strUpdatedOn,
-          strSortActivity: strTitle,
-          strSortTime: objEvent.dtEventOn,
-          nodeActivity: (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, py: 0.25 }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-                <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>{strTitle}</Typography>
-                {objEvent.strOutcome === "FAILURE" ? <Chip size="small" color="error" variant="outlined" label={t("outcome_failure", "Failed")} /> : null}
-                {objEvent.strOutcome === "PENDING" ? <Chip size="small" color="warning" variant="outlined" label={t("outcome_pending", "Outcome not recorded")} /> : null}
-                {objEvent.blnLockTriggered ? <Chip size="small" color="error" variant="outlined" label={t("account_locked", "Account locked")} /> : null}
-                {intGroupSize > 1 ? <Chip size="small" variant="outlined" label={`${intGroupSize} ${t("requests", "requests")}`} /> : null}
-              </Box>
-              {strDescription ? <Typography component="span" sx={{ fontSize: 12, color: "#64748b" }}>{strDescription}</Typography> : null}
-              {blnHasChanges ? (
-                <Box>
-                  <Button
-                    size="small"
-                    variant="text"
-                    startIcon={<VisibilityOutlinedIcon sx={{ fontSize: "16px !important" }} />}
-                    data-controlid={`audit-trail.grid.view-changes.${objEvent.strEventKey}`}
-                    onClick={(objClick) => {
-                      objClick.stopPropagation();
-                      setObjOpenChanges({ strApiUUID: objEvent.strApiUUID as string, strSubtitle: [strTitle, strUser, strUpdatedOn].join(" · ") });
-                    }}
-                    sx={{ p: 0, minWidth: 0, fontSize: 12, fontWeight: 600, textTransform: "none" }}
-                  >
-                    {t("view_changes", "View Changes")} ({objEvent.intDataChangeCount})
-                  </Button>
-                </Box>
-              ) : null}
+    const lstEvents = (objTimeline?.lstEvents ?? []).filter((objEvent) => !strAppliedAction || effectiveAction(objEvent) === strAppliedAction);
+    return groupActions(lstEvents).map((lstGroup) => {
+      const lstOldestFirst = [...lstGroup].reverse();
+      // The row describes the first request that changed data (the main save), else the first request.
+      const objMain = lstOldestFirst.find((objEvent) => objEvent.intDataChangeCount) ?? lstOldestFirst[0];
+      const objLatest = lstGroup[0];
+      const lstChangedUUIDs = lstOldestFirst
+        .filter((objEvent) => objEvent.strApiUUID && objEvent.intDataChangeCount)
+        .map((objEvent) => objEvent.strApiUUID as string);
+      const intChangeCount = lstOldestFirst.reduce((intTotal, objEvent) => intTotal + (objEvent.intDataChangeCount ?? 0), 0);
+      const blnFailed = lstGroup.some((objEvent) => objEvent.strOutcome === "FAILURE");
+      const blnPending = !blnFailed && lstGroup.some((objEvent) => objEvent.strOutcome === "PENDING");
+      const blnLocked = lstGroup.some((objEvent) => objEvent.blnLockTriggered);
+      const { strTitle, strDescription: strEventText } = activityText(objMain, t);
+      const strUser = objMain.strUser ?? (objMain.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
+      const strUpdatedOn = formatAuditDateTime(objLatest.dtEventOn);
+      const objWithEmployee = lstOldestFirst.find((objEvent) => objEvent.strEmployeeCode || objEvent.strEmployeeName);
+      const strEmployee = objWithEmployee ? [objWithEmployee.strEmployeeCode, objWithEmployee.strEmployeeName].filter(Boolean).join(" - ") : "";
+      const strDescription = [strEmployee, strEventText].filter(Boolean).join(" · ");
+      return {
+        strKey: objMain.strEventKey,
+        strUser,
+        strSource: sourceLabel(objMain.strSource, t),
+        strUpdatedOn,
+        strSortActivity: strTitle,
+        strExportActivity: [strTitle, strDescription].filter(Boolean).join(" · "),
+        strSortTime: objLatest.dtEventOn,
+        nodeActivity: (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, py: 0.25 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+              <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>{strTitle}</Typography>
+              {blnFailed ? <Chip size="small" color="error" variant="outlined" label={t("outcome_failure", "Failed")} /> : null}
+              {blnPending ? <Chip size="small" color="warning" variant="outlined" label={t("outcome_pending", "Outcome not recorded")} /> : null}
+              {blnLocked ? <Chip size="small" color="error" variant="outlined" label={t("account_locked", "Account locked")} /> : null}
             </Box>
-          )
-        };
-      });
+            {strDescription ? <Typography component="span" sx={{ fontSize: 12, color: "#64748b" }}>{strDescription}</Typography> : null}
+            {lstChangedUUIDs.length ? (
+              <Box>
+                <Button
+                  size="small"
+                  variant="text"
+                  startIcon={<VisibilityOutlinedIcon sx={{ fontSize: "16px !important" }} />}
+                  data-controlid={`audit-trail.grid.view-changes.${objMain.strEventKey}`}
+                  onClick={(objClick) => {
+                    objClick.stopPropagation();
+                    setObjOpenChanges({ lstApiUUIDs: lstChangedUUIDs, strSubtitle: [strTitle, strUser, strUpdatedOn].join(" · ") });
+                  }}
+                  sx={{ p: 0, minWidth: 0, fontSize: 12, fontWeight: 600, textTransform: "none" }}
+                >
+                  {t("view_changes", "View Changes")} ({intChangeCount})
+                </Button>
+              </Box>
+            ) : null}
+          </Box>
+        )
+      };
+    });
   }, [objTimeline, strAppliedAction, t]);
 
   const lstColumns: CommonTableColumn<GridRow>[] = [
     { field: "strUser", headerName: t("user", "User"), width: 200 },
-    { field: "nodeActivity", headerName: t("activity_description", "Activity / Description"), filterable: false, exportable: false, sortAccessor: (objRow) => objRow.strSortActivity },
+    { field: "nodeActivity", headerName: t("activity_description", "Activity / Description"), filterable: false, sortAccessor: (objRow) => objRow.strSortActivity, exportAccessor: (objRow) => objRow.strExportActivity },
     { field: "strSource", headerName: t("source", "Source"), width: 160 },
     { field: "strUpdatedOn", headerName: t("last_updated_on", "Last Updated On"), width: 180, sortAccessor: (objRow) => objRow.strSortTime }
   ];
@@ -479,7 +526,7 @@ export default function AuditTrailPage() {
       )}
 
       <DataChangesDialog
-        strApiUUID={objOpenChanges?.strApiUUID ?? null}
+        lstApiUUIDs={objOpenChanges?.lstApiUUIDs ?? []}
         strSubtitle={objOpenChanges?.strSubtitle}
         onClose={() => setObjOpenChanges(null)}
         t={t}

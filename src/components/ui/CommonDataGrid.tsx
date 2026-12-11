@@ -49,6 +49,8 @@ export type DataGridColumn<T extends Record<string, ReactNode>> = {
   sortAccessor?: (row: T) => string | number;
   filterable?: boolean;
   exportable?: boolean;
+  /** Plain text exported for this column when the cell is rich content (buttons, chips). */
+  exportAccessor?: (row: T) => string;
   /** @deprecated Text wrapping is now the default behavior for all columns. */
   blnWrapText?: boolean;
 };
@@ -314,7 +316,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     */
     const strHeaders = exportColumns.map((column) => toCsvCell(toText(column.headerName))).join(",");
     const strBody = filteredAndSortedRows
-      .map((row) => exportColumns.map((column) => toCsvCell(toText(row[column.field]))).join(","))
+      .map((row) => exportColumns.map((column) => toCsvCell(column.exportAccessor ? column.exportAccessor(row) : toText(row[column.field]))).join(","))
       .join("\n");
     const strCsvContent = `${strHeaders}\n${strBody}`;
     const blob = new Blob([`\uFEFF${strCsvContent}`], { type: "text/csv;charset=utf-8;" });
@@ -336,7 +338,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     */
     const strHeaderHtml = exportColumns.map((column) => `<th>${toText(column.headerName)}</th>`).join("");
     const strRowHtml = filteredAndSortedRows
-      .map((row) => `<tr>${exportColumns.map((column) => `<td>${toText(row[column.field])}</td>`).join("")}</tr>`)
+      .map((row) => `<tr>${exportColumns.map((column) => `<td>${column.exportAccessor ? column.exportAccessor(row) : toText(row[column.field])}</td>`).join("")}</tr>`)
       .join("");
 
     const dicPrintWindow = window.open("", "_blank", "width=1000,height=700");

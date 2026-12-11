@@ -23,6 +23,7 @@ import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFilte
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
+import { buildSalaryRegisterClientWorkbook } from "@/features/reports/utils/salaryRegisterClientExcel";
 import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, type SalaryRegisterExportFilter, type SalaryRegisterExportView } from "@/features/reports/utils/salaryRegisterExcel";
 
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
@@ -99,7 +100,10 @@ async function downloadSalaryRegisterExcel(
   objView: SalaryRegisterExportView,
   lstFilters: SalaryRegisterExportFilter[],
 ) {
-  const objWorkbook = await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel, objView, lstFilters);
+  await downloadWorkbook(strFileName, await buildSalaryRegisterWorkbook(lstRows, objLayout, strCompanyName, strMonthLabel, objView, lstFilters));
+}
+
+async function downloadWorkbook(strFileName: string, objWorkbook: Awaited<ReturnType<typeof buildSalaryRegisterWorkbook>>) {
   const objBuffer = await objWorkbook.xlsx.writeBuffer();
   const objBlob = new Blob([objBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const strUrl = URL.createObjectURL(objBlob);
@@ -268,6 +272,13 @@ export default function SalaryRegisterReportPage() {
   // The Excel is what the screen shows right now: its visible columns, order, grouping and row sort.
   async function exportExcel(objView: SalaryRegisterExportView) {
     await downloadSalaryRegisterExcel(`salary-register-${appliedSearch?.strPeriod ?? dicSearch.strPeriod}.xlsx`, lstRows, objArrearLayout, strCompanyName, strMonthLabel, objView, exportFilters(appliedSearch ?? dicSearch));
+  }
+
+  // The client's own sheet: their columns and order, whatever the screen shows.
+  async function exportClientExcel() {
+    const [intYear, intMonth] = (appliedSearch?.strPeriod ?? dicSearch.strPeriod).split("-").map(Number);
+    const strMonthName = new Date(intYear, intMonth - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    await downloadWorkbook(`Salary Register Month Of ${strMonthName}.xlsx`, await buildSalaryRegisterClientWorkbook(lstRows, lstAllPaymentColumns, lstAllRecoveryColumns));
   }
 
   // Only the filters the user actually picked for the search that loaded the rows, as printed in the
@@ -456,6 +467,7 @@ export default function SalaryRegisterReportPage() {
         showArrears={blnShowArrearColumns}
         onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
         onExport={exportExcel}
+        onExportClientFormat={exportClientExcel}
         onRetry={() => { loadReport(appliedSearch ?? dicSearch).catch(() => undefined); }}
         filtersChanged={blnFiltersChanged}
       />
