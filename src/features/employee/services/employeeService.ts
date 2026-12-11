@@ -16,7 +16,7 @@ import type {
   EmployeeStatutoryFormValues,
   EmployeeStatutoryRecord
 } from "@/features/employee/types";
-import { masterApiService, type EmployeeDetailApiRecord } from "@/services/master/MasterApiService";
+import { masterApiService, type EmployeeDetailApiRecord, type EmployeeReportDetailsApiRecord } from "@/services/master/MasterApiService";
 import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { createApiRequestError, requestEncryptedApi } from "@/Common/utils/apiErrorHandler";
 import { authHelpers } from "@/lib/auth";
@@ -28,6 +28,8 @@ import { openBlobUrlInNewTab } from "@/lib/openBlobUrlInNewTab";
 type EmployeeServiceRequestOptions = {
   strMenuAction?: string;
 };
+
+export type EmployeeReportDetails = Omit<EmployeeReportDetailsApiRecord, "detail"> & { detail: EmployeeDetailRecord };
 
 function normalizeOptionalNumber(intValue: number | ""): number | null {
   return intValue === "" ? null : intValue;
@@ -203,6 +205,14 @@ export const employeeService = {
   async getEmployeeById(objEmployeeID: string | number, objOptions?: EmployeeServiceRequestOptions): Promise<EmployeeDetailRecord> {
     const objResult = await masterApiService.getEmployeeById(objEmployeeID, objOptions?.strMenuAction);
     return mapEmployeeDetailRecord(objResult.Data);
+  },
+
+  async getEmployeeReportDetails(ids: number[], includeBank: boolean, includeStatutory: boolean): Promise<Map<number, EmployeeReportDetails>> {
+    const { Data } = await masterApiService.getEmployeeReportDetails(ids, includeBank, includeStatutory);
+    return new Map(Object.values(Data).map((record) => [
+      Number(record.detail.intID),
+      { ...record, detail: mapEmployeeDetailRecord(record.detail) },
+    ]));
   },
 
   async getFormOptions(objOptions?: EmployeeServiceRequestOptions): Promise<EmployeeFormOptions> {
