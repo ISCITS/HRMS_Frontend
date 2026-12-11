@@ -220,6 +220,7 @@ export default function ArrearRegisterReport() {
 
       <Box className={`${styles.tableCard} ${tableStyles.columnDividers}`} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <CommonTable
+          fitColumnsToContent
           columns={lstColumns}
           rows={lstDisplayRows}
           rowIdField="__rowid"

@@ -1126,6 +1126,7 @@ export default function PayrollResultListPage({
           </Box>
         ) : (
         <CommonTable
+          fitColumnsToContent={blnReportsPayslips}
           className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}

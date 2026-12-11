@@ -142,6 +142,7 @@ export default function FNFRegisterPage() {
         ) : null}
       </FNFReportHeader>
       <CommonTable
+        fitColumnsToContent
         columns={lstColumns}
         rows={lstRows}
         rowIdField="id"

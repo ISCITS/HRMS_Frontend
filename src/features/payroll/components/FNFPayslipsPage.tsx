@@ -366,6 +366,7 @@ export default function FNFPayslipsPage() {
       <Box className="app-master-table-panel app-master-page-relative">
         {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-payslips.list.skeleton" intColumns={9} /> : (
           <CommonTable
+            fitColumnsToContent
             columns={lstFNFColumns}
             rows={lstFNFRows}
             rowIdField="id"
@@ -414,6 +415,7 @@ export default function FNFPayslipsPage() {
           <Box className="app-master-table-panel app-master-page-relative" sx={{ mt: 1 }}>
             {blnRegularLoading ? <MasterGridSkeleton strControlId="payroll.fnf-payslips.regular.skeleton" intColumns={7} /> : (
               <CommonTable
+                fitColumnsToContent
                 columns={lstRegularColumns}
                 rows={lstRegularRows}
                 rowIdField="id"

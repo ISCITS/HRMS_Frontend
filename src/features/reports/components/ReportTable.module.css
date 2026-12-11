@@ -4,7 +4,7 @@
   --report-group-background: #dfe9f6;
   --report-frozen-background: #edf3f9;
   --report-alternate-background: #f3f4f6;
-  table-layout: fixed;
+  table-layout: auto;
   border-collapse: separate;
   border-spacing: 0;
   background: var(--app-grid-background);
@@ -13,7 +13,7 @@
 
 .reportTable :global(.MuiTableCell-root) {
   border-color: var(--app-grid-border-color);
-  padding: 10px 16px;
+  padding: 10px 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -30,6 +30,12 @@
 .reportTable :global(.MuiTableSortLabel-root) { white-space: nowrap; }
 .reportTable :global(.MuiTableSortLabel-icon) { flex-shrink: 0; }
 
+.reportTable .cellContent {
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .reportTable .groupHeading {
   top: 0;
   z-index: 4;
@@ -43,6 +49,7 @@
 
 .reportTable .columnHeading {
   top: 34px;
+  min-width: 56px;
   height: 44px;
   padding-top: 8px;
   padding-bottom: 8px;

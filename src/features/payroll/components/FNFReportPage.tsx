@@ -368,6 +368,7 @@ export default function FNFReportPage() {
       <Box className="app-master-table-panel app-master-page-relative">
         {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-report.list.skeleton" intColumns={11} /> : (
           <CommonTable
+            fitColumnsToContent
             columns={lstColumns}
             rows={lstTableRows}
             rowIdField="id"
