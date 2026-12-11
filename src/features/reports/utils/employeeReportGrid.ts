@@ -1,5 +1,5 @@
-import { employeeService } from "@/features/employee/services/employeeService";
-import type { EmployeeBankRecord, EmployeeDetailRecord, EmployeeFormOptions, EmployeeListRecord } from "@/features/employee/types";
+import { employeeService, type EmployeeReportDetails as ReportDetails } from "@/features/employee/services/employeeService";
+import type { EmployeeFormOptions, EmployeeListRecord } from "@/features/employee/types";
 import {
   additionalFields, addressFields, bankFields, buildEmployeeLookupLabels, contactFields, employmentFields,
   experienceFields, familyFields, personalFields, qualificationFields, serviceFields, statutoryFields, type Fields,
@@ -12,7 +12,6 @@ export type EmployeeGridRow = {
 };
 
 type Lookups = ReturnType<typeof buildEmployeeLookupLabels>;
-type LoadDetail = () => Promise<EmployeeDetailRecord>;
 
 function gridValues<Row>(record: Row, fields: Fields<Row>, lookups: Lookups) {
   return Object.fromEntries(fields.map(([field]) => {
@@ -27,34 +26,21 @@ function gridValues<Row>(record: Row, fields: Fields<Row>, lookups: Lookups) {
 function section<Row>(
   label: string,
   fields: Fields<Row>,
-  load: (employee: EmployeeListRecord, loadDetail: LoadDetail) => Promise<Row[]>,
+  selectRecords: (details: ReportDetails) => Row[],
 ) {
   return {
     label,
     fields: fields.map(([field, heading]) => [String(field), heading] as const),
-    async load(employee: EmployeeListRecord, lookups: Lookups, loadDetail: LoadDetail) {
-      const records = await load(employee, loadDetail);
-      return records.map((record) => gridValues(record, fields, lookups));
+    load(details: ReportDetails, lookups: Lookups) {
+      return selectRecords(details).map((record) => gridValues(record, fields, lookups));
     },
   };
 }
 
-const detail = async (_employee: EmployeeListRecord, loadDetail: LoadDetail) => [await loadDetail()];
+const detail = (details: ReportDetails) => [details.detail];
 
 const serviceSection = section("Service & Contract",
   serviceFields.filter(([field]) => field !== "strInitialPostingLocation"), detail);
-
-function maskAccount(number: string | null | undefined, savedMask: string | null | undefined) {
-  return number ? `•••• ${number.slice(-4)}` : savedMask ?? null;
-}
-
-function maskBank(bank: EmployeeBankRecord): EmployeeBankRecord {
-  return {
-    ...bank,
-    strAccountNumber: maskAccount(bank.strAccountNumber, bank.strAccountNumberMasked),
-    strSecondaryAccountNumber: maskAccount(bank.strSecondaryAccountNumber, bank.strSecondaryAccountNumberMasked),
-  };
-}
 
 const summaryFields = new Set([
   "blnIsWorker", "dtDateOfJoining", "intEmploymentTypeID", "strEmploymentStatus", "intDepartmentID",
@@ -64,14 +50,10 @@ const summaryFields = new Set([
 const contactSection = {
   label: "Contact Details",
   fields: [...contactFields, ...addressFields].map(([key, label]) => [String(key), label] as const),
-  async load(employee: EmployeeListRecord, lookups: Lookups, loadDetail: LoadDetail) {
-    const [record, address] = await Promise.all([
-      loadDetail(),
-      employeeService.getEmployeeAddress(employee.intID),
-    ]);
+  load({ detail, address }: ReportDetails, lookups: Lookups) {
     return [{
-      ...gridValues(record, contactFields, lookups),
-      ...(address?.intID ? gridValues(address, addressFields, lookups) : {}),
+      ...gridValues(detail, contactFields, lookups),
+      ...(address ? gridValues(address, addressFields, lookups) : {}),
     }];
   },
 };
@@ -81,9 +63,8 @@ export const employeeGridSections = {
   personal: section("Personal & Identification", personalFields, detail),
   service: {
     ...serviceSection,
-    async load(_employee: EmployeeListRecord, lookups: Lookups, loadDetail: LoadDetail) {
-      const record = await loadDetail();
-      const values = gridValues(record, serviceFields, lookups);
+    load({ detail }: ReportDetails, lookups: Lookups) {
+      const values = gridValues(detail, serviceFields, lookups);
       if (typeof values.intInitialPostingLocationID !== "string" || !values.intInitialPostingLocationID) {
         values.intInitialPostingLocationID = values.strInitialPostingLocation || values.intInitialPostingLocationID;
       }
@@ -92,17 +73,11 @@ export const employeeGridSections = {
   },
   additional: section("Additional Employment Details", additionalFields, detail),
   contact: contactSection,
-  bank: section("Bank Details", bankFields, async ({ intID }) => {
-    const bank = await employeeService.getEmployeeBankAccount(intID);
-    return bank?.intID ? [maskBank(bank)] : [];
-  }),
-  statutory: section("Statutory", statutoryFields, async ({ intID }) => {
-    const record = await employeeService.getEmployeeStatutory(intID);
-    return record?.intID ? [record] : [];
-  }),
-  experience: section("Experience", experienceFields, ({ intID }) => employeeService.getEmployeeExperiences(intID)),
-  qualification: section("Qualification", qualificationFields, ({ intID }) => employeeService.getEmployeeQualifications(intID)),
-  family: section("Family Details", familyFields, ({ intID }) => employeeService.getEmployeeFamilyDetails(intID)),
+  bank: section("Bank Details", bankFields, ({ bank }) => bank ? [bank] : []),
+  statutory: section("Statutory", statutoryFields, ({ statutory }) => statutory ? [statutory] : []),
+  experience: section("Experience", experienceFields, ({ experience }) => experience),
+  qualification: section("Qualification", qualificationFields, ({ qualification }) => qualification),
+  family: section("Family Details", familyFields, ({ family }) => family),
 };
 
 export type EmployeeGridSection = keyof typeof employeeGridSections;
@@ -112,27 +87,32 @@ export async function loadEmployeeGridRows(
 ) {
   const lookups = buildEmployeeLookupLabels(options);
   const rows: EmployeeGridRow[] = [];
-  const batchSize = 4;
+  const batchSize = 100;
+  const includeBank = sectionKeys.includes("bank");
+  const includeStatutory = sectionKeys.includes("statutory");
   for (let start = 0; start < employees.length && !signal.aborted; start += batchSize) {
-    const batch = await Promise.all(employees.slice(start, start + batchSize)
-      .map(async (employee) => {
-        let detailRequest: Promise<EmployeeDetailRecord> | undefined;
-        const loadDetail = () => detailRequest ??= employeeService.getEmployeeById(employee.strRecordUUID || employee.intID);
-        const sections = await Promise.all(sectionKeys.map(async (key) => ({
-          key, records: await employeeGridSections[key].load(employee, lookups, loadDetail),
-        })));
-        // Place each repeatable section's records on consecutive lines without multiplying records across sections.
-        const count = Math.max(1, ...sections.map(({ records }) => records.length));
-        return Array.from({ length: count }, (_, index) => ({
+    const batch = employees.slice(start, start + batchSize);
+    const detailsByEmployee = await employeeService.getEmployeeReportDetails(
+      batch.map(({ intID }) => intID), includeBank, includeStatutory,
+    );
+    if (signal.aborted) break;
+    for (const employee of batch) {
+      const details = detailsByEmployee.get(employee.intID);
+      if (!details) continue;
+      const sections = sectionKeys.map((key) => ({
+        key, records: employeeGridSections[key].load(details, lookups),
+      }));
+      // Place repeatable sections on consecutive lines without multiplying their records.
+      const count = Math.max(1, ...sections.map(({ records }) => records.length));
+      for (let index = 0; index < count; index += 1) {
+        rows.push({
           key: `${employee.intID}-${index}`,
           employee,
-          values: Object.fromEntries(sections.flatMap(({ key, records }) => {
-            const record = records[index];
-            return Object.entries(record ?? {}).map(([field, value]) => [`${key}.${field}`, value]);
-          })),
-        }));
-      }));
-    batch.forEach((employeeRows) => rows.push(...employeeRows));
+          values: Object.fromEntries(sections.flatMap(({ key, records }) =>
+            Object.entries(records[index] ?? {}).map(([field, value]) => [`${key}.${field}`, value]))),
+        });
+      }
+    }
   }
   return rows;
 }
