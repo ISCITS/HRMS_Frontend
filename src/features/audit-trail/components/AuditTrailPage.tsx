@@ -37,6 +37,7 @@ type GridRow = {
   strSource: string;
   strUpdatedOn: string;
   strSortActivity: string;
+  strExportActivity: string;
   strSortTime: string;
 };
 
@@ -186,6 +187,35 @@ function areaName(strEndpoint: string | null | undefined): string {
 }
 
 /**
+ * Why a request failed, as the user would describe it. Validation and conflict messages (400 / 409 / 422)
+ * are already written for users, so they are kept; other statuses get a plain reason.
+ */
+function failureText(objEvent: AuditTimelineEvent, t: AuditTranslate): string {
+  const intStatus = Number(objEvent.intStatus ?? 0);
+  const strMessage = (objEvent.strDescription ?? "").trim();
+  if ([400, 409, 422].includes(intStatus) && strMessage) {
+    return `${t("failed_reason_prefix", "Not completed")}: ${strMessage}`;
+  }
+  const dicReasons: Record<number, string> = {
+    400: t("failed_400", "Not completed: some details entered were invalid or missing."),
+    401: t("failed_401", "Not completed: the user's session had expired, so they had to sign in again."),
+    403: t("failed_403", "Not allowed: the user does not have the right to do this."),
+    404: t("failed_404", "Not completed: the record being opened was not found (it may have been deleted or not set up yet)."),
+    409: t("failed_409", "Not completed: the record already exists or was changed by someone else."),
+    413: t("failed_413", "Not completed: the uploaded file was too large."),
+    422: t("failed_422", "Not completed: some details entered were invalid or missing."),
+    429: t("failed_429", "Not completed: too many attempts in a short time.")
+  };
+  if (dicReasons[intStatus]) {
+    return dicReasons[intStatus];
+  }
+  if (intStatus >= 500) {
+    return t("failed_500", "Not completed: a system error occurred. Please report it to support if it repeats.");
+  }
+  return t("failed_other", "Not completed: the action could not be finished.");
+}
+
+/**
  * Row title and description in user terms only (never HTTP methods or URLs): the title is the menu
  * (or module) and the action, the description is the server's own message (or what was used).
  */
@@ -205,7 +235,7 @@ function activityText(objEvent: AuditTimelineEvent, t: AuditTranslate): { strTit
     const strPath = pathName(objEvent.strEndpoint);
     return {
       strTitle: [strArea, strAction].filter(Boolean).join(" - ") || strPath || "-",
-      strDescription: (objEvent.strDescription ?? "").trim() || strPath
+      strDescription: objEvent.strOutcome === "FAILURE" ? failureText(objEvent, t) : (objEvent.strDescription ?? "").trim() || strPath
     };
   }
   return { strTitle: strAction || "-", strDescription: objEvent.strDescription ?? "" };
@@ -335,6 +365,7 @@ export default function AuditTrailPage() {
         strSource: sourceLabel(objMain.strSource, t),
         strUpdatedOn,
         strSortActivity: strTitle,
+        strExportActivity: [strTitle, strDescription].filter(Boolean).join(" · "),
         strSortTime: objLatest.dtEventOn,
         nodeActivity: (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, py: 0.25 }}>
@@ -370,7 +401,7 @@ export default function AuditTrailPage() {
 
   const lstColumns: CommonTableColumn<GridRow>[] = [
     { field: "strUser", headerName: t("user", "User"), width: 200 },
-    { field: "nodeActivity", headerName: t("activity_description", "Activity / Description"), filterable: false, exportable: false, sortAccessor: (objRow) => objRow.strSortActivity },
+    { field: "nodeActivity", headerName: t("activity_description", "Activity / Description"), filterable: false, sortAccessor: (objRow) => objRow.strSortActivity, exportAccessor: (objRow) => objRow.strExportActivity },
     { field: "strSource", headerName: t("source", "Source"), width: 160 },
     { field: "strUpdatedOn", headerName: t("last_updated_on", "Last Updated On"), width: 180, sortAccessor: (objRow) => objRow.strSortTime }
   ];

@@ -101,6 +101,25 @@ export function fieldValue(strField: string, strValue: string | null | undefined
     const strKey = `value_${strField}_${strValue === "Yes" ? "yes" : "no"}`;
     return t(strKey, strValue === "Yes" ? objFlag.strYes : objFlag.strNo);
   }
+  return readableValue(strValue);
+}
+
+/** Stored values in the form a reviewer reads them: dates, amounts and status codes. */
+function readableValue(strValue: string): string {
+  const strTrimmed = strValue.trim();
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(strTrimmed)) {
+    return formatAuditDateTime(strTrimmed.replace(" ", "T"));
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(strTrimmed)) {
+    const objDate = new Date(`${strTrimmed}T00:00:00`);
+    return Number.isNaN(objDate.getTime()) ? strValue : objDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  }
+  if (/^-?\d+\.\d+$/.test(strTrimmed)) {
+    return Number(strTrimmed).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (/^[a-z]+(_[a-z]+)*$/.test(strTrimmed)) {
+    return strTrimmed.split("_").map((strPart) => strPart.charAt(0).toUpperCase() + strPart.slice(1)).join(" ");
+  }
   return strValue;
 }
 

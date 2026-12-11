@@ -12,6 +12,8 @@ import type { AuditHistoryRecord } from "@/features/audit-trail/types";
 type DataChangesDialogProps = {
   /** Requests of one user action whose committed data changes are shown together; empty = closed. */
   lstApiUUIDs: string[];
+  /** Records already loaded by the caller (employee View History); shown instead of fetching. */
+  lstPreloadedRecords?: AuditHistoryRecord[] | null;
   /** Activity line shown under the title, e.g. "Employees - Saved · Administrator · 10 Dec 2026, 14:53". */
   strSubtitle?: string;
   onClose: () => void;
@@ -26,8 +28,10 @@ type ChangeRow = {
 };
 
 /** "View Changes" popup of one user action: Field | Previous Value | New Value per changed record. */
-export default function DataChangesDialog({ lstApiUUIDs, strSubtitle, onClose, t }: DataChangesDialogProps) {
-  const [lstRecords, setLstRecords] = useState<AuditHistoryRecord[]>([]);
+export default function DataChangesDialog({ lstApiUUIDs, lstPreloadedRecords, strSubtitle, onClose, t }: DataChangesDialogProps) {
+  const [lstFetchedRecords, setLstRecords] = useState<AuditHistoryRecord[]>([]);
+  const lstRecords = lstPreloadedRecords ?? lstFetchedRecords;
+  const blnOpen = lstApiUUIDs.length > 0 || Boolean(lstPreloadedRecords);
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
 
@@ -68,7 +72,7 @@ export default function DataChangesDialog({ lstApiUUIDs, strSubtitle, onClose, t
   }
 
   return (
-    <Dialog open={lstApiUUIDs.length > 0} onClose={onClose} maxWidth="md" fullWidth data-controlid="audit-trail.changes.dialog">
+    <Dialog open={blnOpen} onClose={onClose} maxWidth="md" fullWidth data-controlid="audit-trail.changes.dialog">
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{t("data_changes", "Data Changes")}</Typography>
