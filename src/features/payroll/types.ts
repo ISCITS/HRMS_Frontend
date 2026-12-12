@@ -195,7 +195,15 @@ export type PayrollRunRecord = {
 
 export type PayrollRunListRecord = PayrollRunRecord;
 
+/** What the signed-in user may do on a payroll run, worked out by the server from the user rights. */
+export type PayrollRunPermissions = Record<
+  "edit" | "validate" | "process" | "reprocess" | "lock" | "unlock" | "finalize" | "reopen" | "cancel",
+  boolean
+>;
+
 export type PayrollRunDetailRecord = PayrollRunRecord & {
+  /** GET /payroll/runs/{id} only; the action responses do not carry it. */
+  dicPermissions?: PayrollRunPermissions;
   dtAddedOn: string | null;
   dtLastModifiedOn: string | null;
   dtClosedOn: string | null;

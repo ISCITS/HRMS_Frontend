@@ -88,6 +88,7 @@ import type {
   PayrollResultListRecord,
   PayrollRunDetailRecord,
   PayrollRunPaymentHoldSummary,
+  PayrollRunPermissions,
   PaymentHoldFilter,
   PayrollValidationResultRecord,
   PayrollValidationSummary,
@@ -510,13 +511,18 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objResultLinesRecord, setObjResultLinesRecord] = useState<PayrollResultDetailRecord | null>(null);
   const [blnResultLinesLoading, setBlnResultLinesLoading] = useState(false);
   const blnCanView = canViewAny() || canDoAny("list");
-  const blnCanEdit = canDoAny("edit");
-  const blnCanValidate = canDoAny("validate") || canDoAny("submit");
-  const blnCanProcess = canDoAny("process") || canDoAny("approve");
-  const blnCanReprocess = canDoAny("reprocess") || canDoAny("edit");
-  const blnCanFinalize = canDoAny("edit") || canDoAny("close") || canDoAny("finalize");
-  const blnCanReopen = canDoAny("reopen");
-  const blnCanCancel = canDoAny("edit") || canDoAny("cancel");
+  // Each run action has its own user right; the server sends the same answer it enforces. Kept
+  // apart from objRun, which the action responses (without these) replace.
+  const [dicPermissions, setDicPermissions] = useState<PayrollRunPermissions | null>(null);
+  const blnCanEdit = dicPermissions?.edit ?? false;
+  const blnCanValidate = dicPermissions?.validate ?? false;
+  const blnCanProcess = dicPermissions?.process ?? false;
+  const blnCanReprocess = dicPermissions?.reprocess ?? false;
+  const blnCanLock = dicPermissions?.lock ?? false;
+  const blnCanUnlock = dicPermissions?.unlock ?? false;
+  const blnCanFinalize = dicPermissions?.finalize ?? false;
+  const blnCanReopen = dicPermissions?.reopen ?? false;
+  const blnCanCancel = dicPermissions?.cancel ?? false;
   const blnCanExport = canDoAny("export");
 
   async function loadRun(blnShowLoader = true) {
@@ -532,6 +538,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     try {
       const dicRun = await payrollRunService.getPayrollRunById(strRunID);
       setObjRun(dicRun);
+      setDicPermissions(dicRun.dicPermissions ?? null);
       setBlnIsLocked(dicRun.blnIsLocked);
       // Land on the Declaration tab by default for a Separate Payroll run - declare the entity
       // adjustments first, then move to Variable Pay/Run Summary/Validation. Only applies the
@@ -599,8 +606,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     }
   }, [strActiveTab, objRun, blnValidationJustRun]);
 
-  async function saveLockState(blnNextLocked: boolean = blnIsLocked) {
-    if (!blnCanEdit || !objRun) {
+  async function saveLockState(blnNextLocked: boolean) {
+    if (!(blnNextLocked ? blnCanLock : blnCanUnlock) || !objRun) {
       return;
     }
     setBlnSaving(true);
@@ -608,13 +615,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     setStrError("");
     setStrSuccess("");
     try {
-      const dicRun = await payrollRunService.updatePayrollRunStatus(
-        strRunID,
-        objRun.strRunStatus,
-        blnNextLocked,
-        objRun.strScopeType,
-        objRun.intScopedEmployeeID ?? "",
-      );
+      const dicRun = await payrollRunService.updatePayrollRunLock(strRunID, blnNextLocked);
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
       if (!dicRun.blnIsLocked) {
@@ -945,7 +946,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }, [strRunID, blnRightsLoading, blnCanView]);
 
   async function processRun() {
-    if (!blnCanProcess) {
+    if (!(objRun?.blnHasPayrollResults ? blnCanReprocess : blnCanProcess)) {
       return;
     }
     await runPayrollJob("process", () => payrollRunService.startProcessPayrollRun(strRunID));
@@ -1629,13 +1630,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             {lstWorkflowSteps.map((dicStep, intIndex) => {
               const blnReprocessStep = dicStep.strStep === "Process" && isReprocessStep(objRun);
               // The Lock step turns into Unlock while a processed run is locked.
-              const blnUnlockStep = dicStep.strStep === "Lock" && blnCanEdit && blnIsLocked && objRun.strRunStatus === "PROCESSED";
-              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanProcess || (blnReprocessStep && blnCanReprocess), blnCanFinalize, blnCanEdit);
+              const blnUnlockStep = dicStep.strStep === "Lock" && blnIsLocked && objRun.strRunStatus === "PROCESSED";
+              // Processing a run that already has results needs the Reprocess right, as on the server.
+              const blnCanRunProcessStep = objRun.blnHasPayrollResults ? blnCanReprocess : blnCanProcess;
+              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanRunProcessStep, blnCanFinalize, blnUnlockStep ? blnCanUnlock : blnCanLock);
               const fnOnClick =
                 dicStep.strStep === "Validate"
                   ? validateRun
                   : dicStep.strStep === "Process"
-                    ? (blnReprocessStep && blnCanReprocess ? openReprocessDialog : processRun)
+                    ? (blnReprocessStep ? openReprocessDialog : processRun)
                     : dicStep.strStep === "Lock"
                       ? () => saveLockState(!blnIsLocked)
                       : dicStep.strStep === "Finalize"
@@ -2154,6 +2157,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             strRunID={strRunID}
             strRunStatus={objRun.strRunStatus}
             strRunLabel={objRun.strRunName || objRun.strRunCode || ""}
+            blnCanReprocess={blnCanReprocess}
+            blnCanReview={blnCanFinalize}
             onReprocessEmployee={async (intEmployeeID, strReason) => {
               await payrollRunService.reprocessPayrollRun(strRunID, strReason, [intEmployeeID]);
               await loadRun(false);

@@ -159,6 +159,16 @@ export const payrollRunService = {
     return objResult.Data;
   },
 
+  async updatePayrollRunLock(strRunID: string, blnIsLocked: boolean): Promise<PayrollRunDetailRecord> {
+    const objResult = await requestApi<PayrollRunDetailRecord>({
+      strPath: `/payroll/runs/${strRunID}/lock`,
+      strMethod: "PUT",
+      objBody: { blnIsLocked },
+      strMenuAction: "PAYROLL_RUN_LOCK",
+    });
+    return objResult.Data;
+  },
+
   async validatePayrollRun(
     strRunID: string,
     lstEmployeeIDs?: number[]
