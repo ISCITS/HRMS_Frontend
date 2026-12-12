@@ -14,7 +14,13 @@ import type {
 import type {
   AttendanceImportCommitResult,
   AttendanceImportCommitRow,
+  AttendanceImportInvalidRow,
+  ImportFileLogList,
+  AttendanceImportMapping,
   AttendanceImportPreviewResult,
+  ScheduledImportRunResult,
+  UnmatchedImportEmployeeList,
+  UnmatchedImportLinkResult,
   AttendancePolicy,
   AttendancePolicyAssignmentEmployee,
   AttendancePolicyAssignmentHistory,
@@ -30,6 +36,10 @@ import type {
   DailyAttendanceOverrideRequest,
   DailyAttendanceRow,
   DailyAttendanceSaveRow,
+  PolicyRosterCell,
+  PolicyRosterConfig,
+  PolicyRosterGrid,
+  PolicyRosterSaveResult,
 } from "@/features/attendance/types";
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import type {
@@ -152,6 +162,8 @@ export const attendanceService = {
     intCurrentPolicyID?: number;
     strEmployeeStatus?: string;
     strEffectiveOn?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
   }): Promise<AttendancePolicyAssignmentEmployee[]> {
     const objQuery = new URLSearchParams();
     if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);
@@ -159,6 +171,8 @@ export const attendanceService = {
     if (objFilters.intCurrentPolicyID) objQuery.set("current_policy_id", String(objFilters.intCurrentPolicyID));
     if (objFilters.strEmployeeStatus) objQuery.set("employee_status", objFilters.strEmployeeStatus);
     if (objFilters.strEffectiveOn) objQuery.set("effective_on", objFilters.strEffectiveOn);
+    if (objFilters.intEntityID) objQuery.set("entity_id", String(objFilters.intEntityID));
+    if (objFilters.intDesignationID) objQuery.set("designation_id", String(objFilters.intDesignationID));
     const objResult = await requestApi<AttendancePolicyAssignmentEmployee[]>({
       strPath: `/attendance/policies/assignments/employees?${objQuery.toString()}`,
       strMethod: ApiRequestMethod.Get,
@@ -182,6 +196,60 @@ export const attendanceService = {
   async assignAttendancePolicy(objPayload: AttendancePolicyAssignmentRequest): Promise<AttendancePolicyAssignmentResult> {
     const objResult = await requestApi<AttendancePolicyAssignmentResult>({
       strPath: "/attendance/policies/assignments",
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async getPolicyRosterConfig(): Promise<PolicyRosterConfig> {
+    const objResult = await requestApi<PolicyRosterConfig>({
+      strPath: "/attendance/policies/roster/config",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  async savePolicyRosterConfig(objPayload: PolicyRosterConfig): Promise<PolicyRosterConfig> {
+    const objResult = await requestApi<PolicyRosterConfig>({
+      strPath: "/attendance/policies/roster/config",
+      strMethod: ApiRequestMethod.Put,
+      objBody: objPayload,
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async getPolicyRoster(objFilters: {
+    strFrom: string;
+    strTo: string;
+    strSearch?: string;
+    intDepartmentID?: number;
+    strEmployeeStatus?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
+    intCurrentPolicyID?: number;
+  }): Promise<PolicyRosterGrid> {
+    const objQuery = new URLSearchParams({ from: objFilters.strFrom, to: objFilters.strTo });
+    if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);
+    if (objFilters.intDepartmentID) objQuery.set("department_id", String(objFilters.intDepartmentID));
+    if (objFilters.strEmployeeStatus) objQuery.set("employee_status", objFilters.strEmployeeStatus);
+    if (objFilters.intEntityID) objQuery.set("entity_id", String(objFilters.intEntityID));
+    if (objFilters.intDesignationID) objQuery.set("designation_id", String(objFilters.intDesignationID));
+    if (objFilters.intCurrentPolicyID) objQuery.set("current_policy_id", String(objFilters.intCurrentPolicyID));
+    const objResult = await requestApi<PolicyRosterGrid>({
+      strPath: `/attendance/policies/roster?${objQuery.toString()}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  async savePolicyRoster(objPayload: { lstCells: PolicyRosterCell[]; strAssignmentReason?: string | null }): Promise<PolicyRosterSaveResult> {
+    const objResult = await requestApi<PolicyRosterSaveResult>({
+      strPath: "/attendance/policies/roster",
       strMethod: ApiRequestMethod.Post,
       objBody: objPayload,
       strMenuAction: ATTENDANCE_MANAGE,
@@ -404,33 +472,13 @@ export const attendanceService = {
   },
 
   // ---- Import (bulk Excel upload for employees who don't punch through the app) ----
-  async downloadImportTemplate(): Promise<void> {
-    try {
-      const objResponse = await axiosInstance.request<Blob>({
-        method: ApiRequestMethod.Get,
-        url: `${ApiRoutePrefix.ApiV1}/attendance/import/template`,
-        responseType: "blob",
-        csrfMenuAction: ATTENDANCE_VIEW,
-      } as ApiRequestConfig);
-      const strObjectUrl = URL.createObjectURL(objResponse.data);
-      const objAnchor = document.createElement("a");
-      objAnchor.href = strObjectUrl;
-      objAnchor.download = "attendance_import_template.xlsx";
-      document.body.appendChild(objAnchor);
-      objAnchor.click();
-      document.body.removeChild(objAnchor);
-      URL.revokeObjectURL(strObjectUrl);
-    } catch (objError) {
-      throw await createApiRequestError<void>(objError);
-    }
-  },
-
   // FormData bodies skip JSON payload-encryption automatically (see axiosInstance.ts),
   // so this bypasses requestEncryptedApi and calls axiosInstance directly - same pattern
   // as fileUploadService.uploadFile/reimbursementService.
-  async previewImport(objFile: File): Promise<AttendanceImportPreviewResult> {
+  async previewImport(objFile: File, dicMapping?: AttendanceImportMapping): Promise<AttendanceImportPreviewResult> {
     const objFormData = new FormData();
     objFormData.append("objFile", objFile);
+    if (dicMapping) objFormData.append("strMapping", JSON.stringify(dicMapping));
     try {
       const objResponse = await axiosInstance.request<{ Data: AttendanceImportPreviewResult }>({
         method: ApiRequestMethod.Post,
@@ -444,11 +492,76 @@ export const attendanceService = {
     }
   },
 
-  async commitImport(lstRows: AttendanceImportCommitRow[]): Promise<AttendanceImportCommitResult> {
+  // lstInvalidRows are rows the preview rejected; the server files them as Attendance Exceptions.
+  async commitImport(
+    lstRows: AttendanceImportCommitRow[],
+    lstInvalidRows: AttendanceImportInvalidRow[] = [],
+    strFileName?: string,
+  ): Promise<AttendanceImportCommitResult> {
     const objResult = await requestApi<AttendanceImportCommitResult>({
       strPath: "/attendance/import/commit",
       strMethod: ApiRequestMethod.Post,
-      objBody: { lstRows },
+      objBody: { lstRows, lstInvalidRows, strFileName },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  // Employee codes found in import files that are not in the HRMS yet.
+  async listUnmatchedImportEmployees(
+    strStatus: string | undefined,
+    strSearch: string | undefined,
+    intPage: number,
+    intPageSize: number,
+  ): Promise<UnmatchedImportEmployeeList> {
+    const objQuery = new URLSearchParams({ page: String(intPage), page_size: String(intPageSize) });
+    if (strStatus) objQuery.set("status", strStatus);
+    if (strSearch) objQuery.set("search", strSearch);
+    const objResult = await requestApi<UnmatchedImportEmployeeList>({
+      strPath: `/attendance/import/unmatched-employees?${objQuery}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  // Re-checks the HRMS for this code (or links the given employee) and applies the held rows.
+  async linkUnmatchedImportEmployee(intID: number, intEmployeeID?: number, strRemarks?: string): Promise<UnmatchedImportLinkResult> {
+    const objResult = await requestApi<UnmatchedImportLinkResult>({
+      strPath: `/attendance/import/unmatched-employees/${intID}/link`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { intEmployeeID: intEmployeeID ?? null, strRemarks: strRemarks ?? null },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  async ignoreUnmatchedImportEmployee(intID: number, strReason: string): Promise<void> {
+    await requestApi<unknown>({
+      strPath: `/attendance/import/unmatched-employees/${intID}/ignore`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { strReason },
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+  },
+
+  // Files uploaded to any bulk-import screen, newest first.
+  async listImportLog(strModule: string | undefined, intPage: number, intPageSize: number): Promise<ImportFileLogList> {
+    const objQuery = new URLSearchParams({ page: String(intPage), page_size: String(intPageSize) });
+    if (strModule) objQuery.set("module", strModule);
+    const objResult = await requestApi<ImportFileLogList>({
+      strPath: `/attendance/import/log?${objQuery}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  // Runs the same folder-import job the daily scheduler runs, on demand.
+  async runScheduledImport(): Promise<ScheduledImportRunResult> {
+    const objResult = await requestApi<ScheduledImportRunResult>({
+      strPath: "/attendance/import/scheduled/run",
+      strMethod: ApiRequestMethod.Post,
       strMenuAction: ATTENDANCE_MANAGE,
     });
     return objResult.Data;

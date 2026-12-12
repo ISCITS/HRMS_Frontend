@@ -8,7 +8,6 @@ import {
   Autocomplete,
   Box,
   Chip,
-  CircularProgress,
   MenuItem,
   Paper,
   Snackbar,
@@ -20,13 +19,16 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/components/master/MasterScreen.module.css";
+import { MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
 import { employeeService } from "@/features/employee/services/employeeService";
+import LeaveImportPanel from "@/features/leave/components/LeaveImportPanel";
 import { leaveService } from "@/features/leave/services/leaveService";
 import type { LeaveLedgerDto, LedgerEmployeeDto } from "@/features/leave/types";
 
@@ -86,11 +88,13 @@ function mapLedgerActivity(objRow: LeaveLedgerDto): LedgerActivity {
       if (strRemarks.includes("cancel")) return { strLabel: "Leave Canceled After Approval", strColor: "default", blnHidden: false };
       return { strLabel: "Leave Rejected", strColor: "default", blnHidden: false };
     case "ADJUSTMENT_CREDIT":
+      if (strRemarks.includes("imported leave taken")) return { strLabel: "Leave Taken (Import Correction)", strColor: "default", blnHidden: false };
       if (strRemarks.includes("cancel")) return { strLabel: "Leave Canceled After Approval", strColor: "default", blnHidden: false };
       if (strRemarks.includes("reversed") || strRemarks.includes("withdraw"))
         return { strLabel: "Leave Withdraw", strColor: "default", blnHidden: false };
       return { strLabel: "Adjustment Credit", strColor: "default", blnHidden: false };
     case "ADJUSTMENT_DEBIT":
+      if (strRemarks.includes("imported leave taken")) return { strLabel: "Leave Taken (Imported)", strColor: "default", blnHidden: false };
       return { strLabel: "Adjustment Debit", strColor: "default", blnHidden: false };
     case "ENTITLEMENT":
       return { strLabel: "Entitlement", strColor: "default", blnHidden: false };
@@ -164,6 +168,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
   const [objSelectedEmployee, setObjSelectedEmployee] = useState<LedgerEmployeeDto | null>(null);
   const [blnEmployeesResolved, setBlnEmployeesResolved] = useState(false);
   const [blnLoading, setBlnLoading] = useState(true);
+  const [intReloadToken, setIntReloadToken] = useState(0); // bumped after a leave import to refetch the ledger
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
   // Load the selectable employees once. ESS: self + direct reports, defaulting to self. HR: every
@@ -236,7 +241,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
     return () => {
       blnActive = false;
     };
-  }, [intLeaveYear, intSelectedEmployeeID, blnEmployeesResolved, blnHrMode]);
+  }, [intLeaveYear, intSelectedEmployeeID, blnEmployeesResolved, blnHrMode, intReloadToken]);
 
   function toggleCollapse(intLeaveTypeID: number) {
     setSetCollapsed((setPrev) => {
@@ -255,6 +260,11 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
     }
     return Array.from(dicSeen, ([intLeaveTypeID, strLabel]) => ({ intLeaveTypeID, strLabel }));
   }, [lstLedger]);
+
+  const lstLeaveTypeSelectOptions = useMemo(
+    () => [{ intID: "all", strLabel: "All Leave Types" }, ...lstLeaveTypeOptions.map((objOption) => ({ intID: String(objOption.intLeaveTypeID), strLabel: objOption.strLabel }))],
+    [lstLeaveTypeOptions],
+  );
 
   // Group visible movements under their Leave Type parent (respecting the Leave Type filter, hiding
   // the redundant approval-release rows).
@@ -305,6 +315,8 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
         renderInput={(objParams) => (
           <TextField
             {...objParams}
+            className="app-mui-text-field"
+            size="small"
             label="Employee"
             placeholder="Search employee..."
             controlId="ess.leave-ledger.employee.select"
@@ -312,23 +324,18 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
           />
         )}
       />
-      <TextField
-        select
-        size="small"
+      <CommonSearchableSelect
+        className="app-mui-text-field"
+        showSearchIcon={false}
         label="Leave Type"
         value={strLeaveTypeFilter}
-        onChange={(objEvent) => setStrLeaveTypeFilter(objEvent.target.value)}
+        options={lstLeaveTypeSelectOptions}
+        onChange={(strValue) => setStrLeaveTypeFilter(strValue === "" ? "all" : String(strValue))}
         controlId="ess.leave-ledger.type.select"
         sx={{ minWidth: 160 }}
-      >
-        <MenuItem value="all">All Leave Types</MenuItem>
-        {lstLeaveTypeOptions.map((objOption) => (
-          <MenuItem key={objOption.intLeaveTypeID} value={String(objOption.intLeaveTypeID)}>
-            {objOption.strLabel}
-          </MenuItem>
-        ))}
-      </TextField>
+      />
       <TextField
+        className="app-mui-text-field"
         select
         size="small"
         label="Leave Year"
@@ -348,14 +355,14 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
 
   return (
     <Stack spacing={1.5}>
-      <Box className={styles.controlsCard} data-control-id="leave-ledger.filters.card">
+      <MasterBreadcrumbs strSection="Leave Management" strTitle={blnHrMode ? "Leave Ledger" : "My Leave Ledger"} />
+      {blnHrMode ? <LeaveImportPanel onImported={() => setIntReloadToken((intPrev) => intPrev + 1)} /> : null}
+      <Box className={styles.controlsCard} data-control-id="leave-ledger.filters.card" sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
+          className={styles.searchRow}
           sx={{
-            display: "grid",
-            gap: 1.25,
-            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(260px, 1.4fr) minmax(160px, 0.8fr) minmax(130px, 0.6fr)" },
             alignItems: "center",
-            mt: 1,
+            "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(260px, 1.4fr) minmax(160px, 0.8fr) minmax(130px, 0.6fr) 1fr" } },
           }}
         >
           {objHeaderFilters}
@@ -377,15 +384,13 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
           </Typography>
         </Paper>
       ) : (
-        <Paper variant="outlined" sx={{ borderRadius: "16px", overflow: "hidden" }}>
+        <Paper variant="outlined" sx={{ borderRadius: "10px", overflow: "hidden", border: blnLoading ? "none" : undefined }}>
           {blnLoading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-              <CircularProgress />
-            </Box>
+            <MasterGridSkeleton strControlId="leave-ledger.skeleton" intColumns={7} />
           ) : (
             <TableContainer sx={{ overflowX: "auto" }}>
               <Table size="small" stickyHeader>
-                <TableHead>
+                <TableHead sx={{ "& th": { backgroundColor: "#edf3f9", fontWeight: 700 } }}>
                   <TableRow>
                     <TableCell>Transaction Date</TableCell>
                     <TableCell>Description</TableCell>

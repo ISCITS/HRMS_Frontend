@@ -664,3 +664,53 @@ export type LeaveTypeAggregateEnvelope = {
   objData: LeaveTypeAggregate;
   objCapabilities: ResourceCapabilities;
 };
+
+// ---- Leave-taken file import (HR Leave Ledger) ----
+export type LeaveImportItem = {
+  intExcelRowNumber: number;
+  strEmployeeCode: string;
+  strEmployeeName: string | null;
+  intEmployeeID: number | null;
+  intLeaveTypeID: number | null;
+  strLeaveTypeCode: string | null;
+  decDays: number;
+  decAlreadyImported: number;
+  decChange: number;
+  decBalanceAfter: number | null;
+  blnValid: boolean;
+  blnUnchanged: boolean;
+  strErrorMessage: string | null;
+  strWarning: string | null;
+};
+
+export type LeaveImportPreviewResult = {
+  intMonth: number | null;
+  intYear: number | null;
+  intLeaveYear: number | null;
+  intDetectedMonth: number | null;
+  intDetectedYear: number | null;
+  blnNeedsPeriod: boolean;
+  lstItems: LeaveImportItem[];
+  lstLeaveColumns: { strHeader: string; strLeaveTypeCode: string }[];
+  lstIgnoredColumns: string[];
+  intTotal: number;
+  intValid: number;
+  intErrors: number;
+  intUnchanged: number;
+};
+
+export type LeaveImportCommitItem = {
+  intExcelRowNumber: number;
+  intEmployeeID: number;
+  intLeaveTypeID: number;
+  decDays: number;
+};
+
+export type LeaveImportCommitResult = {
+  intCreated: number;
+  intUpdated: number;
+  intUnchanged: number;
+  intSkipped: number;
+  lstFailures: { intExcelRowNumber: number; strMessage: string }[];
+  strFileName: string;
+};

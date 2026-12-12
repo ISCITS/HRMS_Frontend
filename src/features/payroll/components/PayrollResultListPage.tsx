@@ -1,38 +1,53 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
-import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
-import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
-import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
+import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import {
-  Alert,
   Box,
   Button,
+  Checkbox,
+  Drawer,
+  FormControlLabel,
+  IconButton,
   InputAdornment,
+  Link,
   MenuItem,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import CommonRowActions from "@/components/master/CommonRowActions";
+import reportTableStyles from "@/features/reports/components/ReportTable.module.css";
+import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
+import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
+import { ReportMonthField, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
+import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
-import BlockingLoader from "@/components/shared/BlockingLoader";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
-import ReportMultiSelectField, { getUniqueOptions } from "@/features/reports/components/ReportMultiSelectField";
+import ReportMultiSelectField from "@/features/reports/components/ReportMultiSelectField";
 import { payrollResultService } from "@/features/payroll/services/payrollResultService";
-import { payslipService } from "@/features/payroll/services/payslipService";
+import BlockingLoader from "@/components/shared/BlockingLoader";
+import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobProgressDialog";
+import { usePayslipGenerationProgress } from "@/features/payroll/hooks/usePayslipGenerationProgress";
+import { payslipService, type PayslipDocumentView } from "@/features/payroll/services/payslipService";
+import { FormattedPayslipPreview } from "./PayslipHtmlPreview";
+import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
+import FiltersChangedIndicator from "@/features/reports/components/FiltersChangedIndicator";
+import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
+import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
+import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
+import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
+import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollDataFreshness";
 import { authApiService } from "@/services";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 import type {
   PayrollResultDetailRecord,
   PayrollResultListRecord,
@@ -42,6 +57,15 @@ import {
   downloadPayslipHtml,
   printPayslipHtml,
 } from "@/features/payroll/utils/payslipDocument";
+import {
+  buildPayslipFilterOptions,
+  buildPayslipFilterOptionsFromLookup,
+  filterPayslipRows,
+  getPayslipMonthKeys,
+  getPayslipRunServerFilter,
+  hasPayslipSearchCriteria,
+  type PayslipFilterLookup,
+} from "@/features/payroll/utils/payslipListFilters";
 
 type PayrollResultListPageProps = {
   blnPayslipScreen?: boolean;
@@ -112,13 +136,7 @@ const lstPayrollResultAccessModuleHints = [
 ];
 
 function formatMonth(strDate: string | null) {
-  if (!strDate) {
-    return "-";
-  }
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    year: "numeric",
-  }).format(new Date(strDate));
+  return formatPayrollMonth(strDate);
 }
 
 function formatDateTime(strDate: string | null) {
@@ -190,6 +208,15 @@ function getLatestPayrollMonth(lstRows: PayrollResultListRecord[]) {
   );
 }
 
+/** Latest payroll month ("YYYY-MM") that has payslips in the filter lookup, or "". */
+function getLatestLookupMonth(objLookup: PayslipFilterLookup | null) {
+  return (objLookup?.lstRuns ?? [])
+    .map((dicRun) => String(dicRun.dtPayrollMonth ?? "").slice(0, 7))
+    .filter((strMonth) => /^\d{4}-\d{2}$/.test(strMonth))
+    .sort()
+    .pop() ?? "";
+}
+
 function getStatusPillSx(strStatus: string) {
   const dicToneByStatus: Record<string, { background: string; color: string }> = {
     Calculated: { background: "#2563eb", color: "#fff" },
@@ -247,6 +274,12 @@ export default function PayrollResultListPage({
   const objSearchParams = useSearchParams();
   const dicInitialSearch = useMemo(() => buildInitialSearchFromQuery(objSearchParams), [objSearchParams]);
   const { t } = useModuleLabels("payslips");
+  const blnReportsPayslips = usePathname().replace(/\/$/, "") === "/reports/payslips";
+  const { objPayslipProgress, trackPayslipGeneration } = usePayslipGenerationProgress(
+    t("preparing_latest_payslip", "Preparing latest payslip"),
+  );
+  const { choosePayslipView, blnCanSwitchView: blnCanSwitchPayslipView, objPayslipViewChooser } = usePayslipViewChooser();
+  const objPayrollFreshness = usePayrollDataFreshness();
   const lstAccessModuleHints = blnPayslipScreen
     ? (blnEssMode
         ? ["PAYSLIP", "PAYSLIPS", "MY_PAYSLIPS"]
@@ -265,8 +298,20 @@ export default function PayrollResultListPage({
     useState<SearchForm>(dicInitialSearch);
   const [objPreviewRecord, setObjPreviewRecord] =
     useState<PayrollResultDetailRecord | null>(null);
+  const [payslipPreview, setPayslipPreview] = useState<{ row: PayrollResultListRecord; html: string; view: PayslipDocumentView } | null>(null);
+  const [payslipPreviewError, setPayslipPreviewError] = useState("");
   const [intPayslipActionID, setIntPayslipActionID] = useState<number | null>(null);
   const [intSelfEmployeeID, setIntSelfEmployeeID] = useState<number | null>(null);
+  // Payslips report: rows ticked for bulk download (cleared on every search).
+  const [lstSelectedRowIDs, setLstSelectedRowIDs] = useState<number[]>([]);
+  const [blnBulkDownloading, setBlnBulkDownloading] = useState(false);
+  // Reports > Payslips: a payslip (or the ticked ones) being fetched. The viewer opens below the
+  // filters at once and shows "Generating report..." like the CTC Statement, instead of a dialog.
+  const [objPayslipOpening, setObjPayslipOpening] = useState<{ context: string } | null>(null);
+  // Ticked payslips opened together in the on-screen viewer (Download / Print / Full screen there).
+  const [objSelectedPreview, setObjSelectedPreview] = useState<{ html: string; fileName: string; view: PayslipDocumentView; count: number } | null>(null);
+  // Payslips report "Show Leave Balance" switch; starts from Settings > Payroll once the lookup loads.
+  const [blnShowLeaveBalance, setBlnShowLeaveBalance] = useState(true);
   const blnCanAccessResults =
     canViewAny() ||
     canDoAny("view") ||
@@ -274,35 +319,75 @@ export default function PayrollResultListPage({
     canDoAny("get") ||
     canDoAny("PAYROLL_RESULT_VIEW") ||
     canDoAny("PAYROLL_RESULT_LIST");
-  const blnCanExportPayslips = canDoAny("export");
-  const blnCanDownloadPayslips = canDoAny("download") || blnCanExportPayslips;
-  const blnCanPrintPayslips = canDoAny("print");
-  const blnCanUsePayslipRowActions = blnCanAccessResults || blnCanDownloadPayslips || blnCanPrintPayslips;
   const strEssBackRoute = encodeURIComponent("/ess/my-payslips");
   const strLatestPayrollMonth = useMemo(() => getLatestPayrollMonth(lstResults), [lstResults]);
-  const dicPayslipFilterOptions = useMemo(() => ({
-    lstEmployees: getUniqueOptions(lstResults.flatMap((dicRow) => [
-      dicRow.strEmployeeCode,
-      dicRow.strEmployeeName,
-      `${dicRow.strEmployeeCode} - ${dicRow.strEmployeeName}`,
-    ])),
-    lstRuns: getUniqueOptions(lstResults.flatMap((dicRow) => [dicRow.strRunCode, dicRow.strRunName])),
-    lstMonths: getUniqueOptions(lstResults.map((dicRow) => dicRow.dtPayrollMonth?.slice(0, 7))),
-    lstDepartments: getUniqueOptions(lstResults.map((dicRow) => dicRow.strDepartmentName)),
-    lstLocations: getUniqueOptions(lstResults.map((dicRow) => dicRow.strLocationName)),
-    lstStatuses: getUniqueOptions(lstResults.map((dicRow) => dicRow.strPayslipStatus || "Generated")),
-  }), [lstResults]);
+  // Payslips report: nothing loads on open - the user picks an employee and/or month and searches.
+  // The dropdowns come from a light lookup instead of the full list. ESS (own payslips) still auto-loads.
+  const blnSearchFirst = blnPayslipScreen && !blnEssMode;
+  const [objFilterLookup, setObjFilterLookup] = useState<PayslipFilterLookup | null>(null);
+  const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
+  const dicPayslipFilterOptions = useMemo(
+    () => blnSearchFirst
+      ? buildPayslipFilterOptionsFromLookup(objFilterLookup, dicSearchDraft)
+      : buildPayslipFilterOptions(lstResults, dicSearchDraft),
+    [blnSearchFirst, objFilterLookup, lstResults, dicSearchDraft]
+  );
+
+  // Payroll Results (not payslips): the "Latest month" scope is resolved from a light lookup and
+  // sent to the server, instead of loading every month's results and filtering on screen.
+  const objLatestLookupMonthRef = useRef("");
+  // Payroll Results is search-first too: the grid stays empty until the user clicks Search.
+  // Opened with ?month= (a link from another payroll screen) it still loads that month straight away.
+  const blnResultsSearchFirst = !blnPayslipScreen;
+  // Employee dropdown (searchable) for Payroll Results, from the same light lookup.
+  const [lstResultsEmployeeOptions, setLstResultsEmployeeOptions] = useState<string[]>([]);
+  const blnResultsDeepLink = blnResultsSearchFirst && Boolean(normalizeQueryMonth(objSearchParams.get("month")));
+
+  function getResultsServerFilters(objFilters: SearchForm) {
+    const strEffectiveMonth = objFilters.strMonthScope === "All"
+      ? ""
+      : objFilters.strMonthScope === "Custom"
+        ? objFilters.strPayrollMonth
+        : objLatestLookupMonthRef.current;
+    return { ...objFilters, strPayrollMonth: strEffectiveMonth, blnExcludeCalculationDetails: true };
+  }
 
   async function loadResults(objFilters: SearchForm = dicSearchApplied) {
+    if (blnSearchFirst && !hasPayslipSearchCriteria(objFilters)) {
+      setLstResults([]);
+      setLstSelectedRowIDs([]);
+      setBlnHasLoadedRows(false);
+      setBlnLoading(false);
+      return;
+    }
     setBlnLoading(true);
     setStrError("");
+    setLstSelectedRowIDs([]);
     try {
+      const lstMonthKeys = getPayslipMonthKeys(objFilters.strPayrollMonth);
       setLstResults(
-        await payrollResultService.getPayrollResults({
-          ...objFilters,
-          strStatus: blnPayslipScreen ? "All" : objFilters.strStatus,
-          blnGeneratedPayslipsOnly: blnPayslipScreen,
-        })
+        await objPayrollFreshness.trackLoad(() => payrollResultService.getPayrollResults(
+          blnPayslipScreen
+            ? {
+                // Every employee with a payslip (Processed or Finalized run) - no Generate step.
+                // The report screen narrows by employee, month, run, department and location on
+                // the server; the exact selection and the payslip status are applied on screen.
+                strStatus: "All",
+                blnGeneratedPayslipsOnly: true,
+                blnEssReleasedOnly: blnEssMode,
+                blnExcludeCalculationDetails: true,
+                ...(blnSearchFirst
+                  ? {
+                      strSearchEmployee: objFilters.strSearchEmployee,
+                      strPayrollMonth: lstMonthKeys.join(","),
+                      strSearchRun: getPayslipRunServerFilter(objFilters.strSearchRun),
+                      strDepartment: objFilters.strDepartment,
+                      strLocation: objFilters.strLocation,
+                    }
+                  : {}),
+              }
+            : getResultsServerFilters(objFilters)
+        ), blnPayslipScreen ? lstMonthKeys : getResultsServerFilters(objFilters).strPayrollMonth)
       );
       setBlnHasLoadedRows(true);
     } catch (objError) {
@@ -339,7 +424,49 @@ export default function PayrollResultListPage({
           }
         }
 
-        await loadResults();
+        if (blnSearchFirst) {
+          try {
+            const objLookup = await payrollResultService.getPayslipFilterOptions(false);
+            if (!blnCancelled) {
+              setObjFilterLookup(objLookup);
+              setBlnShowLeaveBalance(objLookup.blnShowLeaveBalance ?? true);
+              // The month picker starts on the latest month with payslips (nothing loads until Search).
+              const strLatestMonth = getLatestLookupMonth(objLookup);
+              if (strLatestMonth) {
+                setDicSearchDraft((dicPrevious) => dicPrevious.strPayrollMonth ? dicPrevious : { ...dicPrevious, strPayrollMonth: strLatestMonth });
+              }
+            }
+          } catch (objError) {
+            if (!blnCancelled) {
+              setStrError(objError instanceof Error ? objError.message : "Unable to load payslip filters.");
+            }
+          }
+        }
+
+        if (!blnPayslipScreen) {
+          try {
+            const objLookup = await payrollResultService.getPayrollReportFilterOptions(false);
+            const lstLookupMonths = objLookup.lstRuns
+              .map((dicRun) => String(dicRun.dtPayrollMonth ?? "").slice(0, 7))
+              .filter(Boolean)
+              .sort();
+            objLatestLookupMonthRef.current = lstLookupMonths[lstLookupMonths.length - 1] ?? "";
+            if (!blnCancelled) {
+              setLstResultsEmployeeOptions(objLookup.lstEmployees
+                .map((dicEmployee) => `${dicEmployee.strEmployeeCode} - ${dicEmployee.strEmployeeName}`)
+                .sort((strLeft, strRight) => strLeft.localeCompare(strRight)));
+            }
+          } catch {
+            // Without the lookup "Latest month" falls back to loading all months and filtering on screen.
+            objLatestLookupMonthRef.current = "";
+          }
+        }
+
+        if (blnResultsSearchFirst && !blnResultsDeepLink) {
+          if (!blnCancelled) setBlnLoading(false);
+        } else {
+          await loadResults();
+        }
       } finally {
         if (!blnCancelled) {
           setBlnPageInitializing(false);
@@ -359,6 +486,11 @@ export default function PayrollResultListPage({
   }, [blnRightsLoading, blnSelfOnly, blnUseOpeningFilterDialog]);
 
   const lstFilteredRows = useMemo(() => {
+    if (blnPayslipScreen) {
+      return filterPayslipRows(lstResults, dicSearchApplied).filter(
+        (dicRow) => !blnSelfOnly || (intSelfEmployeeID !== null && dicRow.intEmployeeID === intSelfEmployeeID)
+      );
+    }
     const lstEmployeeSearches = splitFilterValue(dicSearchApplied.strSearchEmployee);
     const lstRunSearches = splitFilterValue(dicSearchApplied.strSearchRun);
     const lstStatusFilters =
@@ -384,7 +516,7 @@ export default function PayrollResultListPage({
       const blnRunMatch = matchesAnyFilter(lstRunSearches, dicRow.strRunCode, dicRow.strRunName);
       const blnStatusMatch = matchesAnyFilter(
         lstStatusFilters,
-        blnPayslipScreen ? dicRow.strPayslipStatus || "Generated" : dicRow.strStatus
+        blnPayslipScreen ? dicRow.strPayslipStatus || "Processed" : dicRow.strStatus
       );
       const blnMonthMatch =
         lstPayrollMonthFilters.length === 0 ||
@@ -397,56 +529,153 @@ export default function PayrollResultListPage({
     [objPreviewRecord]
   );
 
-  async function openPayslipDocument(dicRow: PayrollResultListRecord, blnPrint: boolean) {
-    setIntPayslipActionID(dicRow.intID);
+  async function openPayslipDocument(dicRow: PayrollResultListRecord, blnPrint: boolean, nextView?: PayslipDocumentView) {
+    if (intPayslipActionID !== null) return;
+    const formatted = blnPayslipScreen && !blnEssMode && blnPrint;
     setStrError("");
+    setPayslipPreviewError("");
+    // First ask the format, and Monthly or Detailed - only the views the user's group holds.
+    let strPayslipView: PayslipDocumentView | null;
     try {
-      const dicPayslip = await payslipService.getPayslipPreview(
-        dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
-        dicRow.intEmployeeID
-      );
-      const intPayslipID =
-        dicRow.intPayslipID ??
-        dicPayslip.intPayslipID ??
-        (blnPayslipScreen
-          ? null
-          : (
-              await payslipService.generatePayslip(
-                dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
-                dicRow.intEmployeeID
-              )
-            ).intPayslipID);
-      if (!intPayslipID) {
-        setStrError(t("payslip_not_generated", "Payslip could not be generated for this employee."));
-        return;
-      }
-      const strHtml = await payslipService.getDownloadHtml(String(intPayslipID));
-      if (blnPrint) {
-        printPayslipHtml(strHtml);
-      } else {
-        downloadPayslipHtml(
-          strHtml,
-          buildPayslipFileName("payslip", dicRow.strPayslipNumber, dicRow.strEmployeeCode)
+      strPayslipView = nextView ?? await choosePayslipView({ blnClientFormat: true });
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to open payslip.");
+      return;
+    }
+    if (!strPayslipView) {
+      return;
+    }
+    setIntPayslipActionID(dicRow.intID);
+    // A newly opened payslip replaces the list with the viewer straight away (filters stay on top);
+    // a Monthly / Detailed switch keeps the payslip on screen while the other view loads.
+    if (formatted && !nextView) {
+      setPayslipPreview(null);
+      setObjSelectedPreview(null);
+      setObjPayslipOpening({ context: `${dicRow.strEmployeeCode} - ${dicRow.strEmployeeName} · ${formatMonth(dicRow.dtPayrollMonth)}` });
+    }
+    try {
+      // Always the latest figures: built from the processed result until the run is finalized,
+      // the saved official copy after - nothing to generate first. With both views allowed the new
+      // tab gets the detailed payslip so its own Monthly / Detailed switch works; it opens in the
+      // chosen view. The client format opens as chosen; its Download saves a PDF.
+      const fnLoad = () =>
+        payslipService.getPayslipDocument(
+          dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
+          dicRow.intEmployeeID,
+          blnPrint && !formatted ? getPayslipTabRequestView(strPayslipView, blnCanSwitchPayslipView) : strPayslipView,
+          "export",
+          blnSearchFirst ? blnShowLeaveBalance : undefined,
         );
+      // The on-screen viewer shows its own "Generating report..." state; other paths keep the progress dialog.
+      const strHtml = formatted ? await fnLoad() : await trackPayslipGeneration(fnLoad);
+      const strFileName = buildPayslipFileName("payslip", dicRow.strPayslipNumber, dicRow.strEmployeeCode, dicRow.dtPayrollMonth?.slice(0, 7));
+      if (formatted) {
+        setPayslipPreview({ row: dicRow, html: strHtml, view: strPayslipView });
+      } else if (blnPrint) {
+        // Same tax page the Payroll Results "i" opens; ESS goes through the payslip report route.
+        const strListRoute = blnEssMode ? "/ess/my-payslips" : blnPayslipScreen ? "/reports/payslips" : "/payroll/results";
+        const strTaxBase = blnPayslipScreen ? "/reports/payslips" : "/payroll/results";
+        printPayslipHtml(
+          strHtml,
+          strFileName,
+          `${strTaxBase}/${dicRow.strRecordUUID}/tax-information?backRoute=${encodeURIComponent(strListRoute)}`,
+          strPayslipView,
+          blnCanSwitchPayslipView,
+        );
+      } else {
+        downloadPayslipHtml(strHtml, strFileName);
       }
     } catch (objError) {
-      setStrError(
-        objError instanceof Error ? objError.message : "Unable to download payslip document."
-      );
+      const message = objError instanceof Error ? objError.message : "Unable to open payslip document.";
+      if (nextView) setPayslipPreviewError(message);
+      else setStrError(message);
     } finally {
       setIntPayslipActionID(null);
+      setObjPayslipOpening(null);
     }
   }
 
+  // Payslip screen: secondary amounts live in a details drawer (like the Employee master) so the grid fits without horizontal scroll.
+  const [objDetailsRow, setObjDetailsRow] = useState<PayrollResultListRecord | null>(null);
+
+  // Payslips report: rows ticked for one bulk download. Only rows the current filters show count,
+  // so a selection never downloads a payslip that is no longer on screen.
+  const blnBulkSelect = blnSearchFirst;
+  const lstSelectedRows = useMemo(() => {
+    const setSelected = new Set(lstSelectedRowIDs);
+    return lstFilteredRows.filter((dicRow) => setSelected.has(dicRow.intID));
+  }, [lstFilteredRows, lstSelectedRowIDs]);
+  const blnAllRowsSelected = lstFilteredRows.length > 0 && lstSelectedRows.length === lstFilteredRows.length;
+
+  function toggleRowSelected(intRowID: number) {
+    setLstSelectedRowIDs((lstCurrent) =>
+      lstCurrent.includes(intRowID) ? lstCurrent.filter((intID) => intID !== intRowID) : [...lstCurrent, intRowID]
+    );
+  }
+
+  function toggleAllRowsSelected() {
+    setLstSelectedRowIDs(blnAllRowsSelected ? [] : lstFilteredRows.map((dicRow) => dicRow.intID));
+  }
+
+  // The ticked payslips open together in the on-screen viewer in place of the list; Download,
+  // Print and Full screen are on the viewer's toolbar.
+  async function openSelectedPayslips() {
+    if (lstSelectedRows.length === 0) return;
+    setStrError("");
+    let strPayslipView: PayslipDocumentView | null;
+    try {
+      strPayslipView = await choosePayslipView({ blnClientFormat: true });
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to open payslips.");
+      return;
+    }
+    if (!strPayslipView) return;
+    setBlnBulkDownloading(true);
+    setPayslipPreview(null);
+    setObjSelectedPreview(null);
+    setObjPayslipOpening({ context: `${lstSelectedRows.length} ${t("selected_payslips", "payslips selected")}` });
+    try {
+      const objDocument = await payslipService.getBulkPayslipDocument(
+        lstSelectedRows.map((dicRow) => ({
+          strRunID: dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
+          intEmployeeID: dicRow.intEmployeeID,
+        })),
+        strPayslipView,
+        blnShowLeaveBalance,
+      );
+      setObjSelectedPreview({ html: objDocument.strHtml, fileName: objDocument.strFileName, view: strPayslipView, count: lstSelectedRows.length });
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to open payslips.");
+    } finally {
+      setBlnBulkDownloading(false);
+      setObjPayslipOpening(null);
+    }
+  }
+
+  function openResult(strRecordUUID: string) {
+    objRouter.push(`/payroll/results/${strRecordUUID}`);
+  }
+
   function applyFilters(dicFilters: SearchForm) {
+    // A new search (or Clear) brings the list back in place of an open payslip.
+    closePayslipViewer();
     setDicSearchDraft(dicFilters);
     setDicSearchApplied(dicFilters);
     loadResults(dicFilters).catch(() => undefined);
   }
 
   function clearFilters() {
-    setDicSearchDraft(dicEmptySearch);
+    closePayslipViewer();
+    setBlnShowCriteriaHint(false);
+    // Payslips report: Clear goes back to the latest payslip month, as the screen opens.
+    setDicSearchDraft(blnSearchFirst ? { ...dicEmptySearch, strPayrollMonth: getLatestLookupMonth(objFilterLookup) } : dicEmptySearch);
     setDicSearchApplied(dicEmptySearch);
+    if (blnResultsSearchFirst) {
+      setLstResults([]);
+      setBlnHasLoadedRows(false);
+      setStrError("");
+      return;
+    }
     loadResults(dicEmptySearch).catch(() => undefined);
   }
 
@@ -454,63 +683,52 @@ export default function PayrollResultListPage({
     () =>
       lstFilteredRows.map((dicRow) => ({
         id: dicRow.intID,
-        action: (
-          <Box className={styles.actionCell} sx={{ gap: 0.75 }}>
-            {blnPayslipScreen ? null : (
-              <CommonRowActions
-                testIdPrefix="payroll-results.list.row"
-                rowKey={dicRow.intID}
-                blnCanView={blnCanAccessResults}
-                blnCanEdit={false}
-                onView={() => objRouter.push(`/payroll/results/${dicRow.strRecordUUID}`)}
-              />
-            )}
-            {blnPayslipScreen ? (
-              <>
-                {blnCanAccessResults ? (
-                  <Button
-                    data-controlid="payroll-results.list.row.view.button"
-                    data-row-key={dicRow.intID}
-                    className={`${styles.secondaryButton} ${styles.compactButton}`}
-                    startIcon={<VisibilityRoundedIcon />}
-                    onClick={() => {
-                      if (!dicRow.intPayslipID) {
-                        setStrError(t("payslip_not_generated", "Payslip could not be generated for this employee."));
-                        return;
-                      }
-                      window.open(blnEssMode ? `/ess/my-payslips/document/${dicRow.intPayslipID}` : `/reports/payslips/document/${dicRow.intPayslipID}`, "_blank", "noopener,noreferrer");
-                    }}
-                  >
-                    {t("view_payslip", "View")}
-                  </Button>
-                ) : null}
-                {blnCanDownloadPayslips ? (
-                  <Button
-                    className={`${styles.secondaryButton} ${styles.compactButton}`}
-                    startIcon={<ReceiptLongRoundedIcon />}
-                    onClick={() => openPayslipDocument(dicRow, false)}
-                    disabled={intPayslipActionID === dicRow.intID}
-                  >
-                    {t("download_payslip", "Download")}
-                  </Button>
-                ) : null}
-                {blnCanPrintPayslips ? (
-                  <Button
-                    className={`${styles.secondaryButton} ${styles.compactButton}`}
-                    startIcon={<PrintRoundedIcon />}
-                    onClick={() => openPayslipDocument(dicRow, true)}
-                    disabled={intPayslipActionID === dicRow.intID}
-                  >
-                    {t("print_payslip", "Print")}
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-          </Box>
-        ),
+        rowSelect: blnBulkSelect ? (
+          <Checkbox
+            size="small"
+            checked={lstSelectedRowIDs.includes(dicRow.intID)}
+            onClick={(objEvent) => objEvent.stopPropagation()}
+            onChange={() => toggleRowSelected(dicRow.intID)}
+            inputProps={{
+              "aria-label": `${t("select", "Select")} ${dicRow.strEmployeeCode}`,
+              "data-controlid": "payroll-results.list.row.select.checkbox",
+              "data-row-key": String(dicRow.intID),
+            } as InputHTMLAttributes<HTMLInputElement>}
+          />
+        ) : null,
+        strRecordUUID: dicRow.strRecordUUID,
         strEmployeeCode: dicRow.strEmployeeCode,
-        strEmployeeName: dicRow.strEmployeeName,
-        strPayslipNumber: dicRow.strPayslipNumber || "-",
+        strEmployeeCodeSort: dicRow.strEmployeeCode,
+        strEmployeeNameSort: dicRow.strEmployeeName,
+        strEmployeeName: blnPayslipScreen || !blnCanAccessResults ? dicRow.strEmployeeName : (
+          <Link
+            className="app-master-first-column-link"
+            component="button"
+            type="button"
+            underline="none"
+            data-controlid="payroll-results.list.row.employee-name.link"
+            data-row-key={String(dicRow.intID)}
+            onClick={(objEvent) => { objEvent.stopPropagation(); openResult(dicRow.strRecordUUID); }}
+          >
+            {dicRow.strEmployeeName}
+          </Link>
+        ),
+        strPayslipNumber: blnPayslipScreen && blnCanAccessResults ? (
+          <Link
+            className="app-master-first-column-link"
+            component="button"
+            type="button"
+            underline="none"
+            data-controlid="payroll-results.list.row.payslip-number.link"
+            data-row-key={String(dicRow.intID)}
+            onClick={(objEvent) => { objEvent.stopPropagation(); void openPayslipDocument(dicRow, true); }}
+          >
+            {/* A payslip number exists once the run is finalized (saved copy); before that it is built when opened. */}
+            {dicRow.strPayslipNumber || t("open_latest_payslip", "Open payslip")}
+          </Link>
+        ) : dicRow.strPayslipNumber || "-",
+        strPayslipNumberSort: dicRow.strPayslipNumber || "",
+        intPayslipRowID: dicRow.intID,
         strRunName: dicRow.strRunName,
         dtPayrollMonth: formatMonth(dicRow.dtPayrollMonth),
         dtPayrollMonthSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
@@ -531,25 +749,38 @@ export default function PayrollResultListPage({
             className={styles.statusPill}
             style={getStatusPillSx(
               blnPayslipScreen
-                ? dicRow.strPayslipStatus || "Generated"
+                ? dicRow.strPayslipStatus || "Processed"
                 : dicRow.strStatus
             )}
           >
             {blnPayslipScreen
-              ? translateDynamicLabel(t, dicRow.strPayslipStatus || "Generated", "status")
+              ? translateDynamicLabel(t, dicRow.strPayslipStatus || "Processed", "status")
               : translateDynamicLabel(t, dicRow.strStatus, "status")}
           </span>
         ),
         dtPayslipGeneratedOn: formatDateTime(dicRow.dtPayslipGeneratedOn),
         dtPayslipGeneratedOnSortValue: dicRow.dtPayslipGeneratedOn ? new Date(dicRow.dtPayslipGeneratedOn).getTime() : 0,
+        details: (
+          <IconButton
+            data-controlid="payroll-results.list.row.details.button"
+            data-row-key={String(dicRow.intID)}
+            aria-label={`${t("more_details", "More details")} ${dicRow.strPayslipNumber || ""}`}
+            size="small"
+            onClick={(objEvent) => { objEvent.stopPropagation(); setObjDetailsRow(dicRow); }}
+          >
+            <MoreHorizRoundedIcon fontSize="small" />
+          </IconButton>
+        ),
       })),
-    [blnCanAccessResults, blnCanDownloadPayslips, blnCanPrintPayslips, blnEssMode, blnPayslipScreen, intPayslipActionID, lstFilteredRows, objRouter, t]
+    // blnCanSwitchPayslipView: the payslip links must see the user's payslip view rights once loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blnCanAccessResults, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(() => {
     const lstColumns: CommonTableColumn<(typeof lstTableRows)[number]>[] = [
-      { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code") },
-      { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 220 },
+      { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 220, sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
+      { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), sortAccessor: (dicRow) => dicRow.strEmployeeCodeSort },
       { field: "strRunName", headerName: t("payroll_run", "Payroll Run"), width: 220 },
       { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), width: 140, sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
       { field: "decGrossEarningsAmount", headerName: t("gross_earnings", "Gross Earnings"), align: "right", width: 160, sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
@@ -561,290 +792,352 @@ export default function PayrollResultListPage({
       { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
     ];
 
-    if (!blnPayslipScreen || blnCanUsePayslipRowActions) {
-      lstColumns.unshift({
-        field: "action",
-        headerName: t("actions", "Actions"),
-        sortable: false,
-        filterable: false,
-        exportable: false,
-        width: blnPayslipScreen ? 340 : 110,
-      });
-    }
-
+    // Payroll results screen: the employee name (first column) opens the result.
+    // Payslip screen: payslip number first; a row click opens the payslip in a new tab with its own
+    // Print / Download toolbar (same as the Payroll Run "Payslips" tab).
     if (blnPayslipScreen) {
-      lstColumns.splice(3, 0, {
-        field: "strPayslipNumber",
-        headerName: t("payslip_no", "Payslip No."),
-        width: 150,
-      });
-      lstColumns.push({
-        field: "dtPayslipGeneratedOn",
-        headerName: t("generated_on", "Generated On"),
-        width: 180,
-        sortAccessor: (dicRow) => dicRow.dtPayslipGeneratedOnSortValue,
-      });
+      // Few columns at fixed widths + a "..." details drawer, like the Employee master, so the grid
+      // fits the screen. ESS is already scoped to the logged-in employee, so name/code are dropped there.
+      return [
+        ...(blnBulkSelect ? [{
+          field: "rowSelect",
+          headerName: (
+            <Checkbox
+              size="small"
+              checked={blnAllRowsSelected}
+              indeterminate={lstSelectedRows.length > 0 && !blnAllRowsSelected}
+              disabled={lstFilteredRows.length === 0}
+              onChange={toggleAllRowsSelected}
+              inputProps={{
+                "aria-label": t("select_all_payslips", "Select all payslips"),
+                "data-controlid": "payroll-results.list.select-all.checkbox",
+              } as InputHTMLAttributes<HTMLInputElement>}
+            />
+          ),
+          sortable: false,
+          filterable: false,
+          exportable: false,
+          width: 56,
+        }] as CommonTableColumn<(typeof lstTableRows)[number]>[] : []),
+        { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 190, filterable: false, sortAccessor: (dicRow) => String(dicRow.strPayslipNumberSort) },
+        ...(blnEssMode ? [] : [
+          { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 180, sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
+          { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 130, sortAccessor: (dicRow) => dicRow.strEmployeeCodeSort },
+        ] as CommonTableColumn<(typeof lstTableRows)[number]>[]),
+        { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), width: 130, sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
+        { field: "decGrossEarningsAmount", headerName: t("gross_earnings", "Gross Earnings"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
+        { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
+        { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 120 },
+        { field: "details", headerName: "", sortable: false, filterable: false, exportable: false, width: 70 },
+      ];
     }
 
     return lstColumns;
-  }, [blnCanUsePayslipRowActions, blnPayslipScreen, t]);
+    // The select-all checkbox follows the selection and the rows on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnEssMode, blnPayslipScreen, t, blnBulkSelect, blnAllRowsSelected, lstSelectedRows.length, lstFilteredRows.length]);
 
-  if (
+  const blnBusy =
     blnRightsLoading ||
     blnPageInitializing ||
-    (blnLoading && (!blnUseOpeningFilterDialog || !blnHasLoadedRows))
-  ) {
-    return (
-      <BlockingLoader blnOpen strLabel={t("loading_results", "Loading payroll results...")} />
-    );
+    (blnLoading && (!blnUseOpeningFilterDialog || !blnHasLoadedRows)) ||
+    // Filters wait while a payslip is generating in the viewer below them.
+    objPayslipOpening !== null;
+
+  // Reports > Payslips: filters edited after Search mark the list out of date until Search.
+  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicSearchApplied, blnSearchFirst && blnHasLoadedRows && !blnBusy);
+
+  function applySearch() {
+    if (blnBusy) return;
+    if (blnSearchFirst && !hasPayslipSearchCriteria(dicSearchDraft)) {
+      setBlnShowCriteriaHint(true);
+      return;
+    }
+    setBlnShowCriteriaHint(false);
+    applyFilters(dicSearchDraft);
   }
 
+  const dicSearchIcon = { startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> };
+
+  // Reports > Payslips: an opened payslip shows like the CTC Statement - the breadcrumbs and
+  // filters stay fixed on top and the framed viewer (Export / Print / zoom / full screen) opens
+  // below them in place of the list. While the payslip is fetched the viewer shows
+  // "Generating report...". The list stays mounted, only hidden; the page's Back button (top right)
+  // closes the payslip and returns to the same search, page and selection.
+  function closePayslipViewer() {
+    setPayslipPreview(null);
+    setPayslipPreviewError("");
+    setObjSelectedPreview(null);
+  }
+  const objPayslipViewer = objPayslipOpening ? (
+    <FormattedViewer
+      title={t("payslip", "Payslip")}
+      busy
+      status={{ state: "loading", heading: t("generating_payslip", "Generating payslip…"), detail: `${t("preparing_payslip_for", "Preparing the payslip for")} ${objPayslipOpening.context}.` }}
+    />
+  ) : payslipPreview ? (() => {
+    const { row, html, view } = payslipPreview;
+    const switchView = getPayslipSwitchView(view, blnCanSwitchPayslipView);
+    const fileName = buildPayslipFileName("payslip", row.strPayslipNumber, row.strEmployeeCode, row.dtPayrollMonth?.slice(0, 7));
+    const taxUrl = `/reports/payslips/${row.strRecordUUID}/tax-information?backRoute=%2Freports%2Fpayslips`;
+    const busy = intPayslipActionID !== null;
+    return <FormattedPayslipPreview
+      documentId={row.strRecordUUID}
+      documentView={view}
+      fileName={fileName}
+      strHtml={html}
+      strTaxInformationUrl={taxUrl}
+      strView={switchView}
+      onViewChange={next => void openPayslipDocument(row, true, next)}
+      blnViewChanging={busy}
+      outputError={payslipPreviewError}
+      context={`${row.strEmployeeCode} - ${row.strEmployeeName} · ${formatMonth(row.dtPayrollMonth)}`}
+    />;
+  })() : objSelectedPreview ? (
+    <FormattedPayslipPreview
+      documentId={`selected-payslips-${objSelectedPreview.count}`}
+      documentView={objSelectedPreview.view}
+      fileName={objSelectedPreview.fileName}
+      strHtml={objSelectedPreview.html}
+      context={`${objSelectedPreview.count} ${t("selected_payslips", "payslips selected")}`}
+    />
+  ) : null;
+
   return (
-    <Box className={styles.page}>
-      <Typography className={`${styles.breadcrumbs} ${styles.hiddenHeader}`}>
-        {blnPayslipScreen
+    <>
+    <Box className={masterStyles.page}>
+      {/* Payroll Results / ESS print path only; the Reports > Payslips viewer has its own loading state. */}
+      <BlockingLoader blnOpen={intPayslipActionID !== null && !payslipPreview && !objPayslipOpening} strLabel={t("opening_payslip_tab", "Opening payslip...")} />
+      <PayrollJobProgressDialog
+        objJob={objPayslipProgress}
+        strTitle={t("preparing_latest_payslip", "Preparing latest payslip...")}
+        strFallbackPhaseLabel={t("preparing_latest_payslip", "Preparing latest payslip")}
+        strEmployeesLabel={t("job_employees", "employees")}
+        fnTranslate={t}
+      />
+      <MasterBreadcrumbs
+        objBreadcrumbs={blnReportsPayslips
+          ? <ReportBreadcrumbs onBack={objPayslipViewer ? closePayslipViewer : undefined} />
+          : undefined}
+        strSection={blnPayslipScreen && blnEssMode ? t("ess_breadcrumb_section", "Employee Services") : t("breadcrumb_section", "Payroll")}
+        strTitle={blnPayslipScreen
           ? (blnEssMode
               ? t("ess_breadcrumbs", "My Payslips")
               : t("payslip_breadcrumbs", "Payslips"))
-          : t("breadcrumbs", "Payroll Results")}
-      </Typography>
+          : t("payroll_results_breadcrumbs", "Payroll Results")}
+        lstNotices={[
+          !blnBusy && !blnCanAccessResults && !strError
+            ? { strKey: "access-denied", strSeverity: "warning", objMessage: t("access_denied", "Payroll result view access is not available for your user group.") }
+            : null,
+          { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+        ]}
+      />
 
-      <Box className={`${styles.topBar} ${styles.hiddenHeader}`}>
-        <Button
-          controlId="payroll-results.list.back.button"
-          className={styles.secondaryButton}
-          startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => objRouter.push("/payroll")}
-        >
-          {t("back_button", "Back to Payroll")}
-        </Button>
-      </Box>
-
-      <Box className={styles.controlsCard}>
-        {!blnEssMode ? (
-          <Box className={styles.controlsHeader} sx={{ mb: 1.25 }}>
-            <Box />
-          </Box>
-        ) : null}
-
+      <Box className={masterStyles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnPayslipScreen ? (
-          <Box className={`${styles.payslipSearchPanel} ${styles.payslipSearchLinePrimary}`}>
-              <ReportMultiSelectField value={dicSearchDraft.strSearchEmployee} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} options={dicPayslipFilterOptions.lstEmployees} placeholder={t("employee_search_placeholder", "Search by employee code or name")} controlId="payroll-results.list.employee-search.input" />
-              <ReportMultiSelectField value={dicSearchDraft.strSearchRun} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} options={dicPayslipFilterOptions.lstRuns} placeholder={t("run_search_placeholder", "Search by payroll run")} />
-              <ReportMultiSelectField value={dicSearchDraft.strPayrollMonth} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} options={dicPayslipFilterOptions.lstMonths} label={t("payroll_month", "Payroll Month")} placeholder={t("payroll_month", "Payroll Month")} />
-              <ReportMultiSelectField value={dicSearchDraft.strDepartment} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} options={dicPayslipFilterOptions.lstDepartments} placeholder={t("department", "Department")} />
-              <ReportMultiSelectField value={dicSearchDraft.strLocation} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} options={dicPayslipFilterOptions.lstLocations} placeholder={t("location", "Location")} />
-              <ReportMultiSelectField label={t("status", "Status")} value={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} options={dicPayslipFilterOptions.lstStatuses.length ? dicPayslipFilterOptions.lstStatuses : ["Generated"]} placeholder={t("status_all", "All")} />
-              <Box className={styles.searchActions}>
-                <Button
-                  controlId="payroll-results.list.search.button"
-                  className={styles.primaryButton}
-                  startIcon={<SearchRoundedIcon />}
-                  onClick={() => applyFilters(dicSearchDraft)}
-                >
-                  {t("search", "Search")}
-                </Button>
-                <Button
-                  controlId="payroll-results.list.clear.button"
-                  className={styles.secondaryButton}
-                  startIcon={<ClearRoundedIcon />}
-                  onClick={clearFilters}
-                >
-                  {t("clear", "Clear")}
-                </Button>
-              </Box>
-          </Box>
-        ) : null}
-
-        {!blnPayslipScreen && (
           <Box
+            className={masterStyles.searchRow}
+            aria-busy={blnBusy}
+            onKeyDown={onSearchEnter(applySearch)}
             sx={{
-              display: "flex",
-              flexWrap: "nowrap",
-              gap: 1.2,
               alignItems: "center",
-              overflowX: "auto",
-              pb: 0.5,
-              "& > .MuiTextField-root, & > .MuiFormControl-root": { flex: "1 1 180px", minWidth: 170 },
+              "&&": {
+                gridTemplateColumns: blnEssMode
+                  ? { xs: "minmax(0, 1fr) max-content max-content", md: "minmax(220px, 320px) max-content max-content" }
+                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(150px, 0.8fr) minmax(200px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr) max-content max-content max-content max-content" },
+              },
+              "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
             }}
           >
-              <TextField
-                controlId="payroll-results.list.employee-search.input"
-                value={dicSearchDraft.strSearchEmployee}
-                onChange={(objEvent) =>
-                  setDicSearchDraft((dicPrevious) => ({
-                    ...dicPrevious,
-                    strSearchEmployee: objEvent.target.value,
-                  }))
-                }
-                placeholder={t("employee_search_placeholder", "Search by employee code or name")}
-                fullWidth
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <PersonOutlineRoundedIcon sx={{ color: "#94a3b8", fontSize: 22 }} />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-              <TextField
-                value={dicSearchDraft.strSearchRun}
-                onChange={(objEvent) =>
-                  setDicSearchDraft((dicPrevious) => ({
-                    ...dicPrevious,
-                    strSearchRun: objEvent.target.value,
-                  }))
-                }
-                placeholder={t("run_search_placeholder", "Search by payroll run")}
-                fullWidth
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <CalendarMonthOutlinedIcon sx={{ color: "#94a3b8", fontSize: 22 }} />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-              <TextField
-                select
-                value={dicSearchDraft.strMonthScope}
-                onChange={(objEvent) =>
-                  setDicSearchDraft((dicPrevious) => ({
-                    ...dicPrevious,
-                    strMonthScope: objEvent.target.value as SearchForm["strMonthScope"],
-                    strPayrollMonth: objEvent.target.value === "Custom" ? dicPrevious.strPayrollMonth : "",
-                  }))
-                }
-                label={t("data_scope", "Data Scope")}
-                fullWidth
-              >
-                <MenuItem value="Latest">{t("latest_month", "Latest month")}</MenuItem>
-                <MenuItem value="Custom">{t("custom_month", "Custom month")}</MenuItem>
-                <MenuItem value="All">{t("all_data", "All data")}</MenuItem>
-              </TextField>
-              <TextField
-                type="month"
-                value={dicSearchDraft.strPayrollMonth}
-                onChange={(objEvent) =>
-                  setDicSearchDraft((dicPrevious) => ({
-                    ...dicPrevious,
-                    strPayrollMonth: objEvent.target.value,
-                  }))
-                }
-                label={t("payroll_month", "Payroll Month")}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                disabled={dicSearchDraft.strMonthScope !== "Custom"}
-              />
-              <TextField
-                select
-                label={t("status", "Status")}
-                value={dicSearchDraft.strStatus}
-                onChange={(objEvent) =>
-                  setDicSearchDraft((dicPrevious) => ({
-                    ...dicPrevious,
-                    strStatus: objEvent.target.value as SearchForm["strStatus"],
-                  }))
-                }
-                fullWidth
-              >
-                <MenuItem value="All">{t("status_all", "All statuses")}</MenuItem>
-                <MenuItem value="Calculated">{t("status_calculated", "Calculated")}</MenuItem>
-                <MenuItem value="Approved">{t("status_approved", "Approved")}</MenuItem>
-                <MenuItem value="Published">{t("status_published", "Published")}</MenuItem>
-                <MenuItem value="Paid">{t("status_paid", "Paid")}</MenuItem>
-              </TextField>
-              <Box sx={{ display: "flex", gap: 1, flexShrink: 0, ml: "auto" }}>
+            {/* Single-value filters: payroll month (calendar, as on the Salary Register), employee,
+                department, location. ESS is already scoped to the logged-in employee: month only. */}
+            <ReportMonthField
+              strLabel={t("payroll_month", "Payroll Month")}
+              strValue={getPayslipMonthKeys(dicSearchDraft.strPayrollMonth)[0] ?? ""}
+              fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))}
+              strControlId="payroll-results.list.payroll-month.input"
+              blnDisabled={blnBusy}
+              strMax={blnSearchFirst ? getLatestLookupMonth(objFilterLookup) || undefined : undefined}
+            />
+            {!blnEssMode ? (
+              <>
+                <SingleSelectFilter strLabel={t("employee", "Employee")} strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicPayslipFilterOptions.lstEmployees} strPlaceholder={t("employee_search_placeholder", "Search by employee code or name")} strControlId="payroll-results.list.employee-search.input" blnDisabled={blnBusy} />
+                <SingleSelectFilter strLabel={t("department", "Department")} strValue={dicSearchDraft.strDepartment} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicPayslipFilterOptions.lstDepartments} strPlaceholder={t("department", "Department")} strControlId="payroll-results.list.department.input" blnDisabled={blnBusy} />
+                <SingleSelectFilter strLabel={t("location", "Location")} strValue={dicSearchDraft.strLocation} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicPayslipFilterOptions.lstLocations} strPlaceholder={t("location", "Location")} strControlId="payroll-results.list.location.input" blnDisabled={blnBusy} />
+              </>
+            ) : null}
+            <Box className={masterStyles.searchActions}>
+              <Button controlId="payroll-results.list.search.button" className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>
+                {blnEssMode ? t("search", "Search") : t("generate", "Generate")}
+              </Button>
+            </Box>
+            <Box className={masterStyles.searchActions}>
+              <Button controlId="payroll-results.list.clear.button" className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy}>
+                {t("clear", "Clear")}
+              </Button>
+            </Box>
+            {blnBulkSelect ? (
+              <Box className={masterStyles.searchActions}>
                 <Button
-                  controlId="payroll-results.list.search.button"
-                  className={styles.primaryButton}
-                  startIcon={<SearchRoundedIcon />}
-                  onClick={() => applyFilters(dicSearchDraft)}
-                  sx={{ minWidth: 104, minHeight: 34, height: 34, borderRadius: "10px" }}
+                  controlId="payroll-results.list.open-selected.button"
+                  className={masterStyles.secondaryButton}
+                  startIcon={<VisibilityRoundedIcon />}
+                  onClick={() => { void openSelectedPayslips(); }}
+                  disabled={blnBusy || blnBulkDownloading || lstSelectedRows.length === 0}
                 >
-                  {t("search", "Search")}
-                </Button>
-                <Button
-                  controlId="payroll-results.list.clear.button"
-                  className={styles.secondaryButton}
-                  startIcon={<ClearRoundedIcon />}
-                  onClick={clearFilters}
-                  sx={{ minWidth: 96, minHeight: 34, height: 34, borderRadius: "10px" }}
-                >
-                  {t("clear", "Clear")}
+                  {lstSelectedRows.length > 0
+                    ? `${t("open_selected", "Open selected")} (${lstSelectedRows.length})`
+                    : t("open_selected", "Open selected")}
                 </Button>
               </Box>
+            ) : null}
+            {blnSearchFirst ? (
+              // Leave balance panel of Format 1 / Format 3 payslips opened from this screen.
+              <FormControlLabel
+                sx={{ m: 0, whiteSpace: "nowrap" }}
+                control={
+                  <Switch
+                    size="small"
+                    checked={blnShowLeaveBalance}
+                    onChange={(objEvent) => setBlnShowLeaveBalance(objEvent.target.checked)}
+                    disabled={blnBusy}
+                    inputProps={{ "data-controlid": "payroll-results.list.show-leave-balance.switch" } as InputHTMLAttributes<HTMLInputElement>}
+                  />
+                }
+                label={t("show_leave_balance", "Show Leave Balance")}
+              />
+            ) : null}
+          </Box>
+        ) : (
+          <Box
+            className={masterStyles.searchRow}
+            aria-busy={blnBusy}
+            onKeyDown={onSearchEnter(applySearch)}
+            sx={{
+              alignItems: "center",
+              "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(180px, 1.2fr) minmax(150px, 1fr) minmax(130px, 0.8fr) minmax(140px, 0.8fr) minmax(130px, 0.8fr) max-content max-content" } },
+              "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
+            }}
+          >
+            <ReportMultiSelectField
+              blnCompact
+              disabled={blnBusy}
+              label={t("employee", "Employee")}
+              value={dicSearchDraft.strSearchEmployee}
+              onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))}
+              options={lstResultsEmployeeOptions}
+              placeholder={t("employee_search_placeholder", "Search by employee code or name")}
+              controlId="payroll-results.list.employee-search.input"
+            />
+            <TextField
+              className="app-mui-text-field"
+              size="small"
+              value={dicSearchDraft.strSearchRun}
+              onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: objEvent.target.value }))}
+              label={t("payroll_run", "Payroll Run")}
+              placeholder={t("run_search_placeholder", "Search by payroll run")}
+              InputProps={dicSearchIcon}
+              disabled={blnBusy}
+              fullWidth
+            />
+            <TextField
+              className="app-mui-text-field"
+              size="small"
+              select
+              value={dicSearchDraft.strMonthScope}
+              onChange={(objEvent) =>
+                setDicSearchDraft((dicPrevious) => ({
+                  ...dicPrevious,
+                  strMonthScope: objEvent.target.value as SearchForm["strMonthScope"],
+                  strPayrollMonth: objEvent.target.value === "Custom" ? dicPrevious.strPayrollMonth : "",
+                }))
+              }
+              label={t("data_scope", "Data Scope")}
+              disabled={blnBusy}
+              fullWidth
+            >
+              <MenuItem value="Latest">{t("latest_month", "Latest month")}</MenuItem>
+              <MenuItem value="Custom">{t("custom_month", "Custom month")}</MenuItem>
+              <MenuItem value="All">{t("all_data", "All data")}</MenuItem>
+            </TextField>
+            <TextField
+              className="app-mui-text-field"
+              size="small"
+              type="month"
+              value={dicSearchDraft.strPayrollMonth}
+              onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: objEvent.target.value }))}
+              label={t("payroll_month", "Payroll Month")}
+              InputLabelProps={{ shrink: true }}
+              disabled={blnBusy || dicSearchDraft.strMonthScope !== "Custom"}
+              fullWidth
+            />
+            <TextField
+              className="app-mui-text-field"
+              size="small"
+              select
+              label={t("status", "Status")}
+              value={dicSearchDraft.strStatus}
+              onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value as SearchForm["strStatus"] }))}
+              disabled={blnBusy}
+              fullWidth
+            >
+              <MenuItem value="All">{t("status_all", "All statuses")}</MenuItem>
+              <MenuItem value="Calculated">{t("status_calculated", "Calculated")}</MenuItem>
+              <MenuItem value="Approved">{t("status_approved", "Approved")}</MenuItem>
+              <MenuItem value="Published">{t("status_published", "Published")}</MenuItem>
+              <MenuItem value="Paid">{t("status_paid", "Paid")}</MenuItem>
+            </TextField>
+            <Box className={masterStyles.searchActions}>
+              <Button controlId="payroll-results.list.search.button" className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>
+                {t("search", "Search")}
+              </Button>
+            </Box>
+            <Box className={masterStyles.searchActions}>
+              <Button controlId="payroll-results.list.clear.button" className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy}>
+                {t("clear", "Clear")}
+              </Button>
+            </Box>
           </Box>
         )}
       </Box>
 
-      {!blnPayslipScreen ? (
-        <Box
-          sx={{
-            alignItems: "center",
-            backgroundColor: "#f8fbff",
-            border: "1px solid rgba(191,219,254,0.7)",
-            borderRadius: "16px",
-            color: "#1f2937",
-            display: "flex",
-            gap: 1,
-            px: 1.5,
-            py: 1.25,
-          }}
-        >
-          <InfoOutlinedIcon sx={{ color: "#2b6cb0", fontSize: 20 }} />
-          <Typography sx={{ color: "inherit", lineHeight: 1.5 }}>
-            {t(
-              "payroll_results_help",
-              "Review processed payroll calculations before generating payslips."
-            )}
-          </Typography>
-        </Box>
-      ) : null}
+      <PayrollDataChangedNotice objFreshness={objPayrollFreshness} onRefresh={() => { if (!blnResultsSearchFirst || blnHasLoadedRows) void loadResults(); }} blnRefreshing={blnBusy} />
 
-      {blnPayslipScreen ? (
-        <Box
-          sx={{
-            alignItems: "center",
-            backgroundColor: "#f8fbff",
-            border: "1px solid rgba(191,219,254,0.7)",
-            borderRadius: "16px",
-            color: "#1f2937",
-            display: "flex",
-            gap: 1,
-            px: 1.5,
-            py: 1.25,
-          }}
-        >
-          <InfoOutlinedIcon sx={{ color: "#2b6cb0", fontSize: 20 }} />
-          <Typography sx={{ color: "inherit", lineHeight: 1.5 }}>
-            {t(
-              "payslips_help_generated",
-              "View, download, print, or revise generated employee payslips."
-            )}
-          </Typography>
-        </Box>
-      ) : null}
+      {objPayslipViewChooser}
 
-      <Box className={styles.tableCard}>
-        {!blnCanAccessResults && !strError ? (
-          <Alert severity="warning" sx={{ mb: 1.5 }}>
-            {t(
-              "access_denied",
-              "Payroll result view access is not available for your user group."
-            )}
-          </Alert>
-        ) : null}
+      {objPayslipViewer}
 
-        {strError ? <Alert severity="error" sx={{ mb: 1.5 }}>{strError}</Alert> : null}
+      <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none", ...(objPayslipViewer ? { display: "none !important" } : {}) }}>
+        {blnBusy ? (
+          <MasterGridSkeleton strControlId="payroll-results.list.skeleton" intColumns={8} />
+        ) : (blnSearchFirst || blnResultsSearchFirst) && !blnHasLoadedRows ? (
+          <Box
+            data-controlid="payroll-results.list.select-criteria"
+            sx={{ py: 8, px: 2, textAlign: "center" }}
+          >
+            <SearchRoundedIcon sx={{ fontSize: 40, color: blnShowCriteriaHint ? "#d97706" : "#94a3b8", mb: 1 }} />
+            <Typography sx={{ fontWeight: 600, color: blnShowCriteriaHint ? "#b45309" : "#334155" }}>
+              {blnResultsSearchFirst
+                ? "Select filters (month, run, employee or status), then click Search to view payroll results."
+                : blnEssMode
+                  ? t("select_payslip_filters_prompt_v2", "Select a payroll month, employee, department or location, then click Search to view payslips.")
+                  : t("generate_payslip_filters_prompt", "Select a payroll month, employee, department or location, then click Generate to view payslips.")}
+            </Typography>
+          </Box>
+        ) : (
         <CommonTable
+          fitColumnsToContent={blnReportsPayslips}
+          className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
           rowIdField="id"
           exportFileName={blnPayslipScreen ? "payslips" : "payroll-results"}
           showExportOptions={canDoAny("export")}
+          exportFormats={blnPayslipScreen ? ["pdf"] : undefined}
           showPaginationSummary
-          emptyMessage={blnPayslipScreen
+          emptyMessage={blnSearchFirst
+            ? t("no_payslips_for_filters", "No payslips found for the selected filters.")
+            : blnPayslipScreen
             ? t(
                 "empty_generated_payslip_message",
                 "No generated payslips found. Generate payslips from a processed payroll run first."
@@ -854,9 +1147,52 @@ export default function PayrollResultListPage({
                 "No payroll results found for the current filters."
               )}
           testIdPrefix="payroll-results.list"
+          toolbarLeft={blnFiltersChanged ? <FiltersChangedIndicator strControlId="reports.payslips.filters-changed" /> : undefined}
+          onRowClick={!blnCanAccessResults ? undefined : (dicRow) => {
+            if (!blnPayslipScreen) {
+              openResult(dicRow.strRecordUUID);
+              return;
+            }
+            const dicSourceRow = lstFilteredRows.find((dicCandidate) => dicCandidate.intID === dicRow.intPayslipRowID);
+            if (dicSourceRow && intPayslipActionID === null) void openPayslipDocument(dicSourceRow, true);
+          }}
+          minTableWidth={blnPayslipScreen ? 0 : 1400}
+          wrapColumnHeaders={blnPayslipScreen ? false : undefined}
+          hideRowClickHint
+          getRowSx={() => dicMasterRowSx}
           sx={{ p: 0, boxShadow: "none", background: "transparent" }}
         />
+        )}
       </Box>
+
+      <Drawer anchor="right" open={Boolean(objDetailsRow)} onClose={() => setObjDetailsRow(null)} PaperProps={{ className: masterStyles.employeeDetailsDrawer, "data-controlid": "payroll-results.list.details.drawer" } as object}>
+        {objDetailsRow ? <>
+          <Box className={masterStyles.employeeDetailsHeader}>
+            <Box>
+              <Typography variant="h6" fontWeight={700}>{objDetailsRow.strPayslipNumber || "-"}</Typography>
+              <Typography color="text.secondary">{`${objDetailsRow.strEmployeeName} (${objDetailsRow.strEmployeeCode}) · ${formatMonth(objDetailsRow.dtPayrollMonth)}`}</Typography>
+            </Box>
+            <IconButton data-controlid="payroll-results.list.details.close.button" aria-label={t("close", "Close")} onClick={() => setObjDetailsRow(null)}><ClearRoundedIcon /></IconButton>
+          </Box>
+          <Box className={masterStyles.employeeDetailsContent}>
+            {[
+              [t("payroll_run", "Payroll Run"), objDetailsRow.strRunName],
+              [t("gross_earnings", "Gross Earnings"), formatCurrency(objDetailsRow.decGrossEarningsAmount)],
+              [t("employee_deductions", "Employee Deductions"), formatCurrency(objDetailsRow.decEmployeeDeductionTotal)],
+              [t("tax", "Tax"), formatCurrency(objDetailsRow.decTaxTotal)],
+              [t("net_pay", "Net Pay"), formatCurrency(objDetailsRow.decNetPayAmount)],
+              [t("employer_contribution", "Employer Contributions"), formatCurrency(objDetailsRow.decEmployerContributionTotal)],
+              [t("total_employer_cost", "Total Employer Cost"), formatCurrency(objDetailsRow.decTotalEmployerCost)],
+              [t("generated_on", "Generated On"), formatDateTime(objDetailsRow.dtPayslipGeneratedOn)],
+            ].map(([strLabel, strValue]) => (
+              <Box key={strLabel} className={masterStyles.employeeDetailsField}>
+                <Typography color="text.secondary" variant="body2">{strLabel}</Typography>
+                <Typography>{strValue || "-"}</Typography>
+              </Box>
+            ))}
+          </Box>
+        </> : null}
+      </Drawer>
 
       <CommonPayrollDialog
         blnOpen={Boolean(objPreviewRecord)}
@@ -988,5 +1324,6 @@ export default function PayrollResultListPage({
         }
       />
     </Box>
+    </>
   );
 }

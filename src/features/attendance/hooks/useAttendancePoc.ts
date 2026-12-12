@@ -18,12 +18,17 @@ import type {
   DailyAttendanceOverrideRequest,
   DailyAttendanceRow,
   DailyAttendanceSaveRow,
+  PolicyRosterCell,
+  PolicyRosterConfig,
+  PolicyRosterGrid,
+  PolicyRosterSaveResult,
 } from "@/features/attendance/types";
 
 export function useAttendancePoc(blnLoadPolicies = true) {
   const [objPolicyList, setObjPolicyList] = useState<AttendancePolicyList>({ lstItems: [], intTotal: 0, intPage: 1, intPageSize: 10 });
   const [lstDailyRows, setLstDailyRows] = useState<DailyAttendanceRow[]>([]);
-  const [blnLoading, setBlnLoading] = useState(false);
+  // Both views fetch on mount, so start in the loading state to avoid an empty-table flash before the skeleton.
+  const [blnLoading, setBlnLoading] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
 
@@ -35,7 +40,7 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   }, []);
 
   useEffect(() => {
-    if (blnLoadPolicies) void loadPolicies({ intPage: 1, intPageSize: 10 });
+    if (blnLoadPolicies) void loadPolicies({ intPage: 1, intPageSize: 200 });
   }, [blnLoadPolicies, loadPolicies]);
 
   async function getPolicy(intPolicyID: number) { return attendanceService.getPolicy(intPolicyID); }
@@ -72,6 +77,8 @@ export function useAttendancePoc(blnLoadPolicies = true) {
     intCurrentPolicyID?: number;
     strEmployeeStatus?: string;
     strEffectiveOn?: string;
+    intEntityID?: number;
+    intDesignationID?: number;
   }): Promise<AttendancePolicyAssignmentEmployee[]> {
     setBlnLoading(true); try { return await attendanceService.listPolicyAssignmentEmployees(objFilters); } finally { setBlnLoading(false); }
   }
@@ -81,5 +88,15 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   async function assignAttendancePolicy(objPayload: AttendancePolicyAssignmentRequest): Promise<AttendancePolicyAssignmentResult> {
     setBlnSaving(true); try { return await attendanceService.assignAttendancePolicy(objPayload); } finally { setBlnSaving(false); }
   }
-  return { objPolicyList, lstDailyRows, blnLoading, blnSaving, strError, loadPolicies, getPolicy, savePolicy, setPolicyStatus, deletePolicy, loadDaily, saveDaily, bulkFillRange, saveOverride, finalizeAttendance, listPolicyAssignmentEmployees, listPolicyAssignmentHistory, assignAttendancePolicy };
+  async function getPolicyRosterConfig(): Promise<PolicyRosterConfig> { return attendanceService.getPolicyRosterConfig(); }
+  async function savePolicyRosterConfig(objPayload: PolicyRosterConfig): Promise<PolicyRosterConfig> {
+    setBlnSaving(true); try { return await attendanceService.savePolicyRosterConfig(objPayload); } finally { setBlnSaving(false); }
+  }
+  async function getPolicyRoster(objFilters: { strFrom: string; strTo: string; strSearch?: string; intDepartmentID?: number; strEmployeeStatus?: string; intEntityID?: number; intDesignationID?: number; intCurrentPolicyID?: number }): Promise<PolicyRosterGrid> {
+    return attendanceService.getPolicyRoster(objFilters);
+  }
+  async function savePolicyRoster(objPayload: { lstCells: PolicyRosterCell[]; strAssignmentReason?: string | null }): Promise<PolicyRosterSaveResult> {
+    setBlnSaving(true); try { return await attendanceService.savePolicyRoster(objPayload); } finally { setBlnSaving(false); }
+  }
+  return { objPolicyList, lstDailyRows, blnLoading, blnSaving, strError, loadPolicies, getPolicy, savePolicy, setPolicyStatus, deletePolicy, loadDaily, saveDaily, bulkFillRange, saveOverride, finalizeAttendance, listPolicyAssignmentEmployees, listPolicyAssignmentHistory, assignAttendancePolicy, getPolicyRosterConfig, savePolicyRosterConfig, getPolicyRoster, savePolicyRoster };
 }

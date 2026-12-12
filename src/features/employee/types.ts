@@ -11,11 +11,16 @@ export type EmployeeListRecord = {
   /** Public identifier used in URLs; the internal id stays server-side. */
   strRecordUUID: string;
   strEmployeeCode: string;
+  strTitle?: string | null;
   strFullName: string;
   blnIsWorker: boolean;
   strWorkEmail: string | null;
   strMobileNumber: string | null;
   strDepartmentName: string | null;
+  intDepartmentID?: number | null;
+  intDesignationID?: number | null;
+  intEmploymentTypeID?: number;
+  intLocationID?: number;
   strDesignationName: string | null;
   strEmploymentTypeName: string | null;
   dtDateOfJoining: string;
@@ -48,6 +53,10 @@ export type EmployeeDetailRecord = {
   intPayrollGroupID: number | null;
   intManagerEmployeeID: number | null;
   intLineManagerEmployeeID: number | null;
+  intAllocationEntityID: number | null;
+  strAllocationEntityCode?: string | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
   strWorkEmail: string | null;
   strPersonalEmail: string | null;
   strMobileNumber: string | null;
@@ -115,6 +124,7 @@ export type EmployeeDetailRecord = {
   strEmergencyEmail: string | null;
   strEmployeeRemark: string | null;
   strInitialPostingLocation: string | null;
+  intInitialPostingLocationID: number | null;
   dtProbationStartDate: string | null;
   dtProbationEndDate: string | null;
   strEmployeeWorkgroup: string | null;
@@ -143,6 +153,7 @@ export type EmployeeFormValues = {
   intPayrollGroupID: number | "";
   intManagerEmployeeID: number | "";
   intLineManagerEmployeeID: number | "";
+  intAllocationEntityID: number | "";
   strWorkEmail: string;
   strPersonalEmail: string;
   strMobileNumber: string;
@@ -209,6 +220,7 @@ export type EmployeeFormValues = {
   strEmergencyEmail: string;
   strEmployeeRemark: string;
   strInitialPostingLocation: string;
+  intInitialPostingLocationID: number | "";
   dtProbationStartDate: string;
   dtProbationEndDate: string;
   strEmployeeWorkgroup: string;
@@ -232,6 +244,7 @@ export type EmployeeFormOptions = {
   lstStates: EmployeeLookupOption[];
   lstBanks: EmployeeLookupOption[];
   lstManagers: EmployeeLookupOption[];
+  lstAllocationEntities: EmployeeLookupOption[];
   lstTitles: string[];
   lstGenders: string[];
   lstEmploymentStatuses: EmployeeStatus[];
@@ -323,9 +336,11 @@ export type EmployeeStatutoryRecord = {
   strEsiCode: string | null;
   strSsnNumber: string | null;
   strPranNumber: string | null;
+  strPtRegistrationNumber: string | null;
   blnPfApplicable: boolean;
   blnEsiApplicable: boolean;
   blnPtApplicable: boolean;
+  blnEpsEligible?: boolean | null;
 };
 
 export type EmployeeStatutoryFormValues = {
@@ -338,9 +353,12 @@ export type EmployeeStatutoryFormValues = {
   strEsiCode: string;
   strSsnNumber: string;
   strPranNumber: string;
+  strPtRegistrationNumber: string;
   blnPfApplicable: boolean;
   blnEsiApplicable: boolean;
   blnPtApplicable: boolean;
+  // EPS (pension) membership: "" = not recorded, "yes" / "no" = set by HR.
+  blnEpsEligible: boolean;
 };
 
 export type EmployeeExperienceRecord = {

@@ -8,21 +8,21 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   MenuItem,
   Snackbar,
   Stack,
   Switch,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import styles from "@/components/master/MasterScreen.module.css";
-import BlockingLoader from "@/components/shared/BlockingLoader";
+import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { approvalFlowService } from "@/features/approval-flows/services/approvalFlowService";
 import { lstApprovalFlowModules, type ApprovalFlowModuleCode, type ApprovalFlowRecord } from "@/features/approval-flows/types";
@@ -71,6 +71,8 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
   const blnReadOnly = !blnCanEditRight;
   const blnCanEdit = !blnReadOnly;
   const blnIsEdit = Boolean(intApprovalFlowID);
+  // The leave calendar belongs to the Settings > Leave tab: shown and saved only with that right.
+  const blnLeaveTab = canDo("settings", "settings_tab_leave");
 
   const [blnLoading, setBlnLoading] = useState(blnIsEdit);
   const [blnSaving, setBlnSaving] = useState(false);
@@ -146,6 +148,7 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
   }, [intApprovalFlowID]);
 
   useEffect(() => {
+    if (blnRightsLoading || !blnLeaveTab) return;
     (async () => {
       setBlnLeaveCalendarLoading(true);
       try {
@@ -163,7 +166,7 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [blnRightsLoading, blnLeaveTab]);
 
   function runEmployeeSearch(strText: string) {
     if (refSearchTimer.current) clearTimeout(refSearchTimer.current);
@@ -209,13 +212,15 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
       const objSaved = blnIsEdit && intApprovalFlowID
         ? await approvalFlowService.updateFlow(intApprovalFlowID, objPayload)
         : await approvalFlowService.createFlow(objPayload);
-      await settingsService.saveLeaveConfig({
-        intLeaveYearStartDay: intLeaveYearDay,
-        intLeaveYearStartMonth: intLeaveYearMonth,
-        strDefaultApproverSource,
-        intPrimaryHrApproverEmployeeID: intPrimaryHrApproverEmployeeID,
-        intAlternateHrApproverEmployeeID: intAlternateHrApproverEmployeeID,
-      });
+      if (blnLeaveTab) {
+        await settingsService.saveLeaveConfig({
+          intLeaveYearStartDay: intLeaveYearDay,
+          intLeaveYearStartMonth: intLeaveYearMonth,
+          strDefaultApproverSource,
+          intPrimaryHrApproverEmployeeID: intPrimaryHrApproverEmployeeID,
+          intAlternateHrApproverEmployeeID: intAlternateHrApproverEmployeeID,
+        });
+      }
       showToast("Approval workflow saved successfully.", "success");
       applyRecord(objSaved);
       objRouter.push("/settings");
@@ -227,7 +232,7 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
     }
   }
 
-  const blnBusy = blnLoading || blnRightsLoading || blnLeaveCalendarLoading;
+  const blnBusy = blnLoading || blnRightsLoading || (blnLeaveTab && blnLeaveCalendarLoading);
   const intMaxLeaveYearDay = lstDaysInMonth[intLeaveYearMonth - 1] ?? 31;
   const lstLeaveYearDayOptions = useMemo(
     () => Array.from({ length: intMaxLeaveYearDay }, (_, i) => i + 1),
@@ -269,7 +274,7 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
                 ...objParams.InputProps,
                 endAdornment: (
                   <>
-                    {blnSearching ? <CircularProgress color="inherit" size={16} /> : null}
+                    {blnSearching ? <DottedLoader color="inherit" intSize={16} /> : null}
                     {objParams.InputProps.endAdornment}
                   </>
                 ),
@@ -330,7 +335,7 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
 
       {blnBusy ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-          <CircularProgress />
+          <DottedLoader />
         </Box>
       ) : (
         <Stack spacing={3}>
@@ -387,41 +392,33 @@ export default function ApprovalFlowEditorPage({ intApprovalFlowID }: ApprovalFl
             />
           </Box>
 
-          <Box className={styles.tableCard}>
-            <Typography sx={{ fontWeight: 700, color: "#0f172a", mb: 1 }}>Leave Calendar</Typography>
-            <Typography sx={{ color: "#64748b", fontSize: "0.82rem", mb: 1.25 }}>Leave Year Starts On</Typography>
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
-              <TextField
-                select
-                label="Day"
-                size="small"
-                value={String(Math.min(intLeaveYearDay, intMaxLeaveYearDay))}
-                onChange={(objEvent) => setIntLeaveYearDay(Number(objEvent.target.value))}
-                disabled={blnReadOnly}
-                sx={{ minWidth: 110 }}
-                controlId="approval-flow-editor.leave-calendar.day.select"
-              >
-                {lstLeaveYearDayOptions.map((intOption) => (
-                  <MenuItem key={intOption} value={String(intOption)}>{String(intOption).padStart(2, "0")}</MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                label="Month"
-                size="small"
-                value={String(intLeaveYearMonth)}
-                onChange={(objEvent) => setIntLeaveYearMonth(Number(objEvent.target.value))}
-                disabled={blnReadOnly}
-                sx={{ minWidth: 160 }}
-                controlId="approval-flow-editor.leave-calendar.month.select"
-              >
-                {lstMonths.map((strName, intIndex) => (
-                  <MenuItem key={strName} value={String(intIndex + 1)}>{strName}</MenuItem>
-                ))}
-              </TextField>
-              <Chip label={`Starts on ${strLeaveYearStartPreview}`} color="primary" variant="outlined" />
-            </Stack>
-          </Box>
+          {blnLeaveTab ? (
+            <Box className={styles.tableCard}>
+              <Typography sx={{ fontWeight: 700, color: "#0f172a", mb: 1 }}>Leave Calendar</Typography>
+              <Typography sx={{ color: "#64748b", fontSize: "0.82rem", mb: 1.25 }}>Leave Year Starts On</Typography>
+              <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
+                <CommonSearchableSelect
+                  label="Day"
+                  value={Math.min(intLeaveYearDay, intMaxLeaveYearDay)}
+                  options={lstLeaveYearDayOptions.map((intOption) => ({ intID: intOption, strLabel: String(intOption).padStart(2, "0") }))}
+                  onChange={(intValue) => setIntLeaveYearDay(intValue === "" ? 1 : Number(intValue))}
+                  disabled={blnReadOnly}
+                  sx={{ minWidth: 110 }}
+                  controlId="approval-flow-editor.leave-calendar.day.select"
+                />
+                <CommonSearchableSelect
+                  label="Month"
+                  value={intLeaveYearMonth}
+                  options={lstMonths.map((strName, intIndex) => ({ intID: intIndex + 1, strLabel: strName }))}
+                  onChange={(intValue) => setIntLeaveYearMonth(intValue === "" ? 1 : Number(intValue))}
+                  disabled={blnReadOnly}
+                  sx={{ minWidth: 200 }}
+                  controlId="approval-flow-editor.leave-calendar.month.select"
+                />
+                <Chip label={`Starts on ${strLeaveYearStartPreview}`} color="primary" variant="outlined" />
+              </Stack>
+            </Box>
+          ) : null}
 
           <Box className={styles.tableCard}>
             <Typography sx={{ fontWeight: 700, color: "#0f172a", mb: 2 }}>Approver Configuration</Typography>
