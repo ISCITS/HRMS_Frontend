@@ -2,7 +2,18 @@ import type { Row } from "exceljs";
 import type { RegisterExportView, RegisterViewerColumn } from "../components/RegisterViewer";
 import { registerColumnValue } from "./registerViewExport";
 
-type ReportHeader = { companyName: string; generatedAt: Date };
+type ReportHeader = {
+  companyName: string;
+  generatedAt: Date;
+  /** Report title (caption and sheet name); default "Employee Report". */
+  title?: string;
+  /** Optional caption line under the title, e.g. "Effective Month: December 2026". */
+  subtitle?: string;
+  /** Leading identity columns frozen in the sheet; default Employee Name + Employee Code. */
+  identityKeys?: string[];
+  /** Download file name; default "employee-report.xlsx". */
+  fileName?: string;
+};
 
 const reportTimestampFormat = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit", month: "short", year: "numeric",
@@ -25,11 +36,15 @@ export async function buildEmployeeReportWorkbook<GridRow>(
   if (!columnCount) throw new Error("Select at least one column to export.");
 
   const workbook = new Workbook();
-  const columnHeaderRow = 5;
-  const identityCount = visibleColumns.filter(({ strKey }) => strKey === "strFullName" || strKey === "strEmployeeCode").length;
+  const title = reportHeader.title ?? "Employee Report";
+  const identityKeys = reportHeader.identityKeys ?? ["strFullName", "strEmployeeCode"];
+  const captions = [reportHeader.companyName, title, ...(reportHeader.subtitle ? [reportHeader.subtitle] : []),
+    reportTimestampFormat.format(reportHeader.generatedAt)];
+  const columnHeaderRow = captions.length + 2;
+  const identityCount = visibleColumns.filter(({ strKey }) => identityKeys.includes(strKey)).length;
   // Keep the centered captions inside the visible frozen pane on wide reports.
   const captionSpan = identityCount || Math.min(2, columnCount);
-  const sheet = workbook.addWorksheet("Employee Report", {
+  const sheet = workbook.addWorksheet(title.slice(0, 31), {
     views: [{ state: "frozen", xSplit: identityCount, ySplit: columnHeaderRow }],
   });
   sheet.columns = visibleColumns.map(({ intScreenWidth }) => ({ width: Math.max(14, Math.round(intScreenWidth / 7)) }));
@@ -52,7 +67,7 @@ export async function buildEmployeeReportWorkbook<GridRow>(
     }
   }
 
-  [reportHeader.companyName, "Employee Report", reportTimestampFormat.format(reportHeader.generatedAt)]
+  captions
     .forEach((text, index) => {
       const row = sheet.addRow([text]);
       if (captionSpan > 1) sheet.mergeCells(row.number, 1, row.number, captionSpan);
@@ -112,7 +127,7 @@ export async function exportEmployeeReport<GridRow>(
   }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "employee-report.xlsx";
+  link.download = reportHeader.fileName ?? "employee-report.xlsx";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

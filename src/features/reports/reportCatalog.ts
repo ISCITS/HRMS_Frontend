@@ -3,6 +3,7 @@ export type Report = { href: string; title: string; description: string; categor
 export const reportCategoryOrder = ["Employee", "Payroll", "Statutory", "Compensation", "FNF", "Leave", "Attendance"];
 export const catalog: Report[] = [
   { href: "/reports/employee-report", title: "Employee Report", description: "Employee master details by department, location and joining date.", category: "Employee" },
+  { href: "/reports/employee-salary", title: "Employee Salary Report", description: "Employee-wise salary components (Basic, HRA and more), gross and CTC in force for a selected month.", category: "Employee" },
   { href: "/reports/salary-register", title: "Salary Register", description: "Employee-wise earnings, deductions and net pay for a selected period.", category: "Payroll" },
   { href: "/reports/payslips", title: "Payslips", description: "Individual employee salary statements for a selected month.", category: "Payroll" },
   { href: "/reports/payroll-register", title: "Payroll Register", description: "Payroll processing details, including employee earnings, deductions and net pay.", category: "Payroll" },

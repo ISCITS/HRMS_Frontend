@@ -62,6 +62,16 @@ describe("Reports Hub rights tree", () => {
     expect(hub.lstChildren[0]).toEqual(employeeInformation);
   });
 
+  it("puts Employee Salary Report in Employee Information right after Employee Report (tenant 11 layout: both directly under Reports)", () => {
+    const salaryRegister = node(543, "SALARY_REGISTER", "Salary Register", "/reports/salary-register");
+    const employeeReport = node(767, "EMPLOYEE_REPORT", "Employee Report", "/reports/employee-report");
+    const employeeSalary = node(768, "EMPLOYEE_SALARY_REPORT", "Employee Salary Report", "/reports/employee-salary", [], true);
+    const [hub] = groupReportsHubRights([node(483, "reports", "Reports", "/reports", [salaryRegister, employeeSalary, employeeReport])]);
+
+    expect(hub.lstChildren.map((child) => child.strMenuName)).toEqual(["Employee Information", "Payroll"]);
+    expect(hub.lstChildren[0].lstChildren.map((child) => child.strMenuCode)).toEqual(["EMPLOYEE_REPORT", "EMPLOYEE_SALARY_REPORT"]);
+  });
+
   it("leaves other modules alone and saves exactly the same rights", () => {
     expect(lstGrouped[0]).toEqual(lstTree[0]);
     const fnKeys = (lstNodes: SecurityMenuNode[]) => serializeRights(lstNodes).map((objRight) => `${objRight.intMenuID}-${objRight.intActionID}`).sort();
