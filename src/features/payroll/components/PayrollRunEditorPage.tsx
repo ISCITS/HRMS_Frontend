@@ -31,7 +31,7 @@ import type {
   PayrollRunFormValues,
 } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
-import { formatPayrollMonth } from "@/lib/payrollMonth";
+import { formatPayrollMonth, payrollRunMonthRange } from "@/lib/payrollMonth";
 
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
 
@@ -52,6 +52,7 @@ export default function PayrollRunEditorPage() {
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
   const [strSuccess, setStrSuccess] = useState("");
+  const { strMin: strMinMonth, strMax: strMaxMonth } = payrollRunMonthRange();
   const blnCanAdd = canDoAny("add");
   const blnFieldDisabled = blnSaving || blnLoadingOptions || blnRightsLoading || !blnCanAdd;
 
@@ -97,6 +98,11 @@ export default function PayrollRunEditorPage() {
     }
     if (!dicForm.dtPayrollMonth) {
       return t("payroll_month_required", "Payroll month is required.");
+    }
+    // The picker limits the months it offers, but a month can still be typed in.
+    const strMonth = dicForm.dtPayrollMonth.slice(0, 7);
+    if (strMonth < strMinMonth || strMonth > strMaxMonth) {
+      return `${t("payroll_month_out_of_range", "Payroll month must be in the current financial year")} (${formatPayrollMonth(strMinMonth)} - ${formatPayrollMonth(strMaxMonth)}).`;
     }
     if (dicForm.strScopeType === "SelectedEmployee" && dicForm.lstScopedEmployeeIDs.length === 0) {
       return t("scoped_employee_required", "At least one employee is required for a selected employee payroll run.");
@@ -364,11 +370,12 @@ export default function PayrollRunEditorPage() {
               />
             ) : null}
             <TextField
-              type="date"
+              type="month"
               label={t("payroll_month", "Payroll Month")}
-              value={dicForm.dtPayrollMonth}
-              onChange={(objEvent) => updateField("dtPayrollMonth", objEvent.target.value)}
+              value={dicForm.dtPayrollMonth.slice(0, 7)}
+              onChange={(objEvent) => updateField("dtPayrollMonth", objEvent.target.value ? `${objEvent.target.value}-01` : "")}
               InputLabelProps={{ shrink: true }}
+              inputProps={{ min: strMinMonth, max: strMaxMonth }}
               disabled={blnFieldDisabled}
               controlId="payroll.run-editor.payroll-month.input"
               fullWidth

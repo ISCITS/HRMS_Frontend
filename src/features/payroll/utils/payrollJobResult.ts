@@ -11,6 +11,8 @@ export type PayrollJobResult = {
   lstDetails: string[];
   /** How many more errors exist beyond lstDetails. */
   intMoreCount: number;
+  /** Closing the dialog moves the focus to the Validation Summary, where the issues are listed. */
+  blnFocusValidationSummary?: boolean;
 };
 
 export type PayrollJobKind = "process" | "reprocess";
@@ -60,6 +62,7 @@ export function buildPayrollJobResult(strKind: PayrollJobKind, dicFinal: Payroll
       strMessage: `${strAction} was blocked by ${intBlocking} validation error(s). Resolve them in the Validation Summary and try again.`,
       lstDetails,
       intMoreCount,
+      blnFocusValidationSummary: true,
     };
   }
   const intProcessed = Number(dicSummary.intProcessedEmployeeCount ?? 0);

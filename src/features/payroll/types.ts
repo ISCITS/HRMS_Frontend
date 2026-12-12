@@ -805,6 +805,27 @@ export type FNFPaymentAdviceRow = {
   strIssue: string | null;
 };
 export type FNFPaymentAdviceResponse = { lstRows: FNFPaymentAdviceRow[]; decTotal: number; intIssueCount: number };
+/** One settlement on the F&F Bank Transfer File. The full account number is only sent when asked for. */
+export type FNFBankFileRow = {
+  intID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  strSettlementMonth: string;
+  strSettlementStatus: string;
+  decNetPayAmount: number;
+  strBankName: string | null;
+  strBankAccountMasked: string | null;
+  strBankAccountNumber: string | null;
+  strIfscCode: string | null;
+};
+export type FNFBankFileFilterOptions = {
+  lstEmployees: { strEmployeeCode: string; strEmployeeName: string }[];
+  /** "YYYY-MM", oldest first. */
+  lstMonths: string[];
+  lstDepartments: string[];
+  lstLocations: string[];
+  lstAllocationEntities: string[];
+};
 export type FNFPolicyResponse = { objPolicy: FNFPolicy; objDefaults: FNFPolicy; blnIsDefault: boolean };
 
 /** A problem found while calculating; "blocking" ones need an override reason before review. */

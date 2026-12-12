@@ -513,6 +513,9 @@ function getLocalizedHeaderTitle(
     if (strLowerPath === "/payroll/fnf-settlements/report") {
       return tHeader("register_report_title", "F&F Register Report");
     }
+    if (strLowerPath === "/payroll/fnf-settlements/bank-file") {
+      return tHeader("fnf_bank_file_title", "F&F Bank Transfer File");
+    }
     if (strLowerPath === "/payroll/fnf-settlements/leavers") {
       return tHeader("leavers_title", "F&F Leavers");
     }

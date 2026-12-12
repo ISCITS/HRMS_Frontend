@@ -1,6 +1,7 @@
 import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { createApiRequestError, requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
+import { currentPayrollMonth } from "@/lib/payrollMonth";
 import type {
   ArrearLineRecord,
   ArrearRegisterRow,
@@ -40,7 +41,7 @@ export function createInitialPayrollRunForm(): PayrollRunFormValues {
     strProcessFor: "PayrollGroup",
     intScopedEmployeeID: "",
     lstScopedEmployeeIDs: [],
-    dtPayrollMonth: new Date().toISOString().slice(0, 10),
+    dtPayrollMonth: `${currentPayrollMonth()}-01`,
     strRunStatus: "DRAFT",
     blnIsLocked: false,
     strRemarks: "",

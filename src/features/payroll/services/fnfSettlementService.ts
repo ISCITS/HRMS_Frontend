@@ -4,6 +4,8 @@ import type {
   FNFAdjustmentFormRow,
   FNFAdjustmentsResponse,
   FNFAuditRecord,
+  FNFBankFileFilterOptions,
+  FNFBankFileRow,
   FNFBonusOverrideResponse,
   FNFBonusOverrideValues,
   FNFBulkCreateItem,
@@ -279,6 +281,28 @@ export const fnfSettlementService = {
       strMethod: "POST",
       objBody: { lstSettlementIDs },
       strMenuAction: "PAYROLL_FNF_SET_INACTIVE",
+    });
+    return objResult.Data;
+  },
+  async getBankFileFilterOptions(): Promise<FNFBankFileFilterOptions> {
+    const objResult = await requestApi<FNFBankFileFilterOptions>({
+      strPath: "/payroll/fnf-settlements/bank-file/filter-options",
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_FNF_VIEW",
+    });
+    return objResult.Data;
+  },
+  /** F&F Bank Transfer File rows of one settlement month; status "unpaid" = everything not paid yet. */
+  async getBankFileRows(objFilters: { month: string; employee_codes?: string; status?: string; department?: string; location?: string; allocation_entity?: string }, blnFullBankAccount = false): Promise<FNFBankFileRow[]> {
+    const objParams = new URLSearchParams();
+    Object.entries(objFilters).forEach(([strKey, strValue]) => {
+      if (strValue) objParams.set(strKey, strValue);
+    });
+    if (blnFullBankAccount) objParams.set("full_bank_account", "true");
+    const objResult = await requestApi<FNFBankFileRow[]>({
+      strPath: `/payroll/fnf-settlements/bank-file?${objParams.toString()}`,
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_FNF_VIEW",
     });
     return objResult.Data;
   },

@@ -21,6 +21,7 @@ export const catalog: Report[] = [
   { href: "/payroll/fnf-settlements/register", title: "F&F Register", description: "Settlement-wise F&F amounts and payment advice for leavers by last working day.", category: "FNF" },
   { href: "/payroll/fnf-settlements/payslips", title: "F&F Reports", description: "F&F settlement statements and final-month payslips of leavers.", category: "FNF" },
   { href: "/payroll/fnf-settlements/report", title: "F&F Register Report", description: "Employee-wise F&F earnings, deductions and net payable with Excel export.", category: "FNF" },
+  { href: "/payroll/fnf-settlements/bank-file", title: "F&F Bank Transfer File", description: "Bank details and net payable of F&F settlements, for leavers only.", category: "FNF" },
   { href: "/reports/leave/balance", title: "Leave Balance", description: "Current leave balances of employees.", category: "Leave" },
   { href: "/reports/leave/applications", title: "Leave Application Register", description: "Employee leave applications, dates and approval status.", category: "Leave" },
   { href: "/reports/attendance/monthly-summary", title: "Monthly Attendance Summary", description: "Employee-wise attendance, absences and payable days for a month.", category: "Attendance" },
