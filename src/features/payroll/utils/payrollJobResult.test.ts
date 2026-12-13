@@ -19,14 +19,24 @@ describe("buildPayrollJobResult", () => {
   it("reports success with the next step", () => {
     const objResult = buildPayrollJobResult("process", job({ intProcessedEmployeeCount: 12 }));
     expect(objResult.strSeverity).toBe("success");
-    expect(objResult.strTitle).toBe("Processing successful");
-    expect(objResult.strMessage).toBe("The payroll process is successful for 12 employees.\nReview Results and after verification Lock and finalize payroll");
+    expect(objResult.strTitle).toBe("Payroll Processed Successfully");
+    expect(objResult.strMessage).toBe("Payroll has been successfully processed for {employeeCount}.");
+    expect(objResult.objSuccess).toEqual({
+      strEmployeeCount: "12 employees",
+      strReviewMessage: "Please review and verify the payroll results before locking and finalizing the payroll.",
+      strReviewButton: "Review Results",
+    });
   });
 
   it("names reprocess in the reprocess result", () => {
     const objResult = buildPayrollJobResult("reprocess", job({ intProcessedEmployeeCount: 499 }));
-    expect(objResult.strTitle).toBe("Reprocessing successful");
-    expect(objResult.strMessage).toBe("The payroll reprocess is successful for 499 employees.\nReview Results and after verification Lock and finalize payroll");
+    expect(objResult.strTitle).toBe("Payroll Reprocessed Successfully");
+    expect(objResult.strMessage).toBe("Payroll has been successfully reprocessed for {employeeCount}.");
+    expect(objResult.objSuccess).toEqual({
+      strEmployeeCount: "499 employees",
+      strReviewMessage: "Please review and verify the updated payroll results before locking and finalizing the payroll.",
+      strReviewButton: "Review Results",
+    });
   });
 
   it("lists employee errors on a partial failure", () => {

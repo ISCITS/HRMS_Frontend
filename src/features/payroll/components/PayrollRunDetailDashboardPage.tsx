@@ -490,6 +490,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const refResumedJobRunID = useRef<string | null>(null);
   const [blnPayslipDialogOpen, setBlnPayslipDialogOpen] = useState(false);
   const [blnFinalizeDialogOpen, setBlnFinalizeDialogOpen] = useState(false);
+  const [blnLockTarget, setBlnLockTarget] = useState<boolean | null>(null);
   const [strPayslipView, setStrPayslipView] = useState<PayslipDocumentView>("monthly");
   const { choosePayslipView, blnCanSwitchView: blnCanSwitchPayslipView, objPayslipViewChooser } = usePayslipViewChooser();
   const [objPreviewPayslipRow, setObjPreviewPayslipRow] = useState<PayslipRunListRecord | null>(null);
@@ -577,6 +578,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setObjPaymentHoldSummary(null);
         setSetSelectedHoldEmployeeIDs(new Set());
       }
+      return dicRun;
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load payroll run.");
     } finally {
@@ -616,6 +618,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (!(blnNextLocked ? blnCanLock : blnCanUnlock) || !objRun) {
       return;
     }
+    setBlnLockTarget(null);
     setBlnSaving(true);
     setStrActionLoaderLabel(tCommon("saving", "Saving..."));
     setStrError("");
@@ -631,11 +634,18 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setBlnValidationJustRun(false);
         await loadRun(false);
       }
-      setStrSuccess(
-        dicRun.blnIsLocked
-          ? t("run_locked_success", "Payroll run locked. Payroll input and reprocess are blocked; the next step is Finalize.")
-          : t("run_unlocked_to_draft", "Payroll run unlocked and moved back to Draft. Change the payroll input if needed, then Validate and Reprocess."),
-      );
+      setObjJobResult({
+        strSeverity: "success",
+        strTitle: dicRun.blnIsLocked
+          ? t("lock_success_title", "Payroll Locked Successfully")
+          : t("unlock_success_title", "Payroll Unlocked Successfully"),
+        strMessage: dicRun.blnIsLocked
+          ? t("lock_success_message", "Payroll has been locked successfully.\n\nYou can now proceed with payroll finalization.")
+          : t("unlock_success_message", "Payroll has been unlocked successfully.\n\nYou can now make the necessary corrections, validate and reprocess the payroll."),
+        objActionLabels: { strConfirm: t("lock_state_success_ok", "OK") },
+        lstDetails: [],
+        intMoreCount: 0,
+      });
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to update payroll run status.");
     } finally {
@@ -826,14 +836,18 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }
 
   async function finishRunJob(dicFinal: PayrollJobStatus, strKind: "process" | "reprocess" | "validate" | "payslips") {
+    let blnValidationPassed = false;
     if (dicFinal.strStatus === "completed") {
       // Let the bar sit at 100% for a moment, then remove it.
       setObjJobProgress({ ...dicFinal, intPercent: 100 });
       await waitMilliseconds(1600);
     }
     setObjJobProgress(null);
-    if (strKind === "process" || strKind === "reprocess") {
-      setObjJobResult(buildPayrollJobResult(strKind, dicFinal));
+    const objResult = strKind === "process" || strKind === "reprocess"
+      ? buildPayrollJobResult(strKind, dicFinal, t)
+      : null;
+    if (objResult && !objResult.objSuccess) {
+      setObjJobResult(objResult);
     }
     if (dicFinal.strStatus === "failed") {
       setStrError(
@@ -856,16 +870,22 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       const dicValidation = dicFinal.dicSummary as PayrollValidationSummary;
       setObjValidationSummary(dicValidation);
       setObjAttendanceValidationResult(dicValidation.dicAttendanceSync ?? null);
-      if (dicValidation.strStatus === "Passed") {
-        setStrSuccess(t("validation_complete_approved", "Payroll validation completed. Run status updated to Validated."));
-      } else {
+      blnValidationPassed = dicValidation.strStatus === "Passed";
+      if (!blnValidationPassed) {
         // Show every issue on the Validation Summary, which opens behind the message.
         setBlnAttendanceBlockedFilterActive(false);
         setStrActiveTab("valid");
         setObjJobResult({
           strSeverity: "error",
-          strTitle: t("validation_failed_title", "Payroll validation failed"),
-          strMessage: t("validation_failed_message", "There are some issues which are to be addressed to process this payroll. Please refer to the Validation Summary."),
+          strTitle: t("validation_failed_title", "Payroll Validation Failed"),
+          strMessage: t(
+            "validation_failed_message",
+            "Some issues need to be resolved before payroll can be processed.\n\nPlease review the Validation Summary, make the necessary corrections and validate again.",
+          ),
+          objActionLabels: {
+            strDismiss: t("validation_failed_close", "Close"),
+            strConfirm: t("validation_failed_view_summary", "View Validation Summary"),
+          },
           lstDetails: [],
           intMoreCount: 0,
           blnFocusValidationSummary: true,
@@ -893,7 +913,22 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       }
     }
     // The run (status, totals, results, payslips) is reloaded so the screen shows the fresh payroll.
-    await loadRun(false);
+    const dicReloadedRun = await loadRun(false);
+    if (blnValidationPassed) {
+      const blnHasPayrollResults = (dicReloadedRun ?? objRun)?.blnHasPayrollResults;
+      setObjJobResult({
+        strSeverity: "success",
+        strTitle: t("validation_success_title", "Payroll Validation Successful"),
+        strMessage: blnHasPayrollResults
+          ? t("validation_success_reprocess_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll reprocessing.")
+          : t("validation_success_process_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll processing."),
+        objActionLabels: { strConfirm: t("validation_success_ok", "OK") },
+        lstDetails: [],
+        intMoreCount: 0,
+      });
+    } else if (objResult?.objSuccess) {
+      setObjJobResult(objResult);
+    }
   }
 
   async function runPayrollJob(strKind: "process" | "reprocess" | "validate" | "payslips", fnStart: () => Promise<PayrollJobStatus>) {
@@ -1646,7 +1681,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                   : dicStep.strStep === "Process"
                     ? (blnReprocessStep ? openReprocessDialog : processRun)
                     : dicStep.strStep === "Lock"
-                      ? () => saveLockState(!blnIsLocked)
+                      ? () => setBlnLockTarget(!blnIsLocked)
                       : dicStep.strStep === "Finalize"
                         ? openFinalizeDialog
                         : undefined;
@@ -2285,7 +2320,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <PayrollRunVariablePayTab
             intPayrollRunID={objRun.intID}
             strView={strActiveTab === "declaration" ? "declaration" : "grid"}
-            onRunRefreshNeeded={() => loadRun(false)}
+            onRunRefreshNeeded={async () => { await loadRun(false); }}
             onValidationIssuesChanged={setLstVariablePayValidationIssues}
           />
         ) : null}
@@ -2610,7 +2645,58 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
-      <PayrollJobResultDialog objResult={objJobResult} onClose={closeJobResult} />
+      <Dialog
+        open={blnLockTarget !== null}
+        onClose={() => setBlnLockTarget(null)}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="payroll-lock-confirm-title"
+        controlId="payroll.run-detail.lock-confirm.dialog"
+      >
+        <DialogTitle id="payroll-lock-confirm-title" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          {blnLockTarget ? <LockRoundedIcon color="primary" /> : <LockOpenRoundedIcon color="primary" />}
+          {blnLockTarget ? t("lock_confirm_title", "Lock Payroll?") : t("unlock_confirm_title", "Unlock Payroll?")}
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ whiteSpace: "pre-line", mb: 2 }}>
+            {blnLockTarget
+              ? t("lock_confirm_message", "Locking the payroll will prevent further changes and reprocessing.\n\nOnce locked, you can proceed with payroll finalization.")
+              : t("unlock_confirm_message", "Unlocking the payroll will allow you to make corrections to payroll inputs.\n\nYou will need to validate and reprocess the payroll before locking it again.")}
+          </Typography>
+          <Typography sx={{ fontWeight: 700 }}>
+            {blnLockTarget
+              ? t("lock_confirm_question", "Are you sure you want to lock this payroll?")
+              : t("unlock_confirm_question", "Are you sure you want to unlock this payroll?")}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            className={styles.secondaryButton}
+            onClick={() => setBlnLockTarget(null)}
+            controlId="payroll.run-detail.lock-confirm.cancel.button"
+          >
+            {tCommon("cancel", "Cancel")}
+          </Button>
+          <Button
+            className={styles.primaryButton}
+            onClick={() => blnLockTarget !== null && void saveLockState(blnLockTarget)}
+            disabled={blnSaving}
+            controlId="payroll.run-detail.lock-confirm.submit.button"
+          >
+            {blnLockTarget ? t("lock_confirm_submit", "Yes, Lock") : t("unlock_confirm_submit", "Yes, Unlock")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <PayrollJobResultDialog
+        objResult={objJobResult}
+        onClose={objJobResult?.objActionLabels ? () => setObjJobResult(null) : closeJobResult}
+        onConfirm={() => {
+          closeJobResult();
+          if (objJobResult?.objSuccess) {
+            setStrActiveTab("review");
+          }
+        }}
+      />
       <PayrollJobProgressDialog
         objJob={objJobProgress}
         strTitle={

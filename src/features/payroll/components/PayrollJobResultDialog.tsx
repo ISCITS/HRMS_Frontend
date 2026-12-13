@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
@@ -17,11 +18,13 @@ const dicTone = {
 type Props = {
   objResult: PayrollJobResult | null;
   onClose: () => void;
+  onConfirm?: () => void;
 };
 
-/** Shown when a Process / Reprocess progress bar finishes: success with the next step, or the errors. OK and Cancel both close it. */
-export default function PayrollJobResultDialog({ objResult, onClose }: Props) {
+export default function PayrollJobResultDialog({ objResult, onClose, onConfirm = onClose }: Props) {
   const objTone = dicTone[objResult?.strSeverity ?? "success"];
+  const objSuccess = objResult?.objSuccess;
+  const strDismiss = objResult?.objActionLabels ? objResult.objActionLabels.strDismiss : "Cancel";
   return (
     <Dialog open={Boolean(objResult)} onClose={onClose} maxWidth="sm" fullWidth controlId="payroll.run-detail.job-result.dialog">
       <DialogTitle sx={{ alignItems: "center", color: objTone.strColor, display: "flex", gap: 1 }}>
@@ -29,7 +32,21 @@ export default function PayrollJobResultDialog({ objResult, onClose }: Props) {
         {objResult?.strTitle}
       </DialogTitle>
       <DialogContent>
-        <Typography sx={{ color: "#334155", whiteSpace: "pre-line" }}>{objResult?.strMessage}</Typography>
+        {objResult && objSuccess ? (
+          <>
+            <Typography sx={{ color: "#334155" }}>
+              {objResult.strMessage.split("{employeeCount}").map((strPart, intIndex) => (
+                <Fragment key={intIndex}>
+                  {intIndex > 0 && <strong>{objSuccess.strEmployeeCount}</strong>}
+                  {strPart}
+                </Fragment>
+              ))}
+            </Typography>
+            <Typography sx={{ color: "#334155", mt: 2 }}>{objSuccess.strReviewMessage}</Typography>
+          </>
+        ) : (
+          <Typography sx={{ color: "#334155", whiteSpace: "pre-line" }}>{objResult?.strMessage}</Typography>
+        )}
         {objResult && objResult.lstDetails.length > 0 ? (
           <Box
             component="ul"
@@ -44,11 +61,13 @@ export default function PayrollJobResultDialog({ objResult, onClose }: Props) {
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button className={styles.secondaryButton} onClick={onClose} controlId="payroll.run-detail.job-result.cancel.button">
-          Cancel
-        </Button>
-        <Button className={styles.primaryButton} onClick={onClose} controlId="payroll.run-detail.job-result.ok.button">
-          OK
+        {!objSuccess && strDismiss && (
+          <Button className={styles.secondaryButton} onClick={onClose} controlId="payroll.run-detail.job-result.cancel.button">
+            {strDismiss}
+          </Button>
+        )}
+        <Button className={styles.primaryButton} onClick={onConfirm} controlId="payroll.run-detail.job-result.ok.button">
+          {objSuccess?.strReviewButton ?? objResult?.objActionLabels?.strConfirm ?? "OK"}
         </Button>
       </DialogActions>
     </Dialog>

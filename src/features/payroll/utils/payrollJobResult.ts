@@ -13,6 +13,8 @@ export type PayrollJobResult = {
   intMoreCount: number;
   /** Closing the dialog moves the focus to the Validation Summary, where the issues are listed. */
   blnFocusValidationSummary?: boolean;
+  objActionLabels?: { strDismiss?: string; strConfirm: string };
+  objSuccess?: { strEmployeeCount: string; strReviewMessage: string; strReviewButton: string };
 };
 
 export type PayrollJobKind = "process" | "reprocess";
@@ -38,7 +40,11 @@ function exceptionDetails(dicSummary: PayrollProcessSummary | null | undefined) 
 }
 
 /** Result of a process/reprocess job that ran to its end (completed or failed on the server). */
-export function buildPayrollJobResult(strKind: PayrollJobKind, dicFinal: PayrollJobStatus): PayrollJobResult {
+export function buildPayrollJobResult(
+  strKind: PayrollJobKind,
+  dicFinal: PayrollJobStatus,
+  t: (strKey: string, strFallback: string) => string = (_strKey, strFallback) => strFallback,
+): PayrollJobResult {
   const strAction = actionLabel(strKind);
   if (dicFinal.strStatus === "failed") {
     return buildPayrollJobError(strKind, dicFinal.strError);
@@ -85,10 +91,30 @@ export function buildPayrollJobResult(strKind: PayrollJobKind, dicFinal: Payroll
       intMoreCount,
     };
   }
+  const blnReprocess = strKind === "reprocess";
+  const strLabelPrefix = `${strKind}_success`;
+  const strEmployeeCount = intProcessed === 1
+    ? t("job_success_one_employee", "{count} employee")
+    : t("job_success_many_employees", "{count} employees");
   return {
     strSeverity: "success",
-    strTitle: `${strAction} successful`,
-    strMessage: `The payroll ${strKind === "reprocess" ? "reprocess" : "process"} is successful for ${intProcessed} ${intProcessed === 1 ? "employee" : "employees"}.\nReview Results and after verification Lock and finalize payroll`,
+    strTitle: t(`${strLabelPrefix}_title`, blnReprocess ? "Payroll Reprocessed Successfully" : "Payroll Processed Successfully"),
+    strMessage: t(
+      `${strLabelPrefix}_message`,
+      blnReprocess
+        ? "Payroll has been successfully reprocessed for {employeeCount}."
+        : "Payroll has been successfully processed for {employeeCount}.",
+    ),
+    objSuccess: {
+      strEmployeeCount: strEmployeeCount.replaceAll("{count}", String(intProcessed)),
+      strReviewMessage: t(
+        `${strLabelPrefix}_review_message`,
+        blnReprocess
+          ? "Please review and verify the updated payroll results before locking and finalizing the payroll."
+          : "Please review and verify the payroll results before locking and finalizing the payroll.",
+      ),
+      strReviewButton: t("job_success_review_results", "Review Results"),
+    },
     lstDetails: [],
     intMoreCount: 0,
   };
