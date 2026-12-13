@@ -11,6 +11,7 @@ import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
@@ -2462,14 +2463,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         fullWidth
         controlId="payroll.run-detail.finalize.dialog"
       >
-        <DialogTitle>{t("finalize_confirm_title", "Finalize this payroll run?")}</DialogTitle>
+        <DialogTitle>{t("finalize_confirm_title", "Finalize Payroll?")}</DialogTitle>
         <DialogContent>
-          <Typography sx={{ color: "#5B6B82", mb: 1 }}>
-            {t("finalize_confirm_message", "Finalizing locks the run - it cannot be reprocessed until someone with reopen rights reopens it. Reimbursements in it are marked paid and loan recoveries are confirmed.")}
-          </Typography>
-          <Typography sx={{ color: "#5B6B82" }}>
-            {t("finalize_confirm_payslips", "Every employee's payslip is saved as the official copy (with a progress bar) and becomes visible to employees in ESS. Until now payslips always showed the latest figures, so nothing needs to be generated first.")}
-          </Typography>
+          <Typography>{t("finalize_confirm_intro", "Once finalized:")}</Typography>
+          <Box component="ul" sx={{ my: 1, pl: 3, listStyle: "disc" }}>
+            <Typography component="li">{t("finalize_confirm_results", "Payroll results will be final.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_recoveries", "Reimbursements, arrears and loan recoveries will be confirmed.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_payslips", "Final payslips will be available in ESS as per the release settings.")}</Typography>
+          </Box>
+          <Typography sx={{ mb: 1 }}>{t("finalize_confirm_reopen", "To make changes later, an authorized user must reopen the payroll.")}</Typography>
+          <Typography sx={{ fontWeight: 700 }}>{t("finalize_confirm_question", "Are you sure you want to finalize this payroll?")}</Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
@@ -2482,7 +2485,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
           <Button
             className={styles.primaryButton}
-            startIcon={<LockRoundedIcon />}
+            startIcon={<CheckCircleOutlineRoundedIcon />}
             onClick={finalizeRun}
             disabled={blnSaving}
             controlId="payroll.run-detail.finalize.submit.button"

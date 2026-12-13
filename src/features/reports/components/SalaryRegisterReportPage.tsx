@@ -24,6 +24,7 @@ import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
 import { buildSalaryRegisterClientWorkbook } from "@/features/reports/utils/salaryRegisterClientExcel";
+import { buildSalaryRegisterCompanyWorkbook, companyRegisterFileName } from "@/features/reports/utils/salaryRegisterCompanyExcel";
 import { buildSalaryRegisterColumns, buildSalaryRegisterWorkbook, type SalaryRegisterExportFilter, type SalaryRegisterExportView } from "@/features/reports/utils/salaryRegisterExcel";
 
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
@@ -281,6 +282,16 @@ export default function SalaryRegisterReportPage() {
     await downloadWorkbook(`Salary Register Month Of ${strMonthName}.xlsx`, await buildSalaryRegisterClientWorkbook(lstRows, lstAllPaymentColumns, lstAllRecoveryColumns));
   }
 
+  // The client's per-company register: one sheet for each company in the result.
+  async function exportCompanyExcel() {
+    const objSearch = appliedSearch ?? dicSearch;
+    const strCategories = exportFilters(objSearch).find((objFilter) => objFilter.strLabel === "Employee Category")?.strValue ?? "";
+    await downloadWorkbook(
+      companyRegisterFileName(lstRows, objSearch.strPeriod),
+      await buildSalaryRegisterCompanyWorkbook(lstRows, lstAllPaymentColumns, lstAllRecoveryColumns, { strPeriod: objSearch.strPeriod, strCompanyName, strCategories }),
+    );
+  }
+
   // Only the filters the user actually picked for the search that loaded the rows, as printed in the
   // Excel header (picked names, comma-separated). Untouched filters ("All" / the default Active status)
   // are left out.
@@ -468,6 +479,7 @@ export default function SalaryRegisterReportPage() {
         onArrearsChange={(value) => { setBlnShowArrearColumns(value); writeShowArrearColumnsPreference(value); }}
         onExport={exportExcel}
         onExportClientFormat={exportClientExcel}
+        onExportCompanyFormat={exportCompanyExcel}
         onRetry={() => { loadReport(appliedSearch ?? dicSearch).catch(() => undefined); }}
         filtersChanged={blnFiltersChanged}
       />

@@ -51,6 +51,13 @@ describe("salary register client format", () => {
     expect(lstValues[lstHeaders.indexOf("ADVANCE RECOVERY")]).toBe(700);
   }, 30000);
 
+  it("puts our Income Tax (TDS) component in the client's INCOME TAX column", async () => {
+    const objWorkbook = await buildSalaryRegisterClientWorkbook([makeRow({ dicRecoveries: { "Income Tax (TDS)": 500 } })], lstPayments, ["Income Tax (TDS)"]);
+    const objSheet = objWorkbook.getWorksheet("Sheet1")!;
+    expect((objSheet.getRow(1).values as unknown[]).slice(1)).toEqual(CLIENT_HEADERS);
+    expect(objSheet.getCell("K2").value).toBe(500);
+  }, 30000);
+
   it("uses the client's company names, grouped by company then employee number", async () => {
     const lstSheet = await readRows([
       makeRow({ strEmployeeCode: "10000009", strAllocationEntity: "RPL" }),

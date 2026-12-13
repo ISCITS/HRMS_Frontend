@@ -5,19 +5,19 @@ import { arrearBaseName } from "@/features/reports/utils/salaryRegisterArrearLay
  * The client's own Salary Register sheet ("Salary Register Month Of ..."): fixed columns, one header
  * row, no title and no total. Arrears are added into their main component, as the client does.
  */
-type ComponentColumn = { strHeader: string; intWidth: number; fnMatch: (strName: string) => boolean };
+export type ComponentColumn = { strHeader: string; intWidth: number; fnMatch: (strName: string) => boolean };
 
-const isOneOf = (...lstNames: string[]) => (strName: string) => lstNames.includes(strName);
+export const isOneOf = (...lstNames: string[]) => (strName: string) => lstNames.includes(strName);
 
-const EARNING_COLUMNS: ComponentColumn[] = [
+export const EARNING_COLUMNS: ComponentColumn[] = [
   { strHeader: "BASIC PAYMENT", intWidth: 20.7, fnMatch: isOneOf("basic", "basic salary", "basic pay") },
   { strHeader: "CONVEYANCE ALLOWANCE PAYMENT", intWidth: 36.5, fnMatch: isOneOf("conveyance", "conveyance allowance") },
   { strHeader: "HRA PAYMENT", intWidth: 20.1, fnMatch: isOneOf("hra", "house rent allowance") },
   { strHeader: "STIPEND PAYMENT", intWidth: 20.1, fnMatch: isOneOf("stipend") },
 ];
-const DEDUCTION_COLUMNS: ComponentColumn[] = [
+export const DEDUCTION_COLUMNS: ComponentColumn[] = [
   { strHeader: "ESI RECOVERY", intWidth: 22.3, fnMatch: isOneOf("esi", "esic", "employee esi", "employee esic") },
-  { strHeader: "INCOME TAX", intWidth: 22.3, fnMatch: isOneOf("tds", "income tax", "tax deducted at source") },
+  { strHeader: "INCOME TAX", intWidth: 22.3, fnMatch: isOneOf("tds", "income tax", "income tax (tds)", "tax deducted at source") },
   { strHeader: "LOAN RECOVERY", intWidth: 22.3, fnMatch: (strName) => strName === "loan" || strName.startsWith("loan recovery") },
   { strHeader: "PROVIDENT FUND RECOVERY", intWidth: 31.4, fnMatch: isOneOf("pf", "epf", "provident fund", "employee pf", "employee provident fund") },
 ];
@@ -25,7 +25,7 @@ const DEDUCTION_COLUMNS: ComponentColumn[] = [
 // Our allocation entity name -> the name the client prints in COMPANY (others print as they are).
 const CLIENT_COMPANY_NAMES: Record<string, string> = { "sec 58": "RDPL 58", "gr noida": "RDPL GN" };
 
-function clientCompanyName(strEntity: string | null): string {
+export function clientCompanyName(strEntity: string | null): string {
   const strName = (strEntity ?? "").trim();
   return CLIENT_COMPANY_NAMES[strName.toLowerCase()] ?? strName;
 }
@@ -36,15 +36,15 @@ function employeeNumber(strCode: string): string | number {
   return /^[1-9]\d{0,14}$/.test(strClean) ? Number(strClean) : strClean;
 }
 
-function round2(decValue: number) {
+export function round2(decValue: number) {
   return Math.round(decValue * 100) / 100;
 }
 
-type ResolvedColumn = { strHeader: string; intWidth: number; lstNames: string[] };
+export type ResolvedColumn = { strHeader: string; intWidth: number; lstNames: string[] };
 
 // Client columns first; a component the client's sheet has no column for gets its own column after
 // them (only when someone has an amount), so the components always add up to the gross.
-function resolveColumns(lstColumns: ComponentColumn[], lstNames: string[], fnHasAmount: (strName: string) => boolean): ResolvedColumn[] {
+export function resolveColumns(lstColumns: ComponentColumn[], lstNames: string[], fnHasAmount: (strName: string) => boolean): ResolvedColumn[] {
   const lstResolved: ResolvedColumn[] = lstColumns.map(({ strHeader, intWidth }) => ({ strHeader, intWidth, lstNames: [] }));
   lstNames.forEach((strName) => {
     const lstCandidates = [strName, arrearBaseName(strName)].map((strValue) => strValue.trim().toLowerCase());

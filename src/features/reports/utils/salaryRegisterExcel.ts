@@ -14,7 +14,7 @@ function collapseValues(lstRows: SalaryRegisterRow[], fnGetValue: (dicRow: Salar
   return strFallback;
 }
 
-function formatExportTimestamp(objDate: Date) {
+export function formatExportTimestamp(objDate: Date) {
   const fnPad = (intValue: number) => String(intValue).padStart(2, "0");
   let intHours = objDate.getHours();
   const strMeridiem = intHours >= 12 ? "PM" : "AM";

@@ -24,6 +24,8 @@ type Props = {
   onExport: (objView: RegisterExportView<SalaryRegisterRow>) => Promise<void>;
   /** The same rows in the client's fixed sheet layout (independent of the visible columns). */
   onExportClientFormat: () => Promise<void>;
+  /** The same rows as the client's per-company register (heading block, employee details, grand total). */
+  onExportCompanyFormat: () => Promise<void>;
   onRetry: () => void;
   /** Filters edited after the register was generated: marked out of date until Search. */
   filtersChanged?: boolean;
@@ -55,7 +57,8 @@ export default function SalaryRegisterViewer(props: Props) {
       periodLabel={props.periodLabel}
       exports={props.canExport ? [
         { label: "Excel (.xlsx)", run: props.onExport },
-        { label: "Excel - Client Format (.xlsx)", run: props.onExportClientFormat, controlId: "reports.salary-register.export.client-format" },
+        { label: "Preformatted 1 (.xlsx)", run: props.onExportClientFormat, controlId: "reports.salary-register.export.client-format" },
+        { label: "Preformatted 2 (.xlsx)", run: props.onExportCompanyFormat, controlId: "reports.salary-register.export.company-format" },
       ] : []}
       pageSizes={[20, 50, 100]}
       pageResetKey={props.rows}
