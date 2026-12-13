@@ -2467,11 +2467,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         <DialogContent>
           <Typography>{t("finalize_confirm_intro", "Once finalized:")}</Typography>
           <Box component="ul" sx={{ my: 1, pl: 3, listStyle: "disc" }}>
-            <Typography component="li">{t("finalize_confirm_results", "Payroll results will be final.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_results", "Payroll results will be treated as final.")}</Typography>
             <Typography component="li">{t("finalize_confirm_recoveries", "Reimbursements, arrears and loan recoveries will be confirmed.")}</Typography>
-            <Typography component="li">{t("finalize_confirm_payslips", "Final payslips will be available in ESS as per the release settings.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_payslips", "Final payslips will be generated and made available in ESS as per the release settings.")}</Typography>
           </Box>
-          <Typography sx={{ mb: 1 }}>{t("finalize_confirm_reopen", "To make changes later, an authorized user must reopen the payroll.")}</Typography>
+          <Typography sx={{ mb: 1 }}>{t("finalize_confirm_reopen", "Any further changes will require reopening the payroll by an authorized user.")}</Typography>
           <Typography sx={{ fontWeight: 700 }}>{t("finalize_confirm_question", "Are you sure you want to finalize this payroll?")}</Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

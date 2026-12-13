@@ -23,6 +23,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import reportTableStyles from "@/features/reports/components/ReportTable.module.css";
+import RegisterViewer, { type RegisterViewerColumn } from "@/features/reports/components/RegisterViewer";
+import { exportRegisterViewPdf, registerNodeText } from "@/features/reports/utils/registerViewExport";
 import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import { ReportMonthField, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
@@ -698,7 +700,7 @@ export default function PayrollResultListPage({
         ),
         dtPayslipGeneratedOn: formatDateTime(dicRow.dtPayslipGeneratedOn),
         dtPayslipGeneratedOnSortValue: dicRow.dtPayslipGeneratedOn ? new Date(dicRow.dtPayslipGeneratedOn).getTime() : 0,
-        details: (
+        details: blnEssMode ? (
           <IconButton
             data-controlid="payroll-results.list.row.details.button"
             data-row-key={String(dicRow.intID)}
@@ -708,11 +710,11 @@ export default function PayrollResultListPage({
           >
             <MoreHorizRoundedIcon fontSize="small" />
           </IconButton>
-        ),
+        ) : null,
       })),
     // blnCanSwitchPayslipView: the payslip links must see the user's payslip view rights once loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blnCanAccessResults, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs]
+    [blnCanAccessResults, blnEssMode, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(() => {
@@ -727,15 +729,18 @@ export default function PayrollResultListPage({
       { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 150, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
       { field: "decEmployerContributionTotal", headerName: t("employer_contribution", "Employer Contributions"), align: "right", width: 190, sortAccessor: (dicRow) => dicRow.decEmployerContributionTotalSortValue },
       { field: "decTotalEmployerCost", headerName: t("total_employer_cost", "Total Employer Cost"), align: "right", width: 190, sortAccessor: (dicRow) => dicRow.decTotalEmployerCostSortValue },
-      { field: "strStatus", headerName: t("run_status", "Run Status"), sortable: false, filterable: false, width: 140 },
     ];
 
     // Payroll results screen: the employee name (first column) opens the result.
-    // Payslip screen: payslip number first; a row click opens the payslip in a new tab with its own
-    // Print / Download toolbar (same as the Payroll Run "Payslips" tab).
     if (blnPayslipScreen) {
-      // Few columns at fixed widths + a "..." details drawer, like the Employee master, so the grid
-      // fits the screen. ESS is already scoped to the logged-in employee, so name/code are dropped there.
+      const lstPayslipDetails: CommonTableColumn<(typeof lstTableRows)[number]>[] = blnEssMode ? [
+        { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), width: 130, sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
+        { field: "decGrossEarningsAmount", headerName: t("gross_earnings", "Gross Earnings"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
+        { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
+      ] : [
+        ...lstColumns,
+        { field: "dtPayslipGeneratedOn", headerName: t("generated_on", "Generated On"), width: 180, sortAccessor: (dicRow) => dicRow.dtPayslipGeneratedOnSortValue },
+      ];
       return [
         ...(blnBulkSelect ? [{
           field: "rowSelect",
@@ -758,22 +763,38 @@ export default function PayrollResultListPage({
           width: 56,
         }] as CommonTableColumn<(typeof lstTableRows)[number]>[] : []),
         { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 190, filterable: false, sortAccessor: (dicRow) => String(dicRow.strPayslipNumberSort) },
-        ...(blnEssMode ? [] : [
-          { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 180, sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
-          { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 130, sortAccessor: (dicRow) => dicRow.strEmployeeCodeSort },
-        ] as CommonTableColumn<(typeof lstTableRows)[number]>[]),
-        { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), width: 130, sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
-        { field: "decGrossEarningsAmount", headerName: t("gross_earnings", "Gross Earnings"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
-        { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
+        ...lstPayslipDetails,
         { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 120 },
-        { field: "details", headerName: "", sortable: false, filterable: false, exportable: false, width: 70 },
+        ...(blnEssMode ? [{ field: "details" as const, headerName: "", sortable: false, filterable: false, exportable: false, width: 70 }] : []),
       ];
     }
 
-    return lstColumns;
+    return [
+      ...lstColumns,
+      { field: "strStatus", headerName: t("run_status", "Run Status"), sortable: false, filterable: false, width: 140 },
+    ];
     // The select-all checkbox follows the selection and the rows on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blnEssMode, blnPayslipScreen, t, blnBulkSelect, blnAllRowsSelected, lstSelectedRows.length, lstFilteredRows.length]);
+
+  const strPayGroup = t("payroll_information", "Payroll Information");
+  const strAmountsGroup = t("payroll_amounts", "Payroll Amounts");
+  const lstPayslipReportColumns = useMemo<RegisterViewerColumn<(typeof lstTableRows)[number]>[]>(() =>
+    lstTableColumns.map((column) => {
+      const field = column.field;
+      const isSelection = field === "rowSelect";
+      const isEmployeeColumn = isSelection || field === "strEmployeeName" || field === "strEmployeeCode";
+      return {
+        strKey: field,
+        strLabel: isSelection ? t("select", "Select") : registerNodeText(column.headerName),
+        headerContent: isSelection ? column.headerName : undefined,
+        strGroup: isEmployeeColumn ? "Employee Information" : field.startsWith("dec") ? strAmountsGroup : strPayGroup,
+        intScreenWidth: column.width ?? 140,
+        strAlign: column.align,
+        fnCell: (row) => row[field],
+        fnSort: column.sortable === false ? undefined : column.sortAccessor ?? ((row) => registerNodeText(row[field])),
+      };
+    }), [lstTableColumns, strAmountsGroup, strPayGroup, t]);
 
   const blnBusy =
     blnRightsLoading ||
@@ -820,6 +841,7 @@ export default function PayrollResultListPage({
     const taxUrl = `/reports/payslips/${row.strRecordUUID}/tax-information?backRoute=%2Freports%2Fpayslips`;
     const busy = intPayslipActionID !== null;
     return <FormattedPayslipPreview
+      unframedPreview
       documentId={row.strRecordUUID}
       documentView={view}
       fileName={fileName}
@@ -833,6 +855,7 @@ export default function PayrollResultListPage({
     />;
   })() : objSelectedPreview ? (
     <FormattedPayslipPreview
+      unframedPreview
       documentId={`selected-payslips-${objSelectedPreview.count}`}
       documentView={objSelectedPreview.view}
       fileName={objSelectedPreview.fileName}
@@ -1021,7 +1044,41 @@ export default function PayrollResultListPage({
       {objPayslipViewer}
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none", ...(objPayslipViewer ? { display: "none !important" } : {}) }}>
-        {blnBusy ? (
+        {blnReportsPayslips ? (
+          <RegisterViewer
+            title={t("header_title", "Payslips")}
+            columns={lstPayslipReportColumns}
+            rows={lstTableRows}
+            rowKey={(row) => row.id}
+            groups={["Employee Information", strPayGroup, strAmountsGroup]}
+            frozenKeys={["rowSelect", "strEmployeeName", "strEmployeeCode"]}
+            loading={blnBusy}
+            hasSearched={blnHasLoadedRows}
+            error={strError}
+            onRetry={() => void loadResults()}
+            filtersChanged={blnFiltersChanged}
+            exports={canDoAny("export") ? [{
+              label: "Download PDF",
+              run: (view) => exportRegisterViewPdf({
+                strTitle: t("header_title", "Payslips"),
+                lstColumns: lstPayslipReportColumns,
+                objView: { ...view, lstColumnKeys: view.lstColumnKeys.filter((key) => key !== "rowSelect") },
+              }),
+            }] : []}
+            exportsDisabled={blnFiltersChanged}
+            onRowClick={!blnCanAccessResults ? undefined : (row) => {
+              const sourceRow = lstFilteredRows.find((candidate) => candidate.intID === row.intPayslipRowID);
+              if (sourceRow && intPayslipActionID === null) void openPayslipDocument(sourceRow, true);
+            }}
+            pageSizes={[25, 50, 100]}
+            pageResetKey={lstFilteredRows}
+            showTotals={false}
+            suspendFullscreen={Boolean(objPayslipViewer)}
+            searchPrompt={t("generate_payslip_filters_prompt", "Select a payroll month, employee, department or location, then click Generate to view payslips.")}
+            emptyMessage={t("no_payslips_for_filters", "No payslips found for the selected filters.")}
+            controlPrefix="reports.payslips"
+          />
+        ) : blnBusy ? (
           <MasterGridSkeleton strControlId="payroll-results.list.skeleton" intColumns={8} />
         ) : (blnSearchFirst || blnResultsSearchFirst) && !blnHasLoadedRows ? (
           <Box
@@ -1039,7 +1096,6 @@ export default function PayrollResultListPage({
           </Box>
         ) : (
         <CommonTable
-          fitColumnsToContent={blnReportsPayslips}
           className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
@@ -1078,7 +1134,7 @@ export default function PayrollResultListPage({
         )}
       </Box>
 
-      <Drawer anchor="right" open={Boolean(objDetailsRow)} onClose={() => setObjDetailsRow(null)} PaperProps={{ className: masterStyles.employeeDetailsDrawer, "data-controlid": "payroll-results.list.details.drawer" } as object}>
+      {blnEssMode && <Drawer anchor="right" open={Boolean(objDetailsRow)} onClose={() => setObjDetailsRow(null)} PaperProps={{ className: masterStyles.employeeDetailsDrawer, "data-controlid": "payroll-results.list.details.drawer" } as object}>
         {objDetailsRow ? <>
           <Box className={masterStyles.employeeDetailsHeader}>
             <Box>
@@ -1105,7 +1161,7 @@ export default function PayrollResultListPage({
             ))}
           </Box>
         </> : null}
-      </Drawer>
+      </Drawer>}
 
       <CommonPayrollDialog
         blnOpen={Boolean(objPreviewRecord)}

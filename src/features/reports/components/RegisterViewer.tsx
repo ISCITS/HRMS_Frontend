@@ -42,6 +42,7 @@ const columnCheckboxProps = {
 export type RegisterViewerColumn<Row> = {
   strKey: string;
   strLabel: string;
+  headerContent?: ReactNode;
   strGroup: string;
   intScreenWidth: number;
   strAlign?: "left" | "right" | "center";
@@ -103,12 +104,15 @@ type Props<Row> = {
   frozenKeys?: string[];
   /** Columns that start hidden; the user can turn them on from the Columns picker. */
   defaultHiddenKeys?: string[];
+  /** Temporarily close the full-screen presentation while a parent view covers the register. */
+  suspendFullscreen?: boolean;
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
   const { groups } = props;
   const frozenKeys = props.frozenKeys ?? identityKeys;
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenRequested, setFullscreen] = useState(false);
+  const fullscreen = fullscreenRequested && !props.suspendFullscreen;
   const tableViewport = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const [measuredWidths, setMeasuredWidths] = useState<Record<string, number>>({});
@@ -297,7 +301,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
                 );
               })}
             </TableRow>
-            <TableRow>{columns.map((column) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${tableStyles.columnHeading} ${cellClass(column)}`} sx={frozenStyle(column)}>{!column.fnSort ? column.strLabel : <TableSortLabel active={sort?.key === column.strKey} direction={sort?.key === column.strKey ? sort.direction : "asc"} onClick={() => { setSort({ key: column.strKey, direction: sort?.key === column.strKey && sort.direction === "asc" ? "desc" : "asc" }); setPage(1); }}>{column.strLabel}</TableSortLabel>}</TableCell>)}</TableRow>
+            <TableRow>{columns.map((column) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${tableStyles.columnHeading} ${cellClass(column)}`} sx={frozenStyle(column)}>{!column.fnSort ? column.headerContent ?? column.strLabel : <TableSortLabel active={sort?.key === column.strKey} direction={sort?.key === column.strKey ? sort.direction : "asc"} onClick={() => { setSort({ key: column.strKey, direction: sort?.key === column.strKey && sort.direction === "asc" ? "desc" : "asc" }); setPage(1); }}>{column.strLabel}</TableSortLabel>}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
             {ready && sortedRows.slice(start, start + pageSize).map((row, index) => (

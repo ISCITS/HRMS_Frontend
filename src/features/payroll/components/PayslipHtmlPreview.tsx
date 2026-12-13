@@ -19,6 +19,7 @@ type PayslipHtmlPreviewProps = {
     documentId: string;
     documentView?: PayslipDocumentView | null;
     fileName?: string;
+    unframedPreview?: boolean;
     framework?: { reportHref: string; headerActions?: ReactNode; context?: string };
   };
 };
@@ -92,6 +93,7 @@ export function FormattedPayslipPreview({
   if (framework) {
     return <ReportViewerFramework
       mode="formatted"
+    unframedPreview={unframedPreview}
       reportHref={framework.reportHref}
       showRequiredFields={false}
       headerActions={framework.headerActions}

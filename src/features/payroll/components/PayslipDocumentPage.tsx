@@ -105,6 +105,7 @@ export default function PayslipDocumentPage({ strPayslipID, strBackRoute }: Pays
       <PayslipHtmlPreview
         strHtml={strHtml}
         formatted={{
+          unframedPreview: true,
           documentId: strPayslipID, documentView: strView, fileName: buildPayslipFileName("payslip", strPayslipID),
           framework: {
             reportHref: strBackRoute,

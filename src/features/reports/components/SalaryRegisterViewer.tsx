@@ -57,7 +57,7 @@ export default function SalaryRegisterViewer(props: Props) {
       periodLabel={props.periodLabel}
       exports={props.canExport ? [
         { label: "Excel (.xlsx)", run: props.onExport },
-        { label: "Preformatted 1 (.xlsx)", run: props.onExportClientFormat, controlId: "reports.salary-register.export.client-format" },
+        { label: "Preformatted (.xlsx)", run: props.onExportClientFormat, controlId: "reports.salary-register.export.client-format" },
         { label: "Preformatted 2 (.xlsx)", run: props.onExportCompanyFormat, controlId: "reports.salary-register.export.company-format" },
       ] : []}
       pageSizes={[20, 50, 100]}
