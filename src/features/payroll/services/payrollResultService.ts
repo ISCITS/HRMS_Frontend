@@ -14,7 +14,7 @@ import type { PayslipFilterLookup } from "@/features/payroll/utils/payslipListFi
 
 export type PayrollReportFilterLookup = {
   lstEmployees: Array<{ intEmployeeID: number; strEmployeeCode: string; strEmployeeName: string }>;
-  lstRuns: Array<{ strRunCode: string; strRunName: string; dtPayrollMonth: string | null }>;
+  lstRuns: Array<{ strRunCode: string; strRunName: string; dtPayrollMonth: string | null; strRunStatus?: string | null }>;
   lstDepartments: string[];
   lstLocations: string[];
   lstAllocationEntities: string[];
@@ -55,8 +55,13 @@ export const payrollResultService = {
     strPaymentHold?: PaymentHoldFilter;
     /** Bank Transfer File: also return the full account number (needs the "view_full_account" right). */
     blnFullBankAccount?: boolean;
+    /** Status of the payroll run; strStatus is the result's own status, which is always "Calculated". */
+    strRunStatus?: string;
   }): Promise<PayrollResultListRecord[]> {
     const objParams = new URLSearchParams();
+    if (objFilters?.strRunStatus?.trim() && objFilters.strRunStatus !== "All") {
+      objParams.set("strRunStatus", objFilters.strRunStatus.trim());
+    }
     if (objFilters?.strPaymentHold && objFilters.strPaymentHold !== "all") {
       objParams.set("strPaymentHold", objFilters.strPaymentHold);
     }

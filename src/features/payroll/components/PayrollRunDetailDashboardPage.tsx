@@ -182,6 +182,10 @@ function canProcessPayrollRun(objRun: PayrollRunDetailRecord, blnCanProcess: boo
   if (objRun.strRunStatus === "VALIDATED") {
     return true;
   }
+  // A processed run can be reprocessed from this step until it is locked.
+  if (objRun.strRunStatus === "PROCESSED" && objRun.blnHasPayrollResults) {
+    return !objRun.blnIsLocked;
+  }
   return (
     objRun.strRunStatus === "PROCESSED" &&
     (objRun.intProcessedEmployeeCount || objRun.dicSummary.intProcessedCount || 0) <= 0 &&
@@ -189,9 +193,9 @@ function canProcessPayrollRun(objRun: PayrollRunDetailRecord, blnCanProcess: boo
   );
 }
 
-/** The Process step is called Reprocess once the run has been processed before (e.g. unlocked back to Draft). */
+/** The Process step is called Reprocess once the run has results; it is the only Reprocess button. */
 function isReprocessStep(objRun: PayrollRunDetailRecord) {
-  return objRun.blnHasPayrollResults && (["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) || (objRun.intReprocessCount ?? 0) > 0);
+  return objRun.blnHasPayrollResults && (["DRAFT", "VALIDATED", "PROCESSED"].includes(objRun.strRunStatus) || (objRun.intReprocessCount ?? 0) > 0);
 }
 
 function isWorkflowStepEnabled(
@@ -426,7 +430,8 @@ function getWorkflowButtonVariant(strStep: string, objRun: PayrollRunDetailRecor
   }
   if (strStep === "Process") {
     if (["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus)) {
-      return "complete";
+      // Still clickable (Reprocess) until the run is locked; Lock stays the highlighted next step.
+      return blnEnabled ? "available" : "complete";
     }
     return blnEnabled || blnActive ? "current" : "disabled";
   }
@@ -1683,22 +1688,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Box>
 
         <Menu anchorEl={objActionsAnchor} open={Boolean(objActionsAnchor)} onClose={handleCloseActions}>
-          {blnCanReprocess ? (
-            <MenuItem
-              onClick={() => { handleCloseActions(); openReprocessDialog(); }}
-              disabled={
-                blnSaving ||
-                // Locked: Unlock first, then reprocess.
-                blnIsLocked ||
-                objRun.strRunStatus === "FINALIZED" ||
-                objRun.strRunStatus === "CANCELLED" ||
-                !objRun.blnHasPayrollResults
-              }
-              data-controlid="payroll.run-detail.actions.reprocess.menu-item"
-            >
-              {t("reprocess", "Reprocess Payroll")}
-            </MenuItem>
-          ) : null}
           <MenuItem onClick={goToPayrollInputs} data-controlid="payroll.run-detail.actions.payroll-inputs.menu-item">
             {t("view_payroll_inputs", "View Payroll Inputs")}
           </MenuItem>

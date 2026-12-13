@@ -1403,6 +1403,7 @@ export type PayrollResultRecord = {
   intEmployeePayrollInputID: number | null;
   strRunCode: string;
   strRunName: string;
+  strRunStatus?: string;
   dtPayrollMonth: string | null;
   intEmployeeID: number;
   strEmployeeCode: string;
