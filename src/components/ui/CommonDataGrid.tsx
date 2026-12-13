@@ -49,6 +49,8 @@ export type DataGridColumn<T extends Record<string, ReactNode>> = {
   sortAccessor?: (row: T) => string | number;
   filterable?: boolean;
   exportable?: boolean;
+  /** Plain text exported for this column when the cell is rich content (buttons, chips). */
+  exportAccessor?: (row: T) => string;
   /** @deprecated Text wrapping is now the default behavior for all columns. */
   blnWrapText?: boolean;
 };
@@ -63,6 +65,7 @@ export type CommonDataGridProps<T extends Record<string, ReactNode>> = {
   footerContent?: ReactNode;
   hideToolbar?: boolean;
   minTableWidth?: number;
+  fitColumnsToContent?: boolean;
   getRowSx?: (row: T) => SxProps<Theme> | undefined;
   onRowClick?: (row: T, event: MouseEvent<HTMLTableRowElement>) => void;
   onRowDoubleClick?: (row: T, event: MouseEvent<HTMLTableRowElement>) => void;
@@ -101,6 +104,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   footerContent,
   hideToolbar = false,
   minTableWidth = 980,
+  fitColumnsToContent = false,
   getRowSx,
   onRowClick,
   onRowDoubleClick,
@@ -314,7 +318,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     */
     const strHeaders = exportColumns.map((column) => toCsvCell(toText(column.headerName))).join(",");
     const strBody = filteredAndSortedRows
-      .map((row) => exportColumns.map((column) => toCsvCell(toText(row[column.field]))).join(","))
+      .map((row) => exportColumns.map((column) => toCsvCell(column.exportAccessor ? column.exportAccessor(row) : toText(row[column.field]))).join(","))
       .join("\n");
     const strCsvContent = `${strHeaders}\n${strBody}`;
     const blob = new Blob([`\uFEFF${strCsvContent}`], { type: "text/csv;charset=utf-8;" });
@@ -336,7 +340,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     */
     const strHeaderHtml = exportColumns.map((column) => `<th>${toText(column.headerName)}</th>`).join("");
     const strRowHtml = filteredAndSortedRows
-      .map((row) => `<tr>${exportColumns.map((column) => `<td>${toText(row[column.field])}</td>`).join("")}</tr>`)
+      .map((row) => `<tr>${exportColumns.map((column) => `<td>${column.exportAccessor ? column.exportAccessor(row) : toText(row[column.field])}</td>`).join("")}</tr>`)
       .join("");
 
     const dicPrintWindow = window.open("", "_blank", "width=1000,height=700");
@@ -493,16 +497,16 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
           sx={{
             borderCollapse: "separate",
             borderSpacing: 0,
-            minWidth: Math.max(intMinimumTableWidth, minTableWidth),
-            width: "100%",
-            tableLayout: "fixed"
+            ...(fitColumnsToContent
+              ? { width: "max-content", tableLayout: "auto" }
+              : { minWidth: Math.max(intMinimumTableWidth, minTableWidth), width: "100%", tableLayout: "fixed" })
           }}
         >
-          <colgroup>
+          {!fitColumnsToContent && <colgroup>
             {orderedColumns.map((column) => (
               <col key={`col-${String(column.field)}`} style={column.width ? { width: `${column.width}px` } : undefined} />
             ))}
-          </colgroup>
+          </colgroup>}
           <TableHead data-controlid={`${testIdPrefix}.table.head`}>
             <TableRow data-controlid={`${testIdPrefix}.table.header-row`}>
               {orderedColumns.map((column) => {
@@ -516,7 +520,8 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                     align={strAlign}
                     data-controlid={`${testIdPrefix}.header.${strField}.cell`}
                     sx={{
-                      width: column.width,
+                      width: fitColumnsToContent ? undefined : column.width,
+                      minWidth: fitColumnsToContent ? 56 : undefined,
                       bgcolor: "#edf3f9",
                       color: "#334155",
                       fontSize: 12,
@@ -526,7 +531,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                       whiteSpace: wrapColumnHeaders ? "normal" : "nowrap",
                       overflowWrap: wrapColumnHeaders ? "anywhere" : "normal",
                       verticalAlign: "middle",
-                      px: 2,
+                      px: fitColumnsToContent ? 1 : 2,
                       py: 1,
                       "& .MuiTableSortLabel-root": {
                         fontWeight: 700,
@@ -665,7 +670,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                           sx={{
                             whiteSpace: "normal",
                             overflowWrap: "anywhere",
-                            px: 2,
+                            px: fitColumnsToContent ? 1 : 2,
                             py: 0.75,
                             fontSize: 13,
                             color: "#334155",
@@ -685,6 +690,8 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                             <Box sx={{ display: "flex", alignItems: "center", justifyContent: strAlign === "right" ? "flex-end" : strAlign === "center" ? "center" : "flex-start", width: "100%" }}>
                               {row[column.field]}
                             </Box>
+                          ) : fitColumnsToContent ? (
+                            <Box sx={{ maxWidth: 240 }}>{row[column.field]}</Box>
                           ) : row[column.field]}
                         </TableCell>
                       );

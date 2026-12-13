@@ -154,6 +154,8 @@ export type EmployeeSalaryHistoryRecord = {
   dtEffectiveTo: string | null;
   decCtcAnnual: number | null;
   decGrossMonthly: number | null;
+  decDisplayGrossMonthly?: number | null;
+  lstGrossMonthlyCalculationRows?: Array<{ strName: string; decAmount: number }> | null;
   decFlexiBasketAnnualAmount?: number | null;
   decFlexiAllocatedAnnualAmount?: number | null;
   decFlexiBalanceAnnualAmount?: number | null;
@@ -258,6 +260,7 @@ export type EmployeeSalaryDetailRecord = {
     strEmploymentStatus: "Active" | "Inactive";
   };
   objCurrentSalarySnapshot: {
+    intEmployeeSalaryStructureID?: number;
     decCtcAnnual: number | null;
     decGrossMonthly: number | null;
     decFlexiBasketAnnualAmount?: number | null;

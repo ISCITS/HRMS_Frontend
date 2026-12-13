@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { catalog } from "../reportCatalog";
+import { reportCategoryName } from "../reportMenuGrouping";
 
 function ReportsHubBreadcrumb() {
   return (
@@ -39,7 +40,7 @@ export function ReportBreadcrumbs({ className = "app-breadcrumbs app-breadcrumbs
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", minWidth: 0 }}>
       <Breadcrumbs className={className} aria-label="breadcrumb" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />} sx={sx}>
         <ReportsHubBreadcrumb />
-        <Typography className="app-breadcrumb-label">{report.category}</Typography>
+        <Typography className="app-breadcrumb-label">{reportCategoryName(report.category)}</Typography>
         <Typography component="h1" className="app-breadcrumb-heading" aria-current="page">{report.title}</Typography>
       </Breadcrumbs>
       {children}

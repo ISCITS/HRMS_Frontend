@@ -195,7 +195,15 @@ export type PayrollRunRecord = {
 
 export type PayrollRunListRecord = PayrollRunRecord;
 
+/** What the signed-in user may do on a payroll run, worked out by the server from the user rights. */
+export type PayrollRunPermissions = Record<
+  "edit" | "validate" | "process" | "reprocess" | "lock" | "unlock" | "finalize" | "reopen" | "cancel",
+  boolean
+>;
+
 export type PayrollRunDetailRecord = PayrollRunRecord & {
+  /** GET /payroll/runs/{id} only; the action responses do not carry it. */
+  dicPermissions?: PayrollRunPermissions;
   dtAddedOn: string | null;
   dtLastModifiedOn: string | null;
   dtClosedOn: string | null;
@@ -805,6 +813,27 @@ export type FNFPaymentAdviceRow = {
   strIssue: string | null;
 };
 export type FNFPaymentAdviceResponse = { lstRows: FNFPaymentAdviceRow[]; decTotal: number; intIssueCount: number };
+/** One settlement on the F&F Bank Transfer File. The full account number is only sent when asked for. */
+export type FNFBankFileRow = {
+  intID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  strSettlementMonth: string;
+  strSettlementStatus: string;
+  decNetPayAmount: number;
+  strBankName: string | null;
+  strBankAccountMasked: string | null;
+  strBankAccountNumber: string | null;
+  strIfscCode: string | null;
+};
+export type FNFBankFileFilterOptions = {
+  lstEmployees: { strEmployeeCode: string; strEmployeeName: string }[];
+  /** "YYYY-MM", oldest first. */
+  lstMonths: string[];
+  lstDepartments: string[];
+  lstLocations: string[];
+  lstAllocationEntities: string[];
+};
 export type FNFPolicyResponse = { objPolicy: FNFPolicy; objDefaults: FNFPolicy; blnIsDefault: boolean };
 
 /** A problem found while calculating; "blocking" ones need an override reason before review. */
@@ -1374,6 +1403,7 @@ export type PayrollResultRecord = {
   intEmployeePayrollInputID: number | null;
   strRunCode: string;
   strRunName: string;
+  strRunStatus?: string;
   dtPayrollMonth: string | null;
   intEmployeeID: number;
   strEmployeeCode: string;

@@ -11,6 +11,7 @@ import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
@@ -88,6 +89,7 @@ import type {
   PayrollResultListRecord,
   PayrollRunDetailRecord,
   PayrollRunPaymentHoldSummary,
+  PayrollRunPermissions,
   PaymentHoldFilter,
   PayrollValidationResultRecord,
   PayrollValidationSummary,
@@ -120,7 +122,7 @@ type Tone = "blue" | "green" | "amber" | "red" | "slate";
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
 // Payslips need no step of their own: until Finalize every payslip is built from the latest
 // results whenever it is opened, and Finalize saves the official copies.
-const lstWorkflowStepNames = ["Draft", "Validate", "Process", "Finalize"] as const;
+const lstWorkflowStepNames = ["Draft", "Validate", "Process", "Lock", "Finalize"] as const;
 
 function formatDateTime(strDate: string | null) {
   if (!strDate) {
@@ -159,13 +161,15 @@ function getPayrollRunStatusLabel(strStatus: string) {
   return dicLabels[strStatus] ?? strStatus;
 }
 
-function getWorkflowSteps(strRunStatus: string) {
+function getWorkflowSteps(strRunStatus: string, blnIsLocked: boolean) {
   const strCurrentStep =
-    strRunStatus === "FINALIZED" || strRunStatus === "PROCESSED"
+    strRunStatus === "FINALIZED" || (strRunStatus === "PROCESSED" && blnIsLocked)
       ? "Finalize"
-      : strRunStatus === "VALIDATED"
-        ? "Process"
-        : "Validate";
+      : strRunStatus === "PROCESSED"
+        ? "Lock"
+        : strRunStatus === "VALIDATED"
+          ? "Process"
+          : "Validate";
   return lstWorkflowStepNames.map((strStep) => ({
     strStep,
     blnActive: strStep === strCurrentStep,
@@ -179,11 +183,20 @@ function canProcessPayrollRun(objRun: PayrollRunDetailRecord, blnCanProcess: boo
   if (objRun.strRunStatus === "VALIDATED") {
     return true;
   }
+  // A processed run can be reprocessed from this step until it is locked.
+  if (objRun.strRunStatus === "PROCESSED" && objRun.blnHasPayrollResults) {
+    return !objRun.blnIsLocked;
+  }
   return (
     objRun.strRunStatus === "PROCESSED" &&
     (objRun.intProcessedEmployeeCount || objRun.dicSummary.intProcessedCount || 0) <= 0 &&
     (objRun.intFailedEmployeeCount || 0) > 0
   );
+}
+
+/** The Process step is called Reprocess once the run has results; it is the only Reprocess button. */
+function isReprocessStep(objRun: PayrollRunDetailRecord) {
+  return objRun.blnHasPayrollResults && (["DRAFT", "VALIDATED", "PROCESSED"].includes(objRun.strRunStatus) || (objRun.intReprocessCount ?? 0) > 0);
 }
 
 function isWorkflowStepEnabled(
@@ -194,6 +207,7 @@ function isWorkflowStepEnabled(
   blnCanValidate: boolean,
   blnCanProcess: boolean,
   blnCanFinalize: boolean,
+  blnCanLock: boolean,
 ) {
   if (blnSaving || objRun.strRunStatus === "CANCELLED") {
     return false;
@@ -205,6 +219,9 @@ function isWorkflowStepEnabled(
       return blnCanValidate && objRun.strRunStatus === "DRAFT";
     case "Process":
       return canProcessPayrollRun(objRun, blnCanProcess);
+    case "Lock":
+      // A Finalized run stays locked (Reopen unlocks it).
+      return blnCanLock && objRun.strRunStatus === "PROCESSED";
     case "Finalize":
       return blnCanFinalize && !blnPayslipLoading && objRun.strRunStatus === "PROCESSED";
     default:
@@ -343,7 +360,7 @@ function getWorkflowStepIcon(strStep: string) {
   if (strStep === "Process") {
     return <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />;
   }
-  if (strStep === "Finalize") {
+  if (strStep === "Lock") {
     return <LockRoundedIcon sx={{ fontSize: 18 }} />;
   }
   return <TaskAltRoundedIcon sx={{ fontSize: 18 }} />;
@@ -414,6 +431,13 @@ function getWorkflowButtonVariant(strStep: string, objRun: PayrollRunDetailRecor
   }
   if (strStep === "Process") {
     if (["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus)) {
+      // Still clickable (Reprocess) until the run is locked; Lock stays the highlighted next step.
+      return blnEnabled ? "available" : "complete";
+    }
+    return blnEnabled || blnActive ? "current" : "disabled";
+  }
+  if (strStep === "Lock") {
+    if (objRun.strRunStatus === "FINALIZED" || (objRun.strRunStatus === "PROCESSED" && objRun.blnIsLocked)) {
       return "complete";
     }
     return blnEnabled || blnActive ? "current" : "disabled";
@@ -422,7 +446,11 @@ function getWorkflowButtonVariant(strStep: string, objRun: PayrollRunDetailRecor
     if (objRun.strRunStatus === "FINALIZED") {
       return "complete";
     }
-    return blnEnabled || blnActive ? "current" : "disabled";
+    if (blnActive) {
+      return "current";
+    }
+    // Not locked yet: Lock is the current step, so Finalize is not highlighted (a click explains it).
+    return blnEnabled ? "available" : "disabled";
   }
   return blnEnabled ? "available" : "disabled";
 }
@@ -462,6 +490,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const refResumedJobRunID = useRef<string | null>(null);
   const [blnPayslipDialogOpen, setBlnPayslipDialogOpen] = useState(false);
   const [blnFinalizeDialogOpen, setBlnFinalizeDialogOpen] = useState(false);
+  const [blnLockTarget, setBlnLockTarget] = useState<boolean | null>(null);
   const [strPayslipView, setStrPayslipView] = useState<PayslipDocumentView>("monthly");
   const { choosePayslipView, blnCanSwitchView: blnCanSwitchPayslipView, objPayslipViewChooser } = usePayslipViewChooser();
   const [objPreviewPayslipRow, setObjPreviewPayslipRow] = useState<PayslipRunListRecord | null>(null);
@@ -489,13 +518,18 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objResultLinesRecord, setObjResultLinesRecord] = useState<PayrollResultDetailRecord | null>(null);
   const [blnResultLinesLoading, setBlnResultLinesLoading] = useState(false);
   const blnCanView = canViewAny() || canDoAny("list");
-  const blnCanEdit = canDoAny("edit");
-  const blnCanValidate = canDoAny("validate") || canDoAny("submit");
-  const blnCanProcess = canDoAny("process") || canDoAny("approve");
-  const blnCanReprocess = canDoAny("reprocess") || canDoAny("edit");
-  const blnCanFinalize = canDoAny("edit") || canDoAny("close") || canDoAny("finalize");
-  const blnCanReopen = canDoAny("reopen");
-  const blnCanCancel = canDoAny("edit") || canDoAny("cancel");
+  // Each run action has its own user right; the server sends the same answer it enforces. Kept
+  // apart from objRun, which the action responses (without these) replace.
+  const [dicPermissions, setDicPermissions] = useState<PayrollRunPermissions | null>(null);
+  const blnCanEdit = dicPermissions?.edit ?? false;
+  const blnCanValidate = dicPermissions?.validate ?? false;
+  const blnCanProcess = dicPermissions?.process ?? false;
+  const blnCanReprocess = dicPermissions?.reprocess ?? false;
+  const blnCanLock = dicPermissions?.lock ?? false;
+  const blnCanUnlock = dicPermissions?.unlock ?? false;
+  const blnCanFinalize = dicPermissions?.finalize ?? false;
+  const blnCanReopen = dicPermissions?.reopen ?? false;
+  const blnCanCancel = dicPermissions?.cancel ?? false;
   const blnCanExport = canDoAny("export");
 
   async function loadRun(blnShowLoader = true) {
@@ -511,6 +545,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     try {
       const dicRun = await payrollRunService.getPayrollRunById(strRunID);
       setObjRun(dicRun);
+      setDicPermissions(dicRun.dicPermissions ?? null);
       setBlnIsLocked(dicRun.blnIsLocked);
       // Land on the Declaration tab by default for a Separate Payroll run - declare the entity
       // adjustments first, then move to Variable Pay/Run Summary/Validation. Only applies the
@@ -543,6 +578,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setObjPaymentHoldSummary(null);
         setSetSelectedHoldEmployeeIDs(new Set());
       }
+      return dicRun;
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load payroll run.");
     } finally {
@@ -578,29 +614,38 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     }
   }, [strActiveTab, objRun, blnValidationJustRun]);
 
-  async function saveLockState(blnNextLocked: boolean = blnIsLocked) {
-    if (!blnCanEdit || !objRun) {
+  async function saveLockState(blnNextLocked: boolean) {
+    if (!(blnNextLocked ? blnCanLock : blnCanUnlock) || !objRun) {
       return;
     }
+    setBlnLockTarget(null);
     setBlnSaving(true);
     setStrActionLoaderLabel(tCommon("saving", "Saving..."));
     setStrError("");
     setStrSuccess("");
     try {
-      const dicRun = await payrollRunService.updatePayrollRunStatus(
-        strRunID,
-        objRun.strRunStatus,
-        blnNextLocked,
-        objRun.strScopeType,
-        objRun.intScopedEmployeeID ?? "",
-      );
+      const dicRun = await payrollRunService.updatePayrollRunLock(strRunID, blnNextLocked);
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
-      setStrSuccess(
-        dicRun.blnIsLocked
-          ? t("run_locked_success", "Payroll run locked. Payroll input and reprocess are blocked; the next step is Finalize.")
-          : t("run_unlocked_success", "Payroll run unlocked. Payroll input and reprocess are allowed again."),
-      );
+      if (!dicRun.blnIsLocked) {
+        // Unlock moved the run to Draft: the earlier validation/process figures no longer apply.
+        setObjValidationSummary(null);
+        setObjProcessSummary(null);
+        setBlnValidationJustRun(false);
+        await loadRun(false);
+      }
+      setObjJobResult({
+        strSeverity: "success",
+        strTitle: dicRun.blnIsLocked
+          ? t("lock_success_title", "Payroll Locked Successfully")
+          : t("unlock_success_title", "Payroll Unlocked Successfully"),
+        strMessage: dicRun.blnIsLocked
+          ? t("lock_success_message", "Payroll has been locked successfully.\n\nYou can now proceed with payroll finalization.")
+          : t("unlock_success_message", "Payroll has been unlocked successfully.\n\nYou can now make the necessary corrections, validate and reprocess the payroll."),
+        objActionLabels: { strConfirm: t("lock_state_success_ok", "OK") },
+        lstDetails: [],
+        intMoreCount: 0,
+      });
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to update payroll run status.");
     } finally {
@@ -742,10 +787,25 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       return;
     }
     setBlnAttendanceBlockedFilterActive(true);
+    focusValidationSummary();
+  }
+
+  /** Opens the Validation Summary tab and moves the keyboard focus and the scroll position to it. */
+  function focusValidationSummary() {
     setStrActiveTab("valid");
     window.setTimeout(() => {
-      document.getElementById("payroll-run-validation-summary")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const objSummary = document.getElementById("payroll-run-validation-summary");
+      objSummary?.focus({ preventScroll: true });
+      objSummary?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
+  }
+
+  function closeJobResult() {
+    const blnFocusValidationSummary = Boolean(objJobResult?.blnFocusValidationSummary);
+    setObjJobResult(null);
+    if (blnFocusValidationSummary) {
+      focusValidationSummary();
+    }
   }
 
   // Process/Reprocess run as a background job on the server (a large run takes minutes, longer
@@ -776,14 +836,18 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }
 
   async function finishRunJob(dicFinal: PayrollJobStatus, strKind: "process" | "reprocess" | "validate" | "payslips") {
+    let blnValidationPassed = false;
     if (dicFinal.strStatus === "completed") {
       // Let the bar sit at 100% for a moment, then remove it.
       setObjJobProgress({ ...dicFinal, intPercent: 100 });
       await waitMilliseconds(1600);
     }
     setObjJobProgress(null);
-    if (strKind === "process" || strKind === "reprocess") {
-      setObjJobResult(buildPayrollJobResult(strKind, dicFinal));
+    const objResult = strKind === "process" || strKind === "reprocess"
+      ? buildPayrollJobResult(strKind, dicFinal, t)
+      : null;
+    if (objResult && !objResult.objSuccess) {
+      setObjJobResult(objResult);
     }
     if (dicFinal.strStatus === "failed") {
       setStrError(
@@ -806,11 +870,27 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       const dicValidation = dicFinal.dicSummary as PayrollValidationSummary;
       setObjValidationSummary(dicValidation);
       setObjAttendanceValidationResult(dicValidation.dicAttendanceSync ?? null);
-      setStrSuccess(
-        dicValidation.strStatus === "Passed"
-          ? t("validation_complete_approved", "Payroll validation completed. Run status updated to Validated.")
-          : t("validation_complete", "Payroll validation completed."),
-      );
+      blnValidationPassed = dicValidation.strStatus === "Passed";
+      if (!blnValidationPassed) {
+        // Show every issue on the Validation Summary, which opens behind the message.
+        setBlnAttendanceBlockedFilterActive(false);
+        setStrActiveTab("valid");
+        setObjJobResult({
+          strSeverity: "error",
+          strTitle: t("validation_failed_title", "Payroll Validation Failed"),
+          strMessage: t(
+            "validation_failed_message",
+            "Some issues need to be resolved before payroll can be processed.\n\nPlease review the Validation Summary, make the necessary corrections and validate again.",
+          ),
+          objActionLabels: {
+            strDismiss: t("validation_failed_close", "Close"),
+            strConfirm: t("validation_failed_view_summary", "View Validation Summary"),
+          },
+          lstDetails: [],
+          intMoreCount: 0,
+          blnFocusValidationSummary: true,
+        });
+      }
     } else {
       // Process/reprocess supersedes any earlier validation view.
       setBlnValidationJustRun(false);
@@ -821,6 +901,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setObjAttendanceValidationResult(dicSummary.dicAttendanceSync ?? null);
         setStrSuccess(t("reprocess_complete", "Payroll reprocessing completed."));
       } else if (dicSummary.strStatus === "ValidationFailed") {
+        setBlnValidationJustRun(true);
+        setBlnAttendanceBlockedFilterActive(false);
+        setStrActiveTab("valid");
         const intBlockingCount = dicSummary.dicValidationSummary?.intBlockingErrorCount ?? 0;
         setStrError(t("process_validation_failed", `Payroll processing blocked by ${intBlockingCount} validation error(s). Resolve the validation messages below and process again.`));
       } else if (dicSummary.strStatus === "Failed") {
@@ -830,7 +913,22 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       }
     }
     // The run (status, totals, results, payslips) is reloaded so the screen shows the fresh payroll.
-    await loadRun(false);
+    const dicReloadedRun = await loadRun(false);
+    if (blnValidationPassed) {
+      const blnHasPayrollResults = (dicReloadedRun ?? objRun)?.blnHasPayrollResults;
+      setObjJobResult({
+        strSeverity: "success",
+        strTitle: t("validation_success_title", "Payroll Validation Successful"),
+        strMessage: blnHasPayrollResults
+          ? t("validation_success_reprocess_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll reprocessing.")
+          : t("validation_success_process_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll processing."),
+        objActionLabels: { strConfirm: t("validation_success_ok", "OK") },
+        lstDetails: [],
+        intMoreCount: 0,
+      });
+    } else if (objResult?.objSuccess) {
+      setObjJobResult(objResult);
+    }
   }
 
   async function runPayrollJob(strKind: "process" | "reprocess" | "validate" | "payslips", fnStart: () => Promise<PayrollJobStatus>) {
@@ -889,7 +987,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }, [strRunID, blnRightsLoading, blnCanView]);
 
   async function processRun() {
-    if (!blnCanProcess) {
+    if (!(objRun?.blnHasPayrollResults ? blnCanReprocess : blnCanProcess)) {
       return;
     }
     await runPayrollJob("process", () => payrollRunService.startProcessPayrollRun(strRunID));
@@ -906,7 +1004,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (blnIsLocked) {
       showRunLockedWarning(
         t("reprocess_locked_title", "Payroll run is locked"),
-        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first."),
+        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first; it moves back to Draft so you can validate and reprocess it."),
       );
       return;
     }
@@ -1186,7 +1284,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         ? `${objRun.strScopedEmployeeName}${objRun.strScopedEmployeeCode ? ` (${objRun.strScopedEmployeeCode})` : ""}`
         : `${t("scope_selected_employee", "Selected Employees")} #${objRun.intScopedEmployeeID ?? "-"}`)
     : (objRun.strPayrollGroupName ?? t("scope_payroll_group", "Payroll Group"));
-  const lstWorkflowSteps = getWorkflowSteps(objRun.strRunStatus);
+  const lstWorkflowSteps = getWorkflowSteps(objRun.strRunStatus, blnIsLocked);
   const blnShowReviewResults = ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus);
   // Arrears get their own step between Run Summary and Review Results (salary runs only).
   const blnShowArrearsTab = shouldShowArrearsTab(objRun.strRunStatus, objRun.strRunTypeCode);
@@ -1571,27 +1669,34 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       >
           <Box sx={{ alignItems: "center", display: "flex", flex: "0 1 auto", gap: 0.75, minWidth: 0, overflowX: "auto", pb: 0.25 }}>
             {lstWorkflowSteps.map((dicStep, intIndex) => {
-              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanProcess, blnCanFinalize);
+              const blnReprocessStep = dicStep.strStep === "Process" && isReprocessStep(objRun);
+              // The Lock step turns into Unlock while a processed run is locked.
+              const blnUnlockStep = dicStep.strStep === "Lock" && blnIsLocked && objRun.strRunStatus === "PROCESSED";
+              // Processing a run that already has results needs the Reprocess right, as on the server.
+              const blnCanRunProcessStep = objRun.blnHasPayrollResults ? blnCanReprocess : blnCanProcess;
+              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanRunProcessStep, blnCanFinalize, blnUnlockStep ? blnCanUnlock : blnCanLock);
               const fnOnClick =
                 dicStep.strStep === "Validate"
                   ? validateRun
                   : dicStep.strStep === "Process"
-                    ? processRun
-                    : dicStep.strStep === "Finalize"
-                      ? openFinalizeDialog
-                      : undefined;
+                    ? (blnReprocessStep ? openReprocessDialog : processRun)
+                    : dicStep.strStep === "Lock"
+                      ? () => setBlnLockTarget(!blnIsLocked)
+                      : dicStep.strStep === "Finalize"
+                        ? openFinalizeDialog
+                        : undefined;
               const strVariant = getWorkflowButtonVariant(dicStep.strStep, objRun, dicStep.blnActive, blnEnabled);
               return (
                 <Box key={dicStep.strStep} sx={{ alignItems: "center", display: "flex", gap: 0.75 }}>
                   {intIndex > 0 ? <ChevronRightRoundedIcon sx={{ color: "#0B5ED7", fontSize: 18, flex: "0 0 auto" }} /> : null}
                   <Button
-                    startIcon={getWorkflowStepIcon(dicStep.strStep)}
+                    startIcon={blnUnlockStep ? <LockOpenRoundedIcon sx={{ fontSize: 18 }} /> : getWorkflowStepIcon(dicStep.strStep)}
                     onClick={fnOnClick}
                     disabled={!fnOnClick || !blnEnabled}
                     sx={getWorkflowButtonSx(strVariant)}
-                    controlId={`payroll.run-detail.workflow.${dicStep.strStep.toLowerCase().replaceAll(" ", "-")}.button`}
+                    controlId={dicStep.strStep === "Lock" ? "payroll.run-detail.locked.button" : `payroll.run-detail.workflow.${dicStep.strStep.toLowerCase().replaceAll(" ", "-")}.button`}
                   >
-                    {t(`workflow_${dicStep.strStep.toLowerCase().replaceAll(" ", "_")}`, dicStep.strStep)}
+                    {blnReprocessStep ? t("workflow_reprocess", "Reprocess") : blnUnlockStep ? t("unlock", "Unlock") : t(`workflow_${dicStep.strStep.toLowerCase().replaceAll(" ", "_")}`, dicStep.strStep)}
                   </Button>
                 </Box>
               );
@@ -1599,19 +1704,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Box>
 
           <Box sx={{ alignItems: "center", display: "flex", flex: "0 0 auto", gap: 0.75 }}>
-            {/* Lock is the step between Process and Finalize: a Finalized run stays locked (Reopen unlocks it). */}
-            {objRun.strRunStatus === "PROCESSED" && blnCanEdit ? (
-              <Button
-                className={styles.secondaryButton}
-                startIcon={blnIsLocked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}
-                onClick={() => saveLockState(!blnIsLocked)}
-                disabled={blnSaving}
-                sx={{ flex: "0 0 auto", height: 38, minHeight: 38 }}
-                controlId="payroll.run-detail.locked.button"
-              >
-                {blnIsLocked ? t("unlock", "Unlock") : t("lock", "Lock")}
-              </Button>
-            ) : null}
             <Button
               className={styles.secondaryButton}
               startIcon={<ArrowBackRoundedIcon />}
@@ -1632,20 +1724,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Box>
 
         <Menu anchorEl={objActionsAnchor} open={Boolean(objActionsAnchor)} onClose={handleCloseActions}>
-          {blnCanReprocess ? (
-            <MenuItem
-              onClick={() => { handleCloseActions(); openReprocessDialog(); }}
-              disabled={
-                blnSaving ||
-                objRun.strRunStatus === "FINALIZED" ||
-                objRun.strRunStatus === "CANCELLED" ||
-                !objRun.blnHasPayrollResults
-              }
-              data-controlid="payroll.run-detail.actions.reprocess.menu-item"
-            >
-              {t("reprocess", "Reprocess Payroll")}
-            </MenuItem>
-          ) : null}
           <MenuItem onClick={goToPayrollInputs} data-controlid="payroll.run-detail.actions.payroll-inputs.menu-item">
             {t("view_payroll_inputs", "View Payroll Inputs")}
           </MenuItem>
@@ -2042,7 +2120,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
         {strActiveTab === "valid" && !blnHideValidationIssues ? (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-        <Box id="payroll-run-validation-summary" sx={{ ...objCardSx, display: "flex", flexDirection: "column", scrollMarginTop: 88, minHeight: 0, minWidth: 0, p: 1.25 }}>
+        <Box id="payroll-run-validation-summary" tabIndex={-1} sx={{ ...objCardSx, outline: "none", display: "flex", flexDirection: "column", scrollMarginTop: 88, minHeight: 0, minWidth: 0, p: 1.25 }}>
           <Box sx={{ alignItems: "flex-start", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", mb: 1 }}>
             <Typography sx={{ alignItems: "center", display: "flex", fontSize: "1rem", fontWeight: 900, gap: 0.75 }}>
               <SummarizeRoundedIcon sx={{ color: "#2563eb", fontSize: 20 }} />
@@ -2104,6 +2182,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             strRunID={strRunID}
             strRunStatus={objRun.strRunStatus}
             strRunLabel={objRun.strRunName || objRun.strRunCode || ""}
+            blnCanReprocess={blnCanReprocess}
+            blnCanReview={blnCanFinalize}
             onReprocessEmployee={async (intEmployeeID, strReason) => {
               await payrollRunService.reprocessPayrollRun(strRunID, strReason, [intEmployeeID]);
               await loadRun(false);
@@ -2240,7 +2320,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <PayrollRunVariablePayTab
             intPayrollRunID={objRun.intID}
             strView={strActiveTab === "declaration" ? "declaration" : "grid"}
-            onRunRefreshNeeded={() => loadRun(false)}
+            onRunRefreshNeeded={async () => { await loadRun(false); }}
             onValidationIssuesChanged={setLstVariablePayValidationIssues}
           />
         ) : null}
@@ -2418,14 +2498,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         fullWidth
         controlId="payroll.run-detail.finalize.dialog"
       >
-        <DialogTitle>{t("finalize_confirm_title", "Finalize this payroll run?")}</DialogTitle>
+        <DialogTitle>{t("finalize_confirm_title", "Finalize Payroll?")}</DialogTitle>
         <DialogContent>
-          <Typography sx={{ color: "#5B6B82", mb: 1 }}>
-            {t("finalize_confirm_message", "Finalizing locks the run - it cannot be reprocessed until someone with reopen rights reopens it. Reimbursements in it are marked paid and loan recoveries are confirmed.")}
-          </Typography>
-          <Typography sx={{ color: "#5B6B82" }}>
-            {t("finalize_confirm_payslips", "Every employee's payslip is saved as the official copy (with a progress bar) and becomes visible to employees in ESS. Until now payslips always showed the latest figures, so nothing needs to be generated first.")}
-          </Typography>
+          <Typography>{t("finalize_confirm_intro", "Once finalized:")}</Typography>
+          <Box component="ul" sx={{ my: 1, pl: 3, listStyle: "disc" }}>
+            <Typography component="li">{t("finalize_confirm_results", "Payroll results will be treated as final.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_recoveries", "Reimbursements, arrears and loan recoveries will be confirmed.")}</Typography>
+            <Typography component="li">{t("finalize_confirm_payslips", "Final payslips will be generated and made available in ESS as per the release settings.")}</Typography>
+          </Box>
+          <Typography sx={{ mb: 1 }}>{t("finalize_confirm_reopen", "Any further changes will require reopening the payroll by an authorized user.")}</Typography>
+          <Typography sx={{ fontWeight: 700 }}>{t("finalize_confirm_question", "Are you sure you want to finalize this payroll?")}</Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
@@ -2438,7 +2520,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
           <Button
             className={styles.primaryButton}
-            startIcon={<LockRoundedIcon />}
+            startIcon={<CheckCircleOutlineRoundedIcon />}
             onClick={finalizeRun}
             disabled={blnSaving}
             controlId="payroll.run-detail.finalize.submit.button"
@@ -2563,7 +2645,58 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
-      <PayrollJobResultDialog objResult={objJobResult} onClose={() => setObjJobResult(null)} />
+      <Dialog
+        open={blnLockTarget !== null}
+        onClose={() => setBlnLockTarget(null)}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="payroll-lock-confirm-title"
+        controlId="payroll.run-detail.lock-confirm.dialog"
+      >
+        <DialogTitle id="payroll-lock-confirm-title" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          {blnLockTarget ? <LockRoundedIcon color="primary" /> : <LockOpenRoundedIcon color="primary" />}
+          {blnLockTarget ? t("lock_confirm_title", "Lock Payroll?") : t("unlock_confirm_title", "Unlock Payroll?")}
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ whiteSpace: "pre-line", mb: 2 }}>
+            {blnLockTarget
+              ? t("lock_confirm_message", "Locking the payroll will prevent further changes and reprocessing.\n\nOnce locked, you can proceed with payroll finalization.")
+              : t("unlock_confirm_message", "Unlocking the payroll will allow you to make corrections to payroll inputs.\n\nYou will need to validate and reprocess the payroll before locking it again.")}
+          </Typography>
+          <Typography sx={{ fontWeight: 700 }}>
+            {blnLockTarget
+              ? t("lock_confirm_question", "Are you sure you want to lock this payroll?")
+              : t("unlock_confirm_question", "Are you sure you want to unlock this payroll?")}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            className={styles.secondaryButton}
+            onClick={() => setBlnLockTarget(null)}
+            controlId="payroll.run-detail.lock-confirm.cancel.button"
+          >
+            {tCommon("cancel", "Cancel")}
+          </Button>
+          <Button
+            className={styles.primaryButton}
+            onClick={() => blnLockTarget !== null && void saveLockState(blnLockTarget)}
+            disabled={blnSaving}
+            controlId="payroll.run-detail.lock-confirm.submit.button"
+          >
+            {blnLockTarget ? t("lock_confirm_submit", "Yes, Lock") : t("unlock_confirm_submit", "Yes, Unlock")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <PayrollJobResultDialog
+        objResult={objJobResult}
+        onClose={objJobResult?.objActionLabels ? () => setObjJobResult(null) : closeJobResult}
+        onConfirm={() => {
+          closeJobResult();
+          if (objJobResult?.objSuccess) {
+            setStrActiveTab("review");
+          }
+        }}
+      />
       <PayrollJobProgressDialog
         objJob={objJobProgress}
         strTitle={

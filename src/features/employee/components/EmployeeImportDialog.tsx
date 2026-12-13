@@ -78,7 +78,7 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
   return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="lg">
     <DialogTitle>Import Employees</DialogTitle>
     <DialogContent dividers>
-      <Typography variant="body2" sx={{ mb: 2 }}>Imports apply to your signed-in tenant and company. Validate the files, review the results, then confirm the import.</Typography>
+      <Typography variant="body2" sx={{ mb: 2 }}>Validate the files, review the results, then confirm the import.</Typography>
       <TextField select fullWidth label="Import operation" value={mode} disabled={busy} onChange={event => { setMode(event.target.value as Mode); setFiles([]); setResult(null); setError(""); setPage(0); }}>
         {Object.entries(modeLabels).filter(([key]) => key === "add" ? canAdd : canEdit).map(([key, value]) => <MenuItem key={key} value={key}>{value}</MenuItem>)}
       </TextField>
@@ -98,7 +98,7 @@ export default function EmployeeImportDialog({ open, onClose, onImported, canAdd
         <Button variant="contained" disabled={busy || !files.length || !allowed} onClick={() => run("preview")}>Validate &amp; Preview</Button>
       </Box>
       <Typography variant="body2" sx={{ mb: 2 }}>{files.length ? files.map(file => file.name).join(", ") : "No files selected."}</Typography>
-      {mode === "add" && <Alert severity="info" sx={{ mb: 2 }}>Location comes from Current Place Of Posting when supplied; otherwise Current Location from the new-employee sheet is used. You can also select a separate posting file together with the basic-details files; rows are matched by Employee Code / Emp No. The download uses your supplied AddNewEmployees.xls layout, including employee, bank and statutory columns. Use master codes or names for references. Employee and child records are saved together.</Alert>}
+      {mode === "add" && <Alert severity="info" sx={{ mb: 2 }}>Location comes from Current Place Of Posting when supplied; otherwise Current Location from the new-employee sheet is used.</Alert>}
       {mode !== "add" && <Alert severity="info" sx={{ mb: 2 }}>This operation updates only {mode === "exit" ? "Exit Date" : "Current Place of Posting"} and modification audit fields. Blank values are rejected. Existing employee status and other details are preserved.</Alert>}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {busy && <CircularProgress size={24} aria-label="Processing employee import" />}

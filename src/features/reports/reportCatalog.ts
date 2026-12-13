@@ -1,7 +1,9 @@
 export type Report = { href: string; title: string; description: string; category: string };
 /** Reports Hub categories in hub order (the hub page and the User Rights tree both follow it). */
-export const reportCategoryOrder = ["Payroll", "Statutory", "Compensation", "FNF", "Leave", "Attendance"];
+export const reportCategoryOrder = ["Employee", "Payroll", "Statutory", "Compensation", "FNF", "Leave", "Attendance"];
 export const catalog: Report[] = [
+  { href: "/reports/employee-report", title: "Employee Report", description: "Employee master details by department, location and joining date.", category: "Employee" },
+  { href: "/reports/employee-salary", title: "Employee Salary Report", description: "Employee-wise salary components (Basic, HRA and more), gross and CTC in force for a selected month.", category: "Employee" },
   { href: "/reports/salary-register", title: "Salary Register", description: "Employee-wise earnings, deductions and net pay for a selected period.", category: "Payroll" },
   { href: "/reports/payslips", title: "Payslips", description: "Individual employee salary statements for a selected month.", category: "Payroll" },
   { href: "/reports/payroll-register", title: "Payroll Register", description: "Payroll processing details, including employee earnings, deductions and net pay.", category: "Payroll" },
@@ -19,6 +21,7 @@ export const catalog: Report[] = [
   { href: "/payroll/fnf-settlements/register", title: "F&F Register", description: "Settlement-wise F&F amounts and payment advice for leavers by last working day.", category: "FNF" },
   { href: "/payroll/fnf-settlements/payslips", title: "F&F Reports", description: "F&F settlement statements and final-month payslips of leavers.", category: "FNF" },
   { href: "/payroll/fnf-settlements/report", title: "F&F Register Report", description: "Employee-wise F&F earnings, deductions and net payable with Excel export.", category: "FNF" },
+  { href: "/payroll/fnf-settlements/bank-file", title: "F&F Bank Transfer File", description: "Bank details and net payable of F&F settlements, for leavers only.", category: "FNF" },
   { href: "/reports/leave/balance", title: "Leave Balance", description: "Current leave balances of employees.", category: "Leave" },
   { href: "/reports/leave/applications", title: "Leave Application Register", description: "Employee leave applications, dates and approval status.", category: "Leave" },
   { href: "/reports/attendance/monthly-summary", title: "Monthly Attendance Summary", description: "Employee-wise attendance, absences and payable days for a month.", category: "Attendance" },

@@ -108,4 +108,4 @@ export function hasPayrollReportCriteria(objFilters: {
   );
 }
 
-export const strPayrollReportCriteriaMessage = "Select an employee, payroll month or run, then search.";
+export const strPayrollReportCriteriaMessage = "Select an employee, payroll month or run, then click Generate.";

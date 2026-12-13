@@ -25,7 +25,7 @@ function round2(decValue: number) {
 }
 
 /** "Basic Arrear" / "Basic Arrears" / "Basic Recovery" / "PF on Arrears" -> the main column it belongs to. */
-function arrearBaseName(strArrear: string): string {
+export function arrearBaseName(strArrear: string): string {
   return strArrear.replace(/\s+on\s+arrears?$/i, "").replace(/\s+(arrears?|recovery)$/i, "").trim();
 }
 

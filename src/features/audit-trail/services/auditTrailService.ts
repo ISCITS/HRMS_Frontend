@@ -53,8 +53,8 @@ export const auditTrailService = {
 
   getDataChanges: (dicQuery: Record<string, QueryValue>) => getAudit<AuditHistoryPage>("/data-changes", dicQuery),
 
-  getEmployeeHistory: (strEmployeeID: string, intPage: number) =>
-    getAudit<AuditEmployeeHistoryPage>(`/employees/${encodeURIComponent(strEmployeeID)}/history`, { intPage, intPageSize: 20 }),
+  getEmployeeHistory: (strEmployeeID: string, intPage: number, intPageSize = 20) =>
+    getAudit<AuditEmployeeHistoryPage>(`/employees/${encodeURIComponent(strEmployeeID)}/history`, { intPage, intPageSize }),
 
   getApiEvent: (strApiUUID: string) => getAudit<AuditApiEventDetail>(`/api-events/${encodeURIComponent(strApiUUID)}`)
 };

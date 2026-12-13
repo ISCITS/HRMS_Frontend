@@ -165,7 +165,7 @@ export default function MonthlyAttendanceReportPage() {
         const strFrom = dicFilters.from_date?.trim();
         const strTo = dicFilters.to_date?.trim();
         if (!strFrom || !strTo) {
-          throw new Error(t("monthly_attendance_dates_required", "Select From Date and To Date, then generate."));
+          throw new Error(t("monthly_attendance_generate_dates_required", "Select From Date and To Date, then click Generate."));
         }
         if (strFrom > strTo) {
           throw new Error(t("monthly_attendance_dates_order", "From Date cannot be after To Date."));

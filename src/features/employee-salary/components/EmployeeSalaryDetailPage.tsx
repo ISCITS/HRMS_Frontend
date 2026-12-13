@@ -189,7 +189,7 @@ type HistoryGridRow = {
   strStructure: string;
   strEffectiveFrom: string;
   strEffectiveTo: string;
-  strGrossMonthly: string;
+  strGrossMonthly: ReactNode;
   strCtcAnnual: string;
   strEffectiveFromSort: string;
   strEffectiveToSort: string;
@@ -924,7 +924,6 @@ function getHistorySalaryDisplayAmounts(dicRow: EmployeeSalaryHistoryRecord) {
     (getNumberValue(dicRow.decFlexiBalanceAnnualAmount) + getNumberValue(dicRow.decFlexiAllocatedAnnualAmount));
 
   return {
-    decGrossMonthly: getNumberValue(dicRow.decGrossMonthly),
     decCtcAnnual: getNumberValue(dicRow.decCtcAnnual) + decFlexiBasketAnnual
   };
 }
@@ -1406,6 +1405,30 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
   const [blnAddingLine, setBlnAddingLine] = useState(false);
   const refRevisionPreviewRequest = useRef(0);
   const [blnIsRevisionMode, setBlnIsRevisionMode] = useState(blnRevisionMode);
+  const [objOverrideTableWrap, setObjOverrideTableWrap] = useState<HTMLDivElement | null>(null);
+  const refOverrideTopScroll = useRef<HTMLDivElement>(null);
+  const [intOverrideScrollWidth, setIntOverrideScrollWidth] = useState(0);
+
+  useEffect(() => {
+    const objTable = objOverrideTableWrap?.querySelector("table");
+    if (!objOverrideTableWrap || !objTable) return;
+
+    const updateScrollWidth = () => {
+      const { scrollWidth, clientWidth } = objOverrideTableWrap;
+      setIntOverrideScrollWidth(scrollWidth > clientWidth ? scrollWidth : 0);
+    };
+    const objObserver = new ResizeObserver(updateScrollWidth);
+    objObserver.observe(objOverrideTableWrap);
+    objObserver.observe(objTable);
+    updateScrollWidth();
+    return () => objObserver.disconnect();
+  }, [objOverrideTableWrap]);
+
+  useEffect(() => {
+    if (refOverrideTopScroll.current && objOverrideTableWrap) {
+      refOverrideTopScroll.current.scrollLeft = objOverrideTableWrap.scrollLeft;
+    }
+  }, [intOverrideScrollWidth, objOverrideTableWrap]);
   const [dicRevisionForm, setDicRevisionForm] = useState<EmployeeSalaryRevisionFormValues>(buildRevisionForm(null));
   const [strOverrideMode, setStrOverrideMode] = useState<"annual" | "monthly" | "both">("both");
   const strStructureOverrideMode = objFormOptions?.lstSalaryStructures.find(
@@ -1590,32 +1613,6 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
       };
     });
   }, [objDetail, objFormOptions, strCurrencyCode, t]);
-
-  const lstHistoryRows: HistoryGridRow[] = useMemo(() => {
-    return (objDetail?.lstRevisionHistory ?? []).map((dicRow: EmployeeSalaryHistoryRecord) => {
-      const dicDisplayAmounts = getHistorySalaryDisplayAmounts(dicRow);
-      return {
-        intEmployeeSalaryStructureID: dicRow.intEmployeeSalaryStructureID,
-        strStructure: dicRow.strStructureName ?? dicRow.strStructureCode ?? "-",
-        strEffectiveFrom: formatDate(dicRow.dtEffectiveFrom),
-        strEffectiveTo: formatDate(dicRow.dtEffectiveTo),
-        strGrossMonthly: formatCurrency(dicDisplayAmounts.decGrossMonthly, strCurrencyCode),
-        strCtcAnnual: formatCurrency(dicDisplayAmounts.decCtcAnnual, strCurrencyCode),
-        strEffectiveFromSort: dicRow.dtEffectiveFrom ?? "",
-        strEffectiveToSort: dicRow.dtEffectiveTo ?? "",
-        decGrossMonthlySort: Number(dicDisplayAmounts.decGrossMonthly ?? 0),
-        decCtcAnnualSort: Number(dicDisplayAmounts.decCtcAnnual ?? 0),
-        blnIsCurrent: dicRow.blnIsCurrent,
-        strCurrent: dicRow.blnIsCurrent
-          ? t("employee_salary_current", "Current")
-          : t("employee_salary_history", "History"),
-        strDesignation: objFormOptions?.lstDesignations?.find((dicOption) => dicOption.intID === dicRow.intDesignationID)?.strLabel ?? "-",
-        strDepartment: objFormOptions?.lstDepartments?.find((dicOption) => dicOption.intID === dicRow.intDepartmentID)?.strLabel ?? "-",
-        strGrade: objFormOptions?.lstGrades?.find((dicOption) => dicOption.intID === dicRow.intGradeID)?.strLabel ?? "-",
-        strReason: dicRow.strRevisionReason ?? "-"
-      };
-    });
-  }, [objDetail, strCurrencyCode, t]);
 
   const objFlexiAllocation = useMemo(
     () => getFlexiAllocationSummary(objDetail),
@@ -1856,13 +1853,60 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
     () => calculateSalarySummaryMetrics(objDetail, dicFlexiTotals, lstFlexiRows, dicSalaryComponentByID),
     [dicFlexiTotals, dicSalaryComponentByID, lstFlexiRows, objDetail]
   );
+  const dicCalculationRows = useMemo(() => buildEmployeeSalaryCalculationRows(objDetail), [objDetail]);
+  const strGrossMonthlyCalculation = t(
+    "employee_salary_gross_monthly_calculation",
+    "Gross Monthly = monthly CTC-included earnings + monthly Flexi Bucket. Employer contributions, employee deductions, information-only components, flexi allocations and residual taxable amounts are excluded from the earnings sum."
+  );
+  const lstHistoryRows: HistoryGridRow[] = useMemo(() => {
+    return (objDetail?.lstRevisionHistory ?? []).map((dicRow: EmployeeSalaryHistoryRecord) => {
+      const dicDisplayAmounts = getHistorySalaryDisplayAmounts(dicRow);
+      const blnMatchesSummary = dicRow.intEmployeeSalaryStructureID === objDetail?.objCurrentSalarySnapshot?.intEmployeeSalaryStructureID;
+      const decGrossMonthly = blnMatchesSummary
+        ? dicSalarySummaryMetrics.decGrossMonthly
+        : getNumberValue(dicRow.decDisplayGrossMonthly ?? dicRow.decGrossMonthly);
+      const lstGrossMonthlyCalculationRows = blnMatchesSummary
+        ? dicCalculationRows.grossMonthly
+        : dicRow.lstGrossMonthlyCalculationRows;
+      const strGrossMonthly = formatCurrency(decGrossMonthly, strCurrencyCode);
+      return {
+        intEmployeeSalaryStructureID: dicRow.intEmployeeSalaryStructureID,
+        strStructure: dicRow.strStructureName ?? dicRow.strStructureCode ?? "-",
+        strEffectiveFrom: formatDate(dicRow.dtEffectiveFrom),
+        strEffectiveTo: formatDate(dicRow.dtEffectiveTo),
+        strGrossMonthly: lstGrossMonthlyCalculationRows ? (
+          <SalaryCalculationTooltip
+            rows={lstGrossMonthlyCalculationRows}
+            total={decGrossMonthly}
+            currency={strCurrencyCode}
+            title={strGrossMonthlyCalculation}
+          >
+            {strGrossMonthly}
+          </SalaryCalculationTooltip>
+        ) : strGrossMonthly,
+        strCtcAnnual: formatCurrency(dicDisplayAmounts.decCtcAnnual, strCurrencyCode),
+        strEffectiveFromSort: dicRow.dtEffectiveFrom ?? "",
+        strEffectiveToSort: dicRow.dtEffectiveTo ?? "",
+        decGrossMonthlySort: decGrossMonthly,
+        decCtcAnnualSort: Number(dicDisplayAmounts.decCtcAnnual ?? 0),
+        blnIsCurrent: dicRow.blnIsCurrent,
+        strCurrent: dicRow.blnIsCurrent
+          ? t("employee_salary_current", "Current")
+          : t("employee_salary_history", "History"),
+        strDesignation: objFormOptions?.lstDesignations?.find((dicOption) => dicOption.intID === dicRow.intDesignationID)?.strLabel ?? "-",
+        strDepartment: objFormOptions?.lstDepartments?.find((dicOption) => dicOption.intID === dicRow.intDepartmentID)?.strLabel ?? "-",
+        strGrade: objFormOptions?.lstGrades?.find((dicOption) => dicOption.intID === dicRow.intGradeID)?.strLabel ?? "-",
+        strReason: dicRow.strRevisionReason ?? "-"
+      };
+    });
+  }, [dicCalculationRows.grossMonthly, dicSalarySummaryMetrics.decGrossMonthly, objDetail, objFormOptions, strCurrencyCode, strGrossMonthlyCalculation, t]);
+
   const decGrossAnnual = dicSalarySummaryMetrics.decGrossMonthly * 12;
   const decNetMonthly = Math.max(
     dicSalarySummaryMetrics.decGrossMonthly - dicSalarySummaryMetrics.decEmployeeDeductionsMonthly,
     0
   );
   const decNetAnnual = decNetMonthly * 12;
-  const dicCalculationRows = buildEmployeeSalaryCalculationRows(objDetail);
   const lstNetMonthlyCalculationRows = [
     ...dicCalculationRows.grossMonthly,
     ...getEmployeeSalaryApplicableLines(objDetail)
@@ -2864,7 +2908,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
                 <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 15 }} />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ color: "#61738b", fontSize: "0.73rem", fontWeight: 700 }}><SalaryCalculationTooltip rows={dicCalculationRows.grossMonthly} total={dicSalarySummaryMetrics.decGrossMonthly} currency={strCurrencyCode} title={t("employee_salary_gross_monthly_calculation", "Gross Monthly = monthly CTC-included earnings + monthly Flexi Bucket. Employer contributions, employee deductions, information-only components, flexi allocations and residual taxable amounts are excluded from the earnings sum.")}>{t("employee_salary_gross_monthly", "Gross Monthly")}</SalaryCalculationTooltip></Typography>
+                <Typography sx={{ color: "#61738b", fontSize: "0.73rem", fontWeight: 700 }}><SalaryCalculationTooltip rows={dicCalculationRows.grossMonthly} total={dicSalarySummaryMetrics.decGrossMonthly} currency={strCurrencyCode} title={strGrossMonthlyCalculation}>{t("employee_salary_gross_monthly", "Gross Monthly")}</SalaryCalculationTooltip></Typography>
                 <Typography sx={{ color: "#172b4d", fontSize: "0.9rem", fontWeight: 700, whiteSpace: "nowrap" }}>{formatCurrency(dicSalarySummaryMetrics.decGrossMonthly, strCurrencyCode)}</Typography>
               </Box>
             </Stack>
@@ -3023,7 +3067,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
       ) : null}
 
       {blnIsRevisionMode ? (
-        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 4fr) minmax(260px, 1fr)" } }}>
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 4fr) minmax(260px, 1fr)" } }}>
         <Stack spacing={1.5} sx={{ minWidth: 0 }}>
           <Box className={`${styles.tableCard} ${styles.revisionCard}`}>
             <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", md: "center" }} spacing={1.5} sx={{ pb: 1, pl: "10px" }}>
@@ -3071,7 +3115,28 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
                 </RadioGroup>
               </Box>
             </Stack>
-            <Box className={`${styles.tableWrap} ${styles.revisionTableWrap}`}>
+            {intOverrideScrollWidth > 0 && (
+              <Box
+                ref={refOverrideTopScroll}
+                role="region"
+                aria-label={t("employee_salary_scroll_override_columns", "Scroll salary override columns")}
+                tabIndex={0}
+                className={styles.revisionColumnScroll}
+                onScroll={(objEvent) => {
+                  if (objOverrideTableWrap) objOverrideTableWrap.scrollLeft = objEvent.currentTarget.scrollLeft;
+                }}
+              >
+                <div style={{ width: intOverrideScrollWidth, height: 1 }} />
+              </Box>
+            )}
+            <Box
+              ref={setObjOverrideTableWrap}
+              className={`${styles.tableWrap} ${styles.revisionTableWrap} ${styles.revisionColumnScrollBottom}`}
+              style={{ scrollbarGutter: "auto" }}
+              onScroll={(objEvent) => {
+                if (refOverrideTopScroll.current) refOverrideTopScroll.current.scrollLeft = objEvent.currentTarget.scrollLeft;
+              }}
+            >
               <table className={`${styles.table} ${styles.overrideDetailedAmountTable}`}>
                 <thead>
                   <tr>

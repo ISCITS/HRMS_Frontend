@@ -42,6 +42,7 @@ const columnCheckboxProps = {
 export type RegisterViewerColumn<Row> = {
   strKey: string;
   strLabel: string;
+  headerContent?: ReactNode;
   strGroup: string;
   intScreenWidth: number;
   strAlign?: "left" | "right" | "center";
@@ -103,13 +104,18 @@ type Props<Row> = {
   frozenKeys?: string[];
   /** Columns that start hidden; the user can turn them on from the Columns picker. */
   defaultHiddenKeys?: string[];
+  /** Temporarily close the full-screen presentation while a parent view covers the register. */
+  suspendFullscreen?: boolean;
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
   const { groups } = props;
   const frozenKeys = props.frozenKeys ?? identityKeys;
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenRequested, setFullscreen] = useState(false);
+  const fullscreen = fullscreenRequested && !props.suspendFullscreen;
   const tableViewport = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [measuredWidths, setMeasuredWidths] = useState<Record<string, number>>({});
   const horizontalScrollbar = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const restoreFullscreenFocus = useRef(false);
@@ -150,8 +156,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   }, [fullscreen, columnAnchor, exportAnchor]);
 
   const columns = useMemo(() => {
-    const available = props.columns.filter((column) => !hidden.includes(column.strKey) || frozenKeys.includes(column.strKey))
-      .map((column) => ({ ...column, intScreenWidth: Math.max(column.intScreenWidth, column.strLabel.length * 8 + 64) }));
+    const available = props.columns.filter((column) => !hidden.includes(column.strKey) || frozenKeys.includes(column.strKey));
     return groups.flatMap((group) => {
       const members = available.filter((column) => column.strGroup === group);
       return group === "Employee Information" ? [
@@ -179,18 +184,38 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   const ready = props.hasSearched && !props.loading && !props.error && sortedRows.length > 0;
   // Pinned columns sit side by side from the left edge; the last one carries the boundary line.
   const frozenColumns = columns.filter((column) => frozenKeys.includes(column.strKey));
+  const columnWidth = (column: RegisterViewerColumn<Row>) => measuredWidths[column.strKey] ?? 0;
+  const groupBoundaries = new Set(columns.filter((column, index) => {
+    const nextColumn = columns[index + 1];
+    return nextColumn && nextColumn.strGroup !== column.strGroup;
+  }).map((column) => column.strKey));
   const frozenStyle = (column: RegisterViewerColumn<Row>) => {
     const index = frozenColumns.findIndex((item) => item.strKey === column.strKey);
-    return index < 0 ? {} : { left: frozenColumns.slice(0, index).reduce((sum, item) => sum + item.intScreenWidth, 0) };
+    return index < 0 ? {} : { left: frozenColumns.slice(0, index).reduce((sum, item) => sum + columnWidth(item), 0) };
   };
   const cellClass = (column: RegisterViewerColumn<Row>) => [
     frozenKeys.includes(column.strKey) ? tableStyles.frozenCell : "",
     column.strKey === frozenColumns[frozenColumns.length - 1]?.strKey ? tableStyles.frozenBoundary : "",
+    groupBoundaries.has(column.strKey) ? tableStyles.groupBoundary : "",
   ].filter(Boolean).join(" ");
-  const tableWidth = columns.reduce((sum, column) => sum + column.intScreenWidth, 0);
-  const frozenWidth = columns.reduce((sum, column) => sum + (frozenKeys.includes(column.strKey) ? column.intScreenWidth : 0), 0);
+  const tableWidth = Math.ceil(columns.reduce((sum, column) => sum + columnWidth(column), 0));
+  const frozenWidth = frozenColumns.reduce((sum, column) => sum + columnWidth(column), 0);
   const scrollbarOffset = Math.min(frozenWidth, viewportWidth);
   const showHorizontalScrollbar = tableWidth > viewportWidth && scrollbarOffset < viewportWidth;
+
+  useEffect(() => {
+    const headingRow = tableRef.current?.tHead?.rows[1];
+    if (!headingRow) return;
+    const cells = Array.from(headingRow.cells);
+    // Use the browser's column widths for the pinned cells and synchronized scrollbar.
+    const measure = () => setMeasuredWidths(Object.fromEntries(columns.map((column, index) =>
+      [column.strKey, cells[index].getBoundingClientRect().width],
+    )));
+    const observer = new ResizeObserver(measure);
+    cells.forEach((cell) => observer.observe(cell));
+    measure();
+    return () => observer.disconnect();
+  }, [columns, fullscreen]);
 
   useEffect(() => {
     const viewport = tableViewport.current;
@@ -260,25 +285,23 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
           if (horizontalScrollbar.current) horizontalScrollbar.current.scrollLeft = event.currentTarget.scrollLeft;
         }}
       >
-        <Table data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={tableStyles.reportTable} size="small" sx={{ minWidth: tableWidth, ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
-          <colgroup>{columns.map((column) => <col key={column.strKey} style={{ width: column.intScreenWidth }} />)}</colgroup>
+        <Table ref={tableRef} data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={`${tableStyles.reportTable} ${tableStyles.columnDividers}`} size="small" sx={{ width: "max-content", ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
           <TableHead>
             <TableRow>
-              {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group, index) => {
+              {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group) => {
                 const members = columns.filter((column) => column.strGroup === group);
                 const frozenCount = members.findIndex((column) => !frozenKeys.includes(column.strKey));
                 const frozenSpan = group === "Employee Information" ? (frozenCount === -1 ? members.length : frozenCount) : 0;
                 const scrollingSpan = members.length - frozenSpan;
-                const headingClass = index % 2 === 0 ? tableStyles.groupHeading : `${tableStyles.groupHeading} ${tableStyles.alternateGroupHeading}`;
                 return (
                   <Fragment key={group}>
-                    {frozenSpan > 0 && <TableCell scope="colgroup" colSpan={frozenSpan} align="center" className={`${headingClass} ${tableStyles.frozenGroupHeading}`}>{group}</TableCell>}
-                    {scrollingSpan > 0 && <TableCell scope="colgroup" colSpan={scrollingSpan} align="center" className={headingClass}>{frozenSpan === 0 ? group : null}</TableCell>}
+                    {frozenSpan > 0 && <TableCell scope="colgroup" colSpan={frozenSpan} align="center" className={`${tableStyles.groupHeading} ${tableStyles.frozenGroupHeading}`}>{group}</TableCell>}
+                    {scrollingSpan > 0 && <TableCell scope="colgroup" colSpan={scrollingSpan} align="center" className={tableStyles.groupHeading}>{frozenSpan === 0 ? group : null}</TableCell>}
                   </Fragment>
                 );
               })}
             </TableRow>
-            <TableRow>{columns.map((column) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${tableStyles.columnHeading} ${cellClass(column)}`} sx={frozenStyle(column)}>{!column.fnSort ? column.strLabel : <TableSortLabel active={sort?.key === column.strKey} direction={sort?.key === column.strKey ? sort.direction : "asc"} onClick={() => { setSort({ key: column.strKey, direction: sort?.key === column.strKey && sort.direction === "asc" ? "desc" : "asc" }); setPage(1); }}>{column.strLabel}</TableSortLabel>}</TableCell>)}</TableRow>
+            <TableRow>{columns.map((column) => <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${tableStyles.columnHeading} ${cellClass(column)}`} sx={frozenStyle(column)}>{!column.fnSort ? column.headerContent ?? column.strLabel : <TableSortLabel active={sort?.key === column.strKey} direction={sort?.key === column.strKey ? sort.direction : "asc"} onClick={() => { setSort({ key: column.strKey, direction: sort?.key === column.strKey && sort.direction === "asc" ? "desc" : "asc" }); setPage(1); }}>{column.strLabel}</TableSortLabel>}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
             {ready && sortedRows.slice(start, start + pageSize).map((row, index) => (
@@ -292,7 +315,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
                   const value = column.fnCell(row, start + index);
                   return (
                     <TableCell key={column.strKey} align={column.strAlign ?? "left"} className={`${cellClass(column)} ${value === "Not yet computed" ? tableStyles.pendingCell : ""}`} sx={frozenStyle(column)}>
-                      {value}
+                      <div className={tableStyles.cellContent}>{value}</div>
                     </TableCell>
                   );
                 })}
@@ -304,7 +327,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
         {!ready && <Box role="status" sx={{ position: "sticky", left: 0, py: 8, px: 3, textAlign: "center" }}>
           {props.loading ? (props.loadingIndicator ?? <DottedLoader intSize={32} sx={{ mx: "auto" }} />) : props.error ? <ErrorOutlineRoundedIcon sx={{ fontSize: 40, color: "text.secondary" }} /> : <DescriptionOutlinedIcon sx={{ fontSize: 40, color: "text.secondary" }} />}
           <Typography fontWeight={700} sx={{ mt: 2 }}>{props.loading ? "Generating report…" : props.error ? "Unable to generate report" : props.hasSearched ? "No records found" : "Ready to generate report"}</Typography>
-          <Typography color="text.secondary" sx={{ mt: 1 }}>{props.loading ? "Retrieving records for the selected criteria." : props.error ? "Your selected filters have been retained. Please try again." : props.hasSearched ? props.emptyMessage ?? "Try modifying the selected filters and search again." : props.searchPrompt}</Typography>
+          <Typography color="text.secondary" sx={{ mt: 1 }}>{props.loading ? "Retrieving records for the selected criteria." : props.error ? "Your selected filters have been retained. Please try again." : props.hasSearched ? props.emptyMessage ?? "Adjust the filters and click Generate again." : props.searchPrompt}</Typography>
           {props.error && <Button onClick={props.onRetry} sx={{ mt: 2 }}>Try again</Button>}
         </Box>}
       </Box>

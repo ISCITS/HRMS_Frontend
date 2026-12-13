@@ -656,6 +656,16 @@ export type EmployeeDetailApiRecord = {
   strPrefixLogic: string | null;
 };
 
+export type EmployeeReportDetailsApiRecord = {
+  detail: EmployeeDetailApiRecord;
+  address?: EmployeeAddressApiRecord;
+  bank?: EmployeeBankApiRecord;
+  statutory?: EmployeeStatutoryApiRecord;
+  experience: EmployeeExperienceApiRecord[];
+  qualification: EmployeeQualificationApiRecord[];
+  family: EmployeeFamilyDetailApiRecord[];
+};
+
 export type EmployeeLookupOptionApiRecord = {
   intID: number;
   strLabel: string;
@@ -752,6 +762,7 @@ export type EmployeeStatutoryApiRecord = {
   blnPfApplicable: boolean;
   blnEsiApplicable: boolean;
   blnPtApplicable: boolean;
+  blnEpsEligible?: boolean | null;
 };
 
 export type EmployeeExperienceApiRecord = {
@@ -2849,6 +2860,15 @@ export const masterApiService = {
       strMethod: ApiRequestMethod.Post,
       objBody: buildRecordLookupBody(objID),
       strMenuAction
+    });
+  },
+
+  getEmployeeReportDetails(lstEmployeeIDs: number[], blnIncludeBank: boolean, blnIncludeStatutory: boolean) {
+    return requestApi<Record<number, EmployeeReportDetailsApiRecord>>({
+      strPath: `${MasterApiResource.Employee}/report-details`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { lstEmployeeIDs, blnIncludeBank, blnIncludeStatutory },
+      strMenuAction: MasterMenuAction.EmployeeView,
     });
   },
 

@@ -9,7 +9,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ViewColumnRoundedIcon from "@mui/icons-material/ViewColumnRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import EmployeeImportDialog from "@/features/employee/components/EmployeeImportDialog";
-import { Box, Breadcrumbs, Button, Checkbox, Drawer, IconButton, InputAdornment, Link, Menu, MenuItem, Popover, Skeleton, TextField, Typography } from "@mui/material";
+import { Alert, Box, Breadcrumbs, Button, Checkbox, Drawer, IconButton, InputAdornment, Link, Menu, MenuItem, Popover, Skeleton, Snackbar, TextField, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NextLink from "next/link";
@@ -20,6 +20,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import styles from "@/components/master/MasterScreen.module.css";
 import dicConstant from "@/constants/Constant.json";
+import { takeSavedEmployee } from "@/features/employee/employeeSaveReturn";
 import { useEmployeeLabels } from "@/features/employee/hooks/useEmployeeLabels";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { employeeService } from "@/features/employee/services/employeeService";
@@ -42,13 +43,15 @@ const dicEmptySearch: SearchForm = {
 };
 const intEmployeeSkeletonRows = 8;
 
-// Keep results in memory for the return from an employee details route.
+// Keep the grid state in memory when opening an employee form.
 let objEmployeeSearchOnReturn: {
   strSessionToken: string;
   intCompanyID: ReturnType<typeof authHelpers.getCompanyID>;
   lstEmployees: EmployeeListRecord[];
   dicSearchDraft: SearchForm;
   dicSearchApplied: SearchForm;
+  blnHasSearched: boolean;
+  intPinnedEmployeeID: number | null;
 } | null = null;
 
 type EmployeeTableRow = {
@@ -141,6 +144,21 @@ function EmployeeGridSkeleton() {
   );
 }
 
+function formatEmployeeName(dicEmployee: EmployeeListRecord): string {
+  const strTitle = dicEmployee.strTitle?.trim();
+  const strFullName = dicEmployee.strFullName.trim();
+  // Older records can include a title in the name even when the title field is blank.
+  const lstTitlePatterns = ["Mr", "Ms", "Mrs", "Miss", "Dr"];
+  const strTitleWithoutPeriod = strTitle?.replace(/\.+$/, "");
+  if (strTitleWithoutPeriod) {
+    lstTitlePatterns.push(strTitleWithoutPeriod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  }
+
+  const objTitlePrefix = new RegExp(`^(?:(?:${lstTitlePatterns.join("|")})(?:\\.+\\s*|\\s+|$))+`, "i");
+  const strName = strFullName.replace(objTitlePrefix, "");
+  return [strTitle, strName].filter(Boolean).join(" ");
+}
+
 export default function EmployeeMasterListPanel() {
   const [blnImportOpen, setBlnImportOpen] = useState(false);
   const objRouter = useRouter();
@@ -151,6 +169,9 @@ export default function EmployeeMasterListPanel() {
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [intPinnedEmployeeID, setIntPinnedEmployeeID] = useState<number | null>(null);
+  const [objSavedEmployee, setObjSavedEmployee] = useState<ReturnType<typeof takeSavedEmployee>>(null);
+  const [strSaveSuccess, setStrSaveSuccess] = useState("");
   const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
   const [objColumnsAnchor, setObjColumnsAnchor] = useState<HTMLElement | null>(null);
   const [lstExtraColumns, setLstExtraColumns] = useState<string[]>([]);
@@ -161,9 +182,15 @@ export default function EmployeeMasterListPanel() {
     strMessage: "",
     strSeverity: "success" as "success" | "error",
   });
-  const blnSearchPanelFrozen = blnLoading || blnRightsLoading;
+  const blnSearchPanelFrozen = blnLoading || blnRightsLoading || Boolean(objSavedEmployee);
 
   useEffect(() => {
+    const objSaved = takeSavedEmployee();
+    if (objSaved) {
+      setObjSavedEmployee(objSaved);
+      setStrSaveSuccess(objSaved.strMessage);
+    }
+
     const objSavedSearch = objEmployeeSearchOnReturn;
     if (!objSavedSearch) return;
 
@@ -174,7 +201,8 @@ export default function EmployeeMasterListPanel() {
     setLstEmployees(objSavedSearch.lstEmployees);
     setDicSearchDraft(objSavedSearch.dicSearchDraft);
     setDicSearchApplied(objSavedSearch.dicSearchApplied);
-    setBlnHasSearched(true);
+    setBlnHasSearched(objSavedSearch.blnHasSearched);
+    setIntPinnedEmployeeID(objSavedSearch.intPinnedEmployeeID);
   }, []);
 
   const saveSearchForReturn = useCallback(() => {
@@ -184,8 +212,10 @@ export default function EmployeeMasterListPanel() {
       lstEmployees,
       dicSearchDraft,
       dicSearchApplied,
+      blnHasSearched,
+      intPinnedEmployeeID,
     };
-  }, [lstEmployees, dicSearchDraft, dicSearchApplied]);
+  }, [lstEmployees, dicSearchDraft, dicSearchApplied, blnHasSearched, intPinnedEmployeeID]);
 
   function closeMoreFilters() {
     setDicSearchDraft((dicPrevious) => ({
@@ -212,6 +242,7 @@ export default function EmployeeMasterListPanel() {
       setLstEmployees(lstEmployeeData);
       setDicSearchApplied(dicSearchDraft);
       setBlnHasSearched(true);
+      setIntPinnedEmployeeID(null);
     } catch (objError) {
       openAlertDialog("error", objError instanceof Error ? objError.message : t("error_load_list", "Unable to load employee data."));
     } finally {
@@ -220,6 +251,44 @@ export default function EmployeeMasterListPanel() {
   }
 
   const blnCanView = canViewModule("EMPLOYEE");
+  useEffect(() => {
+    if (!objSavedEmployee || blnRightsLoading) return;
+    if (!blnCanView) {
+      setObjSavedEmployee(null);
+      return;
+    }
+
+    let blnActive = true;
+    const { intEmployeeID } = objSavedEmployee;
+    const strLoadError = t("error_load_list", "Unable to load employee data.");
+    employeeService.getEmployees()
+      .then((lstEmployeeData) => {
+        if (!blnActive) return;
+        const dicSaved = lstEmployeeData.find((dicEmployee) => dicEmployee.intID === intEmployeeID);
+        if (!dicSaved) throw new Error(strLoadError);
+        setLstEmployees((lstPrevious) => [
+          dicSaved,
+          ...lstPrevious.filter((dicEmployee) => dicEmployee.intID !== intEmployeeID),
+        ]);
+        setIntPinnedEmployeeID(intEmployeeID);
+        setBlnHasSearched(true);
+      })
+      .catch((objError) => {
+        if (blnActive) {
+          setObjAlertDialog({
+            blnOpen: true,
+            strMessage: objError instanceof Error ? objError.message : strLoadError,
+            strSeverity: "error",
+          });
+        }
+      })
+      .finally(() => {
+        if (blnActive) setObjSavedEmployee(null);
+      });
+
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading, objSavedEmployee, t]);
+
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
 
@@ -261,20 +330,24 @@ export default function EmployeeMasterListPanel() {
     .sort((strFirst, strSecond) => strFirst.localeCompare(strSecond))
     .map((strDepartment) => ({ intID: strDepartment, strLabel: strDepartment })), [lstDepartmentNames, lstEmployees]);
 
-  const lstFilteredEmployees = useMemo(() => blnHasSearched ? lstEmployees.filter((dicEmployee) => {
+  const lstFilteredEmployees = useMemo(() => lstEmployees.filter((dicEmployee) => {
+    // Keep the saved employee visible when the restored search excludes it.
+    if (dicEmployee.intID === intPinnedEmployeeID) return true;
+    if (!blnHasSearched) return false;
     const strSearch = dicSearchApplied.name.trim().toLowerCase();
     const blnNameMatch = !strSearch || dicEmployee.strFullName.toLowerCase().includes(strSearch) || dicEmployee.strEmployeeCode.toLowerCase().includes(strSearch);
     const blnDepartmentMatch = dicSearchApplied.department === "All" || dicEmployee.strDepartmentName?.trim() === dicSearchApplied.department;
     const blnDesignationMatch = dicSearchApplied.designation === "All" || dicEmployee.strDesignationName?.trim() === dicSearchApplied.designation;
     const blnStatusMatch = dicSearchApplied.status === "All" || dicEmployee.strEmploymentStatus === dicSearchApplied.status;
     return blnNameMatch && blnDepartmentMatch && blnDesignationMatch && blnStatusMatch;
-  }) : [], [blnHasSearched, dicSearchApplied, lstEmployees]);
+  }), [blnHasSearched, dicSearchApplied, intPinnedEmployeeID, lstEmployees]);
   const lstTableRows = useMemo<EmployeeTableRow[]>(() => lstFilteredEmployees.map((dicEmployee) => {
+    const strDisplayName = formatEmployeeName(dicEmployee);
     return {
       id: String(dicEmployee.intID),
       details: <IconButton data-control-id={`employee.master-list.row.${dicEmployee.intID}.details.button`} aria-label={`${t("more_details", "More details")} ${dicEmployee.strFullName}`} size="small" onClick={() => setDicDrawerEmployee(dicEmployee)}><MoreHorizRoundedIcon fontSize="small" /></IconButton>,
       employeeCode: dicEmployee.strEmployeeCode,
-      fullName: <Link component={NextLink} onNavigate={saveSearchForReturn} href={`/employees/${blnCanEdit ? "edit" : "view"}/${dicEmployee.strRecordUUID}`} data-control-id={`employee.master-list.row.${dicEmployee.intID}.name.link`} underline="none" sx={{ color: "inherit", cursor: "pointer", font: "inherit", fontWeight: 500, textAlign: "left", "&:hover": { color: "#0066df", textDecoration: "underline" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 3 } }}>{dicEmployee.strFullName}</Link>,
+      fullName: <Link component={NextLink} onNavigate={saveSearchForReturn} href={`/employees/${blnCanEdit ? "edit" : "view"}/${dicEmployee.strRecordUUID}`} data-control-id={`employee.master-list.row.${dicEmployee.intID}.name.link`} underline="none" sx={{ color: "inherit", cursor: "pointer", font: "inherit", fontWeight: 500, textAlign: "left", "&:hover": { color: "#0066df", textDecoration: "underline" }, "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 3 } }}>{strDisplayName}</Link>,
       fullNameSortValue: dicEmployee.strFullName,
       workEmail: dicEmployee.strWorkEmail || "-",
       mobileNumber: dicEmployee.strMobileNumber || "-",
@@ -353,7 +426,12 @@ export default function EmployeeMasterListPanel() {
             </Button>
           </Box>
           <Box className={styles.searchActions}>
-            <Button controlId="employee.master-list.clear.button" data-control-id="employee.master-list.clear.button" className={styles.secondaryButton} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); setBlnHasSearched(false); }} disabled={blnSearchPanelFrozen}>
+            <Button controlId="employee.master-list.clear.button" data-control-id="employee.master-list.clear.button" className={styles.secondaryButton} onClick={() => {
+              setDicSearchDraft(dicEmptySearch);
+              setDicSearchApplied(dicEmptySearch);
+              setBlnHasSearched(false);
+              setIntPinnedEmployeeID(null);
+            }} disabled={blnSearchPanelFrozen}>
               {t("clear_button", dicConstant.common.clear)}
             </Button>
           </Box>
@@ -403,7 +481,10 @@ export default function EmployeeMasterListPanel() {
             toolbarLeft={(
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
                 {blnCanAdd ? (
-                  <Button controlId="employee.master-list.add.button" data-control-id="employee.master-list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => objRouter.push("/employees/add")} disabled={blnLoading || blnRightsLoading}>
+                  <Button controlId="employee.master-list.add.button" data-control-id="employee.master-list.add.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => {
+                    saveSearchForReturn();
+                    objRouter.push("/employees/add");
+                  }} disabled={blnSearchPanelFrozen}>
                     {t("emp_add_button", dicConstant.employeeMaster.addButton)}
                   </Button>
                 ) : null}
@@ -450,7 +531,13 @@ export default function EmployeeMasterListPanel() {
         </> : null}
       </Drawer>
 
-      {blnCanImport && blnImportOpen && <EmployeeImportDialog open={blnImportOpen} onClose={() => setBlnImportOpen(false)} onImported={async () => setBlnHasSearched(false)} canAdd={blnCanAdd} canEdit={blnCanEdit} />}
+      {blnCanImport && blnImportOpen && <EmployeeImportDialog open={blnImportOpen} onClose={() => setBlnImportOpen(false)} onImported={async () => {
+        setBlnHasSearched(false);
+        setIntPinnedEmployeeID(null);
+      }} canAdd={blnCanAdd} canEdit={blnCanEdit} />}
+      <Snackbar open={Boolean(strSaveSuccess)} autoHideDuration={3500} onClose={() => setStrSaveSuccess("")} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
+        <Alert onClose={() => setStrSaveSuccess("")} severity="success" variant="filled">{strSaveSuccess}</Alert>
+      </Snackbar>
       <AlertDialog
         blnOpen={objAlertDialog.blnOpen}
         strMessage={objAlertDialog.strMessage}

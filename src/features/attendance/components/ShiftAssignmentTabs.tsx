@@ -19,13 +19,21 @@ export default function ShiftAssignmentTabs({ strActive, onChange, t }: ShiftAss
       sx={{ borderBottom: "1px solid #d9e3ee" }}
     >
       <Tabs
+        className="app-employee-tabs"
         value={strActive}
         onChange={(_, strValue: ShiftAssignmentTab) => onChange(strValue)}
         aria-label={t("shift_assignment", "Shift assignment")}
-        sx={{ minHeight: 42, "& .MuiTab-root": { minHeight: 42, textTransform: "none", fontWeight: 700, fontSize: 14 } }}
       >
-        <Tab value="assignment" label={t("tab_assign", "Assign")} data-control-id="attendance.shift-assignment.tab.assign" />
-        <Tab value="roster" label={t("tab_roster", "Roster")} data-control-id="attendance.shift-assignment.tab.roster" />
+        <Tab
+          value="assignment"
+          label={<span className="app-employee-tab-label">{t("tab_assign", "Assign")}</span>}
+          data-control-id="attendance.shift-assignment.tab.assign"
+        />
+        <Tab
+          value="roster"
+          label={<span className="app-employee-tab-label">{t("tab_roster", "Roster")}</span>}
+          data-control-id="attendance.shift-assignment.tab.roster"
+        />
       </Tabs>
     </Box>
   );

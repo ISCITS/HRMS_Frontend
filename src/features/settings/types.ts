@@ -186,11 +186,12 @@ export type PayrollDocumentFormatSaveRequest = Pick<
 };
 
 export type LeaveSettingsSaveRequest = {
-  intLeaveYearStartDay: number;
-  intLeaveYearStartMonth: number;
-  strDefaultApproverSource: DefaultApproverSource;
-  intPrimaryHrApproverEmployeeID: number | null;
-  intAlternateHrApproverEmployeeID: number | null;
+  // Optional: omitted by a user without the Leave tab; the saved leave settings are left unchanged.
+  intLeaveYearStartDay?: number;
+  intLeaveYearStartMonth?: number;
+  strDefaultApproverSource?: DefaultApproverSource;
+  intPrimaryHrApproverEmployeeID?: number | null;
+  intAlternateHrApproverEmployeeID?: number | null;
   // Optional: when omitted, the saved attendance approval defaults are left unchanged.
   strAttendanceDefaultApproverSource?: DefaultApproverSource;
   intAttendancePrimaryHrApproverEmployeeID?: number | null;

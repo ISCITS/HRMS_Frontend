@@ -11,11 +11,16 @@ export type EmployeeListRecord = {
   /** Public identifier used in URLs; the internal id stays server-side. */
   strRecordUUID: string;
   strEmployeeCode: string;
+  strTitle?: string | null;
   strFullName: string;
   blnIsWorker: boolean;
   strWorkEmail: string | null;
   strMobileNumber: string | null;
   strDepartmentName: string | null;
+  intDepartmentID?: number | null;
+  intDesignationID?: number | null;
+  intEmploymentTypeID?: number;
+  intLocationID?: number;
   strDesignationName: string | null;
   strEmploymentTypeName: string | null;
   dtDateOfJoining: string;

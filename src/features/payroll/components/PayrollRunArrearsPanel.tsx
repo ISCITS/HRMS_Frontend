@@ -41,6 +41,10 @@ type Props = {
   strRunID: string;
   strRunStatus: string;
   strRunLabel: string;
+  /** Hold, Release and Import reprocess the employee straight after, so they need that right too. */
+  blnCanReprocess: boolean;
+  /** "Mark arrears reviewed" belongs to the Finalize right. */
+  blnCanReview: boolean;
   /** Reprocess one employee after Hold / Release (the run screen's own reprocess). */
   onReprocessEmployee: (intEmployeeID: number, strReason: string) => Promise<void>;
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
@@ -60,10 +64,10 @@ function monthLabel(strIsoDate: string): string {
  * Arrears of this run (arrear automation): summary, employees with arrears, month x component
  * detail and Hold / Release. Shown on the run's "Review Arrears" tab; says so when there are none.
  */
-export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunLabel, onReprocessEmployee, onMessage, onSummaryChange }: Props) {
+export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunLabel, blnCanReprocess, blnCanReview, onReprocessEmployee, onMessage, onSummaryChange }: Props) {
   const { canDo } = useActionRights();
-  const blnCanHold = canDo("payroll_runs", ARREAR_HOLD_RIGHT);
-  const blnCanImport = canDo("payroll_runs", ARREAR_IMPORT_RIGHT);
+  const blnCanHold = canDo("payroll_runs", ARREAR_HOLD_RIGHT) && blnCanReprocess;
+  const blnCanImport = canDo("payroll_runs", ARREAR_IMPORT_RIGHT) && blnCanReprocess;
   const blnCanRegister = canDo("salary_register", ARREAR_REGISTER_RIGHT);
   const [blnImportOpen, setBlnImportOpen] = useState(false);
 
@@ -226,7 +230,7 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunL
           {objData.blnReviewAcknowledged ? (
             <Chip size="small" color="success" icon={<TaskAltRoundedIcon />} label="Arrears reviewed" />
           ) : (
-            <Button size="small" className="app-btn app-btn-primary" startIcon={<TaskAltRoundedIcon />} onClick={() => void acknowledge()} disabled={blnBusy} controlId="payroll.run-detail.arrears.review-ack.button">
+            <Button size="small" className="app-btn app-btn-primary" startIcon={<TaskAltRoundedIcon />} onClick={() => void acknowledge()} disabled={blnBusy || !blnCanReview} controlId="payroll.run-detail.arrears.review-ack.button">
               Mark arrears reviewed
             </Button>
           )}

@@ -368,6 +368,7 @@ export default function FNFReportPage() {
       <Box className="app-master-table-panel app-master-page-relative">
         {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-report.list.skeleton" intColumns={11} /> : (
           <CommonTable
+            fitColumnsToContent
             columns={lstColumns}
             rows={lstTableRows}
             rowIdField="id"
@@ -379,7 +380,7 @@ export default function FNFReportPage() {
             hideRowClickHint
             minTableWidth={1300}
             emptyMessage="No F&F settlements match the filters."
-            searchPromptMessage={dicSearchApplied ? undefined : "Select filters and click Search to view settlements."}
+            searchPromptMessage={dicSearchApplied ? undefined : "Select filters and click Generate to view settlements."}
             className="app-master-common-table-reset"
             toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="payroll.fnf-report.list" lstColumns={lstOptionalColumns} lstVisibleKeys={lstVisibleOptional} onChange={setLstVisibleOptional} />}
           />

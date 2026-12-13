@@ -271,7 +271,7 @@ export default function TdsReportPage() {
             >
               More filters
             </Button>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading || !blnCanView} controlId="reports.tds.search.button">Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading || !blnCanView} controlId="reports.tds.search.button">Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} controlId="reports.tds.clear.button">Clear</Button>
             <PageNotices
               strControlId="reports.tds.notices"

@@ -371,6 +371,7 @@ export default function Form14ReportPage() {
 
       <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <CommonTable
+          fitColumnsToContent
           columns={lstTableColumns}
           rows={lstTableRows as unknown as Record<string, ReactNode>[]}
           rowIdField="intID"

@@ -5,14 +5,16 @@ import { Alert, Box, Chip, CircularProgress, Dialog, DialogContent, DialogTitle,
 import { useEffect, useState, type ReactNode } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { ChangeValue, humanizeField, type AuditTranslate } from "@/features/audit-trail/components/AuditShared";
+import { ChangeValue, fieldLabel, type AuditTranslate } from "@/features/audit-trail/components/AuditShared";
 import { auditTrailService } from "@/features/audit-trail/services/auditTrailService";
 import type { AuditHistoryRecord } from "@/features/audit-trail/types";
 
 type DataChangesDialogProps = {
-  /** API request whose committed data changes are shown; null = closed. */
-  strApiUUID: string | null;
-  /** Activity line shown under the title, e.g. "Employees - Edited · Administrator · 10 Dec 2026, 14:53". */
+  /** Requests of one user action whose committed data changes are shown together; empty = closed. */
+  lstApiUUIDs: string[];
+  /** Records already loaded by the caller (employee View History); shown instead of fetching. */
+  lstPreloadedRecords?: AuditHistoryRecord[] | null;
+  /** Activity line shown under the title, e.g. "Employees - Saved · Administrator · 10 Dec 2026, 14:53". */
   strSubtitle?: string;
   onClose: () => void;
   t: AuditTranslate;
@@ -25,27 +27,37 @@ type ChangeRow = {
   nodeNew: ReactNode;
 };
 
-/** "View Changes" popup of one save: Field | Previous Value | New Value per changed record. */
-export default function DataChangesDialog({ strApiUUID, strSubtitle, onClose, t }: DataChangesDialogProps) {
-  const [lstRecords, setLstRecords] = useState<AuditHistoryRecord[]>([]);
+/** "View Changes" popup of one user action: Field | Previous Value | New Value per changed record. */
+export default function DataChangesDialog({ lstApiUUIDs, lstPreloadedRecords, strSubtitle, onClose, t }: DataChangesDialogProps) {
+  const [lstFetchedRecords, setLstRecords] = useState<AuditHistoryRecord[]>([]);
+  const lstRecords = lstPreloadedRecords ?? lstFetchedRecords;
+  const blnOpen = lstApiUUIDs.length > 0 || Boolean(lstPreloadedRecords);
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
 
+  const strUUIDKey = lstApiUUIDs.join(",");
+
   useEffect(() => {
-    if (!strApiUUID) {
+    if (!strUUIDKey) {
       setLstRecords([]);
       return;
     }
     let blnActive = true;
     setBlnLoading(true);
     setStrError("");
-    auditTrailService
-      .getApiEvent(strApiUUID)
-      .then((objResult) => { if (blnActive) setLstRecords(objResult.lstDataChanges); })
+    // One action can be several requests (an employee Save updates the employee, address, bank and
+    // statutory details): their changes are listed together, in the order they were saved.
+    Promise.all(strUUIDKey.split(",").map((strUUID) => auditTrailService.getApiEvent(strUUID)))
+      .then((lstResults) => {
+        if (!blnActive) return;
+        const lstAll = lstResults.flatMap((objResult) => objResult.lstDataChanges);
+        lstAll.sort((objA, objB) => String(objA.dtChangedOn).localeCompare(String(objB.dtChangedOn)) || objA.intHistoryID - objB.intHistoryID);
+        setLstRecords(lstAll);
+      })
       .catch((objError) => { if (blnActive) setStrError(objError instanceof Error ? objError.message : t("load_failed", "Unable to load the changes.")); })
       .finally(() => { if (blnActive) setBlnLoading(false); });
     return () => { blnActive = false; };
-  }, [strApiUUID]);
+  }, [strUUIDKey]);
 
   const lstColumns: CommonTableColumn<ChangeRow>[] = [
     { field: "nodeField", headerName: t("field", "Field"), width: 220, sortable: false, filterable: false },
@@ -56,11 +68,11 @@ export default function DataChangesDialog({ strApiUUID, strSubtitle, onClose, t 
   function recordTitle(objRecord: AuditHistoryRecord): string {
     const strSection = t(`table_${objRecord.strSourceTable}`, objRecord.strSourceLabel || objRecord.strSourceTable);
     const strEmployee = [objRecord.strEmployeeCode, objRecord.strEmployeeName].filter(Boolean).join(" - ");
-    return strEmployee ? `${strSection} — ${strEmployee}` : strSection;
+    return strEmployee ? `${strSection} - ${strEmployee}` : strSection;
   }
 
   return (
-    <Dialog open={Boolean(strApiUUID)} onClose={onClose} maxWidth="md" fullWidth data-controlid="audit-trail.changes.dialog">
+    <Dialog open={blnOpen} onClose={onClose} maxWidth="md" fullWidth data-controlid="audit-trail.changes.dialog">
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{t("data_changes", "Data Changes")}</Typography>
@@ -83,7 +95,7 @@ export default function DataChangesDialog({ strApiUUID, strSubtitle, onClose, t 
             {lstRecords.map((objRecord) => {
               const lstRows: ChangeRow[] = objRecord.lstChanges.map((objChange) => ({
                 strKey: `${objRecord.intHistoryID}.${objChange.strField}`,
-                nodeField: <Typography component="span" sx={{ fontSize: 13, fontWeight: 600 }}>{t(`field_${objChange.strField}`, humanizeField(objChange.strField))}</Typography>,
+                nodeField: <Typography component="span" sx={{ fontSize: 13, fontWeight: 600 }}>{fieldLabel(objChange.strField, t)}</Typography>,
                 nodeOld: <ChangeValue objChange={objChange} blnNew={false} t={t} />,
                 nodeNew: <ChangeValue objChange={objChange} blnNew t={t} />
               }));

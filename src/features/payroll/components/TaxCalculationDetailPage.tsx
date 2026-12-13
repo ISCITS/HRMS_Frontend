@@ -27,6 +27,7 @@ import { DetailPageHeader } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { payrollResultService } from "@/features/payroll/services/payrollResultService";
+import reportTableStyles from "@/features/reports/components/ReportTable.module.css";
 import type {
   TaxCalculationDetailRecord,
   TaxDeclarationItemRecord,
@@ -260,7 +261,7 @@ export default function TaxCalculationDetailPage({ strResultID, blnPayslipScreen
   const blnHasSurcharge = (objDetail.dicSurcharge.decAmount || 0) > 0 || Boolean(objDetail.dicSurcharge.dicRule);
 
   return (
-    <Stack spacing={1.4}>
+    <Stack spacing={1.4} className={blnPayslipScreen ? reportTableStyles.columnDividers : undefined}>
       <DetailPageHeader
         strSection={strResolvedBackRoute.startsWith("/ess/") ? "Employee Services" : "Payroll"}
         strListTitle={blnPayslipScreen ? (strResolvedBackRoute.startsWith("/ess/") ? "My Payslips" : "Payslips") : "Payroll Results"}

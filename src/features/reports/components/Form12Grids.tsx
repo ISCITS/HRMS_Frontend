@@ -17,9 +17,10 @@ const lstTailLabels = ["Total number of weekly holidays", "Date(s) of compensato
 const lstFixedLabels = ["S.No", "Emp Code", "Name of Adult Worker", "Father's Name", "Nature of work", "Department", "Shift"];
 
 // Sticky left columns keep S.No, code and name visible while the day columns scroll.
-const dicStickySerial = { left: 0, minWidth: 44, position: "sticky", zIndex: 2 } as const;
-const dicStickyCode = { left: 44, minWidth: 82, position: "sticky", zIndex: 2 } as const;
-const dicStickyName = { left: 126, minWidth: 190, position: "sticky", textAlign: "left", zIndex: 2 } as const;
+const dicStickySerial = { left: 0, width: 44, minWidth: 44, boxSizing: "border-box", position: "sticky", zIndex: 2 } as const;
+const dicStickyCode = { ...dicStickySerial, left: 44, width: 82, minWidth: 82 } as const;
+const dicStickyName = { ...dicStickySerial, left: 126, width: 190, minWidth: 190, textAlign: "left" } as const;
+const dicTextCell = { whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: 240 } as const;
 
 const dicBlockCell = { border: strBorder, fontSize: 12, px: 1, py: 0.25, textAlign: "center" } as const;
 
@@ -80,13 +81,13 @@ export function Form12RegisterGrid({ dicRegister }: GridProps) {
     <Box data-testid="reports.form12.register">
       <Form12HeaderBlock dicRegister={dicRegister} />
       <TableContainer sx={{ maxHeight: "70vh" }} data-testid="reports.form12.register.table">
-        <Table size="small" stickyHeader sx={{ borderCollapse: "separate", borderSpacing: 0 }}>
+        <Table size="small" stickyHeader sx={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content" }}>
           <TableHead>
             <TableRow>
               {lstFixedLabels.map((strLabel, intIndex) => (
                 <TableCell key={strLabel} sx={{
                   ...dicHeadCell, height: intHeadHeight,
-                  ...(intIndex === 0 ? { ...dicStickySerial, zIndex: 4 } : intIndex === 1 ? { ...dicStickyCode, zIndex: 4 } : intIndex === 2 ? { ...dicStickyName, textAlign: "center", zIndex: 4 } : {}),
+                  ...(intIndex === 0 ? { ...dicStickySerial, zIndex: 4 } : intIndex === 1 ? { ...dicStickyCode, zIndex: 4 } : intIndex === 2 ? { ...dicStickyName, textAlign: "center", zIndex: 4 } : { minWidth: 44 }),
                 }}>
                   {strLabel}
                 </TableCell>
@@ -122,12 +123,12 @@ export function Form12RegisterGrid({ dicRegister }: GridProps) {
               ...dicGroup.lstRows.map((dicRow) => (
                 <TableRow key={dicRow.intEmployeeID} hover>
                   <TableCell sx={{ ...dicBodyCell, ...dicStickySerial, backgroundColor: "#fff" }}>{dicRow.intSerial}</TableCell>
-                  <TableCell sx={{ ...dicBodyCell, ...dicStickyCode, backgroundColor: "#fff" }}>{dicRow.strEmployeeCode}</TableCell>
-                  <TableCell sx={{ ...dicBodyCell, ...dicStickyName, backgroundColor: "#fff", fontWeight: 600 }}>{dicRow.strName}</TableCell>
-                  <TableCell sx={dicBodyCell}>{dicRow.strFatherName}</TableCell>
-                  <TableCell sx={dicBodyCell}>{dicRow.strDesignation}</TableCell>
-                  <TableCell sx={dicBodyCell}>{dicRow.strDepartment}</TableCell>
-                  <TableCell sx={dicBodyCell}>{dicRow.strShift}</TableCell>
+                  <TableCell sx={{ ...dicBodyCell, ...dicStickyCode, backgroundColor: "#fff" }}><Box sx={{ ...dicTextCell, maxWidth: 72 }}>{dicRow.strEmployeeCode}</Box></TableCell>
+                  <TableCell sx={{ ...dicBodyCell, ...dicStickyName, backgroundColor: "#fff", fontWeight: 600 }}><Box sx={{ ...dicTextCell, maxWidth: 180 }}>{dicRow.strName}</Box></TableCell>
+                  <TableCell sx={dicBodyCell}><Box sx={dicTextCell}>{dicRow.strFatherName}</Box></TableCell>
+                  <TableCell sx={dicBodyCell}><Box sx={dicTextCell}>{dicRow.strDesignation}</Box></TableCell>
+                  <TableCell sx={dicBodyCell}><Box sx={dicTextCell}>{dicRow.strDepartment}</Box></TableCell>
+                  <TableCell sx={dicBodyCell}><Box sx={dicTextCell}>{dicRow.strShift}</Box></TableCell>
                   {dicRow.lstDays.map((strCode, intIndex) => <TableCell key={intIndex} sx={dicBodyCell}>{strCode}</TableCell>)}
                   {[
                     fmtDays(dicRow.dicTotals.decPresent), fmtDays(dicRow.dicTotals.decHalfDay), fmtDays(dicRow.dicTotals.decOnDuty),
@@ -156,7 +157,7 @@ export function Form12PayableGrid({ dicRegister }: GridProps) {
     <Box data-testid="reports.form12.payable.table">
       <Typography sx={{ fontWeight: 700, mb: 1 }}>{`${dicRegister.dicHeader.strFactoryName} ATTN (${strPeriod})`.trim()}</Typography>
       <TableContainer sx={{ maxHeight: "70vh" }}>
-        <Table size="small" stickyHeader sx={{ borderCollapse: "separate", borderSpacing: 0, maxWidth: 820 }}>
+        <Table size="small" stickyHeader sx={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content", "& th": { minWidth: 44 } }}>
           <TableHead>
             <TableRow>{lstLabels.map((strLabel) => <TableCell key={strLabel} sx={dicHeadCell}>{strLabel}</TableCell>)}</TableRow>
           </TableHead>
@@ -171,8 +172,8 @@ export function Form12PayableGrid({ dicRegister }: GridProps) {
               ...dicGroup.lstRows.map((dicRow) => (
                 <TableRow key={dicRow.intEmployeeID} hover>
                   <TableCell sx={dicBodyCell}>{dicRow.intSerial}</TableCell>
-                  <TableCell sx={dicBodyCell}>{dicRow.strEmployeeCode}</TableCell>
-                  <TableCell sx={{ ...dicBodyCell, textAlign: "left" }}>{dicRow.strName}</TableCell>
+                  <TableCell sx={dicBodyCell}><Box sx={dicTextCell}>{dicRow.strEmployeeCode}</Box></TableCell>
+                  <TableCell sx={{ ...dicBodyCell, textAlign: "left" }}><Box sx={dicTextCell}>{dicRow.strName}</Box></TableCell>
                   <TableCell sx={dicBodyCell}>{fmtDays(dicRow.dicTotals.decActualPresent)}</TableCell>
                   {lstLeaveKeys.map((strKey) => <TableCell key={strKey} sx={dicBodyCell}>{fmtDays(getLeaveTotal(dicRow.dicTotals, strKey))}</TableCell>)}
                   <TableCell sx={{ ...dicBodyCell, fontWeight: 700 }}>{fmtDays(dicRow.dicTotals.decTotalDays)}</TableCell>

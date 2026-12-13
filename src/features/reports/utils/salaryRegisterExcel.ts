@@ -14,7 +14,7 @@ function collapseValues(lstRows: SalaryRegisterRow[], fnGetValue: (dicRow: Salar
   return strFallback;
 }
 
-function formatExportTimestamp(objDate: Date) {
+export function formatExportTimestamp(objDate: Date) {
   const fnPad = (intValue: number) => String(intValue).padStart(2, "0");
   let intHours = objDate.getHours();
   const strMeridiem = intHours >= 12 ? "PM" : "AM";
@@ -47,6 +47,13 @@ export function formatDateOfJoining(strValue: string | null | undefined): string
   const intMonth = Number(objMatch[2]);
   if (intMonth < 1 || intMonth > 12) return "";
   return `${objMatch[3]}/${objMatch[2]}/${objMatch[1]}`;
+}
+
+// Real Excel date (UTC midnight, which exceljs writes as that calendar day); unreadable -> blank.
+function toExportDate(strValue: string | null | undefined): Date | null {
+  if (!formatDateOfJoining(strValue)) return null;
+  const [intYear, intMonth, intDay] = strValue!.trim().slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(intYear, intMonth - 1, intDay));
 }
 
 // Rows are listed alphabetically by Employee Name (Employee No breaks ties), on screen and in Excel.
@@ -96,7 +103,7 @@ function amountColumn(
 }
 
 /**
- * The Salary Register columns, in the client's order (Sl No, Employee Name, Employee No, Status, Site,
+ * The Salary Register columns, in the client's order (Sl No, Employee Name, Employee No, Date of Joining, Status, Site,
  * ... PAN No, Employee UAN, WorkGroup Name, Payable Days, earnings, Gross Earning, deductions,
  * Gross Deduction, Net Earning). The screen and the Excel sheet both use this list, so
  * they always show the same columns. Arrear columns (toggle ON) sit beside their main component,
@@ -111,6 +118,10 @@ export function buildSalaryRegisterColumns(objLayout: SalaryRegisterArrearLayout
     },
     textColumn("strEmployeeName", "Employee Name", (dicRow) => dicRow.strEmployeeName, "", 190, 30),
     textColumn("strEmployeeCode", "Employee No", (dicRow) => dicRow.strEmployeeCode, "", 120),
+    {
+      strKey: "dtDateOfJoining", strLabel: "Date of Joining", strKind: "date", intScreenWidth: 140, intExcelWidth: 16,
+      fnExcel: (dicRow) => toExportDate(dicRow.dtDateOfJoining), fnScreen: (dicRow) => formatDateOfJoining(dicRow.dtDateOfJoining),
+    },
     textColumn("strEmploymentStatus", "Status", (dicRow) => dicRow.strEmploymentStatus, "", 110),
     textColumn("strAllocationEntity", "Site", (dicRow) => dicRow.strAllocationEntity, "", 170),
     textColumn("strCostCenter", "Cost Center", (dicRow) => dicRow.strCostCenter),

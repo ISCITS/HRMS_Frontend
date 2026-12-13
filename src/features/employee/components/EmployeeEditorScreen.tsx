@@ -91,6 +91,7 @@ import {
   validateEmployeeForm
 } from "@/features/employee/EmployeeFormUtils";
 import { useEmployeeDetailsLabels } from "@/features/employee/hooks/useEmployeeDetailsLabels";
+import { rememberSavedEmployee } from "@/features/employee/employeeSaveReturn";
 import { employeeService } from "@/features/employee/services/employeeService";
 import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
@@ -1365,9 +1366,14 @@ export default function EmployeeEditorScreen({
         resetQualificationEditor();
       }
 
-      openAlertDialog("success", strMode === "add" ? t("save_success", dicConstant.employeeMaster.saveSuccess) : t("update_success", dicConstant.employeeMaster.updateSuccess));
-      if (strMode === "add") {
-        objRouter.replace(`/employees/edit/${dicSavedEmployee.strRecordUUID}`);
+      const strSuccessMessage = strMode === "add"
+        ? t("save_success", dicConstant.employeeMaster.saveSuccess)
+        : t("update_success", dicConstant.employeeMaster.updateSuccess);
+      if (!strMenuActionOverride && (strMode === "add" || strMode === "edit")) {
+        rememberSavedEmployee(dicSavedEmployee.intID, strSuccessMessage);
+        objRouter.replace("/employees");
+      } else {
+        openAlertDialog("success", strSuccessMessage);
       }
     } catch (objError) {
       openAlertDialog("error", objError instanceof Error ? objError.message : t("error_save_employee", "Unable to save employee."));
@@ -1919,7 +1925,7 @@ export default function EmployeeEditorScreen({
           label={strLabel}
           required={blnRequired}
           value={dicQualificationForm[strField]}
-          onChange={(objEvent) => updateQualificationField(strField, strField === "intYearOfPassing" ? objEvent.target.value.replace(/[^0-9]/g, "").slice(0, 4) : objEvent.target.value)}
+          onChange={(objEvent) => updateQualificationField(strField, String(objEvent.target.value))}
           placeholder={strPlaceholder}
           error={Boolean(dicQualificationErrors[strField])} helperText={dicQualificationErrors[strField]}
           inputProps={{ "data-controlid": `employee.editor.qualification.${({ strDegreeName: "degree-name", strSpecialization: "specialization", strInstitutionName: "institution-name", strUniversityName: "university-name", intYearOfPassing: "year-of-passing", strGradeOrPercentage: "grade-or-percentage", strCertificationNumber: "certification-number" } as Record<string, string>)[strField]}.input`, list: strField === "strDegreeName" ? "qualification-degree-options" : undefined }}

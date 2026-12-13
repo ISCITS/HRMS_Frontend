@@ -128,14 +128,15 @@ describe("salary register Excel follows the arrear toggle", () => {
   });
 
   it("follows the client's column order", async () => {
-    const { lstHeaders } = await readSheet(true);
+    const { lstHeaders, dicAsha, dicBen } = await readSheet(true);
     expect(lstHeaders).toEqual([
-      "Sl No", "Employee Name", "Employee No", "Status", "Site", "Cost Center", "Grade", "Department", "Designation",
+      "Sl No", "Employee Name", "Employee No", "Date of Joining", "Status", "Site", "Cost Center", "Grade", "Department", "Designation",
       "Location", "Category", "Payment Mode", "Bank Name", "Branch Name", "Bank Account No", "IFSC Code", "PAN No",
       "Employee UAN", "WorkGroup Name", "Payable Days",
       "Basic", "Basic Arrear", "HRA", "Gross Earning", "PF", "PF on Arrears", "Gross Deduction", "Net Earning",
     ]);
-    expect(lstHeaders).not.toContain("Date of Joining");
+    expect(dicAsha["Date of Joining"]).toEqual(new Date(Date.UTC(2007, 8, 1)));
+    expect(dicBen["Date of Joining"]).toBeNull();
   });
 
   it("shows TDS only as the deducted amount, without System TDS / TDS Source (those are in the TDS Register)", async () => {

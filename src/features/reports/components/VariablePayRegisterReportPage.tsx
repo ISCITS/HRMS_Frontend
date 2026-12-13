@@ -23,7 +23,7 @@ import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFilte
 import type { VariablePayRegisterRow } from "@/features/payroll/types";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
-const strVariablePayCriteriaMessage = "Select an employee, payroll month, run or variable pay type, then search.";
+const strVariablePayCriteriaMessage = "Select an employee, payroll month, run or variable pay type, then click Generate.";
 
 type SearchForm = {
   strSearchEmployee: string;
@@ -283,7 +283,7 @@ export default function VariablePayRegisterReportPage() {
             <SingleSelectFilter strLabel="Variable Pay Type" strValue={dicMoreFiltersDraft.strVariablePayType} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strVariablePayType: strValue }))} lstOptions={dicFilterOptions.lstVariablePayTypes} strPlaceholder="All" strControlId="reports.variable-pay-register.variable-pay-type.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.variable-pay-register.allocation-entity.input" blnDisabled={blnPageLoading} />
           </ReportMoreFilters>
-          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.variable-pay-register.search.button">Search</Button>
+          <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => applyFilters(dicSearchDraft)} disabled={blnPageLoading} data-controlid="reports.variable-pay-register.search.button">Generate</Button>
           <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.variable-pay-register.clear.button">Clear</Button>
           <PageNotices
             strControlId="reports.variable-pay-register.notices"

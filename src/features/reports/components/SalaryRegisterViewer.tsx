@@ -22,6 +22,10 @@ type Props = {
   onArrearsChange: (value: boolean) => void;
   /** Gets the screen's current view so the Excel matches it (columns shown, their order, row order). */
   onExport: (objView: RegisterExportView<SalaryRegisterRow>) => Promise<void>;
+  /** The same rows in the client's fixed sheet layout (independent of the visible columns). */
+  onExportClientFormat: () => Promise<void>;
+  /** The same rows as the client's per-company register (heading block, employee details, grand total). */
+  onExportCompanyFormat: () => Promise<void>;
   onRetry: () => void;
   /** Filters edited after the register was generated: marked out of date until Search. */
   filtersChanged?: boolean;
@@ -36,7 +40,7 @@ export default function SalaryRegisterViewer(props: Props) {
     intScreenWidth: column.intScreenWidth,
     strAlign: column.strKind === "amount" ? "right" : "left",
     fnCell: (row, index) => reportCellValue(column, row, index),
-    fnSort: column.strKind === "serial" ? undefined : (row) => column.fnExcel(row, 0),
+    fnSort: column.strKind === "serial" ? undefined : column.strKind === "date" ? (row) => row.dtDateOfJoining : (row) => column.fnExcel(row, 0),
     objTotal: reportColumnTotal(column, props.rows),
   })), [props.columns, props.rows]);
 
@@ -51,10 +55,14 @@ export default function SalaryRegisterViewer(props: Props) {
       hasSearched={props.hasSearched}
       error={props.error}
       periodLabel={props.periodLabel}
-      exports={props.canExport ? [{ label: "Excel (.xlsx)", run: props.onExport }] : []}
+      exports={props.canExport ? [
+        { label: "Excel (.xlsx)", run: props.onExport },
+        { label: "Preformatted (.xlsx)", run: props.onExportClientFormat, controlId: "reports.salary-register.export.client-format" },
+        { label: "Preformatted 2 (.xlsx)", run: props.onExportCompanyFormat, controlId: "reports.salary-register.export.company-format" },
+      ] : []}
       pageSizes={[20, 50, 100]}
       pageResetKey={props.rows}
-      searchPrompt="Select the required filters above and click Search to view the Salary Register."
+      searchPrompt="Select the required filters above and click Generate to view the Salary Register."
       onRetry={props.onRetry}
       filtersChanged={props.filtersChanged}
       frozenKeys={SALARY_REGISTER_FROZEN_KEYS}

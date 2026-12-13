@@ -255,7 +255,7 @@ export default function AttendanceExceptionReportPage() {
             >
               More filters
             </Button>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => loadRows(dicSearch)} disabled={blnPageLoading} data-controlid="reports.attendance-exceptions.search.button">Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => loadRows(dicSearch)} disabled={blnPageLoading} data-controlid="reports.attendance-exceptions.search.button">Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnPageLoading} data-controlid="reports.attendance-exceptions.clear.button">Clear</Button>
           </Box>
         </Box>
@@ -327,7 +327,7 @@ export default function AttendanceExceptionReportPage() {
           }] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}
-          searchPrompt="Select filters and click Search to view records."
+          searchPrompt="Select filters and click Generate to view records."
           emptyMessage={t("attendance_exceptions_empty", "No attendance exceptions found for the current filters.")}
           onRetry={() => void loadRows(dicAppliedSearch)}
           controlPrefix="reports.attendance-exceptions"

@@ -148,9 +148,9 @@ export default function EmployeeSalaryListPage() {
   const blnCanMutate = blnCanAdd || blnCanEdit || blnCanSave;
   const blnReadOnly = isReadOnly() || (blnCanView && !blnCanMutate);
 
-  function showToast(strMessage: string, strSeverity: ToastState["strSeverity"] = "success") {
+  const showToast = useCallback((strMessage: string, strSeverity: ToastState["strSeverity"] = "success") => {
     setObjToast({ blnOpen: true, strMessage, strSeverity });
-  }
+  }, []);
 
   function closeToast() {
     setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }));
@@ -168,7 +168,7 @@ export default function EmployeeSalaryListPage() {
     }
   }
 
-  async function loadEmployeeSalaries(dicNextSearch?: SearchForm) {
+  const loadEmployeeSalaries = useCallback(async (dicNextSearch?: SearchForm) => {
     if (blnRightsLoading || (!dicNextSearch && !objAppliedSearch)) return;
 
     if (!blnCanView) {
@@ -187,16 +187,19 @@ export default function EmployeeSalaryListPage() {
     } finally {
       setBlnLoading(false);
     }
-  }
+  }, [blnCanView, blnRightsLoading, objAppliedSearch, showToast]);
 
   useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+
     const objSavedSearch = objSearchOnReturn.take();
     if (!objSavedSearch) return;
 
     setLstEmployeeSalaries(objSavedSearch.lstRows);
     setDicSearch(objSavedSearch.dicSearch);
     setDicAppliedSearch(objSavedSearch.dicAppliedSearch);
-  }, []);
+    void loadEmployeeSalaries(objSavedSearch.dicAppliedSearch);
+  }, [blnCanView, blnRightsLoading, loadEmployeeSalaries]);
 
   const openEmployee = useCallback((strEmployeeRecordUUID: string) => {
     if (objAppliedSearch) {

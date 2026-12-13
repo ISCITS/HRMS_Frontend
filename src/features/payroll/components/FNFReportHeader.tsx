@@ -108,7 +108,7 @@ export default function FNFReportHeader({
                 {objMoreFilters.children}
               </ReportMoreFilters>
             ) : null}
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={fnSearch} disabled={blnDisabled} controlId={`${strControlPrefix}.search.button`}>Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={fnSearch} disabled={blnDisabled} controlId={`${strControlPrefix}.search.button`}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={fnClear} disabled={blnDisabled} controlId={`${strControlPrefix}.clear.button`}>Clear</Button>
             {objExtraActions}
             <PageNotices strControlId={`${strControlPrefix}.notices`} lstNotices={lstNotices} />
