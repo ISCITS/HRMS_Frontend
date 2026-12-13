@@ -792,11 +792,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
   /** Opens the Validation Summary tab and moves the keyboard focus and the scroll position to it. */
   function focusValidationSummary() {
-    setStrActiveTab("valid");
+    openTabSection("valid", "payroll-run-validation-summary");
+  }
+
+  function openTabSection(strTab: "valid" | "review", strSectionID: string) {
+    setStrActiveTab(strTab);
     window.setTimeout(() => {
-      const objSummary = document.getElementById("payroll-run-validation-summary");
-      objSummary?.focus({ preventScroll: true });
-      objSummary?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const objSection = document.getElementById(strSectionID);
+      objSection?.focus({ preventScroll: true });
+      objSection?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
   }
 
@@ -872,9 +876,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setObjAttendanceValidationResult(dicValidation.dicAttendanceSync ?? null);
       blnValidationPassed = dicValidation.strStatus === "Passed";
       if (!blnValidationPassed) {
-        // Show every issue on the Validation Summary, which opens behind the message.
+        // The message's "View Validation Summary" button opens the tab, with every issue listed.
         setBlnAttendanceBlockedFilterActive(false);
-        setStrActiveTab("valid");
         setObjJobResult({
           strSeverity: "error",
           strTitle: t("validation_failed_title", "Payroll Validation Failed"),
@@ -903,9 +906,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       } else if (dicSummary.strStatus === "ValidationFailed") {
         setBlnValidationJustRun(true);
         setBlnAttendanceBlockedFilterActive(false);
-        setStrActiveTab("valid");
         const intBlockingCount = dicSummary.dicValidationSummary?.intBlockingErrorCount ?? 0;
-        setStrError(t("process_validation_failed", `Payroll processing blocked by ${intBlockingCount} validation error(s). Resolve the validation messages below and process again.`));
+        setStrError(t("process_validation_failed", `Payroll processing blocked by ${intBlockingCount} validation error(s). Resolve the issues in the Validation Summary and process again.`));
       } else if (dicSummary.strStatus === "Failed") {
         setStrError(t("process_failed", "Payroll processing failed. Review the processing summary below and process again after fixing the issue."));
       } else {
@@ -2195,7 +2197,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         ) : null}
 
         {strActiveTab === "review" ? (
-        <Box className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        <Box id="payroll-run-review-results" tabIndex={-1} className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, outline: "none", p: "12px !important", borderRadius: "10px !important", boxShadow: "none", scrollMarginTop: 88 }}>
           <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, mb: 1, mt: 0.75 }}>
           <TextField
             className="app-mui-text-field"
@@ -2693,7 +2695,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         onConfirm={() => {
           closeJobResult();
           if (objJobResult?.objSuccess) {
-            setStrActiveTab("review");
+            openTabSection("review", "payroll-run-review-results");
           }
         }}
       />

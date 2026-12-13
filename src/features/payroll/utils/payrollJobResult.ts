@@ -11,7 +11,7 @@ export type PayrollJobResult = {
   lstDetails: string[];
   /** How many more errors exist beyond lstDetails. */
   intMoreCount: number;
-  /** Closing the dialog moves the focus to the Validation Summary, where the issues are listed. */
+  /** Confirming the dialog moves the focus to the Validation Summary, where the issues are listed. */
   blnFocusValidationSummary?: boolean;
   objActionLabels?: { strDismiss?: string; strConfirm: string };
   objSuccess?: { strEmployeeCount: string; strReviewMessage: string; strReviewButton: string };
@@ -69,6 +69,10 @@ export function buildPayrollJobResult(
       lstDetails,
       intMoreCount,
       blnFocusValidationSummary: true,
+      objActionLabels: {
+        strDismiss: t("validation_failed_close", "Close"),
+        strConfirm: t("validation_failed_view_summary", "View Validation Summary"),
+      },
     };
   }
   const intProcessed = Number(dicSummary.intProcessedEmployeeCount ?? 0);
