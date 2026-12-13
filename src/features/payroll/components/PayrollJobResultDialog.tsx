@@ -29,7 +29,7 @@ export default function PayrollJobResultDialog({ objResult, onClose }: Props) {
         {objResult?.strTitle}
       </DialogTitle>
       <DialogContent>
-        <Typography sx={{ color: "#334155" }}>{objResult?.strMessage}</Typography>
+        <Typography sx={{ color: "#334155", whiteSpace: "pre-line" }}>{objResult?.strMessage}</Typography>
         {objResult && objResult.lstDetails.length > 0 ? (
           <Box
             component="ul"

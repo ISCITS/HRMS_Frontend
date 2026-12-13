@@ -20,14 +20,13 @@ describe("buildPayrollJobResult", () => {
     const objResult = buildPayrollJobResult("process", job({ intProcessedEmployeeCount: 12 }));
     expect(objResult.strSeverity).toBe("success");
     expect(objResult.strTitle).toBe("Processing successful");
-    expect(objResult.strMessage).toContain("successful");
-    expect(objResult.strMessage).toContain("Next step");
+    expect(objResult.strMessage).toBe("The payroll process is successful for 12 employees.\nReview Results and after verification Lock and finalize payroll");
   });
 
   it("names reprocess in the reprocess result", () => {
-    const objResult = buildPayrollJobResult("reprocess", job({ intProcessedEmployeeCount: 3 }));
+    const objResult = buildPayrollJobResult("reprocess", job({ intProcessedEmployeeCount: 499 }));
     expect(objResult.strTitle).toBe("Reprocessing successful");
-    expect(objResult.strMessage).toContain("payroll reprocess is successful");
+    expect(objResult.strMessage).toBe("The payroll reprocess is successful for 499 employees.\nReview Results and after verification Lock and finalize payroll");
   });
 
   it("lists employee errors on a partial failure", () => {

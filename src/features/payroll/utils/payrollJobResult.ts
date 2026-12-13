@@ -88,7 +88,7 @@ export function buildPayrollJobResult(strKind: PayrollJobKind, dicFinal: Payroll
   return {
     strSeverity: "success",
     strTitle: `${strAction} successful`,
-    strMessage: `The payroll ${strKind === "reprocess" ? "reprocess" : "process"} is successful (${intProcessed} employee(s)). Please check the next step. ${strNextStep}`,
+    strMessage: `The payroll ${strKind === "reprocess" ? "reprocess" : "process"} is successful for ${intProcessed} ${intProcessed === 1 ? "employee" : "employees"}.\nReview Results and after verification Lock and finalize payroll`,
     lstDetails: [],
     intMoreCount: 0,
   };
