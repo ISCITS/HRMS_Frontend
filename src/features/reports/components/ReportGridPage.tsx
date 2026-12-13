@@ -68,7 +68,13 @@ export type ReportGridPageProps = {
   intInlineFilterCount?: number;
   /** Column keys hidden on open; all columns stay available in the Columns picker. */
   lstDefaultHiddenColumns?: string[];
+  /** Excel only: title lines written above the column headers (company, report name, period, ...). Each entry is one row; extra cells go in later columns. */
+  fnExcelPreamble?: () => { strText: string; strExtra?: string; blnTitle?: boolean }[];
+  /** Excel only: add a leading "SL" serial-number column and filter buttons on the header row. */
+  blnExcelSerialColumn?: boolean;
 };
+
+type ExcelLayout = Pick<ReportGridPageProps, "fnExcelPreamble" | "blnExcelSerialColumn">;
 
 const lstRowsPerPageOptions = [10, 20, 50];
 
@@ -79,7 +85,7 @@ function csvTimestamp() {
 }
 
 /** Export follows the screen: only visible columns, in screen order, rows in the screen's sort order. */
-async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<ReportDisplayRow>[], objView: RegisterExportView<ReportDisplayRow>) {
+async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<ReportDisplayRow>[], objView: RegisterExportView<ReportDisplayRow>, objLayout: ExcelLayout = {}) {
   const dicByField = new Map(lstColumns.map((objColumn) => [String(objColumn.field), objColumn]));
   const lstExportColumns = objView.lstColumnKeys
     .map((strKey) => dicByField.get(strKey))
@@ -88,13 +94,23 @@ async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<
   const { Workbook } = await import("exceljs");
   const objWorkbook = new Workbook();
   const objSheet = objWorkbook.addWorksheet("Report");
-  objSheet.columns = lstExportColumns.map((objColumn) => ({ width: Math.max(12, Math.round((objColumn.width ?? 120) / 7)) }));
-  const objHeaderRow = objSheet.addRow(lstExportColumns.map((objColumn) => String(objColumn.headerName ?? "")));
+  const blnSerial = Boolean(objLayout.blnExcelSerialColumn);
+  const lstWidths = lstExportColumns.map((objColumn) => Math.max(12, Math.round((objColumn.width ?? 120) / 7)));
+  objSheet.columns = (blnSerial ? [6, ...lstWidths] : lstWidths).map((intWidth) => ({ width: intWidth }));
+  const lstPreamble = objLayout.fnExcelPreamble?.() ?? [];
+  lstPreamble.forEach((objLine) => {
+    const objLineRow = objSheet.addRow([]);
+    objLineRow.getCell(1).value = objLine.strText;
+    if (objLine.strExtra) objLineRow.getCell(5).value = objLine.strExtra;
+    objLineRow.font = { bold: true, size: objLine.blnTitle ? 16 : 11 };
+  });
+  const lstHeaderCells = lstExportColumns.map((objColumn) => String(objColumn.headerName ?? ""));
+  const objHeaderRow = objSheet.addRow(blnSerial ? ["SL", ...lstHeaderCells] : lstHeaderCells);
   objHeaderRow.font = { bold: true };
   objHeaderRow.alignment = { vertical: "middle", wrapText: true };
-  objHeaderRow.eachCell((objCell) => { objCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8F0FB" } }; });
-  lstRows.forEach((dicRow) => {
-    objSheet.addRow(lstExportColumns.map((objColumn) => {
+  objHeaderRow.eachCell((objCell) => { objCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: lstPreamble.length ? "FF9DC3E6" : "FFE8F0FB" } }; });
+  lstRows.forEach((dicRow, intIndex) => {
+    const lstCells = lstExportColumns.map((objColumn) => {
       const strText = csvCellText(dicRow[objColumn.field as string]);
       // Right-aligned columns are numeric: write real numbers (drop the en-IN thousands separators).
       if (objColumn.align === "right") {
@@ -102,9 +118,12 @@ async function downloadExcel(strFileName: string, lstColumns: CommonTableColumn<
         if (/^-?\d+(\.\d+)?$/.test(strNumber)) return Number(strNumber);
       }
       return strText;
-    }));
+    });
+    objSheet.addRow(blnSerial ? [intIndex + 1, ...lstCells] : lstCells);
   });
-  objSheet.views = [{ state: "frozen", ySplit: 1 }];
+  const intHeaderRowNumber = lstPreamble.length + 1;
+  if (blnSerial) objSheet.autoFilter = { from: { row: intHeaderRowNumber, column: 1 }, to: { row: intHeaderRowNumber, column: lstExportColumns.length + 1 } };
+  objSheet.views = [{ state: "frozen", ySplit: intHeaderRowNumber }];
   const objBuffer = await objWorkbook.xlsx.writeBuffer();
   const objBlob = new Blob([objBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const strUrl = URL.createObjectURL(objBlob);
@@ -388,7 +407,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           exports={canDoAny("export") ? [{
             label: "Excel (.xlsx)",
             controlId: `${strControlPrefix}.export.button`,
-            run: (objView: RegisterExportView<ReportDisplayRow>) => downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, objView),
+            run: (objView: RegisterExportView<ReportDisplayRow>) => downloadExcel(`${objProps.strCsvFileName}_${csvTimestamp()}.xlsx`, objProps.lstColumns, objView, objProps),
           }] : []}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={lstRows}

@@ -194,7 +194,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [lstLanguageOptions, setLstLanguageOptions] = useState<Array<{ intID: number; strLabel: string; strCode?: string | null }>>([]);
   const [lstLeaveTypeOptions, setLstLeaveTypeOptions] = useState<LeaveTypeDto[]>([]);
   const [blnPolicyTranslating, setBlnPolicyTranslating] = useState(false);
-  const [strDate, setStrDate] = useState(strToday); const [strEmployeeSearch, setStrEmployeeSearch] = useState("");
+  const [strDate, setStrDate] = useState(strToday); const [intEmployee, setIntEmployee] = useState<number | "">("");
+  const [strAppliedEmployee, setStrAppliedEmployee] = useState("");
+  const [lstEmployeeOptions, setLstEmployeeOptions] = useState<Array<{ intID: number; strLabel: string; strCode: string }>>([]);
   const [intDepartment, setIntDepartment] = useState<number | "">(""); const [intLocation, setIntLocation] = useState<number | "">("");
   const [lstEditableRows, setLstEditableRows] = useState<DailyAttendanceRow[]>([]);
   const [objToast, setObjToast] = useState({ blnOpen: false, strMessage: "", strSeverity: "success" as "success" | "error" });
@@ -237,8 +239,13 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   }, [strView]);
 
   useEffect(() => { setLstEditableRows(lstDailyRows); }, [lstDailyRows]);
-  useEffect(() => { if (strView === "daily") void loadDaily({ strDate }); }, [loadDaily, strDate, strView]);
-  useEffect(() => { setStrKpiFilter("all"); }, [strDate]);
+  // Load once when the daily view opens; later filter changes (date, department, ...) only apply on Search.
+  useEffect(() => { if (strView === "daily") void loadDaily({ strDate }); }, [loadDaily, strView]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the employee dropdown complete: only refresh its options from rows that were not narrowed by an employee filter.
+  useEffect(() => {
+    if (strAppliedEmployee !== "") return;
+    setLstEmployeeOptions(Array.from(new Map(lstDailyRows.map((objRow) => [objRow.intEmployeeID, { intID: objRow.intEmployeeID, strLabel: objRow.strEmployeeName, strCode: objRow.strEmployeeCode }])).values()));
+  }, [lstDailyRows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (strInitialWorkspace === "assignment") void openAssignment(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function showToast(strMessage: string, strSeverity: "success" | "error") { setObjToast({ blnOpen: true, strMessage, strSeverity }); }
@@ -326,7 +333,12 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     }
   }
   async function searchPolicies() { await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 200 }); }
-  async function searchDaily() { await loadDaily({ strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, strSearch: strEmployeeSearch }); }
+  async function searchDaily(strDateOverride?: string) {
+    const strEmployeeCode = lstEmployeeOptions.find((objOption) => objOption.intID === intEmployee)?.strCode ?? "";
+    setStrAppliedEmployee(strEmployeeCode);
+    setStrKpiFilter("all");
+    await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, strSearch: strEmployeeCode });
+  }
   async function clearPolicySearch() {
     setStrPolicySearch("");
     setStrPolicyStatus("");
@@ -335,7 +347,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   async function clearDailySearch() {
     setIntDepartment("");
     setIntLocation("");
-    setStrEmployeeSearch("");
+    setIntEmployee("");
+    setStrAppliedEmployee("");
+    setStrKpiFilter("all");
     await loadDaily({ strDate });
   }
   function openOverrideDialog(objRow: DailyAttendanceRow) {
@@ -854,7 +868,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_daily_attendance", "Daily Attendance")} />
     {strError ? <Alert severity="error">{strError}</Alert> : null}
     <>
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchDaily())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "165px minmax(170px,.65fr) minmax(170px,.65fr) minmax(220px,1fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}><TextField className="app-mui-text-field" data-control-id="attendance.daily.date.input" type="date" size="small" InputLabelProps={{ shrink: true }} label={t("date","Date")} value={strDate} onChange={(objEvent) => setStrDate(objEvent.target.value)} fullWidth /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.department.select" label={t("department","Department")} value={intDepartment} onChange={(intValue) => setIntDepartment(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstDepartments.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.location.select" label={t("location","Location")} value={intLocation} onChange={(intValue) => setIntLocation(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstLocations.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><TextField className="app-mui-text-field" data-control-id="attendance.daily.employee-search.input" label={t("employee_search_label","Employee")} placeholder={t("employee_search","Employee Code or Name")} size="small" InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} value={strEmployeeSearch} onChange={(objEvent) => setStrEmployeeSearch(objEvent.target.value)} fullWidth /><Box className={styles.searchActions}><Button data-control-id="attendance.daily.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchDaily()}>{t("search","Search")}</Button></Box><Box className={styles.searchActions}><Button data-control-id="attendance.daily.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearDailySearch()}>{t("clear","Clear")}</Button></Box></Box>
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchDaily())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "165px minmax(170px,.65fr) minmax(170px,.65fr) minmax(220px,1fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}><TextField className="app-mui-text-field" data-control-id="attendance.daily.date.input" type="date" size="small" InputLabelProps={{ shrink: true }} label={t("date","Date")} value={strDate} onChange={(objEvent) => setStrDate(objEvent.target.value)} fullWidth /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.department.select" label={t("department","Department")} value={intDepartment} onChange={(intValue) => setIntDepartment(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstDepartments.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.location.select" label={t("location","Location")} value={intLocation} onChange={(intValue) => setIntLocation(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstLocations.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.employee-search.input" label={t("employee_search_label","Employee")} value={intEmployee} onChange={(intValue) => setIntEmployee(intValue === "" ? "" : Number(intValue))} placeholder={t("employee_search","Employee Code or Name")} showSearchIcon={false} fullWidth options={lstEmployeeOptions} /><Box className={styles.searchActions}><Button data-control-id="attendance.daily.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchDaily()}>{t("search","Search")}</Button></Box><Box className={styles.searchActions}><Button data-control-id="attendance.daily.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearDailySearch()}>{t("clear","Clear")}</Button></Box></Box>
       </Box>
       {/* Process row: Generate -> Review -> Finalize stepper, the Import menu and the step actions. */}
       <Box className={styles.controlsCard} sx={{ p: "12px 16px !important", borderRadius: "10px !important", boxShadow: "none" }} data-control-id="attendance.daily.process">
@@ -864,7 +878,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
           onBusyChange={setBlnImportBusy}
           onImported={(strLatestDate) => {
             if (strLatestDate && strLatestDate !== strDate) setStrDate(strLatestDate);
-            else void searchDaily();
+            void searchDaily(strLatestDate || undefined);
           }}
         />
       </Box>

@@ -10,6 +10,10 @@ export type ReportEnvelope<TRow> = {
   intPageSize: number;
   strScope: string;
   strMonth?: string;
+  dtFromDate?: string;
+  dtToDate?: string;
+  strCompanyName?: string;
+  strCompanyAddress?: string;
 };
 
 export type LeaveBalanceRow = {
