@@ -382,7 +382,7 @@ function WelcomeDashboard({ objUserContext, t }: Pick<RoleBasedDashboardProps, "
           {t("welcome_back_user", "Welcome back")}, {strDisplayName}
         </Typography>
         <Typography sx={{ mt: 1.5, mx: "auto", maxWidth: 520, color: DASHBOARD_COLORS.muted, fontSize: { xs: "0.98rem", sm: "1.05rem" }, lineHeight: 1.7 }}>
-          {t("dashboard_access_removed", "You do not have rights to see the dashboard. Please use the menu options assigned to your user group.")}
+          {t("dashboard_access_removed", "Please use the menu options assigned to your user group.")}
         </Typography>
       </Paper>
     </Box>
