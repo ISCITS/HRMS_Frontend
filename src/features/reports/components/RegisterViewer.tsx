@@ -285,7 +285,16 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
           if (horizontalScrollbar.current) horizontalScrollbar.current.scrollLeft = event.currentTarget.scrollLeft;
         }}
       >
-        <Table ref={tableRef} data-controlid={props.controlPrefix && `${props.controlPrefix}.table`} className={`${tableStyles.reportTable} ${tableStyles.columnDividers}`} size="small" sx={{ width: "max-content", ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}) }}>
+        <Table
+          ref={tableRef}
+          data-controlid={props.controlPrefix && `${props.controlPrefix}.table`}
+          className={`${tableStyles.reportTable} ${tableStyles.columnDividers}`}
+          size="small"
+          sx={{
+            width: "100%",
+            ...(props.filtersChanged && ready ? { opacity: 0.55, transition: "opacity 120ms ease" } : {}),
+          }}
+        >
           <TableHead>
             <TableRow>
               {groups.filter((group) => columns.some((column) => column.strGroup === group)).map((group) => {

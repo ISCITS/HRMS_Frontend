@@ -5,13 +5,13 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterAddColumnsControl, MasterGridSkeleton, type MasterOptionalColumn } from "@/components/master/MasterListUi";
 import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/components/FNFReportHeader";
-import styles from "@/components/master/MasterScreen.module.css";
+import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
 import { useFNFReportRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
+import RegisterViewer, { type RegisterViewerColumn } from "@/features/reports/components/RegisterViewer";
+import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import type { FNFPayslipEmployeeOption, FNFReportRow, FNFSettlementRecord } from "@/features/payroll/types";
 
 const dicEmptySearch = { strLwdFrom: "", strLwdTo: "", strStatus: "All", intEmployeeID: 0, strDepartment: "" };
@@ -34,10 +34,13 @@ function statusPill(strStatus: string) {
 
 type AmountKey = { [K in keyof FNFReportRow]: FNFReportRow[K] extends number ? K : never }[keyof FNFReportRow];
 
-// Optional columns ("Add columns"): every remaining field of the settlement.
-type OptionalKey =
-  | "designation" | "dateOfJoining" | "exitType" | "exitReason" | "resignationDate" | "settlementNumber" | "settlementDate" | "servicePeriod"
-  | "noticeDays" | "leaveDays" | AmountKey | "blockingIssues" | "approvedOn" | "paidOn" | "paymentReference" | "payslipNumber" | "payslipStatus" | "createdOn";
+const strReportTitle = "F&F Register Report";
+const strControlPrefix = "payroll.fnf-report.list";
+const [strEmployeeGroup, strSettlementGroup, strSummaryGroup, strBreakdownGroup] = [
+  "Employee Information", "Settlement Details", "Settlement Totals", "Amount Breakdown",
+];
+const lstColumnGroups = [strEmployeeGroup, strSettlementGroup, strSummaryGroup, strBreakdownGroup];
+const lstPageSizes = [25, 50, 100];
 
 const lstAmountColumns: { strKey: AmountKey; strLabel: string }[] = [
   { strKey: "decSalaryEarned", strLabel: "Salary Earned" },
@@ -64,35 +67,24 @@ const lstAmountColumns: { strKey: AmountKey; strLabel: string }[] = [
   { strKey: "decTaxableIncome", strLabel: "Taxable Income" },
 ];
 
-const lstOptionalColumns: MasterOptionalColumn<OptionalKey>[] = [
-  { strKey: "designation", strLabel: "Designation" },
-  { strKey: "dateOfJoining", strLabel: "Date of Joining" },
-  { strKey: "exitType", strLabel: "Exit Type" },
-  { strKey: "exitReason", strLabel: "Exit Reason" },
-  { strKey: "resignationDate", strLabel: "Resignation Date" },
-  { strKey: "settlementNumber", strLabel: "Settlement No." },
-  { strKey: "settlementDate", strLabel: "Settlement Date" },
-  { strKey: "servicePeriod", strLabel: "Service Period" },
-  { strKey: "noticeDays", strLabel: "Notice Days (Period / Served / Shortfall)" },
-  { strKey: "leaveDays", strLabel: "Leave Days Encashed" },
-  ...lstAmountColumns,
-  { strKey: "blockingIssues", strLabel: "Blocking Issues" },
-  { strKey: "approvedOn", strLabel: "Approved On" },
-  { strKey: "paidOn", strLabel: "Paid On" },
-  { strKey: "paymentReference", strLabel: "Payment Reference" },
-  { strKey: "payslipNumber", strLabel: "F&F Report No." },
-  { strKey: "payslipStatus", strLabel: "F&F Report Status" },
-  { strKey: "createdOn", strLabel: "Created On" },
-];
+function valueColumn(
+  strGroup: string,
+  strKey: string,
+  strLabel: string,
+  intScreenWidth: number,
+  fnCell: RegisterViewerColumn<FNFReportRow>["fnCell"],
+  fnSort: RegisterViewerColumn<FNFReportRow>["fnSort"] = (objRow) => fnCell(objRow, 0),
+): RegisterViewerColumn<FNFReportRow> {
+  return { strGroup, strKey, strLabel, intScreenWidth, fnCell, fnSort };
+}
 
-const lstSummaryTotals: { strKey: string; strLabel: string }[] = [
-  { strKey: "decTotalEarnings", strLabel: "Total Earnings" },
-  { strKey: "decTotalRecoveries", strLabel: "Total Recoveries" },
-  { strKey: "decTotalStatutory", strLabel: "Statutory" },
-  { strKey: "decTds", strLabel: "TDS" },
-  { strKey: "decNetPayable", strLabel: "Net Payable" },
-  { strKey: "decNetRecoverable", strLabel: "Net Recoverable" },
-];
+function amountColumn(strGroup: string, strKey: AmountKey, strLabel: string, decTotal?: number): RegisterViewerColumn<FNFReportRow> {
+  return {
+    ...valueColumn(strGroup, strKey, strLabel, 150, (objRow) => formatCurrency(objRow[strKey]), (objRow) => objRow[strKey]),
+    strAlign: "right",
+    objTotal: decTotal === undefined ? undefined : formatCurrency(decTotal),
+  };
+}
 
 // ---------------------------------------------------------------- detail dialog helpers
 function humanize(strKey: string) {
@@ -221,7 +213,6 @@ export default function FNFReportPage() {
   const [dicSearchApplied, setDicSearchApplied] = useState<typeof dicEmptySearch | null>(null);
   const [lstRows, setLstRows] = useState<FNFReportRow[]>([]);
   const [dicTotals, setDicTotals] = useState<Record<string, number>>({});
-  const [lstVisibleOptional, setLstVisibleOptional] = useState<OptionalKey[]>([]);
   const [objDetailRow, setObjDetailRow] = useState<FNFReportRow | null>(null);
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
@@ -250,84 +241,55 @@ export default function FNFReportPage() {
       .finally(() => setBlnLoading(false));
   }, [blnRightsLoading, blnCanView, dicSearchApplied]);
 
-  const lstTableRows = useMemo(() => lstRows.map((objRow) => {
-    const dicAmounts = Object.fromEntries(lstAmountColumns.map((objColumn) => [objColumn.strKey, formatCurrency(objRow[objColumn.strKey])]));
-    return {
-      ...dicAmounts,
-      id: objRow.strRecordUUID,
-      employeeNameText: objRow.strEmployeeName,
-      employeeName: (
-        <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link"
-          data-control-id="payroll.fnf-report.list.row.employee.link"
-          onClick={(objEvent) => {
-            objEvent.stopPropagation();
-            if (window.getSelection()?.toString()) return;
-            setObjDetailRow(objRow);
-          }}>
-          {objRow.strEmployeeName}
-        </Link>
-      ),
-      employeeCode: objRow.strEmployeeCode,
-      department: objRow.strDepartmentName || "-",
-      lastWorkingDate: formatDate(objRow.dtLastWorkingDate),
-      status: statusPill(objRow.strSettlementStatus),
-      statusText: formatStatus(objRow.strSettlementStatus),
-      totalEarnings: formatCurrency(objRow.decTotalEarnings),
-      totalRecoveries: formatCurrency(objRow.decTotalRecoveries),
-      statutory: formatCurrency(objRow.decTotalStatutory),
-      tds: formatCurrency(objRow.decTds),
-      netPayable: formatCurrency(objRow.decNetPayable),
-      netRecoverable: formatCurrency(objRow.decNetRecoverable),
-      designation: objRow.strDesignationName || "-",
-      dateOfJoining: formatDate(objRow.dtDateOfJoining),
-      exitType: formatStatus(objRow.strExitType),
-      exitReason: objRow.strExitReason || "-",
-      resignationDate: formatDate(objRow.dtResignationDate),
-      settlementNumber: objRow.strSettlementNumber,
-      settlementDate: formatDate(objRow.dtSettlementDate),
-      servicePeriod: objRow.strServicePeriod || "-",
-      noticeDays: `${objRow.decNoticePeriodDays} / ${objRow.decNoticeServedDays} / ${objRow.decNoticeShortfallDays}`,
-      leaveDays: objRow.decLeaveEncashedDays,
-      blockingIssues: objRow.intBlockingIssues,
-      approvedOn: formatDate(objRow.dtApprovedOn),
-      paidOn: formatDate(objRow.dtPaidOn),
-      paymentReference: objRow.strPaymentReferenceNo || "-",
-      payslipNumber: objRow.strPayslipNumber || "-",
-      payslipStatus: objRow.strPayslipStatus || "-",
-      createdOn: formatDate(objRow.dtAddedOn),
-    };
-  }), [lstRows]);
-
-  type TableRow = (typeof lstTableRows)[number];
-  const dicRowsByID = useMemo(() => new Map(lstRows.map((objRow) => [objRow.strRecordUUID, objRow])), [lstRows]);
-  const lstColumns = useMemo<CommonTableColumn<TableRow>[]>(() => {
-    const amountSort = (strKey: AmountKey) => (row: TableRow) => dicRowsByID.get(row.id)?.[strKey] ?? 0;
-    const lstDefault: CommonTableColumn<TableRow>[] = [
-      { field: "employeeName", headerName: "Employee Name", sortAccessor: (row) => row.employeeNameText },
-      { field: "employeeCode", headerName: "Employee Code" },
-      { field: "department", headerName: "Department" },
-      { field: "lastWorkingDate", headerName: "Last Working Date", sortAccessor: (row) => dicRowsByID.get(row.id)?.dtLastWorkingDate ?? "" },
-      { field: "status", headerName: "Status", sortAccessor: (row) => row.statusText },
-      { field: "totalEarnings", headerName: "Total Earnings", sortAccessor: amountSort("decTotalEarnings") },
-      { field: "totalRecoveries", headerName: "Total Recoveries", sortAccessor: amountSort("decTotalRecoveries") },
-      { field: "statutory", headerName: "Statutory", sortAccessor: amountSort("decTotalStatutory") },
-      { field: "tds", headerName: "TDS", sortAccessor: amountSort("decTds") },
-      { field: "netPayable", headerName: "Net Payable", sortAccessor: amountSort("decNetPayable") },
-      { field: "netRecoverable", headerName: "Net Recoverable", sortAccessor: amountSort("decNetRecoverable") },
-    ];
-    const lstOptional = lstOptionalColumns
-      .filter((objColumn) => lstVisibleOptional.includes(objColumn.strKey))
-      .map((objColumn): CommonTableColumn<TableRow> => {
-        const blnAmount = lstAmountColumns.some((objAmount) => objAmount.strKey === objColumn.strKey);
-        return { field: objColumn.strKey as keyof TableRow & string, headerName: objColumn.strLabel, ...(blnAmount ? { sortAccessor: amountSort(objColumn.strKey as AmountKey) } : {}) };
-      });
-    return [...lstDefault, ...lstOptional];
-  }, [lstVisibleOptional, dicRowsByID]);
+  const lstDefaultColumns: RegisterViewerColumn<FNFReportRow>[] = [
+    valueColumn(strEmployeeGroup, "strEmployeeName", "Employee Name", 200, (objRow) => (
+      <Link component="button" type="button" underline="none" className="app-mui-link-muted app-master-first-column-link"
+        data-control-id="payroll.fnf-report.list.row.employee.link"
+        onClick={() => {
+          if (window.getSelection()?.toString()) return;
+          setObjDetailRow(objRow);
+        }}>
+        {objRow.strEmployeeName}
+      </Link>
+    ), (objRow) => objRow.strEmployeeName),
+    valueColumn(strEmployeeGroup, "strEmployeeCode", "Employee Code", 145, (objRow) => objRow.strEmployeeCode),
+    valueColumn(strEmployeeGroup, "strDepartmentName", "Department", 150, (objRow) => objRow.strDepartmentName || "-"),
+    valueColumn(strSettlementGroup, "dtLastWorkingDate", "Last Working Date", 155, (objRow) => formatDate(objRow.dtLastWorkingDate), (objRow) => objRow.dtLastWorkingDate),
+    valueColumn(strSettlementGroup, "strSettlementStatus", "Status", 130, (objRow) => statusPill(objRow.strSettlementStatus), (objRow) => formatStatus(objRow.strSettlementStatus)),
+    amountColumn(strSummaryGroup, "decTotalEarnings", "Total Earnings", dicTotals.decTotalEarnings ?? 0),
+    amountColumn(strSummaryGroup, "decTotalRecoveries", "Total Recoveries", dicTotals.decTotalRecoveries ?? 0),
+    amountColumn(strSummaryGroup, "decTotalStatutory", "Statutory", dicTotals.decTotalStatutory ?? 0),
+    amountColumn(strSummaryGroup, "decTds", "TDS", dicTotals.decTds ?? 0),
+    amountColumn(strSummaryGroup, "decNetPayable", "Net Payable", dicTotals.decNetPayable ?? 0),
+    amountColumn(strSummaryGroup, "decNetRecoverable", "Net Recoverable", dicTotals.decNetRecoverable ?? 0),
+  ];
+  const lstOptionalColumns: RegisterViewerColumn<FNFReportRow>[] = [
+    valueColumn(strEmployeeGroup, "strDesignationName", "Designation", 160, (objRow) => objRow.strDesignationName || "-"),
+    valueColumn(strEmployeeGroup, "dtDateOfJoining", "Date of Joining", 150, (objRow) => formatDate(objRow.dtDateOfJoining), (objRow) => objRow.dtDateOfJoining),
+    valueColumn(strSettlementGroup, "strExitType", "Exit Type", 130, (objRow) => formatStatus(objRow.strExitType)),
+    valueColumn(strSettlementGroup, "strExitReason", "Exit Reason", 180, (objRow) => objRow.strExitReason || "-"),
+    valueColumn(strSettlementGroup, "dtResignationDate", "Resignation Date", 150, (objRow) => formatDate(objRow.dtResignationDate), (objRow) => objRow.dtResignationDate),
+    valueColumn(strSettlementGroup, "strSettlementNumber", "Settlement No.", 150, (objRow) => objRow.strSettlementNumber),
+    valueColumn(strSettlementGroup, "dtSettlementDate", "Settlement Date", 150, (objRow) => formatDate(objRow.dtSettlementDate), (objRow) => objRow.dtSettlementDate),
+    valueColumn(strSettlementGroup, "strServicePeriod", "Service Period", 150, (objRow) => objRow.strServicePeriod || "-"),
+    valueColumn(strSettlementGroup, "noticeDays", "Notice Days (Period / Served / Shortfall)", 220, (objRow) =>
+      `${objRow.decNoticePeriodDays} / ${objRow.decNoticeServedDays} / ${objRow.decNoticeShortfallDays}`),
+    valueColumn(strSettlementGroup, "decLeaveEncashedDays", "Leave Days Encashed", 160, (objRow) => objRow.decLeaveEncashedDays),
+    valueColumn(strSettlementGroup, "intBlockingIssues", "Blocking Issues", 145, (objRow) => objRow.intBlockingIssues),
+    valueColumn(strSettlementGroup, "dtApprovedOn", "Approved On", 145, (objRow) => formatDate(objRow.dtApprovedOn), (objRow) => objRow.dtApprovedOn),
+    valueColumn(strSettlementGroup, "dtPaidOn", "Paid On", 135, (objRow) => formatDate(objRow.dtPaidOn), (objRow) => objRow.dtPaidOn),
+    valueColumn(strSettlementGroup, "strPaymentReferenceNo", "Payment Reference", 175, (objRow) => objRow.strPaymentReferenceNo || "-"),
+    valueColumn(strSettlementGroup, "strPayslipNumber", "F&F Report No.", 150, (objRow) => objRow.strPayslipNumber || "-"),
+    valueColumn(strSettlementGroup, "strPayslipStatus", "F&F Report Status", 155, (objRow) => objRow.strPayslipStatus || "-"),
+    valueColumn(strSettlementGroup, "dtAddedOn", "Created On", 145, (objRow) => formatDate(objRow.dtAddedOn), (objRow) => objRow.dtAddedOn),
+    ...lstAmountColumns.map(({ strKey, strLabel }) => amountColumn(strBreakdownGroup, strKey, strLabel)),
+  ];
+  const lstColumns = [...lstDefaultColumns, ...lstOptionalColumns];
 
   if (!blnRightsLoading && !blnCanView) return <Alert severity="error">You do not have access to the F&amp;F register report.</Alert>;
 
   return (
-    <Box className={`${styles.page} app-master-page-relative`} data-controlid="payroll.fnf-report.page">
+    <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "hidden" } }} data-controlid="payroll.fnf-report.page">
       <FNFReportHeader
         strControlPrefix="payroll.fnf-report"
         blnDisabled={blnLoading || blnRightsLoading}
@@ -353,39 +315,31 @@ export default function FNFReportPage() {
         }}
         fnSearch={() => setDicSearchApplied({ ...dicSearchDraft })}
         fnClear={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(null); setStrError(""); }}
-        lstNotices={[{ strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") }]}
-      >
-        {lstRows.length ? (
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(7, minmax(0, 1fr))" }, gap: 1, mt: 1.5 }}>
-            <Box><Typography sx={{ color: "#64748b", fontSize: "0.75rem" }}>Settlements</Typography><Typography sx={{ fontWeight: 800 }}>{lstRows.length}</Typography></Box>
-            {lstSummaryTotals.map((objTotal) => (
-              <Box key={objTotal.strKey}><Typography sx={{ color: "#64748b", fontSize: "0.75rem" }}>{objTotal.strLabel}</Typography><Typography sx={{ fontWeight: 800 }}>{formatCurrency(dicTotals[objTotal.strKey])}</Typography></Box>
-            ))}
-          </Box>
-        ) : null}
-      </FNFReportHeader>
+        lstNotices={[]}
+      />
 
-      <Box className="app-master-table-panel app-master-page-relative">
-        {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-report.list.skeleton" intColumns={11} /> : (
-          <CommonTable
-            fitColumnsToContent
-            columns={lstColumns}
-            rows={lstTableRows}
-            rowIdField="id"
-            exportFileName="fnf_register_report"
-            exportButtonClassName="app-btn app-btn-outline"
-            showExportOptions={blnCanExport}
-            testIdPrefix="payroll.fnf-report.list"
-            showPaginationSummary
-            hideRowClickHint
-            minTableWidth={1300}
-            emptyMessage="No F&F settlements match the filters."
-            searchPromptMessage={dicSearchApplied ? undefined : "Select filters and click Generate to view settlements."}
-            className="app-master-common-table-reset"
-            toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="payroll.fnf-report.list" lstColumns={lstOptionalColumns} lstVisibleKeys={lstVisibleOptional} onChange={setLstVisibleOptional} />}
-          />
-        )}
-      </Box>
+      <RegisterViewer
+        title={strReportTitle}
+        columns={lstColumns}
+        rows={lstRows}
+        rowKey={(objRow) => objRow.strRecordUUID}
+        groups={lstColumnGroups}
+        defaultHiddenKeys={lstOptionalColumns.map((objColumn) => objColumn.strKey)}
+        loading={blnLoading || blnRightsLoading}
+        hasSearched={Boolean(dicSearchApplied)}
+        error={strError}
+        onRetry={() => setDicSearchApplied((dicPrevious) => dicPrevious && { ...dicPrevious })}
+        exports={blnCanExport ? [
+          { label: "Excel (.xlsx)", controlId: `${strControlPrefix}.export-excel.button`, run: (objView) => exportRegisterViewExcel("fnf_register_report.xlsx", { strTitle: strReportTitle, lstColumns, objView }) },
+          { label: "Download PDF", controlId: `${strControlPrefix}.export-pdf.button`, run: (objView) => exportRegisterViewPdf({ strTitle: strReportTitle, lstColumns, objView }) },
+        ] : []}
+        pageSizes={lstPageSizes}
+        pageResetKey={lstRows}
+        searchPrompt="Select filters and click Generate to view settlements."
+        emptyMessage="No F&F settlements match the filters."
+        controlPrefix={strControlPrefix}
+        suspendFullscreen={Boolean(objDetailRow)}
+      />
       <FNFReportDetailDialog objRow={objDetailRow} onClose={() => setObjDetailRow(null)} />
     </Box>
   );
