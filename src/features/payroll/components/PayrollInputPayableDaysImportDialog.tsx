@@ -223,10 +223,11 @@ export default function PayrollInputPayableDaysImportDialog({
       </DialogTitle>
       <DialogContent dividers>
         <Alert severity="info" sx={{ mb: 2 }}>
-          {t(
-            "payable_days_import_help",
-            "Upload our template or the client's payable days sheet as it is (Employee No, Year Month, Total Present Days, Total Hours worked, Prorate Factor, Physical present days, Weekly off, Paid Leaves, Holidays, LWP Days are recognised). Payable Days (Total Present Days) is taken as already net of LWP, so Paid Days = Payable Days unless the sheet says otherwise; LWP is informational. Blank Calendar/Working Days = days of the month. Only employees in the sheet change, adjustment lines such as TDS are not touched, and imported days are not overwritten by an attendance refresh."
-          )}
+          {t("payable_days_import_intro", "Upload the payable days sheet using the standard template or an existing sheet with supported columns.")}
+          <Box component="ul" sx={{ listStyle: "disc", mb: 0, mt: 0.75, pl: 3 }}>
+            <li>{t("payable_days_import_exclude_lwp", "Payable Days should exclude LWP (Leave Without Pay).")}</li>
+            <li>{t("payable_days_import_only_listed", "Only employees included in the uploaded sheet will be updated.")}</li>
+          </Box>
         </Alert>
         {objStatus && objStatus.intEmployeesWithImportedDays > 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
