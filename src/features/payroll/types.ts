@@ -46,13 +46,27 @@ export type PayrollSelectOption = {
 export type PayrollRunOption = PayrollSelectOption & {
   strScopeType?: PayrollRunScopeType;
   intScopedEmployeeID?: number | null;
+  intScopedAllocationEntityID?: number | null;
   dtPayrollMonth: string;
   decCalendarDays?: number | null;
   strStatus: string;
   blnIsLocked: boolean;
 };
 
-export type PayrollRunScopeType = "All" | "SelectedEmployee" | "EmployeeGroup";
+export type PayrollRunScopeType = "All" | "SelectedEmployee" | "EmployeeGroup" | "AllocationEntity";
+
+/** Allocation Entity offered by "Process For: Entity", with its active employee count. */
+export type PayrollRunEntityOption = PayrollSelectOption & {
+  intActiveEmployeeCount: number;
+};
+
+/** Employees an entity run would cover for the chosen schedule, month and run type. */
+export type PayrollRunEntityPreview = {
+  intAllocationEntityID: number;
+  strEntityCode: string | null;
+  strEntityName: string | null;
+  intEmployeeCount: number;
+};
 
 export type PayrollRunStatus =
   | "DRAFT"
@@ -167,6 +181,8 @@ export type PayrollRunRecord = {
   strScopedEmployeeCode?: string | null;
   lstScopedEmployeeGroup?: PayrollSelectOption[];
   intScopedEmployeeCount?: number | null;
+  intScopedAllocationEntityID?: number | null;
+  strScopedAllocationEntityName?: string | null;
   dtPayrollMonth: string;
   strRunStatus: PayrollRunStatus;
   intRunTypeID: number | null;
@@ -197,7 +213,8 @@ export type PayrollRunListRecord = PayrollRunRecord;
 
 /** What the signed-in user may do on a payroll run, worked out by the server from the user rights. */
 export type PayrollRunPermissions = Record<
-  "edit" | "validate" | "process" | "reprocess" | "lock" | "unlock" | "finalize" | "reopen" | "cancel",
+  | "edit" | "validate" | "process" | "reprocess" | "lock" | "unlock" | "finalize" | "reopen" | "cancel"
+  | "import_payable_days" | "import_tds" | "import_loans" | "import_arrears",
   boolean
 >;
 
@@ -219,8 +236,9 @@ export type PayrollRunFormValues = {
   intPayrollCycleID: number | "";
   strRunName: string;
   strScopeType: PayrollRunScopeType;
-  strProcessFor: "AllEmployees" | "SelectedEmployees" | "PayrollGroup";
+  strProcessFor: "AllEmployees" | "SelectedEmployees" | "PayrollGroup" | "Entity";
   intScopedEmployeeID: number | "";
+  intScopedAllocationEntityID: number | "";
   lstScopedEmployeeIDs: number[];
   dtPayrollMonth: string;
   strRunStatus: PayrollRunStatus;
@@ -257,6 +275,7 @@ export type PayrollRunFormOptions = {
   lstEmployees: PayrollSelectOption[];
   lstPayrollRunTypeLookups?: PayrollRunTypeLookupOption[];
   lstVariablePayTypes?: VariablePayTypeOption[];
+  lstAllocationEntities?: PayrollRunEntityOption[];
 };
 
 export type FNFSettlementStatus =
@@ -1312,7 +1331,7 @@ export type EmployeePayrollInputFormValues = {
 };
 
 export type EmployeePayrollInputFormOptions = {
-  lstEmployees: PayrollSelectOption[];
+  lstEmployees: (PayrollSelectOption & { dtDateOfJoining?: string | null })[];
   lstSalaryComponents: PayrollSelectOption[];
   lstPayrollRuns: PayrollRunOption[];
   lstLineTypes: { strCode: EmployeePayrollInputLineType; strLabel: string }[];

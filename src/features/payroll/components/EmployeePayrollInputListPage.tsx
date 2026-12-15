@@ -3,7 +3,6 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import UploadFileIcon from "@mui/icons-material/UploadFile";
 import {
   Alert,
   Box,
@@ -14,7 +13,6 @@ import {
   MenuItem,
   Snackbar,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -26,10 +24,7 @@ import styles from "@/components/master/MasterScreen.module.css";
 import { withBasePath } from "@/lib/basePath";
 import EmployeeFilterSelect, { type EmployeeFilterOption } from "@/components/shared/EmployeeFilterSelect";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
-import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
-import PayrollInputTdsImportDialog from "@/features/payroll/components/PayrollInputTdsImportDialog";
 import { employeePayrollInputService } from "@/features/payroll/services/employeePayrollInputService";
-import { payableDaysImportService, type PayableDaysImportStatus } from "@/features/payroll/services/payableDaysImportService";
 import { tdsService, type TdsImportStatus } from "@/features/payroll/services/tdsService";
 import type {
   EmployeePayrollInputListRecord,
@@ -117,12 +112,10 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   });
   const blnCanView = canViewAny() || canDoAny("list");
   const blnCanAdd = canDoAny("add");
-  const blnCanEdit = canDoAny("edit");
   const blnCanExport = canDoAny("export");
-  const blnCanImportTds = blnCanAdd || blnCanEdit;
   const intSelectedRunID = dicSearchApplied.intPayrollRunID;
+  // Only for the TDS mode chip; Import TDS itself is on the payroll run's Actions tab.
   const [objTdsStatus, setObjTdsStatus] = useState<TdsImportStatus | null>(null);
-  const [blnTdsDialogOpen, setBlnTdsDialogOpen] = useState(false);
 
   const loadTdsStatus = useCallback(async (intRunID: number | null) => {
     if (!intRunID || !blnCanView) {
@@ -141,31 +134,10 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
     loadTdsStatus(intSelectedRunID).catch(() => undefined);
   }, [blnRightsLoading, intSelectedRunID, loadTdsStatus]);
 
-  const [objPayableDaysStatus, setObjPayableDaysStatus] = useState<PayableDaysImportStatus | null>(null);
-  const [blnPayableDaysDialogOpen, setBlnPayableDaysDialogOpen] = useState(false);
-
-  const loadPayableDaysStatus = useCallback(async (intRunID: number | null) => {
-    if (!intRunID || !blnCanView) {
-      setObjPayableDaysStatus(null);
-      return;
-    }
-    try {
-      setObjPayableDaysStatus(await payableDaysImportService.getImportStatus(intRunID));
-    } catch {
-      setObjPayableDaysStatus(null);
-    }
-  }, [blnCanView]);
-
-  useEffect(() => {
-    if (blnRightsLoading) return;
-    loadPayableDaysStatus(intSelectedRunID).catch(() => undefined);
-  }, [blnRightsLoading, intSelectedRunID, loadPayableDaysStatus]);
-
   const objSelectedRun = useMemo(
     () => lstPayrollRuns.find((dicRun) => dicRun.intID === intSelectedRunID) ?? null,
     [lstPayrollRuns, intSelectedRunID],
   );
-  const strSelectedRunLabel = objSelectedRun ? `${objSelectedRun.strLabel} (${objSelectedRun.strCode})` : `#${intSelectedRunID ?? ""}`;
   // A locked payroll run takes no payroll input until it is unlocked on the payroll run screen.
   const blnSelectedRunLocked = Boolean(objSelectedRun?.blnIsLocked);
   const strRunLockedWarning = t(
@@ -491,7 +463,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             emptyMessage={t("empty_message", "No payroll inputs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : t("select_criteria_message", strInputCriteriaMessage)}
             testIdPrefix="employee-payroll-input.list"
-            toolbarLeft={blnCanAdd || (blnCanImportTds && intSelectedRunID) ? (
+            toolbarLeft={blnCanAdd || objTdsStatus ? (
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                 {blnCanAdd ? (
                   <Button
@@ -503,51 +475,18 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                     {t("employee_payroll_input_add_button", "Add Payroll Input")}
                   </Button>
                 ) : null}
-                {blnCanImportTds && intSelectedRunID ? (
-                  <>
-                    {objTdsStatus ? (
-                      <Tooltip title={objTdsStatus.blnImportEnabled ? "" : objTdsStatus.strImportDisabledReason ?? ""}>
-                        <span>
-                          <Button
-                            controlId="employee-payroll-input.list.tds-import.button"
-                            className={styles.secondaryButton}
-                            startIcon={<UploadFileIcon />}
-                            disabled={!objTdsStatus.blnImportEnabled}
-                            onClick={() => setBlnTdsDialogOpen(true)}
-                          >
-                            {t("tds_import_button", "Import TDS")}
-                          </Button>
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    {objPayableDaysStatus ? (
-                      <Tooltip title={objPayableDaysStatus.blnImportEnabled ? "" : objPayableDaysStatus.strImportDisabledReason ?? ""}>
-                        <span>
-                          <Button
-                            controlId="employee-payroll-input.list.payable-days-import.button"
-                            className={styles.secondaryButton}
-                            startIcon={<UploadFileIcon />}
-                            disabled={!objPayableDaysStatus.blnImportEnabled}
-                            onClick={() => setBlnPayableDaysDialogOpen(true)}
-                          >
-                            {t("payable_days_import_button", "Import Payable Days")}
-                          </Button>
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    {objTdsStatus ? (
-                      <Chip
-                        size="small"
-                        data-controlid="employee-payroll-input.list.tds-mode.chip"
-                        color={objTdsStatus.strTdsMode === "CLIENT_PROVIDED" ? "warning" : "default"}
-                        label={`${t("tds_mode", "TDS mode")}: ${objTdsStatus.strTdsModeLabel}${
-                          objTdsStatus.strTdsMode === "CLIENT_PROVIDED"
-                            ? ` · ${objTdsStatus.intEmployeesWithClientTds} ${t("tds_with_client_tds", "with manual TDS")}`
-                            : ""
-                        }`}
-                      />
-                    ) : null}
-                  </>
+                {/* Imports (Payable Days, TDS, Loans, Arrears) are on the payroll run's Actions tab. */}
+                {objTdsStatus ? (
+                  <Chip
+                    size="small"
+                    data-controlid="employee-payroll-input.list.tds-mode.chip"
+                    color={objTdsStatus.strTdsMode === "CLIENT_PROVIDED" ? "warning" : "default"}
+                    label={`${t("tds_mode", "TDS mode")}: ${objTdsStatus.strTdsModeLabel}${
+                      objTdsStatus.strTdsMode === "CLIENT_PROVIDED"
+                        ? ` · ${objTdsStatus.intEmployeesWithClientTds} ${t("tds_with_client_tds", "with manual TDS")}`
+                        : ""
+                    }`}
+                  />
                 ) : null}
               </Box>
             ) : undefined}
@@ -559,40 +498,6 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           />
         )}
       </Box>
-
-      {intSelectedRunID ? (
-        <PayrollInputTdsImportDialog
-          blnOpen={blnTdsDialogOpen}
-          intPayrollRunID={intSelectedRunID}
-          strRunLabel={strSelectedRunLabel}
-          objStatus={objTdsStatus}
-          t={t}
-          onClose={() => setBlnTdsDialogOpen(false)}
-          onImported={(strMessage) => {
-            setBlnTdsDialogOpen(false);
-            showToast(strMessage);
-            loadInputs(dicSearchApplied).catch(() => undefined);
-            loadTdsStatus(intSelectedRunID).catch(() => undefined);
-          }}
-        />
-      ) : null}
-
-      {intSelectedRunID ? (
-        <PayrollInputPayableDaysImportDialog
-          blnOpen={blnPayableDaysDialogOpen}
-          intPayrollRunID={intSelectedRunID}
-          strRunLabel={strSelectedRunLabel}
-          objStatus={objPayableDaysStatus}
-          t={t}
-          onClose={() => setBlnPayableDaysDialogOpen(false)}
-          onImported={(strMessage) => {
-            setBlnPayableDaysDialogOpen(false);
-            showToast(strMessage);
-            loadInputs(dicSearchApplied).catch(() => undefined);
-            loadPayableDaysStatus(intSelectedRunID).catch(() => undefined);
-          }}
-        />
-      ) : null}
 
       <Snackbar
         open={objToast.blnOpen}

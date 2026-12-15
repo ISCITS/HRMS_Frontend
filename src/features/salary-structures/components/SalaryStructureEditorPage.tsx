@@ -3,6 +3,7 @@
 import {
   isCtcProvisionCategory } from "@/lib/salaryCategories";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
@@ -69,6 +70,7 @@ import type {
   SalaryStructureOverrideMode,
   SalaryStructureTextFormValue
 } from "@/features/salary-structures/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type SalaryStructureEditorPageProps = {
   strMode: "add" | "edit";
@@ -1949,7 +1951,7 @@ export default function SalaryStructureEditorPage({
           </Stack>
 
           {strError ? <Alert severity="error" onClose={() => setStrError("")} sx={{ borderRadius: 0 }}>{strError}</Alert> : null}
-          {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess("")} sx={{ borderRadius: 0 }}>{strSuccess}</Alert> : null}
+          <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
           {blnReadOnly ? <Alert severity="info">{t("read_only_mode", "You have view-only access for Salary Structure.")}</Alert> : null}
         </Stack>
       </Paper>
@@ -1976,7 +1978,7 @@ export default function SalaryStructureEditorPage({
             <TextField
               label={t("structure_name", "Structure Name")}
               value={dicForm.strStructureName}
-              onChange={(objEvent) => syncDefaultStructureText(objEvent.target.value)}
+              onChange={(objEvent) => syncDefaultStructureText(capitalizeFirstLetter(objEvent.target.value))}
               disabled={blnFieldDisabled}
               fullWidth
               controlId="salary-structures.editor.structure-name.input"
@@ -2932,7 +2934,7 @@ export default function SalaryStructureEditorPage({
               <TextField
                 label={t("structure_name", "Structure Name")}
                 value={dicText.strStructureName}
-                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStructureName", objEvent.target.value)}
+                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStructureName", capitalizeFirstLetter(objEvent.target.value))}
                 disabled={blnFieldDisabled || intIndex === 0}
                 controlId="salary-structures.editor.multilingual.structure-name.input"
                 inputProps={buildInputTestIdProps("salary-structures.editor.multilingual.structure-name.input", { "data-row-key": dicText.strRowID })}
@@ -2990,7 +2992,7 @@ export default function SalaryStructureEditorPage({
               <TextField
                 label={t("new_structure_name", "New Structure Name")}
                 value={dicCloneForm.strStructureName}
-                onChange={(objEvent) => updateCloneField("strStructureName", objEvent.target.value)}
+                onChange={(objEvent) => updateCloneField("strStructureName", capitalizeFirstLetter(objEvent.target.value))}
                 disabled={blnCloneSaving}
                 fullWidth
                 required

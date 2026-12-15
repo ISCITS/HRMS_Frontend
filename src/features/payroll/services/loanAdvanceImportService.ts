@@ -10,6 +10,9 @@ export type LoanAdvanceImportStatus = {
     dtImportedOn: string | null;
     intCreatedCount: number;
   } | null;
+  /** False when this payroll run cannot take imports (locked, finalized, ...). */
+  blnImportEnabled?: boolean;
+  strImportDisabledReason?: string | null;
 };
 
 export type LoanAdvanceImportPreviewRow = {
@@ -51,8 +54,11 @@ export type LoanAdvanceImportCommitResult = {
 
 export const LOAN_ADVANCE_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-const strImportPath = "/payroll/loans-advances/import";
-const LOAN_ADV_IMPORT_MENU_ACTION = "LOAN_ADV_CREATE";
+// Loans are imported from a payroll run's Actions tab; only that run's employees are accepted.
+function importPath(strRunID: string) {
+  return `/payroll/runs/${encodeURIComponent(strRunID)}/loan-import`;
+}
+const LOAN_ADV_IMPORT_MENU_ACTION = "PAYROLL_RUN_IMPORT_LOANS";
 
 function saveBlob(objBlob: Blob, strFileName: string) {
   const strObjectUrl = URL.createObjectURL(objBlob);
@@ -66,9 +72,9 @@ function saveBlob(objBlob: Blob, strFileName: string) {
 }
 
 export const loanAdvanceImportService = {
-  async getStatus(): Promise<LoanAdvanceImportStatus> {
+  async getStatus(strRunID: string): Promise<LoanAdvanceImportStatus> {
     const objResult = await requestEncryptedApi<LoanAdvanceImportStatus>({
-      strPath: `${ApiRoutePrefix.ApiV1}${strImportPath}/status`,
+      strPath: `${ApiRoutePrefix.ApiV1}${importPath(strRunID)}/status`,
       strMethod: ApiRequestMethod.Get,
       strMenuAction: LOAN_ADV_IMPORT_MENU_ACTION,
       blnUseAuthHeader: true,
@@ -76,11 +82,11 @@ export const loanAdvanceImportService = {
     return objResult.Data;
   },
 
-  async downloadTemplate(): Promise<void> {
+  async downloadTemplate(strRunID: string): Promise<void> {
     try {
       const objResponse = await axiosInstance.request<Blob>({
         method: ApiRequestMethod.Get,
-        url: `${ApiRoutePrefix.ApiV1}${strImportPath}/template`,
+        url: `${ApiRoutePrefix.ApiV1}${importPath(strRunID)}/template`,
         responseType: "blob",
         csrfMenuAction: LOAN_ADV_IMPORT_MENU_ACTION,
       } as ApiRequestConfig);
@@ -90,13 +96,13 @@ export const loanAdvanceImportService = {
     }
   },
 
-  async previewImport(objFile: File): Promise<LoanAdvanceImportPreview> {
+  async previewImport(strRunID: string, objFile: File): Promise<LoanAdvanceImportPreview> {
     const objFormData = new FormData();
     objFormData.append("objFile", objFile);
     try {
       const objResponse = await axiosInstance.request<{ Data: LoanAdvanceImportPreview }>({
         method: ApiRequestMethod.Post,
-        url: `${ApiRoutePrefix.ApiV1}${strImportPath}/preview`,
+        url: `${ApiRoutePrefix.ApiV1}${importPath(strRunID)}/preview`,
         data: objFormData,
         csrfMenuAction: LOAN_ADV_IMPORT_MENU_ACTION,
       } as ApiRequestConfig);
@@ -106,7 +112,7 @@ export const loanAdvanceImportService = {
     }
   },
 
-  async commitImport(objPreview: LoanAdvanceImportPreview): Promise<LoanAdvanceImportCommitResult> {
+  async commitImport(strRunID: string, objPreview: LoanAdvanceImportPreview): Promise<LoanAdvanceImportCommitResult> {
     const lstRows = objPreview.lstRows
       .filter((objRow) => objRow.lstErrors.length === 0)
       .map((objRow) => ({
@@ -122,7 +128,7 @@ export const loanAdvanceImportService = {
         strRemarks: objRow.strRemarks,
       }));
     const objResult = await requestEncryptedApi<LoanAdvanceImportCommitResult>({
-      strPath: `${ApiRoutePrefix.ApiV1}${strImportPath}/commit`,
+      strPath: `${ApiRoutePrefix.ApiV1}${importPath(strRunID)}/commit`,
       strMethod: ApiRequestMethod.Post,
       objBody: {
         strFileName: objPreview.strFileName,

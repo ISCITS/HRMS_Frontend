@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
@@ -72,7 +73,12 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
   );
 
   const lstFinancialYearOptions = useMemo(() => buildFinancialYearOptions(), []);
-  const [strSelectedFinancialYear, setStrSelectedFinancialYear] = useState(lstFinancialYearOptions[0] ?? "");
+  // "My Form 16" opens each document on its own page, so its year is kept for the tab and restored
+  // on Back (cleared on side-menu click). Reports > Form 16 views in place and keeps plain state.
+  const [strEssFinancialYear, setStrEssFinancialYear] = usePersistedListState("ess-form16.financialYear", lstFinancialYearOptions[0] ?? "");
+  const [strAdminFinancialYear, setStrAdminFinancialYear] = useState(lstFinancialYearOptions[0] ?? "");
+  const strSelectedFinancialYear = blnAdminMode ? strAdminFinancialYear : strEssFinancialYear;
+  const setStrSelectedFinancialYear = blnAdminMode ? setStrAdminFinancialYear : setStrEssFinancialYear;
   const [lstAllRows, setLstAllRows] = useState<Form16ListRecord[]>([]);
   // Employee filter (codes, comma separated): the draft is what is picked, applied on Search.
   const [strEmployeeFilter, setStrEmployeeFilter] = useState("");

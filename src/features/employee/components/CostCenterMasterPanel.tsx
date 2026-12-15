@@ -27,6 +27,7 @@ import { useRouter } from "next/navigation";
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import MasterBreadcrumbs from "@/components/master/MasterBreadcrumbs";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -615,7 +616,7 @@ export default function CostCenterMasterPanel() {
     }
     const dicPayload = ensureTenantLanguageRows({
       ...dicForm,
-      code: dicForm.code.trim().toUpperCase(),
+      code: capitalizeFirstLetter(dicForm.code.trim()),
       name: dicForm.name.trim(),
     });
 
@@ -805,7 +806,7 @@ export default function CostCenterMasterPanel() {
                 inputProps={{ "controlId": "cost-center-master.dialog.name.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishCostCenterName(strValue);
@@ -826,7 +827,7 @@ export default function CostCenterMasterPanel() {
                 inputProps={{ "controlId": "cost-center-master.dialog.code.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, code: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, code: strValue }));
                   syncCostCenterCode(strValue);
@@ -876,7 +877,7 @@ export default function CostCenterMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter cost center name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strCostCenterName}
                         inputProps={{ "controlId": "cost-center-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strCostCenterName", objEvent.target.value)}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strCostCenterName", capitalizeFirstLetter(objEvent.target.value))}
                         disabled={strMode === "view"}
                         InputProps={{
                           endAdornment: dicTextTranslationLoading[dicText.strRowID] ? (

@@ -71,6 +71,8 @@ export default function FNFSettlementListPage() {
   const [blnEmployeeOptionsLoading, setBlnEmployeeOptionsLoading] = useState(true);
   const [strError, setStrError] = useState("");
   const [dicFilters, setDicFilters] = useState(dicEmptyFilters);
+  // Filters actually applied to the grid; set only when the user clicks Search.
+  const [dicAppliedFilters, setDicAppliedFilters] = useState(dicEmptyFilters);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   const [dicMoreFiltersSnapshot, setDicMoreFiltersSnapshot] = useState<FNFFilters | null>(null);
   const [blnBulkOpen, setBlnBulkOpen] = useState(false);
@@ -80,7 +82,7 @@ export default function FNFSettlementListPage() {
   const blnBusy = blnLoading || blnRightsLoading;
   const objSelectedEmployee = useMemo(() => lstEmployeeOptions.find((objEmployee) => objEmployee.strEmployeeCode === dicFilters.employee_code) || null, [lstEmployeeOptions, dicFilters.employee_code]);
 
-  async function loadRows() {
+  async function loadRows(dicQuery: FNFFilters = dicAppliedFilters) {
     if (!blnCanView) {
       setBlnLoading(false);
       return;
@@ -89,12 +91,17 @@ export default function FNFSettlementListPage() {
     setStrError("");
     setBlnHasSearched(true);
     try {
-      setLstRows(await fnfSettlementService.listSettlements({ status: dicFilters.status, employee_code: dicFilters.employee_code, department: dicFilters.department, settlement_month: dicFilters.settlement_month, lwd_from: dicFilters.lwd_from, lwd_to: dicFilters.lwd_to, payable_type: dicFilters.payable_type }));
+      setLstRows(await fnfSettlementService.listSettlements({ status: dicQuery.status, employee_code: dicQuery.employee_code, department: dicQuery.department, settlement_month: dicQuery.settlement_month, lwd_from: dicQuery.lwd_from, lwd_to: dicQuery.lwd_to, payable_type: dicQuery.payable_type }));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load FNF settlements.");
     } finally {
       setBlnLoading(false);
     }
+  }
+
+  function applySearch() {
+    setDicAppliedFilters(dicFilters);
+    void loadRows(dicFilters);
   }
 
   useEffect(() => {
@@ -108,11 +115,11 @@ export default function FNFSettlementListPage() {
 
   const lstFiltered = useMemo(() => lstRows.filter((row) => {
     const strLwd = row.dtLastWorkingDate || "";
-    return (!dicFilters.exit_type || row.strExitType.toLowerCase().includes(dicFilters.exit_type.toLowerCase()))
-      && (!dicFilters.settlement_month || (row.dtSettlementMonth || row.dtSettlementDate || "").startsWith(dicFilters.settlement_month))
-      && (!dicFilters.lwd_from || strLwd >= dicFilters.lwd_from)
-      && (!dicFilters.lwd_to || strLwd <= dicFilters.lwd_to);
-  }), [lstRows, dicFilters]);
+    return (!dicAppliedFilters.exit_type || row.strExitType.toLowerCase().includes(dicAppliedFilters.exit_type.toLowerCase()))
+      && (!dicAppliedFilters.settlement_month || (row.dtSettlementMonth || row.dtSettlementDate || "").startsWith(dicAppliedFilters.settlement_month))
+      && (!dicAppliedFilters.lwd_from || strLwd >= dicAppliedFilters.lwd_from)
+      && (!dicAppliedFilters.lwd_to || strLwd <= dicAppliedFilters.lwd_to);
+  }), [lstRows, dicAppliedFilters]);
 
   function openSettlement(strRecordUUID: string) {
     objRouter.push(`/payroll/fnf-settlements/${strRecordUUID}`);
@@ -180,7 +187,7 @@ export default function FNFSettlementListPage() {
       <FNFModuleTabs strActive="settlements" />
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.compactSearchRow} aria-busy={blnBusy} onKeyDown={onSearchEnter(() => { if (!blnBusy) void loadRows(); })}>
+        <Box className={styles.compactSearchRow} aria-busy={blnBusy} onKeyDown={onSearchEnter(() => { if (!blnBusy) applySearch(); })}>
           <Autocomplete
             size="small"
             options={lstEmployeeOptions}
@@ -214,7 +221,7 @@ export default function FNFSettlementListPage() {
               if (dicMoreFiltersSnapshot) setDicFilters((d) => restoreMoreFilters(d, dicMoreFiltersSnapshot));
             }}
             onClearAll={() => setDicFilters((d) => restoreMoreFilters(d, dicEmptyFilters))}
-            onApply={() => void loadRows()}
+            onApply={applySearch}
           >
             <TextField className="app-mui-text-field" fullWidth size="small" label="Department" disabled={blnBusy} inputProps={{ "controlId": "payroll.fnf-settlements.department.input" }} value={dicFilters.department} onChange={(e) => setDicFilters((d) => ({ ...d, department: e.target.value }))} controlId="payroll.fnf-settlements.department.input" />
             <TextField className="app-mui-text-field" fullWidth size="small" select label="Payable / Recoverable" disabled={blnBusy} value={dicFilters.payable_type} onChange={(e) => setDicFilters((d) => ({ ...d, payable_type: e.target.value }))} controlId="payroll.fnf-settlements.payable-type.select">{["All", "payable", "recoverable"].map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
@@ -223,10 +230,10 @@ export default function FNFSettlementListPage() {
             <TextField className="app-mui-text-field" fullWidth size="small" type="date" label="LWD To" disabled={blnBusy} inputProps={{ "controlId": "payroll.fnf-settlements.lwd-to.input" }} InputLabelProps={{ shrink: true }} value={dicFilters.lwd_to} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_to: e.target.value }))} controlId="payroll.fnf-settlements.lwd-to.input" />
           </MasterMoreFilters>
           <Box className={styles.searchActions}>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => loadRows()} disabled={blnBusy} controlId="payroll.fnf-settlements.search.button">Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy} controlId="payroll.fnf-settlements.search.button">Search</Button>
           </Box>
           <Box className={styles.searchActions}>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); setLstRows([]); setBlnHasSearched(false); setStrError(""); }} disabled={blnBusy} controlId="payroll.fnf-settlements.clear.button">Clear</Button>
+            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); setDicAppliedFilters(dicEmptyFilters); setLstRows([]); setBlnHasSearched(false); setStrError(""); }} disabled={blnBusy} controlId="payroll.fnf-settlements.clear.button">Clear</Button>
           </Box>
         </Box>
       </Box>

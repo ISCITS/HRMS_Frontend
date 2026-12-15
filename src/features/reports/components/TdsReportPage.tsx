@@ -117,7 +117,9 @@ export default function TdsReportPage() {
   const [objAppliedFilters, setObjAppliedFilters] = useState<SearchForm | null>(null);
   const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
   // Variance view: only rows where the TDS deducted differs from the system-calculated TDS.
+  // The switch edits the draft; the grid uses the applied value, set on Generate.
   const [blnOnlyDifferences, setBlnOnlyDifferences] = useState(false);
+  const [blnOnlyDifferencesDraft, setBlnOnlyDifferencesDraft] = useState(false);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnMoreFiltersOpen = Boolean(objMoreFiltersAnchor);
   const blnPageLoading = blnRightsLoading || blnLoading;
@@ -172,6 +174,7 @@ export default function TdsReportPage() {
 
   function applyFilters(dicFilters: SearchForm) {
     setDicSearchDraft(dicFilters);
+    setBlnOnlyDifferences(blnOnlyDifferencesDraft);
     if (!hasPayrollReportCriteria(dicFilters)) {
       setBlnShowCriteriaHint(true);
       return;
@@ -185,6 +188,7 @@ export default function TdsReportPage() {
     setObjMoreFiltersAnchor(null);
     setBlnShowCriteriaHint(false);
     setBlnOnlyDifferences(false);
+    setBlnOnlyDifferencesDraft(false);
     loadRows(dicEmptySearch).catch(() => undefined);
   }
 
@@ -243,7 +247,11 @@ export default function TdsReportPage() {
     column("TDS Deductions", "decTaxDeductedYtd", "TDS Deducted YTD", 160, { strAlign: "right", fnSort: (row) => row.decTaxDeductedYtdSortValue, objTotal: formatCurrency(dicTotals.decTaxDeductedYtd) }),
   ];
   // Filters edited after the report was generated: the grid is marked out of date until Search.
-  const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, objAppliedFilters, blnHasSearched && !blnLoading && objAppliedFilters !== null);
+  const blnFiltersChanged = useReportFiltersChanged(
+    { ...dicSearchDraft, blnOnlyDifferences: blnOnlyDifferencesDraft },
+    objAppliedFilters ? { ...objAppliedFilters, blnOnlyDifferences } : null,
+    blnHasSearched && !blnLoading && objAppliedFilters !== null,
+  );
 
   return (
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
@@ -280,6 +288,21 @@ export default function TdsReportPage() {
                 { strKey: "criteria", strSeverity: "warning", objMessage: blnShowCriteriaHint ? strPayrollReportCriteriaMessage : "", fnDismiss: () => setBlnShowCriteriaHint(false) },
                 { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
               ]}
+            />
+          </Box>
+          <Box sx={{ gridColumn: "1 / -1" }}>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={blnOnlyDifferencesDraft}
+                  onChange={(objEvent) => setBlnOnlyDifferencesDraft(objEvent.target.checked)}
+                  disabled={blnPageLoading}
+                  inputProps={{ "data-controlid": "reports.tds.only-differences.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
+                />
+              }
+              label={`Show Only where Actual TDS different from Calculated${blnHasSearched ? ` (${intDifferenceCount})` : ""}`}
+              sx={{ m: 0, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
             />
           </Box>
         </Box>
@@ -358,20 +381,6 @@ export default function TdsReportPage() {
           onRetry={objAppliedFilters && blnCanView ? () => void loadRows(objAppliedFilters) : undefined}
           controlPrefix="reports.tds"
           filtersChanged={blnFiltersChanged}
-          toolbarContent={
-            <FormControlLabel
-              control={
-                <Switch
-                  size="small"
-                  checked={blnOnlyDifferences}
-                  onChange={(objEvent) => setBlnOnlyDifferences(objEvent.target.checked)}
-                  inputProps={{ "data-controlid": "reports.tds.only-differences.checkbox" } as InputHTMLAttributes<HTMLInputElement>}
-                />
-              }
-              label={`Show Only where Actual TDS different from Calculated (${intDifferenceCount})`}
-              sx={{ m: 0, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
-            />
-          }
         />
       </Box>
     </Box>

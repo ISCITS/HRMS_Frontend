@@ -1,5 +1,7 @@
 "use client";
 
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Box,
@@ -24,10 +26,12 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 
+import styles from "@/components/master/MasterScreen.module.css";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
 import type { UnmatchedImportEmployee, UnmatchedImportEmployeeList } from "@/features/attendance/types";
 
 const PAGE_SIZE = 50;
+const DEFAULT_STATUS = "PENDING";
 
 const arrStatusColor = { PENDING: "warning", LINKED: "success", IGNORED: "default" } as const;
 
@@ -45,8 +49,10 @@ export default function UnmatchedImportEmployeesPanel(props: {
   onPendingCount?: (intCount: number) => void;
 }) {
   const { onPendingCount } = props;
-  const [strStatus, setStrStatus] = useState("PENDING");
+  // Controls edit the draft; the list only reloads from the applied copy (set on Search / Clear).
+  const [strStatus, setStrStatus] = useState(DEFAULT_STATUS);
   const [strSearch, setStrSearch] = useState("");
+  const [objApplied, setObjApplied] = useState({ strStatus: DEFAULT_STATUS, strSearch: "" });
   const [intPage, setIntPage] = useState(0);
   const [objList, setObjList] = useState<UnmatchedImportEmployeeList | null>(null);
   const [strError, setStrError] = useState("");
@@ -56,10 +62,11 @@ export default function UnmatchedImportEmployeesPanel(props: {
   const [strReason, setStrReason] = useState("");
 
   const load = useCallback(async () => {
+    const { strStatus: strAppliedStatus, strSearch: strAppliedSearch } = objApplied;
     try {
       setStrError("");
       const objResult = await attendanceService.listUnmatchedImportEmployees(
-        strStatus || undefined, strSearch.trim() || undefined, intPage + 1, PAGE_SIZE,
+        strAppliedStatus || undefined, strAppliedSearch.trim() || undefined, intPage + 1, PAGE_SIZE,
       );
       // Linking or ignoring the last code on a page leaves it empty: step back one page.
       if (objResult.lstItems.length === 0 && intPage > 0) {
@@ -67,15 +74,23 @@ export default function UnmatchedImportEmployeesPanel(props: {
         return;
       }
       setObjList(objResult);
-      if (strStatus === "PENDING" && !strSearch.trim()) onPendingCount?.(objResult.intTotal);
+      if (strAppliedStatus === "PENDING" && !strAppliedSearch.trim()) onPendingCount?.(objResult.intTotal);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load unmatched employees.");
     }
-  }, [strStatus, strSearch, intPage, onPendingCount]);
+  }, [objApplied, intPage, onPendingCount]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A new applied object always changes load, so Search reloads even with unchanged filters.
+  const applySearch = (strNextStatus = strStatus, strNextSearch = strSearch) => {
+    setStrStatus(strNextStatus);
+    setStrSearch(strNextSearch);
+    setIntPage(0);
+    setObjApplied({ strStatus: strNextStatus, strSearch: strNextSearch });
+  };
 
   const link = async (objItem: UnmatchedImportEmployee) => {
     setBlnWorking(true);
@@ -127,12 +142,13 @@ export default function UnmatchedImportEmployeesPanel(props: {
         <Stack direction="row" spacing={1}>
           <TextField
             size="small" label="Search employee code" value={strSearch}
-            onChange={(objEvent) => { setStrSearch(objEvent.target.value); setIntPage(0); }}
+            onChange={(objEvent) => setStrSearch(objEvent.target.value)}
+            onKeyDown={(objEvent) => { if (objEvent.key === "Enter") { objEvent.preventDefault(); applySearch(); } }}
             inputProps={{ maxLength: 100, "data-control-id": "attendance-unmatched.search.input" }}
           />
           <TextField
             select size="small" label="Status" value={strStatus}
-            onChange={(objEvent) => { setStrStatus(objEvent.target.value); setIntPage(0); }}
+            onChange={(objEvent) => setStrStatus(objEvent.target.value)}
             SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 140 }}
             data-control-id="attendance-unmatched.status.select"
           >
@@ -141,6 +157,24 @@ export default function UnmatchedImportEmployeesPanel(props: {
             <MenuItem value="IGNORED">Ignored</MenuItem>
             <MenuItem value="">All</MenuItem>
           </TextField>
+          <Box className={styles.searchActions}>
+            <Button
+              data-control-id="attendance-unmatched.search.button"
+              className={styles.primaryButton}
+              startIcon={<SearchRoundedIcon />}
+              onClick={() => applySearch()}
+            >
+              Search
+            </Button>
+            <Button
+              data-control-id="attendance-unmatched.clear.button"
+              className={styles.secondaryButton}
+              startIcon={<ClearRoundedIcon />}
+              onClick={() => applySearch(DEFAULT_STATUS, "")}
+            >
+              Clear
+            </Button>
+          </Box>
         </Stack>
       </Stack>
       {strError ? <Alert severity="error" sx={{ mb: 1 }}>{strError}</Alert> : null}

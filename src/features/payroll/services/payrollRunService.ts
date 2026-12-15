@@ -7,6 +7,7 @@ import type {
   ArrearRegisterRow,
   PaymentHoldActionResult,
   PayrollRunDetailRecord,
+  PayrollRunEntityPreview,
   PayrollRunPaymentHoldSummary,
   PayrollRunFormOptions,
   PayrollRunFormValues,
@@ -40,6 +41,7 @@ export function createInitialPayrollRunForm(): PayrollRunFormValues {
     strScopeType: "All",
     strProcessFor: "PayrollGroup",
     intScopedEmployeeID: "",
+    intScopedAllocationEntityID: "",
     lstScopedEmployeeIDs: [],
     dtPayrollMonth: `${currentPayrollMonth()}-01`,
     strRunStatus: "DRAFT",
@@ -75,6 +77,8 @@ function toPayload(dicValues: PayrollRunFormValues) {
         : null,
     lstScopedEmployeeIDs:
       strEffectiveScopeType === "EmployeeGroup" ? dicValues.lstScopedEmployeeIDs : undefined,
+    intScopedAllocationEntityID:
+      strEffectiveScopeType === "AllocationEntity" ? Number(dicValues.intScopedAllocationEntityID) : null,
     dtPayrollMonth: dicValues.dtPayrollMonth,
     strRunStatus: dicValues.strRunStatus,
     blnIsLocked: dicValues.blnIsLocked,
@@ -90,6 +94,29 @@ export const payrollRunService = {
   async getFormOptions(): Promise<PayrollRunFormOptions> {
     const objResult = await requestApi<PayrollRunFormOptions>({
       strPath: "/payroll/runs/form-options",
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_RUN_VIEW",
+    });
+    return objResult.Data;
+  },
+
+  /** Process For = Entity: employees of the entity the run would cover. */
+  async getEntityPreview(objParams: {
+    intPayrollCycleID: number;
+    dtPayrollMonth: string;
+    intAllocationEntityID: number;
+    intRunTypeID?: number | "";
+  }): Promise<PayrollRunEntityPreview> {
+    const objQuery = new URLSearchParams({
+      intPayrollCycleID: String(objParams.intPayrollCycleID),
+      dtPayrollMonth: objParams.dtPayrollMonth,
+      intAllocationEntityID: String(objParams.intAllocationEntityID),
+    });
+    if (objParams.intRunTypeID) {
+      objQuery.set("intRunTypeID", String(objParams.intRunTypeID));
+    }
+    const objResult = await requestApi<PayrollRunEntityPreview>({
+      strPath: `/payroll/runs/entity-preview?${objQuery.toString()}`,
       strMethod: "GET",
       strMenuAction: "PAYROLL_RUN_VIEW",
     });
@@ -142,7 +169,8 @@ export const payrollRunService = {
     strRunStatus: PayrollRunStatus,
     blnIsLocked: boolean,
     strScopeType?: PayrollRunFormValues["strScopeType"],
-    intScopedEmployeeID?: number | ""
+    intScopedEmployeeID?: number | "",
+    intScopedAllocationEntityID?: number | null
   ): Promise<PayrollRunDetailRecord> {
     const objResult = await requestApi<PayrollRunDetailRecord>({
       strPath: `/payroll/runs/${strRunID}/status`,
@@ -153,6 +181,8 @@ export const payrollRunService = {
         strScopeType,
         intScopedEmployeeID:
           strScopeType === "SelectedEmployee" ? Number(intScopedEmployeeID) : null,
+        intScopedAllocationEntityID:
+          strScopeType === "AllocationEntity" ? intScopedAllocationEntityID ?? null : null,
       },
       strMenuAction: "PAYROLL_RUN_UPDATE_STATUS",
     });

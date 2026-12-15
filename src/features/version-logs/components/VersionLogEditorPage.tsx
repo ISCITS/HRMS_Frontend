@@ -28,6 +28,7 @@ import {
   versionLogService
 } from "@/features/version-logs/services/versionLogService";
 import type { VersionLogFormValues } from "@/features/version-logs/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type VersionLogEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -278,7 +279,7 @@ export default function VersionLogEditorPage({
       </Paper>
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
       <CommonEditModeBanner
         blnReadOnly={blnReadOnly}
         strReadOnlyMessage={t("read_only_mode", "You have view-only access for Version Logs.")}

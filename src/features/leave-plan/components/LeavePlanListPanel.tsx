@@ -10,6 +10,7 @@ import { useMemo, useState, type InputHTMLAttributes } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -44,12 +45,22 @@ export default function LeavePlanListPanel() {
   const { t } = useModuleLabels("leave_plan");
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
 
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>({
-    code: objSearchParams.get("code") ?? "",
-    name: objSearchParams.get("name") ?? "",
-    status: (objSearchParams.get("status") as SearchForm["status"]) || "all",
+  // A deep link (?code= / ?name= / ?status=) wins over the filters saved for the return trip, so it
+  // is written into the saved state once, before the persisted hooks below read it.
+  useState(() => {
+    if (["code", "name", "status"].some((strParam) => objSearchParams.has(strParam))) {
+      const dicUrlSearch: SearchForm = {
+        code: objSearchParams.get("code") ?? "",
+        name: objSearchParams.get("name") ?? "",
+        status: (objSearchParams.get("status") as SearchForm["status"]) || "all",
+      };
+      writeListState("leave-plans.searchDraft", dicUrlSearch);
+      writeListState("leave-plans.searchApplied", dicUrlSearch);
+    }
+    return true;
   });
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicSearchDraft);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("leave-plans.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("leave-plans.searchApplied", dicEmptySearch);
   const [objConfirm, setObjConfirm] = useState<ConfirmState>(null);
   const [blnSaving, setBlnSaving] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -367,7 +378,7 @@ export default function LeavePlanListPanel() {
         open={objToast.blnOpen}
         autoHideDuration={5000}
         onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>
           {objToast.strMessage}

@@ -2,7 +2,6 @@
 
 import DownloadIcon from "@mui/icons-material/Download";
 import PauseCircleOutlineRoundedIcon from "@mui/icons-material/PauseCircleOutlineRounded";
-import UploadFileIcon from "@mui/icons-material/UploadFile";
 import PlayCircleOutlineRoundedIcon from "@mui/icons-material/PlayCircleOutlineRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
 import {
@@ -26,7 +25,6 @@ import { useCallback, useEffect, useState } from "react";
 import PageNotices from "@/Common/components/PageNotices";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
-import PayrollRunArrearImportDialog from "@/features/payroll/components/PayrollRunArrearImportDialog";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { ArrearLineRecord, RunArrearEmployeeRecord, RunArrearsRecord } from "@/features/payroll/types";
 import { getArrearTabSummary, getArrearTotals, isArrearPreview, isRunFinalizedForArrears } from "@/features/payroll/utils/runArrearsTab";
@@ -34,7 +32,6 @@ import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 const ARREAR_HOLD_RIGHT = "payroll_arrear_hold";
-const ARREAR_IMPORT_RIGHT = "payroll_arrear_import";
 const ARREAR_REGISTER_RIGHT = "report_arrear_register";
 
 type Props = {
@@ -64,12 +61,10 @@ function monthLabel(strIsoDate: string): string {
  * Arrears of this run (arrear automation): summary, employees with arrears, month x component
  * detail and Hold / Release. Shown on the run's "Review Arrears" tab; says so when there are none.
  */
-export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunLabel, blnCanReprocess, blnCanReview, onReprocessEmployee, onMessage, onSummaryChange }: Props) {
+export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanReprocess, blnCanReview, onReprocessEmployee, onMessage, onSummaryChange }: Props) {
   const { canDo } = useActionRights();
   const blnCanHold = canDo("payroll_runs", ARREAR_HOLD_RIGHT) && blnCanReprocess;
-  const blnCanImport = canDo("payroll_runs", ARREAR_IMPORT_RIGHT) && blnCanReprocess;
   const blnCanRegister = canDo("salary_register", ARREAR_REGISTER_RIGHT);
-  const [blnImportOpen, setBlnImportOpen] = useState(false);
 
   async function downloadRegister() {
     try {
@@ -149,31 +144,11 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunL
   if (blnLoading) {
     return <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}><DottedLoader /></Box>;
   }
-  const objImportDialog = (
-    <PayrollRunArrearImportDialog
-      blnOpen={blnImportOpen}
-      strRunID={strRunID}
-      strRunLabel={strRunLabel}
-      onClose={() => setBlnImportOpen(false)}
-      onImported={async (lstEmployeeIDs, strReason) => {
-        for (const intEmployeeID of lstEmployeeIDs) {
-          await onReprocessEmployee(intEmployeeID, strReason);
-        }
-        await load();
-      }}
-    />
-  );
-  const objImportButton = blnCanImport && !blnFinalized ? (
-    <Button size="small" className="app-btn app-btn-outline" startIcon={<UploadFileIcon />} onClick={() => setBlnImportOpen(true)} controlId="payroll.run-detail.arrears.import.button">
-      Import Arrears
-    </Button>
-  ) : null;
+  // Import Arrears lives on the run's Actions tab.
   if (!objData?.blnAvailable || (!objData.lstEmployees.length && !(objData.dicSummary?.lstFailures?.length))) {
     return (
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", py: 1 }} data-testid="payroll.run-detail.arrears.empty">
         <Typography sx={{ color: "#64748b", fontSize: "0.85rem" }}>No arrears in this run.</Typography>
-        {objImportButton}
-        {objImportDialog}
       </Box>
     );
   }
@@ -216,10 +191,8 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, strRunL
               Arrear Register
             </Button>
           ) : null}
-          {objImportButton}
         </Stack>
       </Stack>
-      {objImportDialog}
       {blnPreview ? (
         <Typography sx={{ color: "#60749b", fontSize: "0.75rem", mt: 0.5 }}>
           Calculated for checking only. Net pay, TDS, PF, ESI, payslips and registers do not include these amounts.

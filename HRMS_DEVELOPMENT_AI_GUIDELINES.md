@@ -172,6 +172,55 @@ If a field exists on multiple screens:
 
 Never display conflicting salary values.
 
+----------------------------------------------------------
+LIST / REPORT SEARCH AND FILTERS (mandatory, every screen)
+----------------------------------------------------------
+
+Every list, workbench, approval queue and report searches the SAME way:
+
+• Filter controls (dropdowns, dates, text boxes, checkboxes, switches that narrow what is shown)
+  only edit a DRAFT copy of the filters. Changing them must NOT reload or re-filter the data.
+• Data is loaded / filtered from an APPLIED copy, which is set ONLY when the user clicks
+  "Search" (or the screen's existing equivalent: "Generate", "Show").
+• Pressing Enter in a filter text box = Search (use onSearchEnter from MasterListUi).
+• A "Clear" button resets both the draft and the applied filters (and the list).
+• Clicking Search again with unchanged filters still reloads.
+• Navigation is NOT a filter and stays instant: pagination / page size, column-sort clicks,
+  tabs, calendar previous / next / Today / Month-Week toggles.
+• A deep link that names a record (e.g. ?runId=...) opens it directly without Search.
+• Never wire a filter's onChange straight into a fetch effect, a load call or a live useMemo filter.
+
+Reference implementations:
+  src/features/leave-plan/components/LeavePlanListPanel.tsx      (dicSearchDraft / dicSearchApplied / applySearch)
+  src/features/leave/components/EssLeaveLedgerPanel.tsx          (draft + applied + reload token)
+  src/features/attendance-leave-inputs/components/AttendanceLeaveInputsPage.tsx (run picker as draft, deep link)
+
+----------------------------------------------------------
+OTHER SCREEN STANDARDS
+----------------------------------------------------------
+
+• Master names and codes: the first letter is always a capital, the rest is kept exactly as typed
+  ("hrms" -> "Hrms", "HRMS" stays). Frontend: capitalizeFirstLetter (src/Common/utils/textCase.ts);
+  backend: clsCapitalizedNameMixin / capitalizeFirstLetter (app/utilities/TextCaseHelper.py).
+  Duplicate checks on codes stay case-insensitive. Payroll-key codes (salary component, structure,
+  leave type, tax regime) and standard codes (country, state, currency, IFSC, employee code) stay upper-case.
+• Editor pages: Save / Back live in the top page header only. No duplicate Save / Cancel bar at the bottom.
+• Loading states: use the centred loader (DottedLoader inside a min-height grid with placeItems center,
+  or BlockingLoader for processing). Never a bare / text-aligned DottedLoader that renders top-left,
+  and no LinearProgress bars as the processing indicator.
+• Employee selection: always a searchable employee dropdown ("Code - Name"), never a typed Employee ID box.
+• UI text uses a single hyphen ("- Select -"), never "--" or an em dash.
+• Notifications (save / update / delete / error toasts): always top-right in the header line, next to the
+  avatar. Use <AppToast> (src/components/shared/AppToast.tsx) or a plain <Snackbar> with a filled <Alert>
+  and NO anchorOrigin prop: position and compact size come from MuiSnackbar defaults in src/lib/theme.ts.
+  Never anchor a toast at the bottom, and never show a success message as an inline <Alert> on the page.
+  Inline Alerts are only for form validation, load errors, persistent state banners and messages inside a dialog.
+• List state survives edit round-trips: a list that opens a separate edit / view / detail page must reopen
+  with the same filters (draft and applied), quick search, page, rows per page, sort and tab when the user
+  comes back. Use usePersistedListState (src/Common/utils/listState.ts) instead of useState for that state.
+  Picking a side-menu option resets it (DynamicMenu calls clearListStates()), and so does logout. Deep-link
+  URL parameters still win over the saved state.
+
 
 
 ==================================================

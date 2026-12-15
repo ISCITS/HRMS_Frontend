@@ -224,7 +224,7 @@ export default function VariablePayImportPanel({ intRunID, onImported, blnInline
       ) : null}
 
       <Snackbar open={Boolean(strError)} autoHideDuration={6000} onClose={() => setStrError(null)}>
-        <Alert severity="error" onClose={() => setStrError(null)}>
+        <Alert variant="filled" severity="error" onClose={() => setStrError(null)}>
           {strError}
         </Alert>
       </Snackbar>

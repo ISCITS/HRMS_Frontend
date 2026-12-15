@@ -10,6 +10,7 @@ import { useRouter,
 import {
   Alert,
   Box,
+  Button,
   MenuItem,
   Paper,
   Stack,
@@ -22,12 +23,17 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 
 import TenantAdminShell from "@/features/tenant-admin/components/TenantAdminShell";
 import type { TenantManagementListItem } from "@/models/TenantAdministrationModels";
 import { authHelpers } from "@/lib/auth";
 import { tenantAdministrationService } from "@/services";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
+import { onSearchEnter } from "@/components/master/MasterListUi";
+
+const strDefaultSort = "updated_on:desc";
 
 const lstSortOptions = [
   { strValue: "updated_on:desc", strLabel: "Recently Updated" },
@@ -47,27 +53,45 @@ export default function TenantManagementPage() {
 function TenantManagementPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  // Draft filters (edited by the filter row) and applied filters (drive the server query, set on Search).
   const [strSearch, setStrSearch] = useState(searchParams.get("search") ?? "");
   const [strStatus, setStrStatus] = useState(searchParams.get("status") ?? "");
-  const [strSort, setStrSort] = useState(searchParams.get("sort") ?? "updated_on:desc");
+  const [strSort, setStrSort] = useState(searchParams.get("sort") ?? strDefaultSort);
+  const [dicApplied, setDicApplied] = useState(() => ({
+    strSearch: searchParams.get("search") ?? "",
+    strStatus: searchParams.get("status") ?? "",
+    strSort: searchParams.get("sort") ?? strDefaultSort,
+    intNonce: 0,
+  }));
   const [lstTenants, setLstTenants] = useState<TenantManagementListItem[]>([]);
   const [strError, setStrError] = useState("");
   const [blnLoading, setBlnLoading] = useState(true);
 
   const objSort = useMemo(() => {
-    const [strSortBy, strSortDirection] = strSort.split(":");
+    const [strSortBy, strSortDirection] = dicApplied.strSort.split(":");
     return {
       strSortBy: strSortBy || "updated_on",
       strSortDirection: strSortDirection || "desc",
     };
-  }, [strSort]);
+  }, [dicApplied.strSort]);
+
+  function applySearch() {
+    setDicApplied((dicPrev) => ({ strSearch, strStatus, strSort, intNonce: dicPrev.intNonce + 1 }));
+  }
+
+  function clearSearch() {
+    setStrSearch("");
+    setStrStatus("");
+    setStrSort(strDefaultSort);
+    setDicApplied((dicPrev) => ({ strSearch: "", strStatus: "", strSort: strDefaultSort, intNonce: dicPrev.intNonce + 1 }));
+  }
 
   useEffect(() => {
     let blnActive = true;
     setBlnLoading(true);
     tenantAdministrationService.listTenants({
-      search: strSearch || undefined,
-      status: strStatus || undefined,
+      search: dicApplied.strSearch || undefined,
+      status: dicApplied.strStatus || undefined,
       sortBy: objSort.strSortBy,
       sortDirection: objSort.strSortDirection,
     })
@@ -98,7 +122,7 @@ function TenantManagementPageContent() {
     return () => {
       blnActive = false;
     };
-  }, [objSort.strSortBy, objSort.strSortDirection, router, strSearch, strStatus]);
+  }, [objSort.strSortBy, objSort.strSortDirection, router, dicApplied.strSearch, dicApplied.strStatus, dicApplied.intNonce]);
 
   return (
     <TenantAdminShell>
@@ -121,7 +145,7 @@ function TenantManagementPageContent() {
           }}
         >
           <Stack direction={{ xs: "column", lg: "row" }} spacing={2}>
-            <TextField label="Search tenant" inputProps={{ "controlId": "tenant-management.list.search.input" }} value={strSearch} onChange={(e) => setStrSearch(e.target.value)} fullWidth />
+            <TextField label="Search tenant" inputProps={{ "controlId": "tenant-management.list.search.input" }} value={strSearch} onChange={(e) => setStrSearch(e.target.value)} onKeyDown={onSearchEnter(applySearch)} fullWidth />
             <TextField select label="Status" inputProps={{ "controlId": "tenant-management.list.status.select" }} value={strStatus} onChange={(e) => setStrStatus(e.target.value)} sx={{ minWidth: 180 }}>
               <MenuItem value="">All</MenuItem>
               <MenuItem value="active">Active</MenuItem>
@@ -132,6 +156,14 @@ function TenantManagementPageContent() {
                 <MenuItem key={dicOption.strValue} value={dicOption.strValue}>{dicOption.strLabel}</MenuItem>
               ))}
             </TextField>
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+              <Button variant="contained" disableElevation startIcon={<SearchRoundedIcon />} onClick={applySearch} sx={{ textTransform: "none", fontWeight: 700, whiteSpace: "nowrap" }}>
+                Search
+              </Button>
+              <Button variant="outlined" startIcon={<ClearRoundedIcon />} onClick={clearSearch} sx={{ textTransform: "none", fontWeight: 700, whiteSpace: "nowrap" }}>
+                Clear
+              </Button>
+            </Stack>
           </Stack>
         </Paper>
 

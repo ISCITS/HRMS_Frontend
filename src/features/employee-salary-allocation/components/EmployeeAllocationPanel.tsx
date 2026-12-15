@@ -34,6 +34,7 @@ import {
 } from "@/features/employee-salary-allocation/services/employeeAllocationService";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AppToast } from "@/components/shared/AppToast";
 
 type EmployeeAllocationPanelProps = {
   intEmployeeSalaryComponentID: number;
@@ -215,11 +216,7 @@ export default function EmployeeAllocationPanel({ intEmployeeSalaryComponentID }
           {strError}
         </Alert>
       ) : null}
-      {strSuccess ? (
-        <Alert severity="success" onClose={() => setStrSuccess(null)}>
-          {strSuccess}
-        </Alert>
-      ) : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess(null)} />
 
       <Paper sx={{ p: 2 }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5 }}>

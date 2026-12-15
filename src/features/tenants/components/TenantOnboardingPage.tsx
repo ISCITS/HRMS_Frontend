@@ -438,7 +438,7 @@ export default function TenantOnboardingPage() {
         autoHideDuration={4000}
         onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}
       >
-        <Alert severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
+        <Alert variant="filled" severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
           {objToast.strMessage}
         </Alert>
       </Snackbar>

@@ -33,6 +33,7 @@ import {
   type TdsModeSwitchPreview,
 } from "@/features/payroll/services/tdsService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AppToast } from "@/components/shared/AppToast";
 
 type Translate = (strKey: string, strFallback: string) => string;
 
@@ -150,7 +151,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
         <Alert severity="info">{t("tds_mode_no_access", "Viewing the TDS mode needs Statutory Rule access.")}</Alert>
       ) : null}
       {strError ? <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setStrError("")}>{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success" sx={{ mb: 1.5 }} onClose={() => setStrSuccess("")}>{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
 
       {objOverview ? (
         <>

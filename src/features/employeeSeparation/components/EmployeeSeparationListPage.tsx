@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import { CancelSeparationDialog, SeparationHistoryDialog } from "@/features/employeeSeparation/components/SeparationDialogs";
@@ -92,13 +93,13 @@ export default function EmployeeSeparationListPage() {
   const blnCanCreateFnf = objFnfRights.can("add");
   const blnCanOpenFnf = objFnfRights.canView() || objFnfRights.can("edit");
 
-  const [dicFilters, setDicFilters] = useState<SeparationFilters>(dicEmptyFilters);
-  const [dicApplied, setDicApplied] = useState<SeparationFilters>(dicEmptyFilters);
+  const [dicFilters, setDicFilters] = usePersistedListState<SeparationFilters>("employee-separations.searchDraft", dicEmptyFilters);
+  const [dicApplied, setDicApplied] = usePersistedListState<SeparationFilters>("employee-separations.searchApplied", dicEmptyFilters);
   const [dicMoreSnapshot, setDicMoreSnapshot] = useState<SeparationFilters | null>(null);
-  const [intPage, setIntPage] = useState(1);
-  const [intPageSize, setIntPageSize] = useState(50);
-  const [strSort, setStrSort] = useState("activated_on");
-  const [strDirection, setStrDirection] = useState<"asc" | "desc">("desc");
+  const [intPage, setIntPage] = usePersistedListState("employee-separations.page", 1);
+  const [intPageSize, setIntPageSize] = usePersistedListState("employee-separations.pageSize", 50);
+  const [strSort, setStrSort] = usePersistedListState("employee-separations.sort", "activated_on");
+  const [strDirection, setStrDirection] = usePersistedListState<"asc" | "desc">("employee-separations.sortDirection", "desc");
   const [lstRows, setLstRows] = useState<SeparationRow[]>([]);
   const [intTotal, setIntTotal] = useState(0);
   const [blnLoading, setBlnLoading] = useState(true);

@@ -17,6 +17,7 @@ import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { runFrontendAction } from "@/Common/utils/apiErrorHandler";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import MasterBreadcrumbs from "@/components/master/MasterBreadcrumbs";
 import CommonRowActions from "@/components/master/CommonRowActions";
@@ -788,7 +789,7 @@ export default function CountryMasterPanel() {
                 value={dicForm.name}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishCountryName(strValue);
@@ -893,7 +894,7 @@ export default function CountryMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter country name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strCountryName}
                         inputProps={{ "controlId": "country-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strCountryName", objEvent.target.value)}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strCountryName", capitalizeFirstLetter(objEvent.target.value))}
                         disabled={strMode === "view"}
                         InputProps={{
                           endAdornment: dicTextTranslationLoading[dicText.strRowID] ? (

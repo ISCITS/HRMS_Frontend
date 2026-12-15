@@ -17,6 +17,7 @@ import {
   type EmployeeSalaryReportEnvelope,
 } from "../services/employeeSalaryReportService";
 import { exportEmployeeReport } from "../utils/employeeReportExcel";
+import { formatDateOfJoining } from "../utils/salaryRegisterExcel";
 import {
   buildEmployeeSalaryColumns,
   currentEffectiveMonth,
@@ -33,9 +34,17 @@ const controlPrefix = "reports.employee-salary";
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const statusOptions = ["All", "Active", "Inactive"];
 const emptyMoreFilters = { designation: "", allocationEntity: "", employeeCategory: "", status: "All" };
-const emptyFilters = { month: "", employee: "", department: "", location: "", ...emptyMoreFilters };
+const emptyFilters = { month: "", employee: "", department: "", location: "", from: "", to: "", ...emptyMoreFilters };
 type Filters = typeof emptyFilters;
 type FilterOptions = Record<"employee" | "department" | "location" | "designation" | "allocationEntity" | "employeeCategory", CheckboxMultiSelectOption[]>;
+
+/** "Joining: 01-Apr-2024 to 31-Mar-2025" (or "from ..." / "up to ...") for the applied range, else "". */
+function joiningRangeLabel(from: string, to: string): string {
+  if (from && to) return `Joining: ${formatDateOfJoining(from)} to ${formatDateOfJoining(to)}`;
+  if (from) return `Joining: from ${formatDateOfJoining(from)}`;
+  if (to) return `Joining: up to ${formatDateOfJoining(to)}`;
+  return "";
+}
 
 const toOptions = (records: EmployeeLookupOption[] = []) =>
   records.map(({ intID, strLabel }) => ({ strValue: String(intID), strLabel }));
@@ -95,6 +104,10 @@ export default function EmployeeSalaryReportPage() {
       setMonthError("Select a valid Effective Month.");
       return;
     }
+    if (search.from && search.to && search.from > search.to) {
+      setMonthError("To Joining Date must be on or after From Joining Date.");
+      return;
+    }
     setMonthError("");
     const requestID = ++requestRef.current;
     setApplied({ ...search });
@@ -110,6 +123,8 @@ export default function EmployeeSalaryReportPage() {
         allocation_entity_id: search.allocationEntity,
         employee_category_id: search.employeeCategory,
         employment_status: search.status,
+        joining_from: search.from,
+        joining_to: search.to,
       });
       if (requestID !== requestRef.current) return;
       setReport(result);
@@ -133,6 +148,9 @@ export default function EmployeeSalaryReportPage() {
   const rows = useMemo(() => report?.lstItems ?? [], [report]);
   const columns = useMemo(() => buildEmployeeSalaryColumns(report?.lstComponentColumns ?? [], rows), [report, rows]);
   const groups = useMemo(() => employeeSalaryGroups(report?.lstComponentColumns ?? []), [report]);
+  const periodLabel = report
+    ? [`Effective Month: ${report.strMonthLabel}`, joiningRangeLabel(applied?.from ?? "", applied?.to ?? "")].filter(Boolean).join(" | ")
+    : undefined;
 
   const mainFields = [
     { key: "employee", label: "Employee" },
@@ -160,7 +178,7 @@ export default function EmployeeSalaryReportPage() {
         }}
       >
         <Box className={styles.reportSearchPanelRow} sx={{
-          "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", xl: "minmax(170px, 0.8fr) repeat(3, minmax(0, 1fr)) auto" }, gap: 1 },
+          "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))", xl: "minmax(160px, 0.8fr) repeat(3, minmax(0, 1fr)) repeat(2, minmax(150px, 0.8fr)) auto" }, gap: 1 },
           "&& > div": { minWidth: 0 },
           "& .MuiFormLabel-asterisk": { color: "error.main" },
         }}>
@@ -179,6 +197,18 @@ export default function EmployeeSalaryReportPage() {
             <CheckboxMultiSelectFilter key={key} strLabel={label} strValue={filters[key]} lstOptions={options?.[key] ?? []}
               fnOnChange={(value) => setFilters((previous) => ({ ...previous, [key]: value }))}
               strControlId={`${controlPrefix}.${key}.input`} blnDisabled={controlsDisabled || !options} />
+          ))}
+          {(["from", "to"] as const).map((key) => (
+            <TextField key={key} className="app-mui-text-field" size="small" type="date" fullWidth
+              label={key === "from" ? "From Joining Date" : "To Joining Date"}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ "data-controlid": `${controlPrefix}.joining-${key}.input` }}
+              value={filters[key]} disabled={controlsDisabled}
+              error={monthError.includes("Joining")}
+              onChange={(event) => {
+                setMonthError("");
+                setFilters((previous) => ({ ...previous, [key]: event.target.value }));
+              }} />
           ))}
           <Box className={styles.searchActions} sx={{ justifyContent: "flex-end", gridColumn: { sm: "1 / -1", xl: "auto" } }}>
             <Button className={styles.secondaryButton} startIcon={<FilterListRoundedIcon />}
@@ -229,8 +259,8 @@ export default function EmployeeSalaryReportPage() {
 
       <RegisterViewer
         title="Employee Salary Report" columns={columns} rows={rows} rowKey={(row) => row.intEmployeeID}
-        groups={groups} frozenKeys={employeeSalaryFrozenKeys} defaultHiddenKeys={employeeSalaryDefaultHiddenKeys} showColumnDividers
-        periodLabel={report ? `Effective Month: ${report.strMonthLabel}` : undefined}
+        groups={groups} frozenKeys={employeeSalaryFrozenKeys} defaultHiddenKeys={employeeSalaryDefaultHiddenKeys}
+        periodLabel={periodLabel}
         loading={rightsLoading || optionsLoading || reportLoading} hasSearched={applied !== null} error={reportError}
         filtersChanged={filtersChanged}
         onRetry={() => { if (applied) void runSearch(applied); }}
@@ -241,7 +271,7 @@ export default function EmployeeSalaryReportPage() {
               companyName: report.strCompanyName,
               generatedAt: generatedAt ?? new Date(),
               title: "Employee Salary Report",
-              subtitle: `Effective Month: ${report.strMonthLabel}`,
+              subtitle: periodLabel,
               identityKeys: employeeSalaryFrozenKeys,
               fileName: `employee-salary-report-${report.strMonth}.xlsx`,
             });

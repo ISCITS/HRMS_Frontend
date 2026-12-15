@@ -27,6 +27,7 @@ import { useTaxRegimeLabels } from "@/features/tax-regimes/hooks/useTaxRegimeLab
 import { createEmptyTaxSlabLine, taxRegimeService, toTaxSlabFormValues } from "@/features/tax-regimes/services/taxRegimeService";
 import type { TaxRegimeDetailRecord, TaxSlabLineFormValue } from "@/features/tax-regimes/types";
 import { objTaxRegimeCommonTableSx, TaxRegimeActionGroup, TaxRegimeWorkspaceHeader, type TaxRegimeSaveBridge } from "@/features/tax-regimes/components/TaxRegimeWorkspace";
+import { AppToast } from "@/components/shared/AppToast";
 
 type TaxSlabMaintenancePageProps = {
   /** record_uuid from the URL; the internal id is never routed on. */
@@ -241,7 +242,7 @@ export default function TaxSlabMaintenancePage({ strTaxRegimeID, blnEmbedded, on
       ) : null}
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
       {blnReadOnly ? <Alert severity="info">{t("read_only_mode", "You have view-only access for Tax Regimes and Tax Slabs.")}</Alert> : null}
 
       <Box>

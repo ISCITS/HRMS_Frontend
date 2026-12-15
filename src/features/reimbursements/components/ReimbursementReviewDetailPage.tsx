@@ -20,6 +20,7 @@ import { reimbursementService } from "@/features/reimbursements/services/reimbur
 import type { PayrollRunOption } from "@/features/payroll/types";
 import type { ReimbursementClaimDto, ReimbursementClaimItemDto, ReimbursementOptionsDto } from "@/features/reimbursements/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AppToast } from "@/components/shared/AppToast";
 
 type DialogAction =
   | "approve_claim"
@@ -306,7 +307,7 @@ export default function ReimbursementReviewDetailPage({ strClaimRecordUUID }: { 
       {strRightsError ? <Alert severity="warning" sx={{ borderRadius: "8px" }}>{strRightsError}</Alert> : null}
       {!blnCanView ? <Alert severity="warning" sx={{ borderRadius: "8px" }}>Reimbursement review access is not available for your user group.</Alert> : null}
       {strError ? <Alert severity="error" onClose={() => setStrError("")} sx={{ borderRadius: "8px" }}>{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess("")} sx={{ borderRadius: "8px" }}>{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
       {objClaim?.strReviewerRemarks ? <Alert severity={objClaim.strClaimStatus === "rejected" ? "error" : "info"} sx={{ borderRadius: "8px" }}>{objClaim.strReviewerRemarks}</Alert> : null}
 
       {objClaim ? <ReimbursementClaimSummaryCard objClaim={objClaim} /> : null}

@@ -4,6 +4,7 @@ import { compactTabBarSx, compactTabsSx, getCompactTabSx } from "@/features/sett
 
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
 import GavelRoundedIcon from "@mui/icons-material/GavelRounded";
@@ -14,7 +15,7 @@ import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  Drawer, Grid, IconButton, InputAdornment, LinearProgress, Link, MenuItem, Paper, Skeleton,
+  Drawer, Grid, IconButton, InputAdornment, Link, MenuItem, Paper, Skeleton,
   Snackbar, Stack, Tab, Table, TableBody, TableCell, TableHead, TablePagination, TableRow,
   Tabs, TextField, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
@@ -22,7 +23,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/components/master/MasterScreen.module.css";
-import { dicMasterNameLinkSx, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
+import BlockingLoader from "@/components/shared/BlockingLoader";
+import { dicMasterNameLinkSx, MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import { useLeaveWorkflowPermissions } from "@/features/leave/hooks/useLeaveWorkflowPermissions";
 import { leaveService } from "@/features/leave/services/leaveService";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -66,7 +68,9 @@ export default function LeaveApprovalPanel() {
   const [dicTabLoaded, setDicTabLoaded] = useState<Record<number, boolean>>({});
   const [blnTabLoading, setBlnTabLoading] = useState(false);
   const [strTabError, setStrTabError] = useState<string | null>(null);
-  const [strSearch, setStrSearch] = useState("");
+  // Draft is bound to the search box; the grid filters only on the applied copy (set by Search / Enter).
+  const [strSearchDraft, setStrSearchDraft] = useState("");
+  const [strSearchApplied, setStrSearchApplied] = useState("");
   const [intPage, setIntPage] = useState(0);
   const [intRowsPerPage, setIntRowsPerPage] = useState(50);
 
@@ -112,14 +116,25 @@ export default function LeaveApprovalPanel() {
   useEffect(() => {
     if (!blnRightsLoading && blnCanView) void fnLoadTab(intTab);
   }, [blnRightsLoading, blnCanView, intTab, fnLoadTab]);
-  useEffect(() => { setIntPage(0); setStrSearch(""); }, [intTab]);
+  useEffect(() => { setIntPage(0); setStrSearchDraft(""); setStrSearchApplied(""); }, [intTab]);
+
+  function fnApplySearch() {
+    setStrSearchApplied(strSearchDraft.trim());
+    setIntPage(0);
+  }
+
+  function fnClearSearch() {
+    setStrSearchDraft("");
+    setStrSearchApplied("");
+    setIntPage(0);
+  }
 
   const lstRows = dicTabRows[intTab] ?? [];
   const lstFiltered = useMemo(() => {
-    const strNeedle = strSearch.trim().toLowerCase();
+    const strNeedle = strSearchApplied.trim().toLowerCase();
     if (!strNeedle) return lstRows;
     return lstRows.filter((objItem) => [fnEmployeeName(objItem), objItem.strEmployeeCode, objItem.strTypeName, objItem.strStatus].some((objValue) => String(objValue ?? "").toLowerCase().includes(strNeedle)));
-  }, [lstRows, strSearch]);
+  }, [lstRows, strSearchApplied]);
   const lstPaged = useMemo(() => lstFiltered.slice(intPage * intRowsPerPage, intPage * intRowsPerPage + intRowsPerPage), [lstFiltered, intPage, intRowsPerPage]);
 
   const fnOpenDetail = useCallback(async (objItem: LeaveQueueItemDto) => {
@@ -232,7 +247,15 @@ export default function LeaveApprovalPanel() {
       ) : <>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ p: 2 }} justifyContent="space-between" alignItems={{ sm: "center" }}>
           <Typography sx={{ fontSize: ".8rem", color: "#64748b" }}>{lstFiltered.length} {t("requests", "request(s)")}</Typography>
-          <TextField className="app-mui-text-field" data-controlid="hr.leave.workbench.search" size="small" label={t("search_label", "Search")} value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+            <TextField className="app-mui-text-field" data-controlid="hr.leave.workbench.search" size="small" label={t("search_label", "Search")} value={strSearchDraft} onChange={(objEvent) => setStrSearchDraft(objEvent.target.value)} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+            <Box className={styles.searchActions}>
+              <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} disabled={blnTabLoading} data-controlid="hr.leave.workbench.search.button">{t("search", "Search")}</Button>
+            </Box>
+            <Box className={styles.searchActions}>
+              <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} disabled={blnTabLoading} data-controlid="hr.leave.workbench.clear.button">{t("clear", "Clear")}</Button>
+            </Box>
+          </Stack>
         </Stack>
         <Divider />
         {blnTabLoading ? <MasterGridSkeleton strControlId="hr.leave.workbench.skeleton" intColumns={7} />
@@ -252,7 +275,7 @@ export default function LeaveApprovalPanel() {
     <Dialog open={Boolean(objAction)} onClose={() => intProcessingID === null && setObjAction(null)} maxWidth="xs" fullWidth>
       {objAction ? <>
         <DialogTitle sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1 }}>{objAction.strKind === "override" ? <GavelRoundedIcon color="warning" /> : null}{t(`title_${objAction.strKind}`, actionTitle(objAction.strKind))}</DialogTitle>
-        {intProcessingID !== null ? <LinearProgress /> : null}
+        <BlockingLoader blnOpen={intProcessingID !== null} strLabel="Processing..." blnLocal />
         <DialogContent dividers>
           <Stack spacing={1.5}>
             {objAction.strKind === "override" ? <Alert severity="warning" icon={<WarningAmberRoundedIcon />}>{t("override_warning", "Override bypasses the remaining approval chain and applies your decision immediately. This is audit-logged.")}</Alert> : null}
@@ -272,7 +295,7 @@ export default function LeaveApprovalPanel() {
       </> : null}
     </Dialog>
 
-    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
+    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
   </Stack>;
 }
 
@@ -358,7 +381,7 @@ function HrDetailDrawer({ objItem, lstTimeline, lstRoute, blnLoading, blnCanView
   return <Drawer anchor="right" open={Boolean(objItem)} onClose={fnOnClose} PaperProps={{ sx: { width: { xs: "100%", sm: 480 }, maxWidth: "100%" } }}>
     {objItem ? <Stack sx={{ height: "100%" }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 2, borderBottom: "1px solid #e2e8f0" }}><Typography sx={{ fontWeight: 800 }}>{fnLabel("request_details", "Request Details")}</Typography><IconButton aria-label={fnLabel("close", "Close")} onClick={fnOnClose}><CloseRoundedIcon /></IconButton></Stack>
-      {blnProcessing ? <LinearProgress /> : null}
+      <BlockingLoader blnOpen={blnProcessing} strLabel="Processing..." blnLocal />
       <Box sx={{ p: 2, overflowY: "auto", flex: 1 }}><Stack spacing={2}>
         <Box><Typography sx={{ fontWeight: 800, fontSize: "1rem" }}>{objItem.strEmployeeName ?? (objItem.intEmployeeID ? `Employee #${objItem.intEmployeeID}` : fnLabel("application", "Application") + ` #${objItem.intID}`)}</Typography><Typography sx={{ fontSize: ".76rem", color: "#64748b" }}>{objItem.strEmployeeCode ?? ""}</Typography><Box sx={{ mt: .75 }}>{objItem.strStatus ? <StatusChip strStatus={objItem.strStatus} /> : null}</Box></Box>
         <Grid container spacing={1.5}>

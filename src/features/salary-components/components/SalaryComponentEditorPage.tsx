@@ -33,6 +33,7 @@ import { useRouter } from "next/navigation";
 
 import CommonSearchableMultiSelect from "@/Common/components/CommonSearchableMultiSelect";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -56,6 +57,7 @@ import type {
   SalaryComponentLookupOption,
   SalaryComponentTextFormValue
 } from "@/features/salary-components/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type SalaryComponentEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -1528,7 +1530,7 @@ export default function SalaryComponentEditorPage({
           </Stack>
 
           {strError ? <Alert data-controlid="salary-components.editor.error.alert" severity="error" onClose={() => setStrError("")}>{strError}</Alert> : null}
-          {strSuccess ? <Alert data-controlid="salary-components.editor.success.alert" severity="success" onClose={() => setStrSuccess("")}>{strSuccess}</Alert> : null}
+          <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} strControlId="salary-components.editor.success.alert" />
           {blnReadOnly ? <Alert data-controlid="salary-components.editor.read-only.alert" severity="info">{t("read_only_mode", blnExplicitViewMode ? "This salary component is open in view mode." : "You have view-only access for Salary Component.")}</Alert> : null}
         </Stack>
       </Paper>
@@ -1553,7 +1555,7 @@ export default function SalaryComponentEditorPage({
             required
             label={t("component_name", "Component Name")}
             value={dicForm.strComponentName}
-            onChange={(objEvent) => syncEnglishComponentText(objEvent.target.value, dicForm.strComponentDescription)}
+            onChange={(objEvent) => syncEnglishComponentText(capitalizeFirstLetter(objEvent.target.value), dicForm.strComponentDescription)}
             disabled={blnFieldDisabled}
             fullWidth
             data-controlid="salary-components.editor.component-name.input"
@@ -2201,7 +2203,7 @@ export default function SalaryComponentEditorPage({
           <TextField
             label={t("name_on_payslip", "Name on Payslip")}
             value={dicForm.strPayslipDisplayName}
-            onChange={(objEvent) => updateRootField("strPayslipDisplayName", objEvent.target.value.slice(0, 100))}
+            onChange={(objEvent) => updateRootField("strPayslipDisplayName", capitalizeFirstLetter(objEvent.target.value.slice(0, 100)))}
             placeholder={dicForm.strComponentName || t("component_name", "Component Name")}
             helperText={t("name_on_payslip_help", "Leave blank to show the component name.")}
             disabled={blnFieldDisabled || blnIsFlexiBucketCategory || !dicForm.blnIncludeInPayslip}
@@ -2495,7 +2497,7 @@ export default function SalaryComponentEditorPage({
                 size="small"
                 label={t("component_name", "Component Name")}
                 value={dicText.strComponentName}
-                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strComponentName", objEvent.target.value)}
+                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strComponentName", capitalizeFirstLetter(objEvent.target.value))}
                 disabled={blnFieldDisabled || intIndex === 0}
                 data-controlid="salary-components.editor.multilingual.component-name.input"
                 inputProps={{ ...buildInputTestIdProps("salary-components.editor.multilingual.component-name.input"), "data-row-key": dicText.strRowID }}

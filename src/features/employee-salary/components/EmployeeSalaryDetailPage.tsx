@@ -64,6 +64,7 @@ import type {
   EmployeeSalaryStructureComponentOption,
   EmployeeSalaryRevisionFormValues
 } from "@/features/employee-salary/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type EmployeeSalaryDetailPageProps = {
   /** Employee's public identifier from the URL; the numeric id comes from the loaded record. */
@@ -2447,7 +2448,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
         </Paper>
 
         {strError ? <Alert severity="error" onClose={() => setStrError("")}>{strError}</Alert> : null}
-        {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess("")}>{strSuccess}</Alert> : null}
+        <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
         {strArrearNotice ? <Alert severity="info" onClose={() => setStrArrearNotice("")} data-testid="employee-salary.arrear-notice">{strArrearNotice}</Alert> : null}
 
         <Box className={`${styles.tableCard} ${styles.revisionCard}`} sx={{ mt: 2, px: 2.25, py: 3 }}>
@@ -2836,7 +2837,7 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
           </Stack>
 
           {strError ? <Alert severity="error" onClose={() => setStrError("")}>{strError}</Alert> : null}
-          {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess("")}>{strSuccess}</Alert> : null}
+          <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
           {strArrearNotice ? <Alert severity="info" onClose={() => setStrArrearNotice("")} data-testid="employee-salary.arrear-notice">{strArrearNotice}</Alert> : null}
           <CommonEditModeBanner
             blnReadOnly={blnEffectiveViewMode}

@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -75,8 +76,8 @@ export default function VersionLogListPage() {
   const { t } = useVersionLogLabels();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstModuleCodes);
   const [lstVersionLogs, setLstVersionLogs] = useState<VersionLogListRecord[]>([]);
-  const [dicSearchDraft, setDicSearchDraft] = useState<VersionLogFilters>(createInitialVersionLogFilters());
-  const [dicSearchApplied, setDicSearchApplied] = useState<VersionLogFilters>(createInitialVersionLogFilters());
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<VersionLogFilters>("version-logs.searchDraft", createInitialVersionLogFilters);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<VersionLogFilters>("version-logs.searchApplied", createInitialVersionLogFilters);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -268,7 +269,7 @@ export default function VersionLogListPage() {
         />
       </Box>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={3500} onClose={closeToast} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={3500} onClose={closeToast} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert onClose={closeToast} severity={objToast.strSeverity} variant="filled" sx={{ width: "100%" }}>
           {objToast.strMessage}
         </Alert>

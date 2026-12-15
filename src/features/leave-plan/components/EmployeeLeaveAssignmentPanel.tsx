@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -39,8 +40,8 @@ export default function EmployeeLeaveAssignmentPanel() {
   const { t } = useModuleLabels("employee_leave_plan");
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
   const { lstEmployees, blnLoading, strError } = useEmployeeOptions();
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("leave-plan-assignments.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("leave-plan-assignments.searchApplied", dicEmptySearch);
   const [lstSelectedIds, setLstSelectedIds] = useState<number[]>([]);
   const [lstPlans, setLstPlans] = useState<LeavePlan[]>([]);
   const [lstCurrentPlans, setLstCurrentPlans] = useState<EmployeeCurrentPlan[]>([]);
@@ -438,7 +439,7 @@ export default function EmployeeLeaveAssignmentPanel() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>
           {objToast.strMessage}
         </Alert>

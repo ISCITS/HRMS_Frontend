@@ -1,5 +1,6 @@
 "use client";
 
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import ImportExportRoundedIcon from "@mui/icons-material/ImportExportRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
@@ -33,6 +34,7 @@ import type { AttendanceIntegrationStatusRecord, PayrollRunListRecord, PayrollRu
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
+import { AppToast } from "@/components/shared/AppToast";
 
 const lstAttendanceLeaveInputModuleCodes = [
   "PAYROLL_ATTENDANCE_INTEGRATION",
@@ -71,6 +73,8 @@ export default function AttendanceLeaveInputsPage() {
   // runId in the query string is the run's record_uuid, not its internal id. A legacy numeric link
   // still resolves (see fnFindRun), so old bookmarks keep working.
   const [strSelectedRunKey, setStrSelectedRunKey] = useState<string>(() => objSearchParams.get("runId") ?? "");
+  // The picker edits a draft; the run is only loaded when Search is clicked (a ?runId= deep link opens directly).
+  const [strDraftRunKey, setStrDraftRunKey] = useState<string>(() => objSearchParams.get("runId") ?? "");
   const [objRun, setObjRun] = useState<PayrollRunDetailRecord | null>(null);
   const [lstRows, setLstRows] = useState<AttendanceLeaveInputRow[]>([]);
   const [objSummary, setObjSummary] = useState<AttendanceLeaveInputsSummary | null>(null);
@@ -141,6 +145,26 @@ export default function AttendanceLeaveInputsPage() {
     }
     loadDetail(strSelectedRunUUID).catch(() => undefined);
   }, [strSelectedRunUUID]);
+
+  // Draft run as picked in the dropdown (deep links may carry the legacy intID instead of the uuid).
+  const objDraftRun = useMemo(
+    () => lstRuns.find((dicRun) => dicRun.strRecordUUID === strDraftRunKey || String(dicRun.intID) === strDraftRunKey) ?? null,
+    [lstRuns, strDraftRunKey],
+  );
+
+  function applySearch() {
+    const strNextKey = objDraftRun?.strRecordUUID ?? "";
+    if (strNextKey && strNextKey === strSelectedRunUUID) {
+      loadDetail(strNextKey).catch(() => undefined); // same run searched again: reload it
+      return;
+    }
+    selectRun(strNextKey);
+  }
+
+  function clearSearch() {
+    setStrDraftRunKey("");
+    selectRun("");
+  }
 
   function selectRun(strRunKey: string) {
     setStrSelectedRunKey(strRunKey);
@@ -345,13 +369,19 @@ export default function AttendanceLeaveInputsPage() {
       <MasterBreadcrumbs strSection={t("breadcrumb_payroll", "Payroll")} strTitle={t("breadcrumb_title", "Attendance & Leave Inputs")} />
 
       <Box className={masterStyles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={masterStyles.searchRow} sx={{ alignItems: "center" }}>
+        <Box
+          className={masterStyles.searchRow}
+          sx={{
+            alignItems: "center",
+            "&&": { gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", lg: "minmax(240px, 1.4fr) minmax(140px, 0.8fr) minmax(140px, 0.8fr) minmax(140px, 0.8fr) auto auto" } },
+          }}
+        >
           <Autocomplete
             options={lstRuns}
-            value={lstRuns.find((dicRunOption) => dicRunOption.strRecordUUID === (objSelectedRun?.strRecordUUID ?? "")) ?? null}
+            value={objDraftRun}
             getOptionLabel={(dicRunOption) => dicRunOption.strRunName}
             isOptionEqualToValue={(dicA, dicB) => dicA.strRecordUUID === dicB.strRecordUUID}
-            onChange={(_objEvent, dicRunOption) => selectRun(dicRunOption ? dicRunOption.strRecordUUID : "")}
+            onChange={(_objEvent, dicRunOption) => setStrDraftRunKey(dicRunOption ? dicRunOption.strRecordUUID : "")}
             fullWidth
             size="small"
             className="app-mui-text-field"
@@ -369,17 +399,27 @@ export default function AttendanceLeaveInputsPage() {
           <TextField className="app-mui-text-field" size="small" label={t("payroll_period", "Payroll Period")} value={objRun ? formatMonth(objRun.dtPayrollMonth) : "-"} disabled fullWidth />
           <TextField className="app-mui-text-field" size="small" label={t("payroll_group", "Payroll Group")} value={objRun?.strPayrollGroupName ?? "-"} disabled fullWidth />
           <TextField className="app-mui-text-field" size="small" label={t("integration_status", "Integration Status")} value={strSelectedRunUUID ? `${strIntegrationStatus}${strIntegrationVersionSuffix}` : "-"} disabled fullWidth />
+          <Box className={masterStyles.searchActions}>
+            <Button className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoadingRuns || blnLoadingDetail} controlId="attendance-leave-inputs.search.button">
+              {t("search", "Search")}
+            </Button>
+          </Box>
+          <Box className={masterStyles.searchActions}>
+            <Button className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnLoadingDetail} controlId="attendance-leave-inputs.clear.button">
+              {t("clear", "Clear")}
+            </Button>
+          </Box>
         </Box>
       </Box>
 
       {strRightsError ? <Alert severity="warning">{strRightsError}</Alert> : null}
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
 
       {/* A deep link names the run by uuid, which cannot be resolved until the run list arrives —
           so the "pick a run" prompt waits rather than flashing over a run that is about to load. */}
       {!strSelectedRunUUID && !(blnLoadingRuns && strSelectedRunKey) ? (
-        <Alert severity="info">{t("select_run_prompt", "Select a payroll run to view or import its attendance & leave inputs.")}</Alert>
+        <Alert severity="info">{t("select_run_prompt", "Select a payroll run and click Search to view or import its attendance & leave inputs.")}</Alert>
       ) : blnLoadingDetail ? (
         <MasterGridSkeleton strControlId="attendance-leave-inputs.list.skeleton" intColumns={9} />
       ) : blnIntegrationNotStarted ? (

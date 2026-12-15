@@ -29,6 +29,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { useChangePassword } from "@/features/change-password/hooks/useChangePassword";
 import { changePasswordService } from "@/features/change-password/services/changePasswordService";
 import type { ChangePasswordFormValues, PasswordResetEmployeeOption } from "@/features/change-password/types/ChangePasswordTypes";
+import { AppToast } from "@/components/shared/AppToast";
 
 const objPasswordRules = {
   blnMinimumLength: (strValue: string) => strValue.length >= 8,
@@ -317,7 +318,7 @@ export default function ChangePasswordForm({
 
   return (
     <Stack component="form" noValidate spacing={1.5} onSubmit={objForm.handleSubmit(handleSubmit)}>
-      {strSuccessMessage ? <Alert severity="success" data-controlid="change-password.success.alert">{strSuccessMessage}</Alert> : null}
+      <AppToast strMessage={strSuccessMessage} onClose={() => setStrSuccessMessage("")} strControlId="change-password.success.alert" />
       {strServerError ? <Alert severity="error" data-controlid="change-password.error.alert">{strServerError}</Alert> : null}
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 310px" }, gap: { xs: 2, md: 3 }, alignItems: "stretch" }}>

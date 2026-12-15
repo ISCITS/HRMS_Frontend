@@ -3,6 +3,7 @@
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Breadcrumbs, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, Grid, InputLabel, MenuItem, Paper, Select, Stack, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import type { Theme } from "@mui/material/styles";
@@ -70,7 +71,10 @@ export default function EmployeeCalendarPage() {
   const blnCanView = lstModuleCodes.some((strModule) =>
     canDo(strModule, "ESS_EMPLOYEE_CALENDAR_VIEW") || canDo(strModule, "view"),
   );
+  // objMonth is the APPLIED month (drives the load); objMonthDraft backs the Month/Year selects and
+  // is applied only on Search. Previous/Next/Today are navigation: they apply instantly and resync the draft.
   const [objMonth, setObjMonth] = useState(() => { const objNow = new Date(); return new Date(objNow.getFullYear(), objNow.getMonth(), 1); });
+  const [objMonthDraft, setObjMonthDraft] = useState(objMonth);
   const [objSelectedDay, setObjSelectedDay] = useState<EmployeeCalendarDay | null>(null);
   const { objCalendar, blnLoading, strError, reload } = useEmployeeCalendar(objMonth, blnCanView && !blnRightsLoading, intLanguageID);
   const dicDays = useMemo(() => new Map((objCalendar?.lstDays ?? []).map((objDay) => [objDay.dtDate, objDay])), [objCalendar]);
@@ -79,9 +83,12 @@ export default function EmployeeCalendarPage() {
   const lstYears = Array.from({ length: 9 }, (_, intIndex) => new Date().getFullYear() - 4 + intIndex);
   const strLocale = strLanguageCode === "hi" ? "hi-IN" : "en-IN";
 
-  function changeMonth(intOffset: number) { setObjMonth(new Date(objMonth.getFullYear(), objMonth.getMonth() + intOffset, 1)); }
-  function selectMonth(intMonth: number) { setObjMonth(new Date(objMonth.getFullYear(), intMonth, 1)); }
-  function selectYear(intYear: number) { setObjMonth(new Date(intYear, objMonth.getMonth(), 1)); }
+  function navigateTo(objNext: Date) { setObjMonth(objNext); setObjMonthDraft(objNext); }
+  function changeMonth(intOffset: number) { navigateTo(new Date(objMonth.getFullYear(), objMonth.getMonth() + intOffset, 1)); }
+  function selectMonth(intMonth: number) { setObjMonthDraft(new Date(objMonthDraft.getFullYear(), intMonth, 1)); }
+  function selectYear(intYear: number) { setObjMonthDraft(new Date(intYear, objMonthDraft.getMonth(), 1)); }
+  // Always a fresh Date so an unchanged Search still re-runs the load.
+  function applySearch() { setObjMonth(new Date(objMonthDraft.getFullYear(), objMonthDraft.getMonth(), 1)); }
 
   const nodeBreadcrumbs = (
     <Breadcrumbs className="app-breadcrumbs app-breadcrumbs-master" aria-label="breadcrumb" separator={<NavigateNextRoundedIcon className="app-breadcrumb-separator-icon" />}>
@@ -92,9 +99,10 @@ export default function EmployeeCalendarPage() {
   const nodeCalendarActions = (
     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ justifyContent: { xs: "flex-start", md: "flex-end" } }}>
       <Button data-control-id="employee-calendar.previous-month.button" variant="outlined" aria-label={t("previous_month", "Previous month")} onClick={() => changeMonth(-1)} sx={{ minWidth: 40, bgcolor: "#fff", borderColor: "var(--app-primary-color)", color: "var(--app-primary-color)", "&:hover": { bgcolor: "rgba(255,255,255,.92)", borderColor: "var(--app-primary-color)" } }}><ChevronLeftRoundedIcon /></Button>
-      <FormControl size="small" sx={objBannerSelectSx}><InputLabel>{t("month", "Month")}</InputLabel><Select data-control-id="employee-calendar.month.select" label={t("month", "Month")} value={objMonth.getMonth()} onChange={(objEvent) => selectMonth(Number(objEvent.target.value))}>{Array.from({ length: 12 }, (_, intMonth) => <MenuItem data-control-id={`employee-calendar.month.option.${intMonth + 1}`} key={intMonth} value={intMonth}>{new Intl.DateTimeFormat(strLocale, { month: "long" }).format(new Date(2026, intMonth, 1))}</MenuItem>)}</Select></FormControl>
-      <FormControl size="small" sx={{ ...objBannerSelectSx, minWidth: 105 }}><InputLabel>{t("year", "Year")}</InputLabel><Select data-control-id="employee-calendar.year.select" label={t("year", "Year")} value={objMonth.getFullYear()} onChange={(objEvent) => selectYear(Number(objEvent.target.value))}>{lstYears.map((intYear) => <MenuItem data-control-id={`employee-calendar.year.option.${intYear}`} key={intYear} value={intYear}>{intYear}</MenuItem>)}</Select></FormControl>
-      <Button data-control-id="employee-calendar.today.button" variant="outlined" onClick={() => { const objNow = new Date(); setObjMonth(new Date(objNow.getFullYear(), objNow.getMonth(), 1)); }} sx={{ bgcolor: "#fff", borderColor: "var(--app-primary-color)", color: "var(--app-primary-color)", "&:hover": { bgcolor: "rgba(255,255,255,.92)", borderColor: "var(--app-primary-color)" } }}>{t("today", "Today")}</Button>
+      <FormControl size="small" sx={objBannerSelectSx}><InputLabel>{t("month", "Month")}</InputLabel><Select data-control-id="employee-calendar.month.select" label={t("month", "Month")} value={objMonthDraft.getMonth()} onChange={(objEvent) => selectMonth(Number(objEvent.target.value))}>{Array.from({ length: 12 }, (_, intMonth) => <MenuItem data-control-id={`employee-calendar.month.option.${intMonth + 1}`} key={intMonth} value={intMonth}>{new Intl.DateTimeFormat(strLocale, { month: "long" }).format(new Date(2026, intMonth, 1))}</MenuItem>)}</Select></FormControl>
+      <FormControl size="small" sx={{ ...objBannerSelectSx, minWidth: 105 }}><InputLabel>{t("year", "Year")}</InputLabel><Select data-control-id="employee-calendar.year.select" label={t("year", "Year")} value={objMonthDraft.getFullYear()} onChange={(objEvent) => selectYear(Number(objEvent.target.value))}>{lstYears.map((intYear) => <MenuItem data-control-id={`employee-calendar.year.option.${intYear}`} key={intYear} value={intYear}>{intYear}</MenuItem>)}</Select></FormControl>
+      <Button data-control-id="employee-calendar.search.button" variant="contained" startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoading || blnRightsLoading} sx={{ bgcolor: "var(--app-primary-color)", "&:hover": { bgcolor: "var(--app-primary-color)", filter: "brightness(.92)" } }}>{t("search", "Search")}</Button>
+      <Button data-control-id="employee-calendar.today.button" variant="outlined" onClick={() => { const objNow = new Date(); navigateTo(new Date(objNow.getFullYear(), objNow.getMonth(), 1)); }} sx={{ bgcolor: "#fff", borderColor: "var(--app-primary-color)", color: "var(--app-primary-color)", "&:hover": { bgcolor: "rgba(255,255,255,.92)", borderColor: "var(--app-primary-color)" } }}>{t("today", "Today")}</Button>
       <Button data-control-id="employee-calendar.next-month.button" variant="outlined" aria-label={t("next_month", "Next month")} onClick={() => changeMonth(1)} sx={{ minWidth: 40, bgcolor: "#fff", borderColor: "var(--app-primary-color)", color: "var(--app-primary-color)", "&:hover": { bgcolor: "rgba(255,255,255,.92)", borderColor: "var(--app-primary-color)" } }}><ChevronRightRoundedIcon /></Button>
     </Stack>
   );

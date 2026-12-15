@@ -65,6 +65,9 @@ export type EmployeeSalaryReportFilters = {
   allocation_entity_id?: string;
   employee_category_id?: string;
   employment_status?: string;
+  /** Date of joining range, ISO YYYY-MM-DD (inclusive). */
+  joining_from?: string;
+  joining_to?: string;
 };
 
 export const employeeSalaryReportService = {

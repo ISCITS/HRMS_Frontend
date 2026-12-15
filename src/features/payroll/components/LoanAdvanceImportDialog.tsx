@@ -41,6 +41,8 @@ type Translate = (strKey: string, strFallback: string) => string;
 
 type Props = {
   blnOpen: boolean;
+  /** Payroll run the loans are imported into: only its employees are accepted. */
+  strRunID: string;
   objStatus: LoanAdvanceImportStatus | null;
   t: Translate;
   onClose: () => void;
@@ -72,7 +74,7 @@ function SummaryCard({ strLabel, intValue, strTone, strHint }: { strLabel: strin
   );
 }
 
-export default function LoanAdvanceImportDialog({ blnOpen, objStatus, t, onClose, onImported }: Props) {
+export default function LoanAdvanceImportDialog({ blnOpen, strRunID, objStatus, t, onClose, onImported }: Props) {
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
   const [blnBusy, setBlnBusy] = useState(false);
   const [strFileName, setStrFileName] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, objStatus, t, onClose
     setStrError("");
     try {
       setBlnBusy(true);
-      await loanAdvanceImportService.downloadTemplate();
+      await loanAdvanceImportService.downloadTemplate(strRunID);
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("loan_advance_import_template_failed", "Failed to download the template."));
     } finally {
@@ -130,7 +132,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, objStatus, t, onClose
     setStrFileName(objFile.name);
     try {
       setBlnBusy(true);
-      setObjPreview(await loanAdvanceImportService.previewImport(objFile));
+      setObjPreview(await loanAdvanceImportService.previewImport(strRunID, objFile));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("loan_advance_import_preview_failed", "Failed to read the uploaded file."));
     } finally {
@@ -144,7 +146,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, objStatus, t, onClose
     setStrError("");
     try {
       setBlnBusy(true);
-      setObjResult(await loanAdvanceImportService.commitImport(objPreview));
+      setObjResult(await loanAdvanceImportService.commitImport(strRunID, objPreview));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("loan_advance_import_failed", "Loan import failed. Nothing was saved."));
     } finally {
@@ -196,6 +198,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, objStatus, t, onClose
                     <Box component="ul" sx={{ m: 0, pl: 2.5, "& li": { mb: 0.5 } }}>
                       <li>{t("loan_advance_import_rule_row", "Each valid row is created, submitted, approved and disbursed in one step: the loan goes live as Active immediately.")}</li>
                       <li>{t("loan_advance_import_rule_required", "Every column is required: Employee Code, Category Code, Requested Amount, Installment Amount, Number of Installments, Recovery Start Month, Disbursement Date, Payment Mode.")}</li>
+                      <li>{t("loan_advance_import_rule_run", "Only employees of this payroll run are accepted (for an entity run, that entity's employees); any other employee shows as an error.")}</li>
                       <li>{t("loan_advance_import_rule_allornone", "All rows are saved together: if any row fails at save time, nothing is saved.")}</li>
                       <li>{t("loan_advance_import_rule_format", "Only .xlsx files made from this template (max 5 MB). Do not rename the sheet or column headers.")}</li>
                     </Box>

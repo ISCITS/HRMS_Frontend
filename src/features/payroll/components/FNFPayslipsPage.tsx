@@ -7,7 +7,7 @@ import { Alert, Box, Button, Checkbox, Link, MenuItem, TextField, Typography } f
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterGridSkeleton } from "@/components/master/MasterListUi";
+import { MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import FNFReportHeader, { FNFEmployeeFilter } from "@/features/payroll/components/FNFReportHeader";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -116,20 +116,27 @@ export default function FNFPayslipsPage() {
   }, [blnRightsLoading, blnCanView, dicSearchApplied]);
 
   // Period preset -> month range before resignation (or last working date).
-  useEffect(() => {
-    if (!strExitAnchor || strPeriod === "custom") return;
-    const intMonths = Number(strPeriod);
-    setStrToMonth(monthBefore(strExitAnchor, 1));
-    setStrFromMonth(monthBefore(strExitAnchor, intMonths));
-  }, [strExitAnchor, strPeriod]);
+  function getPresetRange(strPreset: PeriodPreset) {
+    if (!strExitAnchor || strPreset === "custom") return null;
+    return { strFrom: monthBefore(strExitAnchor, Number(strPreset)), strTo: monthBefore(strExitAnchor, 1) };
+  }
 
-  async function loadRegular() {
-    if (!objSelectedEmployee || !strFromMonth || !strToMonth) return;
+  // The Period preset only fills the draft From / To months; Show loads the payslips.
+  function changePeriod(strPreset: PeriodPreset) {
+    setStrPeriod(strPreset);
+    const objRange = getPresetRange(strPreset);
+    if (!objRange) return;
+    setStrFromMonth(objRange.strFrom);
+    setStrToMonth(objRange.strTo);
+  }
+
+  async function loadRegular(strFrom = strFromMonth, strTo = strToMonth) {
+    if (!objSelectedEmployee || !strFrom || !strTo) return;
     setBlnRegularLoading(true);
     setStrError("");
     setLstSelectedRegular([]);
     try {
-      setLstRegular(await fnfSettlementService.listRegularPayslips(objSelectedEmployee.intEmployeeID, `${strFromMonth}-01`, `${strToMonth}-01`));
+      setLstRegular(await fnfSettlementService.listRegularPayslips(objSelectedEmployee.intEmployeeID, `${strFrom}-01`, `${strTo}-01`));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load regular payslips.");
     } finally {
@@ -137,11 +144,18 @@ export default function FNFPayslipsPage() {
     }
   }
 
+  // Applying an employee with Search loads their regular payslips for the current preset period.
   useEffect(() => {
-    if (objSelectedEmployee && strFromMonth && strToMonth && strPeriod !== "custom") loadRegular().catch(() => undefined);
-    if (!objSelectedEmployee) setLstRegular([]);
+    setLstRegular([]);
+    setLstSelectedRegular([]);
+    if (!objSelectedEmployee) return;
+    const objRange = getPresetRange(strPeriod);
+    if (!objRange) return;
+    setStrFromMonth(objRange.strFrom);
+    setStrToMonth(objRange.strTo);
+    loadRegular(objRange.strFrom, objRange.strTo).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objSelectedEmployee, strFromMonth, strToMonth]);
+  }, [objSelectedEmployee]);
 
   // Every open / download uses the formats set in Settings > Payroll: F&F reports in the F&F Report
   // Format, regular payslips in the Payslip Format (Format 1 / Format 3 download as a PDF).
@@ -391,8 +405,8 @@ export default function FNFPayslipsPage() {
               (resigned {formatDate(objSelectedEmployee.dtResignationDate)}, last working date {formatDate(objSelectedEmployee.dtLastWorkingDate)})
             </Typography>
           </Typography>
-          <Box className={`${styles.searchRow} app-master-search-row-centered`}>
-            <TextField className="app-mui-text-field" select label="Period" value={strPeriod} onChange={(objEvent) => setStrPeriod(objEvent.target.value as PeriodPreset)} size="small" fullWidth controlId="payroll.fnf-payslips.regular.period.select">
+          <Box className={`${styles.searchRow} app-master-search-row-centered`} onKeyDown={onSearchEnter(() => { if (!blnRegularLoading) loadRegular().catch(() => undefined); })}>
+            <TextField className="app-mui-text-field" select label="Period" value={strPeriod} onChange={(objEvent) => changePeriod(objEvent.target.value as PeriodPreset)} size="small" fullWidth controlId="payroll.fnf-payslips.regular.period.select">
               <MenuItem value="1">Last 1 month before resignation</MenuItem>
               <MenuItem value="3">Last 3 months before resignation</MenuItem>
               <MenuItem value="6">Last 6 months before resignation</MenuItem>

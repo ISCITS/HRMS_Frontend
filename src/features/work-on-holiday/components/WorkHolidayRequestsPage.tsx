@@ -8,9 +8,10 @@ import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, Grid, IconButton, InputAdornment, Link, MenuItem, Paper, Stack, Tab, Tabs, TextField,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonDataGrid, { type DataGridColumn } from "@/components/ui/CommonDataGrid";
 import styles from "@/components/master/MasterScreen.module.css";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
@@ -22,6 +23,7 @@ import { workHolidayService } from "@/features/work-on-holiday/services/workHoli
 import { WORK_HOLIDAY_ACTION_ALIASES as dicActionAliases } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import { WORK_HOLIDAY_MODULE_CODES as lstModuleCodes } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import type { WorkHolidayRequest } from "@/features/work-on-holiday/types/WorkHolidayTypes";
+import { AppToast } from "@/components/shared/AppToast";
 
 type WorkHolidayWorkbenchRow = Record<string, ReactNode> & { intID: number };
 const strTabStorageKey = "hrms:work-on-holiday:workbench-tab";
@@ -69,6 +71,22 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
   const [strError, setStrError] = useState("");
   const [strNotice, setStrNotice] = useState("");
   const [blnOnBehalfOpen, setBlnOnBehalfOpen] = useState(false);
+  const [lstOnBehalfEmployees, setLstOnBehalfEmployees] = useState<{ intID: number; strLabel: string }[]>([]);
+  // Employee picker for Create on Behalf: loaded once, the first time the dialog opens.
+  useEffect(() => {
+    if (!blnOnBehalfOpen || lstOnBehalfEmployees.length > 0) return;
+    let blnMounted = true;
+    workHolidayService.listOnBehalfEmployees()
+      .then((lstEmployees) => {
+        if (!blnMounted) return;
+        setLstOnBehalfEmployees((lstEmployees ?? []).map((objEmployee) => ({
+          intID: objEmployee.intEmployeeID,
+          strLabel: [objEmployee.strEmployeeCode, objEmployee.strEmployeeName].filter(Boolean).join(" - "),
+        })));
+      })
+      .catch(() => { if (blnMounted) setLstOnBehalfEmployees([]); });
+    return () => { blnMounted = false; };
+  }, [blnOnBehalfOpen, lstOnBehalfEmployees.length]);
   const [blnActionMode, setBlnActionMode] = useState(false);
   const [objOnBehalf, setObjOnBehalf] = useState({
     intEmployeeID: "", dtWorkDate: "", strRequestedOutcomeCode: "COMPOFF",
@@ -224,7 +242,7 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
   return (
     <Stack spacing={1.5}>
       <MasterBreadcrumbs strSection={t("breadcrumb_leave", blnEssManagerMode ? "Team" : "Leave Management")} strTitle={blnEssManagerMode ? t("breadcrumb_work_on_holiday_approvals", "Work on Holiday Approvals") : t("breadcrumb_work_on_holiday", "Work on Holiday Requests")} />
-      {strNotice ? <Alert data-control-id="work-on-holiday.workbench.success.alert" severity="success" onClose={() => setStrNotice("")}>{strNotice}</Alert> : null}
+      <AppToast strMessage={strNotice} onClose={() => setStrNotice("")} strControlId="work-on-holiday.workbench.success.alert" />
       {strError || strListError ? <Alert data-control-id="work-on-holiday.workbench.error.alert" severity="error" onClose={() => setStrError("")}>{strError || strListError}</Alert> : null}
       <Paper
         className={blnEssManagerMode ? styles.workbenchTabsCard : undefined}
@@ -318,14 +336,15 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
           </Alert>
           <Grid container spacing={2}>
             <Grid item xs={12} md={4}>
-              <TextField
-                data-control-id="work-on-holiday.on-behalf.employee.input"
+              <CommonSearchableSelect
+                controlId="work-on-holiday.on-behalf.employee.select"
+                size="medium"
                 fullWidth
                 required
-                type="number"
-                label={t("employee_id", "Employee ID")}
-                value={objOnBehalf.intEmployeeID}
-                onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: objEvent.target.value }))}
+                label={t("employee", "Employee")}
+                value={objOnBehalf.intEmployeeID === "" ? "" : Number(objOnBehalf.intEmployeeID)}
+                onChange={(intValue) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: intValue === "" ? "" : String(intValue) }))}
+                options={lstOnBehalfEmployees}
               />
             </Grid>
             <Grid item xs={12} md={4}>

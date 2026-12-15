@@ -72,6 +72,7 @@ describe("buildPayrollJobResult", () => {
     expect(objResult.strSeverity).toBe("error");
     expect(objResult.strMessage).toContain("4 validation error(s)");
     expect(objResult.blnFocusValidationSummary).toBe(true);
+    expect(objResult.objActionLabels).toEqual({ strDismiss: "Close", strConfirm: "View Validation Summary" });
   });
 
   it("shows the server error of a failed job", () => {

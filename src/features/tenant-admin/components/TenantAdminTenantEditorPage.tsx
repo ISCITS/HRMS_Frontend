@@ -406,7 +406,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
       </Paper>
 
       <Snackbar open={objToast.blnOpen} autoHideDuration={4000} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
-        <Alert severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
+        <Alert variant="filled" severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
           {objToast.strMessage}
         </Alert>
       </Snackbar>

@@ -49,6 +49,7 @@ import {
   getFilledEmployeePayrollInputLines,
   toEmployeePayrollInputFormValues,
 } from "@/features/payroll/services/employeePayrollInputService";
+import { getJoinerExcessDays } from "@/features/payroll/utils/joinerPayableDays";
 import { rememberPayrollInputListSearch } from "@/features/payroll/utils/payrollInputListSearch";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 import type {
@@ -276,6 +277,23 @@ export default function EmployeePayrollInputEditorPage({
       ) ?? null,
     [dicForm.intPayrollRunID, objOptions]
   );
+
+  // Warning only: the days can still be saved.
+  const objJoinerExcess = getJoinerExcessDays({
+    dtDateOfJoining: dicSelectedEmployee?.dtDateOfJoining,
+    dtPayrollMonth: dicSelectedRun?.dtPayrollMonth,
+    decPayableDays: parseOptionalDecimal(dicForm.strPayableDays),
+    decPaidDays: parseOptionalDecimal(dicForm.strPaidDays),
+    decLwpDays: parseOptionalDecimal(dicForm.strLwpDays),
+    decLopDays: parseOptionalDecimal(dicForm.strLopDays),
+    strSource: dicForm.strManualLwpSource,
+  });
+  const strJoinerDaysWarning = objJoinerExcess
+    ? t("joiner_payable_days_warning", "This employee joined on {{date}}, so at most {{max}} days can be paid this month, but {{days}} will be paid.")
+        .replace("{{date}}", (dicSelectedEmployee?.dtDateOfJoining ?? "").slice(0, 10).split("-").reverse().join("-"))
+        .replace("{{max}}", String(objJoinerExcess.intMaxDays))
+        .replace("{{days}}", String(objJoinerExcess.decPaidDays))
+    : "";
 
   const decTotalLines = useMemo(
     () =>
@@ -937,7 +955,7 @@ export default function EmployeePayrollInputEditorPage({
           </Box>
           <Box sx={{ display: "grid", columnGap: 1.5, rowGap: 1.25, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, alignItems: "start", width: "100%" }}>
             <TextField type="number" label={t("working_days", "Working Days")} value={dicForm.strWorkingDays} onChange={(objEvent) => updateField("strWorkingDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_working_days", "Enter Working Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={t("working_days_help", "HR-entered working days for the period.")} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />
-            <TextField type="number" label={t("payable_days", "Payable Days")} value={dicForm.strPayableDays} onChange={(objEvent) => updateField("strPayableDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_payable_days", "Enter Payable Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={t("payable_days_help", "Applicable denominator used for LWP/LOP validation when entered.")} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />
+            <TextField type="number" label={t("payable_days", "Payable Days")} value={dicForm.strPayableDays} onChange={(objEvent) => updateField("strPayableDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_payable_days", "Enter Payable Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={strJoinerDaysWarning || t("payable_days_help", "Applicable denominator used for LWP/LOP validation when entered.")} FormHelperTextProps={strJoinerDaysWarning ? { sx: { color: "#b45309 !important", fontWeight: 700 } } : undefined} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />
             <TextField type="number" label={t("lwp_days", "LWP (Leave Without Pay)")} value={dicForm.strLwpDays} onChange={(objEvent) => updateField("strLwpDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_lwp_days", "Enter LWP Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={t("lwp_days_help", "Manual Leave Without Pay days for payroll processing.")} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />
             <TextField type="number" label={t("lop_days", "LOP (Loss of Pay)")} value={dicForm.strLopDays} onChange={(objEvent) => updateField("strLopDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_lop_days", "Enter LOP Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={t("lop_days_help", "Manual Loss of Pay days for payroll processing.")} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />
             <TextField type="number" label={t("calendar_days", "Calendar Days")} value={dicForm.strCalendarDays} onChange={(objEvent) => updateField("strCalendarDays", objEvent.target.value)} disabled={blnAttendanceFieldsLocked} InputProps={{ readOnly: blnAttendanceFieldsLocked, startAdornment: objStartCalendarAdornment }} placeholder={t("enter_calendar_days", "Enter Calendar Days")} inputProps={{ min: 0, step: "0.5" } as InputHTMLAttributes<HTMLInputElement>} helperText={t("calendar_days_help", "Payroll-period calendar days.")} fullWidth sx={blnAttendanceFieldsLocked ? objReadOnlyFieldSx : objFieldSx} />

@@ -12,13 +12,14 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
@@ -95,9 +96,11 @@ export default function PayrollRunListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("payroll-runs.hasSearched", false);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("payroll-runs.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("payroll-runs.searchApplied", dicEmptySearch);
+  // Coming back from a run page: reload the grid with the restored filters once rights are known.
+  const blnRestoreLoadDoneRef = useRef(false);
   const blnCanView = canViewAny() || canDoAny("list");
   const blnCanAdd = canDoAny("add");
   const blnCanExport = canDoAny("export");
@@ -141,6 +144,16 @@ export default function PayrollRunListPage() {
       setBlnLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    blnRestoreLoadDoneRef.current = true;
+    if (blnHasSearched) {
+      loadRuns(dicSearchApplied).catch(() => undefined);
+    }
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
 
   const lstFilteredRows = useMemo(() => {
     const strSearch = dicSearchApplied.strSearch.trim().toLowerCase();

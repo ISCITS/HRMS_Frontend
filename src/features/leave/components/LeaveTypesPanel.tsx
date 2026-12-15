@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/components/master/MasterScreen.module.css";
 import { leaveService } from "@/features/leave/services/leaveService";
@@ -132,8 +133,8 @@ export default function LeaveTypesPanel() {
   const [blnLoading, setBlnLoading] = useState(true);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("leave-types.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("leave-types.searchApplied", dicEmptySearch);
   const blnSearchDisabled = blnLoading || blnRightsLoading;
 
   const lstCategoryOptions = objLookups.LEAVE_CATEGORY ?? [];
@@ -417,7 +418,7 @@ export default function LeaveTypesPanel() {
         open={objToast.blnOpen}
         autoHideDuration={5000}
         onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>
           {objToast.strMessage}
