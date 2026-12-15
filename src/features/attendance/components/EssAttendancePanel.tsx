@@ -1,6 +1,10 @@
 "use client";
 
 import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
+import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
+import EditCalendarRoundedIcon from "@mui/icons-material/EditCalendarRounded";
+import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded";
+import EventBusyRoundedIcon from "@mui/icons-material/EventBusyRounded";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import FingerprintRoundedIcon from "@mui/icons-material/FingerprintRounded";
@@ -13,6 +17,9 @@ import {
   Button,
   ButtonBase,
   Chip,
+  ListItemIcon,
+  ListItemText,
+  Menu,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -46,6 +53,8 @@ import type { MyAttendanceOverview, MyAttendancePunch } from "@/features/attenda
 import { type GeoCoords, getCurrentPositionSafe } from "@/features/attendance/utils/geolocation";
 import { formatCoords, reverseGeocode } from "@/features/attendance/utils/reverseGeocode";
 import { employeeService } from "@/features/employee/services/employeeService";
+import HrApplyLeaveOnBehalfDialog from "@/features/leave/components/HrApplyLeaveOnBehalfDialog";
+import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
@@ -237,6 +246,12 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
     "ESS_ATTENDANCE_REGULARIZATION",
     "ATTENDANCE_REGULARIZATION",
   ]);
+  const { canViewAny: canViewLeave } = useModuleActionAccess([
+    "ESS_LEAVE",
+    "ESS_MY_LEAVE_APPLICATIONS",
+    "LEAVE",
+    "LEAVE_MANAGEMENT",
+  ]);
   const {
     objOverview,
     objHistory,
@@ -329,6 +344,29 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
   const [strPunchGeoStatus, setStrPunchGeoStatus] = useState<"idle" | "capturing" | "captured" | "unavailable">("idle");
   const objPunchGeoRef = useRef<GeoCoords | null>(null);
   const [blnPolicyDialogOpen, setBlnPolicyDialogOpen] = useState(false);
+  // HR mode: clicking a day opens the same action menu as Daily Attendance's row menu.
+  const [strApplyLeaveDate, setStrApplyLeaveDate] = useState<string | null>(null);
+  // Mirrors the backend rule: a manage/add/edit/approve/override action on an HR (non-ESS) leave module.
+  const { objRights: objLeaveRights } = useActionRights();
+  const blnCanApplyLeaveOnBehalf = blnHrMode && Object.entries(objLeaveRights.dicAllowedActions ?? {}).some(
+    ([strModuleCode, lstActions]) => {
+      const strModule = strModuleCode.toUpperCase().replaceAll("-", "_").replaceAll(" ", "_");
+      return strModule.includes("LEAVE")
+        && !strModule.startsWith("ESS")
+        && (lstActions ?? []).some((strAction) => ["MANAGE", "ADD", "EDIT", "APPROVE", "LEAVE_MANAGE", "LEAVE_APPROVE", "LEAVE_OVERRIDE"].includes(String(strAction).toUpperCase()));
+    },
+  );
+  const [objDayMenu, setObjDayMenu] = useState<{ strDate: string; intTop: number; intLeft: number } | null>(null);
+  function handleDayClick(strDate: string, objEvent: { clientX: number; clientY: number }) {
+    setStrSelectedDate(strDate);
+    if (blnHrMode && intReviewEmployeeID) {
+      setObjDayMenu({ strDate, intTop: objEvent.clientY, intLeft: objEvent.clientX });
+    }
+  }
+  function goToFromDayMenu(strPath: string) {
+    setObjDayMenu(null);
+    objRouter.push(strPath);
+  }
   const [blnTimelineDialogOpen, setBlnTimelineDialogOpen] = useState(false);
   const [objSelectedOverview, setObjSelectedOverview] = useState<MyAttendanceOverview | null>(null);
   const [blnTimelineLoading, setBlnTimelineLoading] = useState(false);
@@ -911,7 +949,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
               </Button>
             </Box>
             <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
-              {blnViewingSelf && blnSelectedDayEligibleForRegularization && canViewRegularization() ? (
+              {blnViewingSelf && strSelectedDate <= strToday && canViewRegularization() ? (
                 <Button
                   data-control-id="ess.my-attendance.regularize.button"
                   variant="outlined"
@@ -920,6 +958,17 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                   sx={{ minHeight: 44, px: 1.25, borderRadius: "10px", fontWeight: 700, whiteSpace: "nowrap", flex: "0 0 auto" }}
                 >
                   {t("regularize", "Regularize")}
+                </Button>
+              ) : null}
+              {blnViewingSelf && canViewLeave() ? (
+                <Button
+                  data-control-id="ess.my-attendance.apply-leave.button"
+                  variant="outlined"
+                  size="small"
+                  onClick={() => objRouter.push(`/ess/leave?view=apply&date=${encodeURIComponent(strSelectedDate)}`)}
+                  sx={{ minHeight: 44, px: 1.25, borderRadius: "10px", fontWeight: 700, whiteSpace: "nowrap", flex: "0 0 auto" }}
+                >
+                  {t("apply_leave", "Apply Leave")}
                 </Button>
               ) : null}
             </Stack>
@@ -1004,8 +1053,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                 <ButtonBase
                   key={strDate}
                   data-control-id={`ess.my-attendance.day.${strDate}.button`}
-                  disabled={blnUnresolvedFutureDate}
-                  onClick={() => setStrSelectedDate(strDate)}
+                  onClick={(objEvent) => handleDayClick(strDate, objEvent)}
                   sx={{ width: "100%", justifyContent: "space-between", p: 1.25, border: "1px solid", borderColor: strSelectedDate === strDate ? "primary.main" : "divider", borderRadius: "6px", opacity: blnUnresolvedFutureDate ? 0.45 : 1, textAlign: "left" }}
                 >
                   <Box>
@@ -1062,8 +1110,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                   <ButtonBase
                     key={strDate}
                     data-control-id={`ess.my-attendance.day.${strDate}.button`}
-                    disabled={blnUnresolvedFutureDate}
-                    onClick={() => setStrSelectedDate(strDate)}
+                    onClick={(objEvent) => handleDayClick(strDate, objEvent)}
                     sx={{ position: "relative", minHeight: 66, alignItems: "stretch", justifyContent: "flex-start", p: 0.85, border: "1px solid", borderColor: strSelectedDate === strDate ? "primary.main" : "divider", borderRadius: "6px", bgcolor: objColor?.bg ?? "background.paper", opacity: blnUnresolvedFutureDate ? 0.45 : 1, textAlign: "left" }}
                   >
                     {blnLateArrival ? (
@@ -1123,6 +1170,68 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
           </>
         )}
       </Paper>
+
+      <Menu
+        open={objDayMenu !== null}
+        onClose={() => setObjDayMenu(null)}
+        anchorReference="anchorPosition"
+        anchorPosition={objDayMenu ? { top: objDayMenu.intTop, left: objDayMenu.intLeft } : undefined}
+        slotProps={{ paper: { sx: { minWidth: 280, borderRadius: "10px" } } }}
+        data-control-id="attendance.review.day-menu"
+      >
+        {objDayMenu && objSelectedEmployee ? (
+          <Box sx={{ px: 2, py: 1 }}>
+            <Typography sx={{ fontWeight: 800, fontSize: 14 }}>{objSelectedEmployee.strFullName}</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {objSelectedEmployee.strEmployeeCode ? `${objSelectedEmployee.strEmployeeCode} · ` : ""}{formatDisplayDate(objDayMenu.strDate)}
+            </Typography>
+          </Box>
+        ) : null}
+        {objDayMenu && objSelectedEmployee ? [
+          <MenuItem
+            key="regularize"
+            data-control-id="attendance.review.day-menu.regularize"
+            onClick={() => goToFromDayMenu(`/attendance/regularization-requests?onBehalf=1&employee=${objSelectedEmployee.intEmployeeID}&date=${objDayMenu.strDate}`)}
+          >
+            <ListItemIcon><EditCalendarRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={t("menu_regularize", "Regularize attendance")} secondary={t("menu_regularize_hint", "Correct punches or status on behalf of the employee")} />
+          </MenuItem>,
+          blnCanApplyLeaveOnBehalf ? (
+            <MenuItem
+              key="apply-leave"
+              data-control-id="attendance.review.day-menu.apply-leave"
+              onClick={() => { setStrApplyLeaveDate(objDayMenu.strDate); setObjDayMenu(null); }}
+            >
+              <ListItemIcon><EventAvailableRoundedIcon fontSize="small" /></ListItemIcon>
+              <ListItemText primary={t("menu_apply_leave", "Apply leave")} secondary={t("menu_apply_leave_hint", "Apply leave on behalf of the employee")} />
+            </MenuItem>
+          ) : null,
+          <MenuItem key="leave" data-control-id="attendance.review.day-menu.leave" onClick={() => goToFromDayMenu("/hr/leave/requests-approvals")}>
+            <ListItemIcon><EventBusyRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={t("menu_leave_requests", "Leave requests & approvals")} secondary={t("menu_leave_hint", "Review applied and pending leave")} />
+          </MenuItem>,
+          <MenuItem key="ledger" data-control-id="attendance.review.day-menu.leave-ledger" onClick={() => goToFromDayMenu("/leave/leave-ledger")}>
+            <ListItemIcon><AccountBalanceWalletRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={t("menu_leave_ledger", "Leave ledger")} secondary={t("menu_leave_ledger_hint", "Leave balance and history")} />
+          </MenuItem>,
+        ] : null}
+      </Menu>
+
+      {blnHrMode && objSelectedEmployee && strApplyLeaveDate ? (
+        <HrApplyLeaveOnBehalfDialog
+          blnOpen
+          intEmployeeID={objSelectedEmployee.intEmployeeID}
+          strEmployeeName={objSelectedEmployee.strFullName}
+          strEmployeeCode={objSelectedEmployee.strEmployeeCode}
+          strInitialDate={strApplyLeaveDate}
+          fnOnClose={() => setStrApplyLeaveDate(null)}
+          fnOnSubmitted={() => {
+            setStrApplyLeaveDate(null);
+            setObjToast({ blnOpen: true, strMessage: t("leave_applied_on_behalf", "Leave applied on behalf of the employee."), strSeverity: "success" });
+            setIntReloadToken((intValue) => intValue + 1);
+          }}
+        />
+      ) : null}
 
       <Dialog
         data-control-id="ess.my-attendance.punch-confirm.dialog"

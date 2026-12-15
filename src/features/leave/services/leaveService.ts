@@ -354,6 +354,46 @@ export const leaveService = {
     return objResult.Data;
   },
 
+  // ---- HR: apply leave on behalf of an employee (requires the Leave override right) ----
+  async getOnBehalfLeaveTypes(intEmployeeID: number, strEffectiveOn?: string): Promise<LeaveTypeDto[]> {
+    const strQuery = strEffectiveOn ? `?effective_on=${encodeURIComponent(strEffectiveOn)}` : "";
+    const objResult = await requestApi<LeaveTypeDto[]>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/types${strQuery}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async getOnBehalfLeaveBalances(intEmployeeID: number, intLeaveYear: number): Promise<LeaveBalanceDto[]> {
+    const objResult = await requestApi<LeaveBalanceDto[]>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/balances?leave_year=${intLeaveYear}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async previewOnBehalfLeave(intEmployeeID: number, objPayload: LeaveApplyRequest): Promise<LeavePreviewDto> {
+    const objResult = await requestApi<LeavePreviewDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/preview`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data;
+  },
+
+  async applyLeaveOnBehalf(intEmployeeID: number, objPayload: LeaveApplyRequest): Promise<LeaveApplicationDto> {
+    const objResult = await requestApi<LeaveApplicationDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/apply`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data;
+  },
+
   async listMyApplications(strStatus?: string): Promise<LeaveApplicationDto[]> {
     const strQuery = strStatus ? `?status=${encodeURIComponent(strStatus)}` : "";
     const objResult = await requestApi<LeaveApplicationDto[]>({

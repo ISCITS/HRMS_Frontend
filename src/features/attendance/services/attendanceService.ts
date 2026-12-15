@@ -33,6 +33,7 @@ import type {
   DailyAttendanceBulkResult,
   DailyAttendanceFinalizeRequest,
   DailyAttendanceFinalizeResult,
+  ImportIssueList,
   DailyAttendanceOverrideRequest,
   DailyAttendanceRow,
   DailyAttendanceSaveRow,
@@ -504,6 +505,16 @@ export const attendanceService = {
       strMethod: ApiRequestMethod.Post,
       objBody: { lstRows, lstInvalidRows, strFileName },
       strMenuAction: ATTENDANCE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  // Rows earlier imports could not apply (read-only; Attendance view right).
+  async listImportIssues(intPage: number, intPageSize: number): Promise<ImportIssueList> {
+    const objResult = await requestApi<ImportIssueList>({
+      strPath: `/attendance/import/issues?page=${intPage}&page_size=${intPageSize}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: ATTENDANCE_VIEW,
     });
     return objResult.Data;
   },

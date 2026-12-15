@@ -205,10 +205,24 @@ export type DailyAttendanceBulkFillRangeResult = {
   lstSkipped: DailyAttendanceBulkFillSkippedDay[];
 };
 
+export type ImportIssue = {
+  intID: number;
+  strEmployeeCode: string | null;
+  strEmployeeName: string | null;
+  dtWorkDate: string;
+  strStatus: string | null;
+  strMessage: string;
+  strExceptionStatus: string;
+  dtDetectedOn: string | null;
+};
+
+export type ImportIssueList = { lstItems: ImportIssue[]; intTotal: number; intPage: number; intPageSize: number };
+
 export type DailyAttendanceFinalizeRequest = {
   dtWorkDate: string;
   intDepartmentID?: number;
   intLocationID?: number;
+  intEntityID?: number;
   intEmployeeID?: number;
 };
 

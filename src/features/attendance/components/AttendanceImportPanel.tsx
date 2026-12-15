@@ -354,7 +354,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
           }
         >
           {objSummary.strFileName}: {t("import_commit_summary", "Import complete")} - {objSummary.intCreated} {t("created", "created")}, {objSummary.intUpdated} {t("updated", "updated")}, {objSummary.lstSkipped.length} {t("skipped", "skipped")} ({t("total", "Total")}: {objSummary.intTotal}).
-          {objSummary.intExceptionsRecorded > 0 && ` ${objSummary.intExceptionsRecorded} ${t("sent_to_exceptions", "skipped row(s) were sent to Attendance Exceptions.")}`}
+          {objSummary.intExceptionsRecorded > 0 && ` ${objSummary.intExceptionsRecorded} ${t("sent_to_import_review", "skipped row(s) were saved to Import Review.")}`}
         </Alert>
       )}
 

@@ -336,7 +336,14 @@ export default function EssLeaveApplicationPanel() {
     blnInitialRouteHandledRef.current = true;
     if (objSearchParams.get("view") === "apply") {
       setObjEditing(null); setObjPreview(null); setLstQueuedFiles([]); setLstExistingAttachments([]);
-      setBlnShowValidation(false); setLstServerFormErrors([]); reset(fnDefaultForm(lstTypes[0]?.intID ?? 0)); setBlnFormOpen(true);
+      setBlnShowValidation(false); setLstServerFormErrors([]); {
+        const strLinkedDate = objSearchParams.get("date") ?? "";
+        const objDefaults = fnDefaultForm(lstTypes[0]?.intID ?? 0);
+        // Deep link from My Attendance: prefill the clicked day as a single-day request.
+        if (/^\d{4}-\d{2}-\d{2}$/.test(strLinkedDate)) { objDefaults.dtFromDate = strLinkedDate; objDefaults.dtToDate = strLinkedDate; }
+        reset(objDefaults);
+      }
+      setBlnFormOpen(true);
     }
   }, [blnLoading, lstTypes, objSearchParams, reset]);
   useEffect(() => { setIntPage(0); }, [dicFilterApplied]);
