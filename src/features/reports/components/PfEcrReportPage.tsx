@@ -22,6 +22,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
+import PayrollRunFilter from "./PayrollRunFilter";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import {
   pfEcrReportService,
@@ -109,6 +110,8 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
   const [strEntity, setStrEntity] = useState(strAllEntitiesValue);
   const [lstEntities, setLstEntities] = useState<PfEcrEntityOption[]>([]);
   const [lstRuns, setLstRuns] = useState<PfEcrRunOption[]>([]);
+  // The month's run the return is built from; picked on its own when the month has only one run.
+  const [strPayrollRunID, setStrPayrollRunID] = useState("");
   const [objReport, setObjReport] = useState<PfEcrReport | null>(null);
   const [blnOptionsLoading, setBlnOptionsLoading] = useState(false);
   const [blnReportLoading, setBlnReportLoading] = useState(false);
@@ -121,8 +124,8 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
   const intRequestSequence = useRef(0);
 
   const blnBusy = blnRightsLoading || blnOptionsLoading || blnReportLoading || blnExporting;
-  // The month's processed run is picked by the server; Generate needs one to exist.
-  const blnCanGenerate = Boolean(strPayrollMonth && strEntity && lstRuns.length > 0) && !blnBusy;
+  // Generate needs one of the month's processed runs picked.
+  const blnCanGenerate = Boolean(strPayrollMonth && strEntity && strPayrollRunID && lstRuns.length > 0) && !blnBusy;
 
   // Separate from intRequestSequence: a month changed quickly must not let the older month's runs win.
   const intOptionsSequence = useRef(0);
@@ -186,8 +189,14 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
     clearReport();
   }
 
+  function handleRunChange(strValue: string) {
+    if (strValue === strPayrollRunID) return;
+    setStrPayrollRunID(strValue);
+    clearReport();
+  }
+
   function getFilters(): PfEcrFilters {
-    return { strPayrollMonth, strEntity, strReturnType };
+    return { strPayrollMonth, strEntity, strReturnType, strPayrollRunID };
   }
 
   async function generateReport() {
@@ -304,6 +313,19 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
             InputLabelProps={{ shrink: true }}
             helperText={strPayrollMonth && !blnOptionsLoading && lstRuns.length === 0 ? "No processed payroll run for this month." : undefined}
             controlId={`${strControlPrefix}.payroll-month.input`}
+          />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <PayrollRunFilter
+            strMonth={strPayrollMonth}
+            strValue={strPayrollRunID}
+            fnOnChange={handleRunChange}
+            lstOptions={lstRuns.map((dicRun) => ({ strValue: dicRun.strValue, strLabel: dicRun.strRunStatus ? `${dicRun.strLabel} · ${dicRun.strRunStatus}` : dicRun.strLabel }))}
+            blnOptionsReady={!blnOptionsLoading}
+            blnAllowAll={false}
+            blnRequired
+            strControlId={`${strControlPrefix}.payroll-run.select`}
+            blnDisabled={blnBusy || !blnCanView}
           />
         </Box>
         <Box className={styles.reportSearchField}>

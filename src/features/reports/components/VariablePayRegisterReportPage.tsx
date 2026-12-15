@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import RegisterViewer, { type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import PayrollRunFilter from "./PayrollRunFilter";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -145,7 +146,7 @@ export default function VariablePayRegisterReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
 
   // Search-first: nothing loads on open; dropdowns come from a light lookup (Variable Pay runs only).
-  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError, lstEmployeeOptions } = usePayrollReportFilterOptions(blnCanView, true);
+  const { dicFilterOptions, getMonthRunFilterOptions, blnLookupReady, strLookupError, setStrLookupError, lstEmployeeOptions } = usePayrollReportFilterOptions(blnCanView, true);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   const hasCriteria = (objFilters: SearchForm) =>
@@ -263,10 +264,10 @@ export default function VariablePayRegisterReportPage() {
           <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={lstEmployeeOptions} strPlaceholder="All employees" strControlId="reports.variable-pay-register.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <SingleSelectFilter strLabel="Payroll Run" strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll run" strControlId="reports.variable-pay-register.run-search.input" blnDisabled={blnPageLoading} />
+          <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.variable-pay-register.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
-          <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.variable-pay-register.payroll-month.input" blnDisabled={blnPageLoading} />
+          <PayrollRunFilter strMonth={dicSearchDraft.strPayrollMonth} strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getMonthRunFilterOptions(dicSearchDraft.strPayrollMonth)} blnOptionsReady={blnLookupReady} strControlId="reports.variable-pay-register.payroll-run.select" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
           <SingleSelectFilter strLabel="Run Status" strValue={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: strValue || "All" }))} lstOptions={dicFilterOptions.lstStatuses.length ? dicFilterOptions.lstStatuses : ["Processed", "Finalized"]} strPlaceholder="All Statuses" strControlId="reports.variable-pay-register.status.select" blnDisabled={blnPageLoading} />

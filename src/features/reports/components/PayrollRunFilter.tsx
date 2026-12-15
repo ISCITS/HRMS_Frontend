@@ -1,0 +1,86 @@
+"use client";
+
+import { MenuItem, TextField } from "@mui/material";
+import { useEffect } from "react";
+
+export type PayrollRunFilterOption = { strValue: string; strLabel: string };
+
+/**
+ * "Payroll Run" dropdown for the payroll report screens. It lists the runs of the picked payroll
+ * month (the caller passes them already narrowed). When the month has exactly one run it is
+ * selected on its own; a selected run that is not in the month's list any more is cleared.
+ * blnAllowAll adds an "All runs" choice (value ""), which means every run of the month.
+ */
+export default function PayrollRunFilter({
+  strValue,
+  lstOptions,
+  fnOnChange,
+  strControlId,
+  strMonth,
+  blnOptionsReady = true,
+  blnDisabled = false,
+  blnAllowAll = true,
+  blnRequired = false,
+  strLabel = "Payroll Run",
+}: {
+  strValue: string;
+  lstOptions: PayrollRunFilterOption[];
+  fnOnChange: (strValue: string) => void;
+  strControlId: string;
+  /** The picked payroll month ("YYYY-MM"); auto-select of a single run happens only once a month is picked. */
+  strMonth: string;
+  /** False while the runs are still loading: nothing is cleared or auto-selected meanwhile. */
+  blnOptionsReady?: boolean;
+  blnDisabled?: boolean;
+  blnAllowAll?: boolean;
+  blnRequired?: boolean;
+  strLabel?: string;
+}) {
+  const strOptionsKey = lstOptions.map((objOption) => objOption.strValue).join("\u0001");
+
+  useEffect(() => {
+    if (!blnOptionsReady) return;
+    if (strMonth && lstOptions.length === 1) {
+      if (strValue !== lstOptions[0].strValue) fnOnChange(lstOptions[0].strValue);
+      return;
+    }
+    if (strValue && !lstOptions.some((objOption) => objOption.strValue === strValue)) {
+      fnOnChange("");
+    }
+    // fnOnChange is a fresh closure on every render; the options key and value are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnOptionsReady, strMonth, strOptionsKey, strValue]);
+
+  const blnNoRuns = blnOptionsReady && Boolean(strMonth) && lstOptions.length === 0;
+  // Keeps MUI quiet while the value waits to be cleared by the effect above.
+  const strShownValue = lstOptions.some((objOption) => objOption.strValue === strValue) ? strValue : "";
+
+  return (
+    <TextField
+      className="app-mui-text-field"
+      size="small"
+      select
+      label={strLabel}
+      value={strShownValue}
+      onChange={(objEvent) => fnOnChange(objEvent.target.value)}
+      disabled={blnDisabled || blnNoRuns}
+      required={blnRequired}
+      fullWidth
+      InputLabelProps={{ shrink: true }}
+      SelectProps={{
+        displayEmpty: true,
+        renderValue: (objSelected) => {
+          const strSelected = String(objSelected ?? "");
+          if (!strSelected) return blnNoRuns ? "No payroll run" : blnAllowAll ? "All runs" : "Select payroll run";
+          return lstOptions.find((objOption) => objOption.strValue === strSelected)?.strLabel ?? strSelected;
+        },
+      }}
+      inputProps={{ "data-controlid": strControlId }}
+    >
+      {blnAllowAll ? <MenuItem value="">All runs</MenuItem> : null}
+      {lstOptions.map((objOption) => (
+        <MenuItem key={objOption.strValue} value={objOption.strValue}>{objOption.strLabel}</MenuItem>
+      ))}
+    </TextField>
+  );
+}

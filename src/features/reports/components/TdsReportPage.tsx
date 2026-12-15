@@ -25,13 +25,15 @@ import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
+import PayrollRunFilter from "./PayrollRunFilter";
 import RegisterViewer, { registerColumnsFor, type RegisterExportView } from "./RegisterViewer";
 import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
 import { ReportBreadcrumbs } from "./ReportsHubBreadcrumb";
 
-// Payroll Run and Status are not filters on this report: the payroll month picks the figures.
+// The payroll month picks the figures, optionally narrowed to one of that month's runs.
 type SearchForm = {
   strSearchEmployee: string;
+  strSearchRun: string;
   strDepartment: string;
   strLocation: string;
   strAllocationEntity: string;
@@ -40,6 +42,7 @@ type SearchForm = {
 
 const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
+  strSearchRun: "",
   strDepartment: "",
   strLocation: "",
   strAllocationEntity: "",
@@ -125,7 +128,7 @@ export default function TdsReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getMonthRunFilterOptions, blnLookupReady, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   // Payroll Month opens on the month of the last payroll generated (latest month with results).
@@ -257,9 +260,12 @@ export default function TdsReportPage() {
     <Box className={styles.page} sx={{ "&&": { position: "absolute", inset: 0, height: "auto", width: "auto", minHeight: 0, overflow: "auto" } }}>
       <ReportBreadcrumbs sx={{ flexShrink: 0 }} />
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(2, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
+        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 } }}>
           <Box className={styles.reportSearchField}>
             <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.tds.payroll-month.input" blnDisabled={blnPageLoading} />
+          </Box>
+          <Box className={styles.reportSearchField}>
+            <PayrollRunFilter strMonth={dicSearchDraft.strPayrollMonth} strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getMonthRunFilterOptions(dicSearchDraft.strPayrollMonth)} blnOptionsReady={blnLookupReady} strControlId="reports.tds.payroll-run.select" blnDisabled={blnPageLoading} />
           </Box>
           <Box className={styles.reportSearchField}>
             <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.tds.employee-search.input" blnDisabled={blnPageLoading} />
@@ -368,7 +374,10 @@ export default function TdsReportPage() {
             // Excel only; the file follows the screen (visible columns, order, sort).
             { label: "Excel (.xlsx)", controlId: "reports.tds.export-excel.button", run: (objView: RegisterExportView<TdsTableRow>) => void exportRegisterViewExcel(`tds-register-${objAppliedFilters?.strPayrollMonth || "report"}.xlsx`, {
               strTitle: "TDS Register",
-              strSubtitle: objAppliedFilters?.strPayrollMonth ? `Payroll Month: ${formatMonth(`${objAppliedFilters.strPayrollMonth}-01`)}` : undefined,
+              strSubtitle: [
+                objAppliedFilters?.strPayrollMonth ? `Payroll Month: ${formatMonth(`${objAppliedFilters.strPayrollMonth}-01`)}` : "",
+                objAppliedFilters?.strSearchRun ? `Payroll Run: ${objAppliedFilters.strSearchRun}` : "",
+              ].filter(Boolean).join(" · ") || undefined,
               lstColumns: lstTableColumns,
               objView,
             }) },

@@ -85,6 +85,8 @@ export type PfEcrFilters = {
   strPayrollMonth: string;
   strEntity: string;
   strReturnType: PfEcrReturnType;
+  /** The picked run (PfEcrRunOption.strValue); empty = the server picks the month's run. */
+  strPayrollRunID?: string;
 };
 
 // Entity option covering every unit (Unassigned included).
@@ -95,6 +97,9 @@ function buildQuery(objFilters: PfEcrFilters): string {
   objParams.set("strPayrollMonth", objFilters.strPayrollMonth);
   objParams.set("strEntity", objFilters.strEntity);
   objParams.set("strReturnType", objFilters.strReturnType);
+  if (objFilters.strPayrollRunID?.trim()) {
+    objParams.set("strPayrollRunID", objFilters.strPayrollRunID.trim());
+  }
   return objParams.toString();
 }
 
