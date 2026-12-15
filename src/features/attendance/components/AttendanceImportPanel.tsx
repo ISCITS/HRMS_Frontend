@@ -451,6 +451,8 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
                     <TableCell>{t("status", "Status")}</TableCell>
                     <TableCell>{t("in_time", "In Time")}</TableCell>
                     <TableCell>{t("out_time", "Out Time")}</TableCell>
+                    <TableCell>{t("worked_hours", "Worked Hours")}</TableCell>
+                    <TableCell>{t("late_minutes", "Late Minutes")}</TableCell>
                     <TableCell>{t("result", "Result")}</TableCell>
                   </>
                 ) : (
@@ -472,6 +474,8 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
                         <TableCell>{objRow.strStatus}</TableCell>
                         <TableCell>{objRow.strFirstIn?.slice(0, 5) ?? "-"}</TableCell>
                         <TableCell>{objRow.strLastOut?.slice(0, 5) ?? "-"}</TableCell>
+                        <TableCell>{objRow.decWorkedHours ? `${Math.floor(objRow.decWorkedHours)}h ${String(Math.round((objRow.decWorkedHours % 1) * 60)).padStart(2, "0")}m` : "-"}</TableCell>
+                        <TableCell>{objRow.intLateMinutes ? `${objRow.intLateMinutes} min` : "-"}</TableCell>
                         <TableCell>{objRow.blnWillOverwrite ? t("overwrite", "Overwrite") : t("new", "New")}{objRow.strWarning ? ` - ${objRow.strWarning}` : ""}</TableCell>
                       </>
                     ) : (

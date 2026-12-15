@@ -288,6 +288,17 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
           const objDefault = lstResult.find((objEmployee) => objEmployee.blnIsSelf) ?? lstResult[0] ?? null;
           setObjSelectedEmployee(objDefault);
           setIntDraftEmployeeID(objDefault?.intEmployeeID ?? "");
+        } else if (typeof window !== "undefined") {
+          // Deep link from Daily Attendance: /attendance/review?employee=<id>&date=<YYYY-MM-DD>
+          const objParams = new URLSearchParams(window.location.search);
+          const intLinkedEmployeeID = Number(objParams.get("employee") ?? 0);
+          const strLinkedDate = objParams.get("date") ?? "";
+          const objLinkedEmployee = intLinkedEmployeeID > 0 ? lstResult.find((objEmployee) => objEmployee.intEmployeeID === intLinkedEmployeeID) : undefined;
+          if (objLinkedEmployee) {
+            setObjSelectedEmployee(objLinkedEmployee);
+            setIntDraftEmployeeID(objLinkedEmployee.intEmployeeID);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(strLinkedDate)) setStrSelectedDate(strLinkedDate);
+          }
         }
       })
       .catch(() => {
