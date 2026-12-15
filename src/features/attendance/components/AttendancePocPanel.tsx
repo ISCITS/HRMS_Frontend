@@ -249,6 +249,11 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   // Status is filtered client-side, but only takes effect on Search like every other filter.
   const [strAppliedStatus, setStrAppliedStatus] = useState("");
   const [blnFiltersApplied, setBlnFiltersApplied] = useState(false);
+  // The daily list is fetched once on open (it feeds the filter dropdown options) but is only shown
+  // after the user clicks Search. blnDailyRequested drives the loading skeleton; blnDailySearched
+  // reveals the rows once that search has returned.
+  const [blnDailyRequested, setBlnDailyRequested] = useState(false);
+  const [blnDailySearched, setBlnDailySearched] = useState(false);
   const [lstEntityOptions, setLstEntityOptions] = useState<Array<{ intID: number; strLabel: string }>>([]);
   const [objRowMenu, setObjRowMenu] = useState<{ intTop: number; intLeft: number; objRow: DailyAttendanceRow } | null>(null);
   // Import Review: rows an import could not apply + employee codes not in the HRMS. Uses only the
@@ -283,7 +288,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     return () => { blnMounted = false; };
   }, [strView]);
 
-  useEffect(() => { setLstEditableRows(lstDailyRows); }, [lstDailyRows]);
+  useEffect(() => { setLstEditableRows(blnDailySearched ? lstDailyRows : []); }, [lstDailyRows, blnDailySearched]);
   // Load once when the daily view opens; later filter changes (date, department, ...) only apply on Search.
   useEffect(() => { if (strView === "daily") void loadDaily({ strDate }); }, [loadDaily, strView]); // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the employee dropdown complete: only refresh its options from rows that were not narrowed by an employee filter.
@@ -395,7 +400,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     setStrAppliedStatus(intStatusFilter === "" ? "" : lstStatuses[Number(intStatusFilter) - 1] ?? "");
     setBlnFiltersApplied(intEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
     setStrKpiFilter("all");
+    setBlnDailyRequested(true);
     await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, intEntityID: intEntity === "" ? undefined : intEntity, strSearch: strEmployeeCode });
+    setBlnDailySearched(true);
   }
   async function clearPolicySearch() {
     setStrPolicySearch("");
@@ -412,6 +419,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     setBlnFiltersApplied(false);
     setStrAppliedEmployee("");
     setStrKpiFilter("all");
+    // Back to the "select filters and click Search" state; the reload only refreshes dropdown options.
+    setBlnDailyRequested(false);
+    setBlnDailySearched(false);
     await loadDaily({ strDate });
   }
   function openOverrideDialog(objRow: DailyAttendanceRow) {
@@ -1050,10 +1060,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
           );
         })}
       </Box>
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{blnLoading || blnImportBusy ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={8} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="attendance.daily.list" lstColumns={lstOptionalDailyColumns} lstVisibleKeys={lstVisibleDailyColumns} onChange={setLstVisibleDailyColumns} strButtonLabel={t("add_columns", "Add columns")} />} showPaginationSummary minTableWidth={1100} emptyMessage={!strFilterActive ? t("load_daily_prompt","Select filters and load employees for the date.") : t("daily_filter_empty", "No employees match the selected status or summary card. Clear the filter to see everyone.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowClick={(objRow, objEvent) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) setObjRowMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objRow: objSourceRow }); }} />}</Box>
+      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{(blnLoading && blnDailyRequested) || blnImportBusy ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={8} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="attendance.daily.list" lstColumns={lstOptionalDailyColumns} lstVisibleKeys={lstVisibleDailyColumns} onChange={setLstVisibleDailyColumns} strButtonLabel={t("add_columns", "Add columns")} />} showPaginationSummary minTableWidth={1100} searchPromptMessage={blnDailySearched ? undefined : t("load_daily_prompt","Select filters and click Search to view daily attendance.")} emptyMessage={!strFilterActive ? t("daily_no_rows", "No attendance found for the selected filters.") : t("daily_filter_empty", "No employees match the selected status or summary card. Clear the filter to see everyone.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowClick={(objRow, objEvent) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) setObjRowMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objRow: objSourceRow }); }} />}</Box>
     </Box>
     <CommonMasterDialog blnOpen={blnImportReviewOpen} strTitle={t("import_review_title", "Import Review")} nodeContent={
-      <Box sx={{ minWidth: { md: 860 } }}>
+      <Box sx={{ width: "100%", minWidth: 0 }}>
         <Tabs value={intImportReviewTab} onChange={(_objEvent, intValue: number) => setIntImportReviewTab(intValue)} sx={{ mb: 1.5, minHeight: 40 }}>
           <Tab data-control-id="attendance.daily.import-review.skipped.tab" label={`${t("import_review_skipped", "Skipped rows")}${intImportIssueCount ? ` (${intImportIssueCount})` : ""}`} />
           <Tab data-control-id="attendance.daily.import-review.unmatched.tab" label={`${t("import_review_unmatched", "Employees not found")}${intUnmatchedCount ? ` (${intUnmatchedCount})` : ""}`} />
@@ -1072,7 +1082,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
                     <TableCell>{objIssue.strEmployeeName || strEmptyCell}</TableCell>
                     <TableCell>{formatShiftDate(objIssue.dtWorkDate)}</TableCell>
                     <TableCell>{objIssue.strStatus ? t(`status_${objIssue.strStatus}`, lstStatusLabels[objIssue.strStatus] ?? objIssue.strStatus) : strEmptyCell}</TableCell>
-                    <TableCell sx={{ whiteSpace: "normal", minWidth: 280, color: "#b45309" }}>{objIssue.strMessage}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal", wordBreak: "break-word", minWidth: 360, color: "#b45309" }}>{objIssue.strMessage}</TableCell>
                   </TableRow>
                 ))}
                 {lstImportIssues.length === 0 ? <TableRow><TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.secondary" }}>{t("import_review_none", "No skipped import rows. Everything imported cleanly.")}</TableCell></TableRow> : null}
@@ -1083,7 +1093,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
           <UnmatchedImportEmployeesPanel blnCanManage={blnCanManage} onPendingCount={setIntUnmatchedCount} onChanged={() => { void loadImportReview(); void searchDaily(); }} />
         )}
       </Box>
-    } strSecondaryLabel={t("close", "Close")} onClose={() => setBlnImportReviewOpen(false)} blnHidePrimary maxWidth="lg" rootControlId="attendance.daily.import-review.dialog" cancelButtonControlId="attendance.daily.import-review.dialog.close.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
+    } strSecondaryLabel={t("close", "Close")} onClose={() => setBlnImportReviewOpen(false)} blnHidePrimary maxWidth={false} paperSx={{ width: "min(1500px, 96vw) !important", maxWidth: "96vw !important", height: "90vh", maxHeight: "90vh" }} rootControlId="attendance.daily.import-review.dialog" cancelButtonControlId="attendance.daily.import-review.dialog.close.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
     <CommonMasterDialog blnOpen={blnFillDialogOpen} strTitle={t("generate_attendance_title","Generate Attendance for a Date Range")} nodeContent={nodeFillDialogContent} strSecondaryLabel={t("cancel","Cancel")} onClose={() => setBlnFillDialogOpen(false)} strPrimaryLabel={t("generate_attendance_submit","Generate")} onPrimaryAction={() => void submitFillRange()} blnPrimaryDisabled={blnFillSubmitting || !intFillEmployeeID || !strFillStatus} maxWidth="sm" rootControlId="attendance.daily.fill-month.dialog" cancelButtonControlId="attendance.daily.fill-month.dialog.cancel.button" primaryButtonControlId="attendance.daily.fill-month.dialog.submit.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
     <CommonMasterDialog blnOpen={objOverrideRow !== null} strTitle={t("override_dialog_title", `Edit / Override Attendance${objOverrideRow ? ` — ${objOverrideRow.strEmployeeName}` : ""}`)} nodeContent={
       <Grid container spacing={1.5} sx={{ minWidth: { sm: 420 }, pt: 0.5 }}>

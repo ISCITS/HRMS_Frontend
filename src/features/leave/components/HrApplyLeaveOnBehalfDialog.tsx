@@ -153,7 +153,10 @@ export default function HrApplyLeaveOnBehalfDialog({
     };
   }, [blnOpen, intEmployeeID, objPayload]);
 
-  const blnProofBlocked = Boolean(objPreview?.blnProofRequired);
+  // The type flag OR the leave policy (only known server-side) can make the reason mandatory; the
+  // preview reports the latter as REASON_REQUIRED, so the field label follows whichever applies.
+  const blnReasonRequired = Boolean(objType?.blnRequiresReason) || Boolean(objPreview?.lstErrors.some((objMessage) => objMessage.strCode === "REASON_REQUIRED"));
+  const blnProofBlocked =Boolean(objPreview?.blnProofRequired);
   const blnCanSubmit = Boolean(objPayload && objPreview?.blnValid && !blnProofBlocked && !blnPreviewLoading && !blnSaving);
 
   async function submit() {
@@ -242,7 +245,9 @@ export default function HrApplyLeaveOnBehalfDialog({
               ) : null}
               <TextField
                 size="small"
-                label={objType?.blnRequiresReason ? "Reason" : "Reason (optional)"}
+                required={blnReasonRequired}
+                error={blnReasonRequired && !strReason.trim()}
+                label={blnReasonRequired ? "Reason" : "Reason (optional)"}
                 value={strReason}
                 onChange={(objEvent) => setStrReason(objEvent.target.value)}
                 multiline

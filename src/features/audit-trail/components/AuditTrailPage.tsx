@@ -64,7 +64,9 @@ function createInitialFilters(): Filters {
   const objNow = new Date();
   const objStart = new Date(objNow);
   objStart.setHours(0, 0, 0, 0);
-  const objEnd = new Date(objNow.getTime() + 60_000);
+  // End of today, not "now": a page left open still finds logins and saves made after it was opened.
+  const objEnd = new Date(objNow);
+  objEnd.setHours(23, 59, 0, 0);
   return { strFrom: toLocalInputValue(objStart), strTo: toLocalInputValue(objEnd), intUserID: "", intActivityID: "", strActionCode: "" };
 }
 

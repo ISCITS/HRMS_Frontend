@@ -114,6 +114,8 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
   const [strFromDate, setStrFromDate] = useState("");
   const [strToDate, setStrToDate] = useState("");
   const [objAppliedFilters, setObjAppliedFilters] = useState({ strStatus: strDefaultStatus, strFromDate: "", strToDate: "" });
+  // The list is only fetched once the user clicks Search; opening the screen just loads lookups.
+  const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnWorking, setBlnWorking] = useState(false);
   const [strError, setStrError] = useState("");
@@ -138,14 +140,16 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
         blnEssManagerMode
           ? attendanceRegularizationService.getManagerLookups(intLanguageID || authHelpers.getLanguageID() || undefined)
           : attendanceRegularizationService.getHrLookups(intLanguageID || authHelpers.getLanguageID() || undefined),
-        blnEssManagerMode
-          ? attendanceRegularizationService.listManagerRequests(objListFilters)
-          : attendanceRegularizationService.listHrRequests(objListFilters),
+        !blnHasSearched
+          ? Promise.resolve(null)
+          : blnEssManagerMode
+            ? attendanceRegularizationService.listManagerRequests(objListFilters)
+            : attendanceRegularizationService.listHrRequests(objListFilters),
       ]);
-      setObjLookups(objLookupResult); setLstRequests(objListResult.lstItems);
+      setObjLookups(objLookupResult); if (objListResult) setLstRequests(objListResult.lstItems);
     } catch (objError) { setStrError(objError instanceof Error ? objError.message : t("load_failed", "Unable to load requests.")); }
     finally { setBlnLoading(false); }
-  }, [blnEssManagerMode, intLanguageID, objAppliedFilters, t]);
+  }, [blnEssManagerMode, blnHasSearched, intLanguageID, objAppliedFilters, t]);
 
   useEffect(() => { void loadData(); }, [loadData]);
   useEffect(() => {
@@ -267,6 +271,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
     setStrStatus(strNextStatus);
     setStrFromDate(strNextFromDate);
     setStrToDate(strNextToDate);
+    setBlnHasSearched(true);
     setObjAppliedFilters({ strStatus: strNextStatus, strFromDate: strNextFromDate, strToDate: strNextToDate });
   }
 
@@ -337,6 +342,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
             hideRowClickHint
             minTableWidth={850}
             emptyMessage={t("empty", "No requests found.")}
+            searchPromptMessage={blnHasSearched ? undefined : t("search_prompt", "Select filters and click Search to view requests.")}
             toolbarLeft={blnCanCreateOnBehalf ? <Button data-control-id="regularization-requests.on-behalf.button" className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => setBlnOnBehalfOpen(true)}>{t("create_on_behalf", "Create on Behalf")}</Button> : undefined}
             testIdPrefix="regularization-requests.list"
             onRowClick={(objRow) => void openDetail(Number(objRow.id))}

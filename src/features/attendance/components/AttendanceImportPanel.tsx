@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "r
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
-import HistoryIcon from "@mui/icons-material/History";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
   Alert,
   Box,
@@ -255,15 +255,6 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
             </MenuItem>
           ) : null}
           {blnCanManage ? (
-            <MenuItem
-              data-control-id="attendance.daily.import.history.button"
-              onClick={() => { setObjImportMenuAnchor(null); setBlnHistoryOpen(true); }}
-            >
-              <ListItemIcon><HistoryIcon fontSize="small" /></ListItemIcon>
-              {t("import_history", "Import History")}
-            </MenuItem>
-          ) : null}
-          {blnCanManage ? (
             <Tooltip placement="left" title={t("run_folder_import_hint", "Imports the files waiting in the configured inbox folder now - the same job that runs automatically every day at 11:00 AM.")}>
               <span>
                 <MenuItem
@@ -289,6 +280,18 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
           />
         ) : null}
         {nodeRowEnd}
+        {/* Import History sits at the far right of the action row. */}
+        {blnCanManage ? (
+          <Button
+            data-control-id="attendance.daily.import.history.button"
+            className={styles.secondaryButton}
+            startIcon={<InfoOutlinedIcon />}
+            onClick={() => setBlnHistoryOpen(true)}
+            sx={{ ml: "auto" }}
+          >
+            {t("import_history", "Import History")}
+          </Button>
+        ) : null}
       </Box>
 
       {strError && (

@@ -12,7 +12,7 @@ import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { CTC_REPORT_ROUTE, hasCtcAction } from "@/features/reports/utils/ctcAccess";
 import { authHelpers } from "@/lib/auth";
 import type { MenuItem } from "@/models/AuthModels";
-import { clearListStates } from "@/Common/utils/listState";
+import { clearListStatesOnMenuChange } from "@/Common/utils/listState";
 
 type DynamicMenuProps = {
   lstMenuItems: MenuItem[];
@@ -1749,8 +1749,8 @@ export default function DynamicMenu({
 
             if (strRoute) {
               onNavigate?.();
-              // Picking a menu option starts the screen fresh: forget saved list filters.
-              clearListStates();
+              // Picking a menu option starts the screen fresh, unless the user keeps filters for the session (Settings > General).
+              clearListStatesOnMenuChange();
               objRouter.push(strRoute);
             }
           }}
@@ -1827,8 +1827,8 @@ export default function DynamicMenu({
           onNavigate?.();
           if (strRoute) {
             objEvent.preventDefault();
-            // Picking a menu option starts the screen fresh: forget saved list filters.
-            clearListStates();
+            // Picking a menu option starts the screen fresh, unless the user keeps filters for the session (Settings > General).
+            clearListStatesOnMenuChange();
             objRouter.push(strRoute);
           }
         }}
