@@ -11,7 +11,7 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import EmployeeFilterSelect, { type EmployeeFilterOption } from "@/components/shared/EmployeeFilterSelect";
@@ -24,6 +24,7 @@ import {
   hrItDeclarationReviewService,
   type HrItDeclarationListRecord,
 } from "@/features/it-declaration/services/itDeclarationService";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { buildFinancialYearOptions } from "@/features/payroll/utils/form16Document";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -65,10 +66,11 @@ export default function ITDeclarationReviewListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("it-declaration-review.hasSearched", false);
   const [blnDismissNoPermission, setBlnDismissNoPermission] = useState(false);
-  const [dicFiltersDraft, setDicFiltersDraft] = useState<ItDeclarationFilters>(dicEmptyFilters);
-  const [dicFiltersApplied, setDicFiltersApplied] = useState<ItDeclarationFilters>(dicEmptyFilters);
+  const [dicFiltersDraft, setDicFiltersDraft] = usePersistedListState<ItDeclarationFilters>("it-declaration-review.searchDraft", dicEmptyFilters);
+  const [dicFiltersApplied, setDicFiltersApplied] = usePersistedListState<ItDeclarationFilters>("it-declaration-review.searchApplied", dicEmptyFilters);
+  const blnRestoreLoadDoneRef = useRef(false);
   const [lstEmployeeFilterOptions, setLstEmployeeFilterOptions] = useState<EmployeeFilterOption[]>([]);
 
   // Employee dropdown (searchable) - the light employee lookup, not the declarations.
@@ -122,6 +124,17 @@ export default function ITDeclarationReviewListPage() {
     hasPermissionCode("PAYROLL_IT_DECLARATION_REVIEW");
   const blnCanExport = canDoAny("export");
   const blnBusy = blnLoading || blnRightsLoading;
+
+  // Coming back from a declaration page: reload the grid with the restored filters once rights are known.
+  useEffect(() => {
+    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    blnRestoreLoadDoneRef.current = true;
+    if (blnHasSearched && blnCanView) {
+      void loadData(dicFiltersApplied);
+    }
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
   const lstOptionalColumns: MasterOptionalColumn<OptionalColumnKey>[] = [
     { strKey: "submittedOn", strLabel: t("IT_DECLARATION_REVIEW_SUBMITTED_ON", "Submitted On") },
     { strKey: "lastUpdated", strLabel: t("IT_DECLARATION_REVIEW_LAST_UPDATED", "Last Updated") },

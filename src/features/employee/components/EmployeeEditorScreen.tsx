@@ -47,7 +47,6 @@ import {
   Stack,
   Switch,
   Tab,
-  Snackbar,
   Table,
   TableBody,
   TableCell,
@@ -58,6 +57,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SyntheticEvent } from "react";

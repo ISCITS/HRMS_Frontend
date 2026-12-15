@@ -26,7 +26,6 @@ import {
   FormControlLabel,
   IconButton,
   Tooltip,
-  Snackbar,
   Grid,
   Paper,
   Radio,
@@ -41,6 +40,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 

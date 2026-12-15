@@ -15,15 +15,16 @@ import {
   Link,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 import LookupChip, {
   actionLabel,
@@ -69,14 +70,16 @@ export default function AttendanceExceptionsPage() {
   } = useModuleActionAccess(["ATTENDANCE_EXCEPTIONS"]);
   const [objLookups, setObjLookups] = useState<RegularizationLookups>({});
   const [objList, setObjList] = useState<ExceptionList | null>(null);
-  const [intTab, setIntTab] = useState(0);
+  // Tab and filters are kept for the tab so the queue reopens as left after opening a regularization
+  // request page (cleared on side-menu click).
+  const [intTab, setIntTab] = usePersistedListState("attendance-exceptions.tab", 0);
   const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
   // Filter controls edit the draft; the queue only reloads from the applied copy (set on Search).
-  const [objFilters, setObjFilters] = useState<ExceptionFilters>({
+  const [objFilters, setObjFilters] = usePersistedListState<ExceptionFilters>("attendance-exceptions.searchDraft", () => ({
     strFromDate: monthStart(),
     strToDate: todayIso(),
-  });
-  const [objAppliedFilters, setObjAppliedFilters] = useState<ExceptionFilters>(() => ({
+  }));
+  const [objAppliedFilters, setObjAppliedFilters] = usePersistedListState<ExceptionFilters>("attendance-exceptions.searchApplied", () => ({
     strFromDate: monthStart(),
     strToDate: todayIso(),
   }));

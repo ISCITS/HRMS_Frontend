@@ -133,6 +133,12 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
         paper: mode === "light" ? "#ffffff" : "#111827"
       }
     },
+    // Toasts sit above everything (header 1100, app menus / side panel 1700-1702, dialogs 1300,
+    // tooltips 1500) so a notification is never hidden. Snackbars are portalled to <body> via
+    // AppSnackbar, so no parent stacking context can trap them under the header.
+    zIndex: {
+      snackbar: 2000
+    },
     shape: {
       borderRadius: 22
     },

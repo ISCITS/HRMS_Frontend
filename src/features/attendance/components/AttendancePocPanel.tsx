@@ -24,7 +24,6 @@ import {
   Link,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Switch,
   Table,
@@ -35,6 +34,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";

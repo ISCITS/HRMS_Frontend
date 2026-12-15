@@ -8,7 +8,6 @@ import {
   FormControlLabel,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Step,
   StepLabel,
@@ -16,6 +15,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 

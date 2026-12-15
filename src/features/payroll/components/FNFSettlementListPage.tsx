@@ -6,7 +6,7 @@ import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, Box, Button, InputAdornment, Link, MenuItem, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
@@ -19,6 +19,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import type { FNFEmployeeOption, FNFSettlementRecord, FNFSettlementStatus } from "@/features/payroll/types";
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 const lstStatuses: Array<"All" | FNFSettlementStatus> = ["All", "draft", "calculated", "under_review", "released", "approved", "locked", "paid", "recovered", "cancelled"];
 const dicEmptyFilters = { employee_code: "", department: "", settlement_month: "", status: "All", exit_type: "", lwd_from: "", lwd_to: "", payable_type: "All" };
@@ -67,12 +68,14 @@ export default function FNFSettlementListPage() {
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<FNFEmployeeOption[]>([]);
   const [blnLoading, setBlnLoading] = useState(false);
   // Search-first: the grid stays empty until the user clicks Search.
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("fnf-settlements.hasSearched", false);
   const [blnEmployeeOptionsLoading, setBlnEmployeeOptionsLoading] = useState(true);
   const [strError, setStrError] = useState("");
-  const [dicFilters, setDicFilters] = useState(dicEmptyFilters);
+  const [dicFilters, setDicFilters] = usePersistedListState("fnf-settlements.searchDraft", dicEmptyFilters);
   // Filters actually applied to the grid; set only when the user clicks Search.
-  const [dicAppliedFilters, setDicAppliedFilters] = useState(dicEmptyFilters);
+  const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState("fnf-settlements.searchApplied", dicEmptyFilters);
+  // Coming back from a settlement page: reload the grid with the restored filters once rights are known.
+  const blnRestoreLoadDoneRef = useRef(false);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   const [dicMoreFiltersSnapshot, setDicMoreFiltersSnapshot] = useState<FNFFilters | null>(null);
   const [blnBulkOpen, setBlnBulkOpen] = useState(false);
@@ -103,6 +106,16 @@ export default function FNFSettlementListPage() {
     setDicAppliedFilters(dicFilters);
     void loadRows(dicFilters);
   }
+
+  useEffect(() => {
+    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    blnRestoreLoadDoneRef.current = true;
+    if (blnHasSearched) {
+      void loadRows(dicAppliedFilters);
+    }
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;

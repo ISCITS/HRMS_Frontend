@@ -11,10 +11,10 @@ import {
   InputAdornment,
   Link,
   MenuItem,
-  Snackbar,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 

@@ -18,11 +18,11 @@ import {
   Link,
   MenuItem,
   Skeleton,
-  Snackbar,
   Switch,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 

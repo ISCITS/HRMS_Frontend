@@ -27,6 +27,7 @@ const strListStatePrefix = "hrms_list_state:";
 // click resets those screens the same way.
 const lstLegacyListStateKeys = [
   "hrms.payroll-input-list.search",
+  "hrms.hr-it-declaration.list-filters",
   "hrms:work-on-holiday:workbench-filter",
   "hrms:work-on-holiday:workbench-tab",
   "hrms:work-on-holiday:ess-tab"
@@ -103,14 +104,15 @@ export function clearListStates(): void {
  * useState that survives leaving the list for an editor page and coming back.
  * The saved value is merged over the default for plain objects, so a newly added filter field
  * still gets its default when an older saved state is restored.
+ * Pass null as the key to behave exactly like useState (nothing saved).
  */
 export function usePersistedListState<T>(
-  strKey: string,
+  strKey: string | null,
   initialValue: T | (() => T)
 ): [T, Dispatch<SetStateAction<T>>] {
   const [objValue, setObjValue] = useState<T>(() => {
     const objDefault = typeof initialValue === "function" ? (initialValue as () => T)() : initialValue;
-    const objStored = readListState<T>(strKey);
+    const objStored = strKey === null ? undefined : readListState<T>(strKey);
     if (objStored === undefined) {
       return objDefault;
     }
@@ -134,7 +136,9 @@ export function usePersistedListState<T>(
   strKeyRef.current = strKey;
 
   useEffect(() => {
-    writeListState(strKeyRef.current, objValue);
+    if (strKeyRef.current !== null) {
+      writeListState(strKeyRef.current, objValue);
+    }
   }, [objValue]);
 
   const setPersistedValue = useCallback<Dispatch<SetStateAction<T>>>((objNext) => {

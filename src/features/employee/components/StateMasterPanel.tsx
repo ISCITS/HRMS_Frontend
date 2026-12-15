@@ -7,7 +7,8 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Breadcrumbs, Button, Checkbox, IconButton, InputAdornment, Link, MenuItem, Skeleton, Snackbar, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Breadcrumbs, Button, Checkbox, IconButton, InputAdornment, Link, MenuItem, Skeleton, TextField, Tooltip, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";

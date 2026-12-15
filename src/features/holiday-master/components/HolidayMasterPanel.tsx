@@ -22,11 +22,11 @@ import {
   MenuItem,
   Popover,
   Skeleton,
-  Snackbar,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useMemo, useState, type InputHTMLAttributes } from "react";
 import { Controller, useFieldArray, useForm, type Resolver } from "react-hook-form";
 import * as yup from "yup";

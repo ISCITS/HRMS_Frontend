@@ -52,6 +52,7 @@ import {
   Typography,
 } from "@mui/material";
 import { type InputHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { readListState, usePersistedListState } from "@/Common/utils/listState";
 import { usePathname, useRouter } from "next/navigation";
 
 import PageNotices from "@/Common/components/PageNotices";
@@ -482,10 +483,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objProcessSummary, setObjProcessSummary] = useState<PayrollProcessSummary | null>(null);
   const [lstPayslips, setLstPayslips] = useState<PayslipRunListRecord[]>([]);
   // Tab filters: the controls edit the *Draft values; the grids use the applied values set on Search.
-  const [strPayslipSearch, setStrPayslipSearch] = useState("");
-  const [strPayslipSearchDraft, setStrPayslipSearchDraft] = useState("");
-  const [strReviewResultSearch, setStrReviewResultSearch] = useState("");
-  const [strReviewResultSearchDraft, setStrReviewResultSearchDraft] = useState("");
+  // Tab and tab filters are kept per run for the browser tab, so coming back from a page opened
+  // here (inputs, process log, monthly tax...) shows the run as it was left.
+  const strListStateKey = `payroll-run-detail.${strRunID}`;
+  const [strPayslipSearch, setStrPayslipSearch] = usePersistedListState(`${strListStateKey}.payslipSearchApplied`, "");
+  const [strPayslipSearchDraft, setStrPayslipSearchDraft] = usePersistedListState(`${strListStateKey}.payslipSearchDraft`, "");
+  const [strReviewResultSearch, setStrReviewResultSearch] = usePersistedListState(`${strListStateKey}.reviewSearchApplied`, "");
+  const [strReviewResultSearchDraft, setStrReviewResultSearchDraft] = usePersistedListState(`${strListStateKey}.reviewSearchDraft`, "");
   const [strPayslipPreviewHtml, setStrPayslipPreviewHtml] = useState("");
   const [intPreviewResultID, setIntPreviewResultID] = useState<number | null>(null);
   const [blnPayslipLoading, setBlnPayslipLoading] = useState(false);
@@ -508,15 +512,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
   const [objAttendanceValidationResult, setObjAttendanceValidationResult] = useState<AttendanceValidateRunResult | null>(null);
   const [blnAttendanceBlockedFilterActive, setBlnAttendanceBlockedFilterActive] = useState(false);
-  const [strActiveTab, setStrActiveTab] = useState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration" | "actions">("run");
+  const [strActiveTab, setStrActiveTab] = usePersistedListState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration" | "actions">(`${strListStateKey}.tab`, "run");
+  // A tab restored on return wins over the run type's default landing tab.
+  const refTabRestored = useRef(readListState(`${strListStateKey}.tab`) !== undefined);
   const [dicArrearSummary, setDicArrearSummary] = useState<{ intEmployeeCount: number; blnReviewPending: boolean }>({ intEmployeeCount: 0, blnReviewPending: false });
   const refDefaultedTabForRunID = useRef<number | null>(null);
   const [lstRunResults, setLstRunResults] = useState<PayrollResultListRecord[]>([]);
   // Salary payment hold (Review Results tab): held employees keep their calculated result but get
   // no payslip and are left out of the salary register and bank file until released.
   const [objPaymentHoldSummary, setObjPaymentHoldSummary] = useState<PayrollRunPaymentHoldSummary | null>(null);
-  const [strPaymentHoldFilter, setStrPaymentHoldFilter] = useState<PaymentHoldFilter>("all");
-  const [strPaymentHoldFilterDraft, setStrPaymentHoldFilterDraft] = useState<PaymentHoldFilter>("all");
+  const [strPaymentHoldFilter, setStrPaymentHoldFilter] = usePersistedListState<PaymentHoldFilter>(`${strListStateKey}.paymentHoldFilterApplied`, "all");
+  const [strPaymentHoldFilterDraft, setStrPaymentHoldFilterDraft] = usePersistedListState<PaymentHoldFilter>(`${strListStateKey}.paymentHoldFilterDraft`, "all");
   const [setSelectedHoldEmployeeIDs, setSetSelectedHoldEmployeeIDs] = useState<Set<number>>(new Set());
   const [objHoldDialog, setObjHoldDialog] = useState<{ strMode: "hold" | "release"; lstEmployeeIDs: number[] } | null>(null);
   const [strHoldDialogText, setStrHoldDialogText] = useState("");
@@ -559,7 +565,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       // default once per run (not on every refresh after a Calculate/Approve action).
       if (refDefaultedTabForRunID.current !== dicRun.intID) {
         refDefaultedTabForRunID.current = dicRun.intID;
-        if (dicRun.strRunTypeCode === "VARIABLE_PAY") {
+        if (dicRun.strRunTypeCode === "VARIABLE_PAY" && !refTabRestored.current) {
           setStrActiveTab("declaration");
         }
       }
@@ -619,7 +625,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     ) {
       setStrActiveTab("run");
     }
-  }, [strActiveTab, objRun, blnValidationJustRun]);
+  }, [strActiveTab, objRun, blnValidationJustRun, setStrActiveTab]);
 
   async function saveLockState(blnNextLocked: boolean) {
     if (!(blnNextLocked ? blnCanLock : blnCanUnlock) || !objRun) {
