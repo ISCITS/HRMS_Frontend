@@ -30,6 +30,7 @@ import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } 
 import { ReportMonthField, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
+import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
@@ -259,9 +260,18 @@ export default function PayrollResultListPage({
   const [blnPageInitializing, setBlnPageInitializing] = useState(true);
   const [blnHasLoadedRows, setBlnHasLoadedRows] = useState(false);
   const [strError, setStrError] = useState("");
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicInitialSearch);
+  // Filters survive opening a result / payslip page and coming back; a ?month= deep link still wins.
+  const strListStateKey = blnPayslipScreen ? (blnEssMode ? "ess-payslips" : "payslips-report") : "payroll-results";
+  useState(() => {
+    if (normalizeQueryMonth(objSearchParams.get("month"))) {
+      writeListState(`${strListStateKey}.searchDraft`, undefined);
+      writeListState(`${strListStateKey}.searchApplied`, undefined);
+    }
+    return true;
+  });
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>(`${strListStateKey}.searchDraft`, dicInitialSearch);
   const [dicSearchApplied, setDicSearchApplied] =
-    useState<SearchForm>(dicInitialSearch);
+    usePersistedListState<SearchForm>(`${strListStateKey}.searchApplied`, dicInitialSearch);
   const [objPreviewRecord, setObjPreviewRecord] =
     useState<PayrollResultDetailRecord | null>(null);
   const [payslipPreview, setPayslipPreview] = useState<{ row: PayrollResultListRecord; html: string; view: PayslipDocumentView } | null>(null);
@@ -429,7 +439,7 @@ export default function PayrollResultListPage({
           }
         }
 
-        if (blnResultsSearchFirst && !blnResultsDeepLink) {
+        if (blnResultsSearchFirst && !blnResultsDeepLink && !hasPayslipSearchCriteria(dicSearchApplied)) {
           if (!blnCancelled) setBlnLoading(false);
         } else {
           await loadResults();

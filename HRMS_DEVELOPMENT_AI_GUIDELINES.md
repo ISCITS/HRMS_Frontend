@@ -215,6 +215,11 @@ OTHER SCREEN STANDARDS
   and NO anchorOrigin prop: position and compact size come from MuiSnackbar defaults in src/lib/theme.ts.
   Never anchor a toast at the bottom, and never show a success message as an inline <Alert> on the page.
   Inline Alerts are only for form validation, load errors, persistent state banners and messages inside a dialog.
+• List state survives edit round-trips: a list that opens a separate edit / view / detail page must reopen
+  with the same filters (draft and applied), quick search, page, rows per page, sort and tab when the user
+  comes back. Use usePersistedListState (src/Common/utils/listState.ts) instead of useState for that state.
+  Picking a side-menu option resets it (DynamicMenu calls clearListStates()), and so does logout. Deep-link
+  URL parameters still win over the saved state.
 
 
 

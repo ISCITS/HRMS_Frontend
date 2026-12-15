@@ -11,6 +11,7 @@ import { Autocomplete, Box, Breadcrumbs, Button, Checkbox, IconButton, Link, Men
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { MenuItem as AuthMenuItem } from "@/models/AuthModels";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
@@ -137,7 +138,9 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   // ESS shows the employee's own requests, so it keeps every status.
   const strDefaultStatus = strMode === "ess" ? "All" : strOpenStatuses;
-  const [dicFilters, setDicFilters] = useState({
+  // Kept for the tab so the list reopens as left after opening a request (cleared on side-menu click).
+  const strListStateKey = strMode === "ess" ? "ess-loans-advances" : "payroll-loans-advances";
+  const dicDefaultFilters = {
     employee_code: "",
     department: "",
     request_type: "All",
@@ -145,7 +148,10 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
     status: strDefaultStatus,
     date_from: "",
     date_to: "",
-  });
+  };
+  const [dicFilters, setDicFilters] = usePersistedListState(`${strListStateKey}.searchDraft`, dicDefaultFilters);
+  // Filters of the last Search (null = not searched yet); used to reload the grid on return.
+  const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState<typeof dicDefaultFilters | null>(`${strListStateKey}.searchApplied`, null);
   const blnIsEssMode = strMode === "ess";
   const canLoanAction = (strAction: "view" | "create" | "edit") =>
     (blnIsEssMode ? dicEssActionAliases[strAction] : dicPayrollActionAliases[strAction]).some((strAlias) => canDoAny(strAlias));
@@ -193,6 +199,7 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
     setBlnLoading(true);
     setStrError("");
     setBlnHasSearched(true);
+    setDicAppliedFilters(dicNextFilters);
     try {
       setLstRows(await (blnIsEssMode ? loanAdvanceService.listEssLoans(dicNextFilters) : loanAdvanceService.listLoans(dicNextFilters)));
     } catch (objError) {
@@ -203,8 +210,13 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
   }
 
   useEffect(() => {
-    if (blnRightsLoading || !blnIsEssMode) return;
-    void loadRows();
+    if (blnRightsLoading) return;
+    if (blnIsEssMode) {
+      void loadRows(dicAppliedFilters ?? dicFilters);
+      return;
+    }
+    // HR list stays search-first; it only reloads by itself when returning to an already searched list.
+    if (dicAppliedFilters) void loadRows(dicAppliedFilters);
   }, [blnRightsLoading, blnCanView]);
 
   useEffect(() => {
@@ -347,6 +359,7 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
     }
     setLstRows([]);
     setBlnHasSearched(false);
+    setDicAppliedFilters(null);
     setStrError("");
   }
 

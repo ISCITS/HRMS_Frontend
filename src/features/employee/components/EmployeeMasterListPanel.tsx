@@ -11,11 +11,12 @@ import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import EmployeeImportDialog from "@/features/employee/components/EmployeeImportDialog";
 import { Alert, Box, Breadcrumbs, Button, Checkbox, Drawer, IconButton, InputAdornment, Link, Menu, MenuItem, Popover, Skeleton, Snackbar, TextField, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 
 import AlertDialog from "@/Common/components/AlertDialog";
+import { usePersistedListState } from "@/Common/utils/listState";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -43,14 +44,12 @@ const dicEmptySearch: SearchForm = {
 };
 const intEmployeeSkeletonRows = 8;
 
-// Keep the grid state in memory when opening an employee form.
+// Keep the loaded rows in memory when opening an employee form. The filters themselves are kept in
+// the shared list state (sessionStorage), so a side-menu click resets them.
 let objEmployeeSearchOnReturn: {
   strSessionToken: string;
   intCompanyID: ReturnType<typeof authHelpers.getCompanyID>;
   lstEmployees: EmployeeListRecord[];
-  dicSearchDraft: SearchForm;
-  dicSearchApplied: SearchForm;
-  blnHasSearched: boolean;
   intPinnedEmployeeID: number | null;
 } | null = null;
 
@@ -166,9 +165,14 @@ export default function EmployeeMasterListPanel() {
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDo, canViewModule, isReadOnlyModule } = useActionRights();
   const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
   const [lstDepartmentNames, setLstDepartmentNames] = useState<string[]>([]);
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("employee-master.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("employee-master.searchApplied", dicEmptySearch);
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("employee-master.hasSearched", false);
+  // Search state as it was restored on mount; rows must be reloaded when it was a searched grid.
+  const blnInitialHasSearchedRef = useRef(blnHasSearched);
+  const blnMountHandledRef = useRef(false);
+  const blnReloadOnReturnRef = useRef(false);
+  const [blnReloadOnReturn, setBlnReloadOnReturn] = useState(false);
   const [intPinnedEmployeeID, setIntPinnedEmployeeID] = useState<number | null>(null);
   const [objSavedEmployee, setObjSavedEmployee] = useState<ReturnType<typeof takeSavedEmployee>>(null);
   const [strSaveSuccess, setStrSaveSuccess] = useState("");
@@ -185,6 +189,9 @@ export default function EmployeeMasterListPanel() {
   const blnSearchPanelFrozen = blnLoading || blnRightsLoading || Boolean(objSavedEmployee);
 
   useEffect(() => {
+    if (blnMountHandledRef.current) return;
+    blnMountHandledRef.current = true;
+
     const objSaved = takeSavedEmployee();
     if (objSaved) {
       setObjSavedEmployee(objSaved);
@@ -192,17 +199,21 @@ export default function EmployeeMasterListPanel() {
     }
 
     const objSavedSearch = objEmployeeSearchOnReturn;
-    if (!objSavedSearch) return;
-
     objEmployeeSearchOnReturn = null;
-    if (objSavedSearch.strSessionToken !== authHelpers.getAccessToken() ||
-        objSavedSearch.intCompanyID !== authHelpers.getCompanyID()) return;
+    // Filters were reset (side menu) or never searched: nothing to bring back.
+    if (!blnInitialHasSearchedRef.current) return;
 
-    setLstEmployees(objSavedSearch.lstEmployees);
-    setDicSearchDraft(objSavedSearch.dicSearchDraft);
-    setDicSearchApplied(objSavedSearch.dicSearchApplied);
-    setBlnHasSearched(objSavedSearch.blnHasSearched);
-    setIntPinnedEmployeeID(objSavedSearch.intPinnedEmployeeID);
+    if (objSavedSearch &&
+        objSavedSearch.strSessionToken === authHelpers.getAccessToken() &&
+        objSavedSearch.intCompanyID === authHelpers.getCompanyID()) {
+      setLstEmployees(objSavedSearch.lstEmployees);
+      setIntPinnedEmployeeID(objSavedSearch.intPinnedEmployeeID);
+      return;
+    }
+
+    // Rows are not in memory (for example after a page reload): load them again for the restored search.
+    blnReloadOnReturnRef.current = true;
+    if (!objSaved) setBlnReloadOnReturn(true);
   }, []);
 
   const saveSearchForReturn = useCallback(() => {
@@ -210,12 +221,9 @@ export default function EmployeeMasterListPanel() {
       strSessionToken: authHelpers.getAccessToken(),
       intCompanyID: authHelpers.getCompanyID(),
       lstEmployees,
-      dicSearchDraft,
-      dicSearchApplied,
-      blnHasSearched,
       intPinnedEmployeeID,
     };
-  }, [lstEmployees, dicSearchDraft, dicSearchApplied, blnHasSearched, intPinnedEmployeeID]);
+  }, [lstEmployees, intPinnedEmployeeID]);
 
   function closeMoreFilters() {
     setDicSearchDraft((dicPrevious) => ({
@@ -266,9 +274,11 @@ export default function EmployeeMasterListPanel() {
         if (!blnActive) return;
         const dicSaved = lstEmployeeData.find((dicEmployee) => dicEmployee.intID === intEmployeeID);
         if (!dicSaved) throw new Error(strLoadError);
+        const blnUseFreshRows = blnReloadOnReturnRef.current;
+        blnReloadOnReturnRef.current = false;
         setLstEmployees((lstPrevious) => [
           dicSaved,
-          ...lstPrevious.filter((dicEmployee) => dicEmployee.intID !== intEmployeeID),
+          ...(blnUseFreshRows ? lstEmployeeData : lstPrevious).filter((dicEmployee) => dicEmployee.intID !== intEmployeeID),
         ]);
         setIntPinnedEmployeeID(intEmployeeID);
         setBlnHasSearched(true);
@@ -288,6 +298,26 @@ export default function EmployeeMasterListPanel() {
 
     return () => { blnActive = false; };
   }, [blnCanView, blnRightsLoading, objSavedEmployee, t]);
+
+  useEffect(() => {
+    if (!blnReloadOnReturn || blnRightsLoading) return;
+    setBlnReloadOnReturn(false);
+    blnReloadOnReturnRef.current = false;
+    if (!blnCanView) return;
+
+    const strLoadError = t("error_load_list", "Unable to load employee data.");
+    setBlnLoading(true);
+    employeeService.getEmployees()
+      .then((lstEmployeeData) => setLstEmployees(lstEmployeeData))
+      .catch((objError) => {
+        setObjAlertDialog({
+          blnOpen: true,
+          strMessage: objError instanceof Error ? objError.message : strLoadError,
+          strSeverity: "error",
+        });
+      })
+      .finally(() => setBlnLoading(false));
+  }, [blnCanView, blnReloadOnReturn, blnRightsLoading, t]);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
