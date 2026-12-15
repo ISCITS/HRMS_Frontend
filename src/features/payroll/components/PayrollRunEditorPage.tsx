@@ -28,8 +28,6 @@ import {
   payrollRunService,
 } from "@/features/payroll/services/payrollRunService";
 import type {
-  PayrollRunDetailRecord,
-  PayrollRunEditState,
   PayrollRunEntityPreview,
   PayrollRunFormOptions,
   PayrollRunFormValues,
@@ -43,39 +41,7 @@ function formatPayrollMonthLabel(strDate: string) {
   return formatPayrollMonth(strDate, "");
 }
 
-/** Edit Payroll Run: the form values of an existing run (its own schedule, month, type and scope). */
-function buildFormFromRun(objRun: PayrollRunDetailRecord): PayrollRunFormValues {
-  const blnEmployees = objRun.strScopeType === "SelectedEmployee" || objRun.strScopeType === "EmployeeGroup";
-  const lstEmployeeIDs = objRun.strScopeType === "EmployeeGroup"
-    ? (objRun.lstScopedEmployeeGroup ?? []).map((objEmployee) => objEmployee.intID)
-    : objRun.intScopedEmployeeID ? [objRun.intScopedEmployeeID] : [];
-  return {
-    ...createInitialPayrollRunForm(),
-    intPayrollCycleID: objRun.intPayrollCycleID ?? "",
-    strRunName: objRun.strRunName ?? "",
-    strScopeType: blnEmployees ? "SelectedEmployee" : objRun.strScopeType === "AllocationEntity" ? "AllocationEntity" : "All",
-    strProcessFor: blnEmployees ? "SelectedEmployees" : objRun.strScopeType === "AllocationEntity" ? "Entity" : "PayrollGroup",
-    intScopedEmployeeID: objRun.intScopedEmployeeID ?? "",
-    intScopedAllocationEntityID: objRun.intScopedAllocationEntityID ?? "",
-    lstScopedEmployeeIDs: lstEmployeeIDs,
-    dtPayrollMonth: String(objRun.dtPayrollMonth || "").slice(0, 10),
-    strRunStatus: objRun.strRunStatus,
-    blnIsLocked: objRun.blnIsLocked,
-    strRemarks: objRun.strRemarks ?? "",
-    intRunTypeID: objRun.intRunTypeID ?? "",
-    dtPaymentDate: objRun.dtPaymentDate ? String(objRun.dtPaymentDate).slice(0, 10) : "",
-    intVariablePayTypeID: objRun.intVariablePayTypeID ?? "",
-    intReferencePayrollRunID: objRun.intReferencePayrollRunID ?? "",
-  };
-}
-
-type PayrollRunEditorPageProps = {
-  /** Set = Edit Payroll Run (record uuid of a Draft run); not set = Add Payroll Run. */
-  strRunID?: string;
-};
-
-export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageProps = {}) {
-  const blnEditMode = Boolean(strRunID);
+export default function PayrollRunEditorPage() {
   const objRouter = useRouter();
   const { t } = useModuleLabels("payroll-runs");
   const { t: tCommon } = useModuleLabels("common");
@@ -92,14 +58,8 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
   const [blnLoadingEntityPreview, setBlnLoadingEntityPreview] = useState(false);
   const [strEntityPreviewError, setStrEntityPreviewError] = useState("");
   const { strMin: strMinMonth, strMax: strMaxMonth } = payrollRunMonthRange();
-  const [objEditRun, setObjEditRun] = useState<PayrollRunDetailRecord | null>(null);
-  const [objEditState, setObjEditState] = useState<PayrollRunEditState | null>(null);
-  // Add needs the add right; Edit the edit right on a Draft run.
-  const blnCanLoad = blnEditMode ? canDoAny("edit") : canDoAny("add");
-  const blnCanAdd = blnEditMode ? blnCanLoad && Boolean(objEditState?.blnEditable) : blnCanLoad;
+  const blnCanAdd = canDoAny("add");
   const blnFieldDisabled = blnSaving || blnLoadingOptions || blnRightsLoading || !blnCanAdd;
-  // Edit: month / schedule / type / scope only while nothing is linked to the run yet.
-  const blnStructuralDisabled = blnFieldDisabled || (blnEditMode && !objEditState?.blnStructuralEditable);
 
   function updateField<TKey extends keyof PayrollRunFormValues>(
     strField: TKey,
@@ -168,29 +128,20 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
   }
 
   useEffect(() => {
-    if (blnRightsLoading || !blnCanLoad) {
+    if (blnRightsLoading || !blnCanAdd) {
       setBlnLoadingOptions(false);
       return;
     }
 
     let blnMounted = true;
     setBlnLoadingOptions(true);
-    Promise.all([
-      payrollRunService.getFormOptions(),
-      strRunID ? payrollRunService.getPayrollRunById(strRunID) : Promise.resolve(null),
-      strRunID ? payrollRunService.getPayrollRunEditState(strRunID) : Promise.resolve(null),
-    ])
-      .then(([dicOptions, objRun, objState]) => {
+    payrollRunService
+      .getFormOptions()
+      .then((dicOptions) => {
         if (!blnMounted) {
           return;
         }
         setObjOptions(dicOptions);
-        if (objRun) {
-          setObjEditRun(objRun);
-          setObjEditState(objState);
-          setDicForm(buildFormFromRun(objRun));
-          return;
-        }
         const intMonthlyCycleID =
           dicOptions.lstPayrollCycles.find(
             (dicCycle) => dicCycle.strCode === "MONTHLY_APR_01"
@@ -217,7 +168,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
     return () => {
       blnMounted = false;
     };
-  }, [blnRightsLoading, blnCanLoad, strRunID]);
+  }, [blnRightsLoading, blnCanAdd]);
 
   useEffect(() => {
     setDicForm((dicPrevious) => {
@@ -316,25 +267,6 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
     setBlnSaving(true);
     setStrError("");
     setStrSuccess("");
-    if (blnEditMode && strRunID) {
-      try {
-        const { objRun, strMessage } = await payrollRunService.updatePayrollRun(strRunID, dicForm, objEditRun?.dtLastModifiedOn);
-        setStrSuccess(
-          strMessage ||
-            (objRun.blnStructuralChange
-              ? t("edit_success_structural", "Payroll run updated. Confirm data readiness and validate again before processing.")
-              : t("edit_success", "Payroll run updated successfully."))
-        );
-        window.setTimeout(() => {
-          objRouter.push(`/payroll/runs/${objRun.strRecordUUID || strRunID}`);
-        }, 800);
-      } catch (objError) {
-        setStrError(objError instanceof Error ? objError.message : "Unable to update payroll run.");
-      } finally {
-        setBlnSaving(false);
-      }
-      return;
-    }
     try {
       const dicRun = await payrollRunService.createPayrollRun(dicForm);
       setStrSuccess(t("save_success", "Payroll run saved successfully."));
@@ -366,19 +298,10 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
         strSection={t("breadcrumb_section", "Payroll")}
         strListTitle={t("breadcrumb_title", "Payroll Runs")}
         strListHref="/payroll/runs"
-        strCurrent={blnEditMode ? t("edit_run_title", "Edit Payroll Run") : t("breadcrumb_add", "Add")}
+        strCurrent={t("breadcrumb_add", "Add")}
         lstNotices={[
           { strKey: "rights", strSeverity: "warning", objMessage: strRightsError },
-          !blnEditMode && !blnCanAdd ? { strKey: "add-access-denied", strSeverity: "warning", objMessage: t("add_access_denied", "Payroll run add access is not available for your user group.") } : null,
-          blnEditMode && !blnRightsLoading && !blnCanLoad ? { strKey: "edit-access-denied", strSeverity: "warning", objMessage: t("edit_access_denied", "Payroll run edit access is not available for your user group.") } : null,
-          blnEditMode && objEditState && !objEditState.blnEditable ? { strKey: "not-draft", strSeverity: "warning", objMessage: t("edit_not_draft", "Only a Draft payroll run can be edited.") } : null,
-          blnEditMode && objEditState?.blnEditable && !objEditState.blnStructuralEditable
-            ? {
-                strKey: "structural-locked",
-                strSeverity: "info",
-                objMessage: `${objEditState.strStructuralBlockedMessage ?? t("edit_structural_locked", "Payroll inputs or processing history exist. These run details cannot be changed.")}${objEditState.lstStructuralBlockers.length ? ` (${objEditState.lstStructuralBlockers.join(", ")})` : ""}`,
-              }
-            : null,
+          !blnCanAdd ? { strKey: "add-access-denied", strSeverity: "warning", objMessage: t("add_access_denied", "Payroll run add access is not available for your user group.") } : null,
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
         ]}
@@ -386,11 +309,11 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
         <Button
           className={masterStyles.secondaryButton}
           startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => objRouter.push(blnEditMode ? `/payroll/runs/${strRunID}` : "/payroll/runs")}
+          onClick={() => objRouter.push("/payroll/runs")}
           disabled={blnSaving}
           controlId="payroll.run-editor.back.button"
         >
-          {blnEditMode ? tCommon("cancel", "Cancel") : t("back_to_list", "Back to List")}
+          {t("back_to_list", "Back to List")}
         </Button>
         {blnCanAdd ? <Button
           className={masterStyles.primaryButton}
@@ -399,7 +322,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
           disabled={blnFieldDisabled}
           controlId="payroll.run-editor.save.button"
         >
-          {blnSaving ? tCommon("processing", "Processing...") : blnEditMode ? t("save_changes", "Save Changes") : tCommon("save", "Save")}
+          {blnSaving ? tCommon("processing", "Processing...") : tCommon("save", "Save")}
         </Button> : null}
       </DetailPageHeader>
 
@@ -434,7 +357,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
               value={dicForm.intPayrollCycleID}
               options={objOptions?.lstPayrollCycles ?? []}
               onChange={(intValue) => updateField("intPayrollCycleID", intValue)}
-              disabled={blnStructuralDisabled}
+              disabled={blnFieldDisabled}
               fullWidth
               helperText={t(
                 "payroll_cycle_help",
@@ -472,7 +395,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                     objEvent.target.value === "SelectedEmployees" ? dicPrevious.lstScopedEmployeeIDs : [],
                 }))
               }
-              disabled={blnStructuralDisabled}
+              disabled={blnFieldDisabled}
               fullWidth
             >
               <MenuItem value="PayrollGroup">{t("scope_payroll_group", "Payroll Group")}</MenuItem>
@@ -491,7 +414,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                   strLabel: dicEntity.strEntityTypeName ? `${dicEntity.strEntityTypeName} - ${dicEntity.strLabel}` : dicEntity.strLabel,
                 }))}
                 onChange={(intValue) => updateField("intScopedAllocationEntityID", intValue)}
-                disabled={blnStructuralDisabled}
+                disabled={blnFieldDisabled}
                 fullWidth
                 helperText={strEntityCountText}
               />
@@ -517,7 +440,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                 onChange={(_objEvent, lstSelected) =>
                   updateField("lstScopedEmployeeIDs", lstSelected.map((dicEmployee) => dicEmployee.intID))
                 }
-                disabled={blnStructuralDisabled || dicForm.strScopeType !== "SelectedEmployee"}
+                disabled={blnFieldDisabled || dicForm.strScopeType !== "SelectedEmployee"}
                 fullWidth
                 renderInput={(objParams) => (
                   <TextField
@@ -549,7 +472,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
               onChange={(objEvent) => updateField("dtPayrollMonth", objEvent.target.value ? `${objEvent.target.value}-01` : "")}
               InputLabelProps={{ shrink: true }}
               inputProps={{ min: strMinMonth, max: strMaxMonth }}
-              disabled={blnStructuralDisabled}
+              disabled={blnFieldDisabled}
               controlId="payroll.run-editor.payroll-month.input"
               fullWidth
             />
@@ -567,7 +490,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                   intRunTypeID: intValue,
                 }))
               }
-              disabled={blnStructuralDisabled}
+              disabled={blnFieldDisabled}
               fullWidth
               helperText={t("run_type_help", "Regular Payroll runs normal salary; Seprate Payroll processes Monthly Variable Pay amounts only.")}
             />
@@ -579,7 +502,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                 value={dicForm.intVariablePayTypeID}
                 options={(objOptions?.lstVariablePayTypes ?? []).map((dicOption) => ({ intID: dicOption.intID, strLabel: dicOption.strDisplayName }))}
                 onChange={(intValue) => updateField("intVariablePayTypeID", intValue)}
-                disabled={blnStructuralDisabled}
+                disabled={blnFieldDisabled}
                 fullWidth
               />
             ) : null}
@@ -591,7 +514,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
                 value={dicForm.dtPaymentDate}
                 onChange={(objEvent) => updateField("dtPaymentDate", objEvent.target.value)}
                 InputLabelProps={{ shrink: true }}
-                disabled={blnStructuralDisabled}
+                disabled={blnFieldDisabled}
                 controlId="payroll.run-editor.payment-date.input"
                 fullWidth
               />

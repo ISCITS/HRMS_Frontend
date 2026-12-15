@@ -7,7 +7,6 @@ import type {
   ArrearRegisterRow,
   PaymentHoldActionResult,
   PayrollRunDetailRecord,
-  PayrollRunEditState,
   PayrollRunEntityPreview,
   PayrollRunPaymentHoldSummary,
   PayrollRunFormOptions,
@@ -161,46 +160,6 @@ export const payrollRunService = {
       strMethod: "POST",
       objBody: toPayload(dicValues),
       strMenuAction: "PAYROLL_RUN_CREATE",
-    });
-    return objResult.Data;
-  },
-
-  /** Edit Payroll Run (Draft only). Run code and status are never changed by an edit. */
-  async updatePayrollRun(
-    strRunID: string,
-    dicValues: PayrollRunFormValues,
-    strExpectedLastModifiedOn?: string | null
-  ): Promise<{ objRun: PayrollRunDetailRecord & { blnStructuralChange?: boolean }; strMessage: string }> {
-    const objPayload = toPayload(dicValues);
-    const objResult = await requestApi<PayrollRunDetailRecord & { blnStructuralChange?: boolean }>({
-      strPath: `/payroll/runs/${strRunID}`,
-      strMethod: "PUT",
-      objBody: {
-        ...objPayload,
-        // Sent even when empty so a cleared remark is saved as cleared.
-        strRemarks: dicValues.strRemarks.trim(),
-        strExpectedLastModifiedOn: strExpectedLastModifiedOn || undefined,
-      },
-      strMenuAction: "PAYROLL_RUN_EDIT",
-    });
-    return { objRun: objResult.Data, strMessage: objResult.Msg ?? "" };
-  },
-
-  async getPayrollRunEditState(strRunID: string): Promise<PayrollRunEditState> {
-    const objResult = await requestApi<PayrollRunEditState>({
-      strPath: `/payroll/runs/${strRunID}/edit-state`,
-      strMethod: "GET",
-      strMenuAction: "PAYROLL_RUN_VIEW",
-    });
-    return objResult.Data;
-  },
-
-  /** Data Collection & Readiness: records who confirmed and when. Never blocks validate/process. */
-  async confirmDataReadiness(strRunID: string): Promise<PayrollRunDetailRecord> {
-    const objResult = await requestApi<PayrollRunDetailRecord>({
-      strPath: `/payroll/runs/${strRunID}/data-readiness`,
-      strMethod: "POST",
-      strMenuAction: "PAYROLL_RUN_EDIT",
     });
     return objResult.Data;
   },

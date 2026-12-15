@@ -6,8 +6,7 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, FormControlLabel, Switch, Tooltip } from "@mui/material";
-import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
-import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLink";
+import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
@@ -106,18 +105,6 @@ export default function BankFileReportPage() {
   }, [strLatestPayrollMonth]);
   // Filters edited after the report was generated: the grid is marked out of date until Search.
   const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicAppliedSearch, blnHasSearched && !blnLoading);
-  // Opened from a payroll run (?month=&runKey=): that month and run, generated at once.
-  const blnDeepLinkLoadedRef = useRef(false);
-  useEffect(() => {
-    if (blnDeepLinkLoadedRef.current || blnRightsLoading || !blnCanView) return;
-    blnDeepLinkLoadedRef.current = true;
-    const objDeepLink = readReportRunDeepLink();
-    if (!objDeepLink) return;
-    const dicLinked = { ...dicEmptySearch, strPayrollMonth: objDeepLink.strMonth, strSearchRun: objDeepLink.strRunKey };
-    setDicSearchDraft(dicLinked);
-    loadRows(dicLinked).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blnRightsLoading, blnCanView]);
 
   async function loadRows(objFilters: SearchForm, blnWithFullAccount: boolean = blnFullAccount) {
     setDicAppliedSearch(objFilters);

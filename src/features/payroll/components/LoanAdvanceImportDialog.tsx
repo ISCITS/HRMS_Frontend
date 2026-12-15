@@ -41,8 +41,8 @@ type Translate = (strKey: string, strFallback: string) => string;
 
 type Props = {
   blnOpen: boolean;
-  /** Optional payroll run: only its employees are accepted. Without one (Loans & Advances list) any active employee. */
-  strRunID?: string | null;
+  /** Payroll run the loans are imported into: only its employees are accepted. */
+  strRunID: string;
   objStatus: LoanAdvanceImportStatus | null;
   t: Translate;
   onClose: () => void;

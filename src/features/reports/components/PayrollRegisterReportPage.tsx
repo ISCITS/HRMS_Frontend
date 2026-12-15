@@ -6,7 +6,7 @@ import { usePayrollDataFreshness } from "@/features/payroll/hooks/usePayrollData
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import PayrollRunFilter from "./PayrollRunFilter";
@@ -58,9 +58,7 @@ function normalizeQueryMonth(strValue: string | null) {
 
 function buildInitialSearchFromQuery(objSearchParams: { get: (strKey: string) => string | null }): SearchForm {
   const strPayrollMonth = normalizeQueryMonth(objSearchParams.get("month"));
-  // Opened from a payroll run: runKey is that run ("Run Name (RUN_CODE)").
-  const strSearchRun = strPayrollMonth ? String(objSearchParams.get("runKey") ?? "").trim().slice(0, 300) : "";
-  return strPayrollMonth ? { ...dicEmptySearch, strPayrollMonth, strSearchRun } : dicEmptySearch;
+  return strPayrollMonth ? { ...dicEmptySearch, strPayrollMonth } : dicEmptySearch;
 }
 
 type PayrollRegisterLabels = {
@@ -177,14 +175,6 @@ export default function PayrollRegisterReportPage() {
   }, [strLatestPayrollMonth]);
   // Filters edited after the report was generated: the grid is marked out of date until Search.
   const blnFiltersChanged = useReportFiltersChanged(dicSearchDraft, dicAppliedSearch, blnHasSearched && !blnLoading);
-  // Opened from a payroll run (?month=&runKey=): generate that run's register at once.
-  const blnDeepLinkLoadedRef = useRef(false);
-  useEffect(() => {
-    if (blnDeepLinkLoadedRef.current || blnRightsLoading || !blnCanView || !dicInitialSearch.strSearchRun) return;
-    blnDeepLinkLoadedRef.current = true;
-    loadRows(dicInitialSearch).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blnRightsLoading, blnCanView, dicInitialSearch]);
 
   async function loadRows(objFilters: SearchForm) {
     if (!hasPayrollReportCriteria(objFilters)) {
