@@ -38,6 +38,7 @@ import type {
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
 import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AppToast } from "@/components/shared/AppToast";
 
 type PayrollGroupEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -344,7 +345,7 @@ const PayrollGroupEditorPage = forwardRef<PayrollGroupEditorHandle, PayrollGroup
   const nodeFormContent = (
     <>
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess && !blnEmbedded ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess && !blnEmbedded ? strSuccess : ""} onClose={() => setStrSuccess("")} />
       <CommonEditModeBanner
         blnReadOnly={blnReadOnly}
         strReadOnlyMessage={t("group_read_only_mode", "You have view-only access to Payroll Groups.")}

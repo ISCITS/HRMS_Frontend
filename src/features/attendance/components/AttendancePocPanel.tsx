@@ -661,7 +661,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
 
   if (strView === "policy") {
     const blnAllSelected = lstAssignmentEmployees.length > 0 && lstAssignmentEmployees.every((objEmployee) => lstSelectedEmployeeIDs.includes(objEmployee.intEmployeeID));
-    const nodeToast = <Snackbar data-control-id="attendance.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objCurrent) => ({ ...objCurrent, blnOpen: false }))}><Alert severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>;
+    const nodeToast = <Snackbar data-control-id="attendance.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objCurrent) => ({ ...objCurrent, blnOpen: false }))}><Alert variant="filled" severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>;
     if (strPolicyWorkspace === "editor") return <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px !important" }, "& .MuiInputBase-root": { minHeight: 48 }, "& .MuiAlert-root": { borderRadius: "9px !important" } }}>
       {nodeActionLoader}
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={intPolicyID ? (blnPolicyViewMode ? t("view_shift_title", "View Shift") : t("edit_shift_title", "Edit Shift")) : t("add_shift_title", "Add Shift")} />
@@ -941,6 +941,6 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
         <Grid item xs={12}><Typography variant="body2" color="text.secondary">{t("finalize_result_skipped", `Skipped/not-yet-eligible: ${objFinalizeResult?.lstSkipped.length ?? 0}. Configuration errors: ${objFinalizeResult?.lstConfigurationErrors.length ?? 0}.`)}</Typography></Grid>
       </Grid>
     } strSecondaryLabel={t("close","Close")} onClose={() => setObjFinalizeResult(null)} blnHidePrimary maxWidth="sm" rootControlId="attendance.daily.finalize.result.dialog" cancelButtonControlId="attendance.daily.finalize.result.dialog.close.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
-    <Snackbar data-control-id="attendance.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objCurrent) => ({ ...objCurrent, blnOpen: false }))}><Alert severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>
+    <Snackbar data-control-id="attendance.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objCurrent) => ({ ...objCurrent, blnOpen: false }))}><Alert variant="filled" severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>
   </Box>;
 }

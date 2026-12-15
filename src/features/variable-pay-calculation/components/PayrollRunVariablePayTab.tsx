@@ -44,6 +44,7 @@ import type {
   VariablePayEmployeeCalculation,
   VariablePayRunWorkspace,
 } from "@/features/variable-pay-calculation/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 const lstCalculationModuleCodes = ["VARIABLE_PAY_CALCULATION", "PAYROLL_VARIABLE_PAY_CALCULATION"];
 const lstMonthlyValueModuleCodes = ["VARIABLE_PAY_MONTHLY_ENTITY_VALUES", "MONTHLY_ALLOCATION_ENTITY_VALUES"];
@@ -579,7 +580,7 @@ export default function PayrollRunVariablePayTab({
     <Stack spacing={1.5}>
       <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
       {strError ? <Alert severity="error" onClose={() => setStrError(null)}>{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess(null)}>{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess(null)} />
 
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5 }}>
         <Chip label={`${t("variable_pay_type", "Variable Pay Type")}: ${objWorkspace.strVariablePayTypeName}`} />

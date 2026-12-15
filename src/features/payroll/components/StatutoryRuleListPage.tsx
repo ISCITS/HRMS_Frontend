@@ -368,7 +368,7 @@ export default function StatutoryRuleListPage() {
       />
 
       <Snackbar open={objToast.blnOpen} autoHideDuration={3200} onClose={closeToast}>
-        <Alert onClose={closeToast} severity={objToast.strSeverity} sx={{ width: "100%" }}>
+        <Alert variant="filled" onClose={closeToast} severity={objToast.strSeverity} sx={{ width: "100%" }}>
           {objToast.strMessage}
         </Alert>
       </Snackbar>

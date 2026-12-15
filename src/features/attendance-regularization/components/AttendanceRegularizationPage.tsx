@@ -927,7 +927,7 @@ export default function AttendanceRegularizationPage() {
         <DialogContent><Typography>{strConfirmMessage}</Typography></DialogContent>
         <DialogActions><Button data-control-id="attendance-regularization.confirm.cancel.button" onClick={() => setObjConfirm(null)}>{t("cancel", "Cancel")}</Button><Button data-control-id="attendance-regularization.confirm.continue.button" variant="contained" disabled={blnSaving} onClick={() => void runConfirmedAction()}>{t("confirm", "Confirm")}</Button></DialogActions>
       </Dialog>
-      <Snackbar data-control-id="attendance-regularization.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objValue) => ({ ...objValue, blnOpen: false }))}><Alert severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>
+      <Snackbar data-control-id="attendance-regularization.notification" open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objValue) => ({ ...objValue, blnOpen: false }))}><Alert variant="filled" severity={objToast.strSeverity}>{objToast.strMessage}</Alert></Snackbar>
     </Box>
   );
 }

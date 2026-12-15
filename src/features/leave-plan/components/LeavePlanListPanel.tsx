@@ -367,7 +367,7 @@ export default function LeavePlanListPanel() {
         open={objToast.blnOpen}
         autoHideDuration={5000}
         onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>
           {objToast.strMessage}

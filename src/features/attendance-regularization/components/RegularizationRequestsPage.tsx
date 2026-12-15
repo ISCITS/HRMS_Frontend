@@ -29,6 +29,7 @@ const strStatusDomain = "ATTENDANCE_REGULARIZATION_STATUS";
 const strTypeDomain = "ATTENDANCE_REGULARIZATION_REQUEST_TYPE";
 const strActionDomain = "ATTENDANCE_REGULARIZATION_ACTION";
 const strAttendanceStatusDomain = "ATTENDANCE_STATUS";
+const strDefaultStatus = "PENDING_APPROVAL";
 const setHiddenRequestTypeCodes = new Set(["MISSING_IN", "OTHER"]);
 const setAutoCalculatedRequestTypeCodes = new Set(["MISSING_OUT", "MISSING_BOTH"]);
 
@@ -108,9 +109,11 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
   const [objDetail, setObjDetail] = useState<RegularizationDetail | null>(null);
   // Default to Pending Approval so HR doesn't land on employee Drafts by default; "All" (including
   // Draft, for authorized HR reviewing on-behalf drafts) is still selectable from the dropdown.
-  const [strStatus, setStrStatus] = useState("PENDING_APPROVAL");
+  // The filter controls edit these drafts; the list only reloads from objAppliedFilters (set on Search).
+  const [strStatus, setStrStatus] = useState(strDefaultStatus);
   const [strFromDate, setStrFromDate] = useState("");
   const [strToDate, setStrToDate] = useState("");
+  const [objAppliedFilters, setObjAppliedFilters] = useState({ strStatus: strDefaultStatus, strFromDate: "", strToDate: "" });
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnWorking, setBlnWorking] = useState(false);
   const [strError, setStrError] = useState("");
@@ -123,19 +126,26 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
 
   const loadData = useCallback(async () => {
     setBlnLoading(true); setStrError("");
+    const objListFilters = {
+      intPage: 1,
+      intPageSize: 100,
+      strStatus: objAppliedFilters.strStatus || undefined,
+      strFromDate: objAppliedFilters.strFromDate || undefined,
+      strToDate: objAppliedFilters.strToDate || undefined,
+    };
     try {
       const [objLookupResult, objListResult] = await Promise.all([
         blnEssManagerMode
           ? attendanceRegularizationService.getManagerLookups(intLanguageID || authHelpers.getLanguageID() || undefined)
           : attendanceRegularizationService.getHrLookups(intLanguageID || authHelpers.getLanguageID() || undefined),
         blnEssManagerMode
-          ? attendanceRegularizationService.listManagerRequests({ intPage: 1, intPageSize: 100, strStatus: strStatus || undefined, strFromDate: strFromDate || undefined, strToDate: strToDate || undefined })
-          : attendanceRegularizationService.listHrRequests({ intPage: 1, intPageSize: 100, strStatus: strStatus || undefined, strFromDate: strFromDate || undefined, strToDate: strToDate || undefined }),
+          ? attendanceRegularizationService.listManagerRequests(objListFilters)
+          : attendanceRegularizationService.listHrRequests(objListFilters),
       ]);
       setObjLookups(objLookupResult); setLstRequests(objListResult.lstItems);
     } catch (objError) { setStrError(objError instanceof Error ? objError.message : t("load_failed", "Unable to load requests.")); }
     finally { setBlnLoading(false); }
-  }, [blnEssManagerMode, intLanguageID, strFromDate, strStatus, strToDate, t]);
+  }, [blnEssManagerMode, intLanguageID, objAppliedFilters, t]);
 
   useEffect(() => { void loadData(); }, [loadData]);
   useEffect(() => {
@@ -252,10 +262,16 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
     finally { setBlnWorking(false); }
   }
 
+  // A new applied object always changes loadData, so Search reloads even with unchanged filters.
+  function applySearch(strNextStatus = strStatus, strNextFromDate = strFromDate, strNextToDate = strToDate) {
+    setStrStatus(strNextStatus);
+    setStrFromDate(strNextFromDate);
+    setStrToDate(strNextToDate);
+    setObjAppliedFilters({ strStatus: strNextStatus, strFromDate: strNextFromDate, strToDate: strNextToDate });
+  }
+
   function clearFilters() {
-    setStrFromDate("");
-    setStrToDate("");
-    setStrStatus("");
+    applySearch(strDefaultStatus, "", "");
   }
 
   if (blnRightsLoading) return <Box className={styles.page}><MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={blnEssManagerMode ? t("breadcrumb_regularization_approvals", "Regularization Approvals") : t("breadcrumb_regularization_requests", "Regularization Requests")} /><MasterGridSkeleton strControlId="regularization-requests.list.skeleton" intColumns={5} /></Box>;
@@ -301,11 +317,11 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={blnEssManagerMode ? t("breadcrumb_regularization_approvals", "Regularization Approvals") : t("breadcrumb_regularization_requests", "Regularization Requests")} />
       {strError ? <Alert severity="error">{strError}</Alert> : null}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void loadData())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "minmax(170px,.6fr) minmax(170px,.6fr) minmax(200px,.8fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}>
+        <Box className={styles.searchRow} onKeyDown={onSearchEnter(() => applySearch())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "minmax(170px,.6fr) minmax(170px,.6fr) minmax(200px,.8fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}>
           <TextField className="app-mui-text-field" data-control-id="regularization-requests.from-date.input" type="date" label={t("from_date", "From Date")} value={strFromDate} onChange={(objEvent) => setStrFromDate(objEvent.target.value)} InputLabelProps={{ shrink: true }} size="small" fullWidth />
           <TextField className="app-mui-text-field" data-control-id="regularization-requests.to-date.input" type="date" label={t("to_date", "To Date")} value={strToDate} onChange={(objEvent) => setStrToDate(objEvent.target.value)} InputLabelProps={{ shrink: true }} size="small" fullWidth />
           <TextField className="app-mui-text-field" data-control-id="regularization-requests.status.select" select label={t("status", "Status")} value={strStatus} onChange={(objEvent) => setStrStatus(objEvent.target.value)} size="small" fullWidth SelectProps={{ displayEmpty: true, renderValue: (objValue) => objValue ? lookupLabel(lstStatuses, String(objValue), String(objValue)) : t("all", "All") }} InputLabelProps={{ shrink: true }}><MenuItem value="">{t("all", "All")}</MenuItem>{lstStatuses.map((objOption) => <MenuItem key={objOption.strValueCode} value={objOption.strValueCode}>{objOption.strDisplayName}</MenuItem>)}</TextField>
-          <Box className={styles.searchActions}><Button data-control-id="regularization-requests.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void loadData()}>{t("search", "Search")}</Button></Box>
+          <Box className={styles.searchActions}><Button data-control-id="regularization-requests.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => applySearch()}>{t("search", "Search")}</Button></Box>
           <Box className={styles.searchActions}><Button data-control-id="regularization-requests.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={clearFilters}>{t("clear", "Clear")}</Button></Box>
         </Box>
       </Box>

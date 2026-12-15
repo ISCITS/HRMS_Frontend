@@ -150,6 +150,40 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
       }
     },
     components: {
+      // App-wide notification standard: every toast (save / update / delete / error)
+      // shows in the top header line, right side next to the avatar. The header is
+      // 56px tall (48px on the compact ESS dashboard), so the toast is kept compact
+      // (about 40px) and placed 8px from the top to sit inside that line.
+      MuiSnackbar: {
+        defaultProps: {
+          anchorOrigin: { vertical: "top", horizontal: "right" }
+        },
+        styleOverrides: {
+          anchorOriginTopRight: {
+            top: 8,
+            right: 8,
+            left: "auto",
+            "@media (min-width: 600px)": {
+              top: 8,
+              right: 64
+            }
+          },
+          root: {
+            "& .MuiAlert-root": {
+              paddingTop: 2,
+              paddingBottom: 2,
+              alignItems: "center",
+              minHeight: 40,
+              boxSizing: "border-box"
+            },
+            "& .MuiSnackbarContent-root": {
+              paddingTop: 2,
+              paddingBottom: 2,
+              minHeight: 40
+            }
+          }
+        }
+      },
       MuiCssBaseline: {
         styleOverrides: {
           body: {

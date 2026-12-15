@@ -30,6 +30,7 @@ import { useTaxRegimeLabels } from "@/features/tax-regimes/hooks/useTaxRegimeLab
 import { createInitialTaxRegimeForm, taxRegimeService, toTaxRegimeFormValues } from "@/features/tax-regimes/services/taxRegimeService";
 import type { TaxRegimeFormOptions, TaxRegimeFormValues, TaxRegimeTextFormValue } from "@/features/tax-regimes/types";
 import { TaxRegimeActionGroup, TaxRegimeWorkspaceHeader, type TaxRegimeSaveBridge } from "@/features/tax-regimes/components/TaxRegimeWorkspace";
+import { AppToast } from "@/components/shared/AppToast";
 
 type TaxRegimeEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -291,7 +292,7 @@ export default function TaxRegimeEditorPage({ strMode, strTaxRegimeID, blnEmbedd
       ) : null}
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
       <CommonEditModeBanner
         blnReadOnly={blnReadOnly}
         strReadOnlyMessage={t("read_only_mode", "You have view-only access for Tax Regimes.")}

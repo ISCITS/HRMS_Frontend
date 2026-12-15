@@ -5,6 +5,7 @@ import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import EssTeamCalendarPage from "@/features/leave/components/EssTeamCalendarPage";
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import EventBusyRoundedIcon from "@mui/icons-material/EventBusyRounded";
 import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
@@ -13,6 +14,7 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ReplayRoundedIcon from "@mui/icons-material/ReplayRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import {
@@ -24,7 +26,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
-import { MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
+import { MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import { useLeaveApprovals } from "@/features/leave/hooks/useLeaveApprovals";
 import { useLeaveWorkflowPermissions } from "@/features/leave/hooks/useLeaveWorkflowPermissions";
 import { leaveService } from "@/features/leave/services/leaveService";
@@ -68,7 +70,9 @@ export default function EssLeaveApprovalsPanel() {
   // Team Calendar is an in-page tab (index 4). When it is opened from a specific request we keep the
   // originating item + previous tab so "Back to Request" restores the same drawer (guide 7).
   const [objCalendarContext, setObjCalendarContext] = useState<{ objItem: LeaveQueueItemDto; intPrevTab: number } | null>(null);
-  const [strSearch, setStrSearch] = useState("");
+  // Draft is bound to the search box; the grid filters only on the applied copy (set by Search / Enter).
+  const [strSearchDraft, setStrSearchDraft] = useState("");
+  const [strSearchApplied, setStrSearchApplied] = useState("");
   const [objSort, setObjSort] = useState<{ strKey: SortKey; blnAsc: boolean }>({ strKey: "dtAppliedOn", blnAsc: false });
   const [intPage, setIntPage] = useState(0);
   const [intRowsPerPage, setIntRowsPerPage] = useState(50);
@@ -132,7 +136,7 @@ export default function EssLeaveApprovalsPanel() {
 
   const lstActiveRows = intTab === 0 ? lstQueue : intTab === 1 ? lstDelegated : lstActioned;
   const lstFiltered = useMemo(() => {
-    const strNeedle = strSearch.trim().toLowerCase();
+    const strNeedle = strSearchApplied.trim().toLowerCase();
     const lstSearched = !strNeedle
       ? lstActiveRows
       : lstActiveRows.filter((objItem) =>
@@ -147,13 +151,24 @@ export default function EssLeaveApprovalsPanel() {
       const strB = String((objSort.strKey === "strEmployeeName" ? fnEmployeeName(objB) : objB.dtAppliedOn) ?? "");
       return strA.localeCompare(strB) * intDirection;
     });
-  }, [lstActiveRows, strSearch, objSort]);
+  }, [lstActiveRows, strSearchApplied, objSort]);
   const lstPaged = useMemo(
     () => lstFiltered.slice(intPage * intRowsPerPage, intPage * intRowsPerPage + intRowsPerPage),
     [lstFiltered, intPage, intRowsPerPage],
   );
 
-  useEffect(() => { setIntPage(0); }, [intTab, strSearch]);
+  useEffect(() => { setIntPage(0); }, [intTab, strSearchApplied]);
+
+  function fnApplySearch() {
+    setStrSearchApplied(strSearchDraft.trim());
+    setIntPage(0);
+  }
+
+  function fnClearSearch() {
+    setStrSearchDraft("");
+    setStrSearchApplied("");
+    setIntPage(0);
+  }
 
   const fnToggleSort = useCallback((strKey: SortKey) => {
     setObjSort((objPrev) => ({ strKey, blnAsc: objPrev.strKey === strKey ? !objPrev.blnAsc : true }));
@@ -261,7 +276,11 @@ export default function EssLeaveApprovalsPanel() {
       ) : <>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ p: 2 }} justifyContent="space-between" alignItems={{ sm: "center" }}>
           <Typography sx={{ fontSize: ".8rem", color: "#64748b" }}>{lstFiltered.length} {t("requests", "request(s)")}</Typography>
-          <TextField data-controlid="ess.leave.approvals.search" size="small" value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><VisibilityOutlinedIcon fontSize="small" /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+            <TextField data-controlid="ess.leave.approvals.search" size="small" value={strSearchDraft} onChange={(objEvent) => setStrSearchDraft(objEvent.target.value)} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><VisibilityOutlinedIcon fontSize="small" /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+            <Button data-controlid="ess.leave.approvals.search.button" variant="contained" size="small" startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} disabled={blnLoading} sx={{ whiteSpace: "nowrap" }}>{t("search", "Search")}</Button>
+            <Button data-controlid="ess.leave.approvals.clear.button" variant="outlined" size="small" startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} disabled={blnLoading} sx={{ whiteSpace: "nowrap" }}>{t("clear", "Clear")}</Button>
+          </Stack>
         </Stack>
         <Divider />
         {blnLoading ? <Box sx={{ p: 2 }}><Skeleton variant="rounded" height={280} /></Box>
@@ -303,7 +322,7 @@ export default function EssLeaveApprovalsPanel() {
       })() : null}
     </Dialog>
 
-    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
+    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
   </Stack>;
 }
 

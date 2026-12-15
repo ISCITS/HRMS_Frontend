@@ -245,7 +245,7 @@ export default function LeavePlanEditorPage({ strMode, strPlanID, strReturnTo }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dicPolicies, strEffectiveFrom]);
 
-  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, display: "flex", flexDirection: "column", alignItems: "center" }}><DottedLoader /><Typography sx={{ mt: 1 }}>{t("editor_loading", "Loading Leave Plan...")}</Typography></Box>;
+  if (blnLoading || blnRightsLoading) return <Box sx={{ minHeight: 360, display: "grid", placeItems: "center" }}><Stack spacing={1.5} alignItems="center"><DottedLoader /><Typography className="app-master-empty-help">{t("editor_loading", "Loading Leave Plan...")}</Typography></Stack></Box>;
 
   return (
     <Stack spacing={1.5} sx={{ height: "100%", overflow: "auto", pr: 0.5, pb: 4 }} component="form" onSubmit={handleSubmit(submitForm, onInvalidForm)}>
@@ -418,7 +418,7 @@ export default function LeavePlanEditorPage({ strMode, strPlanID, strReturnTo }:
         ) : null}
       </fieldset>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={6000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={6000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert>
       </Snackbar>
     </Stack>

@@ -618,8 +618,11 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
 
   if (blnLoading) {
     return (
-      <Box sx={{ display: "grid", placeItems: "center", py: 8 }}>
-        <DottedLoader />
+      <Box sx={{ minHeight: 360, display: "grid", placeItems: "center" }}>
+        <Stack spacing={1.5} alignItems="center">
+          <DottedLoader />
+          <Typography className="app-master-empty-help">Loading leave type...</Typography>
+        </Stack>
       </Box>
     );
   }
@@ -1052,15 +1055,9 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
         </Paper>
       ) : null}
 
-      {!blnReadOnly ? (
-        <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1 }}>
-          <Button onClick={() => objRouter.push("/leave")}>Cancel</Button>
-          <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={submit} disabled={blnSaving}>{blnSaving ? "Saving..." : "Save Leave Type"}</Button>
-        </Stack>
-      ) : null}
       </fieldset>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))}>{objToast.strMessage}</Alert>
       </Snackbar>
     </Stack>

@@ -2,6 +2,7 @@
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Box,
@@ -43,7 +44,9 @@ function emptyShift(): ShiftRequest {
 export default function AttendanceAdminPanel() {
   const [lstShifts, setLstShifts] = useState<ShiftDto[]>([]);
   const [lstMuster, setLstMuster] = useState<AttendanceDayDto[]>([]);
+  // The date box edits the draft; the muster loads for the applied date (set on Search).
   const [strMusterDate, setStrMusterDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [strAppliedMusterDate, setStrAppliedMusterDate] = useState(strMusterDate);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -91,14 +94,14 @@ export default function AttendanceAdminPanel() {
     try {
       const lstShiftResult = await attendanceService.listShifts();
       setLstShifts(lstShiftResult);
-      await loadMuster(strMusterDate);
+      await loadMuster(strAppliedMusterDate);
     } catch (objError) {
       const objHandled = await createApiRequestError(objError);
       showToast(objHandled.message, "error");
     } finally {
       setBlnLoading(false);
     }
-  }, [loadMuster, strMusterDate]);
+  }, [loadMuster, strAppliedMusterDate]);
 
   async function doReconcile() {
     if (!objReconcile.intEmployeeID) {
@@ -109,7 +112,7 @@ export default function AttendanceAdminPanel() {
     try {
       const objResult = await attendanceService.reconcile(Number(objReconcile.intEmployeeID), objReconcile.strPeriod);
       showToast(`Reconciled ${objResult.intDaysReconciled} day(s) for ${objResult.strPeriod}.`, "success");
-      await loadMuster(strMusterDate);
+      await loadMuster(strAppliedMusterDate);
     } catch (objError) {
       const objHandled = await createApiRequestError(objError);
       showToast(objHandled.message, "error");
@@ -119,6 +122,12 @@ export default function AttendanceAdminPanel() {
   }
 
   useEffect(() => { void loadAll(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Search always reloads, even when the date has not changed.
+  function applyMusterSearch() {
+    setStrAppliedMusterDate(strMusterDate);
+    void loadMuster(strMusterDate);
+  }
 
   async function saveShift() {
     if (!objShiftForm.strShiftCode.trim() || !objShiftForm.strShiftName.trim()) {
@@ -270,9 +279,13 @@ export default function AttendanceAdminPanel() {
           </Box>
 
           <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-            <Box className={styles.searchRow} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "220px 1fr" } } }}>
+            <Box className={styles.searchRow} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "220px auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}>
               <TextField className="app-mui-text-field" controlId="attendance.muster.date.input" label="Muster Date" type="date" size="small" InputLabelProps={{ shrink: true }} value={strMusterDate}
-                onChange={(objEvent) => { setStrMusterDate(objEvent.target.value); void loadMuster(objEvent.target.value); }} fullWidth />
+                onChange={(objEvent) => setStrMusterDate(objEvent.target.value)}
+                onKeyDown={(objEvent) => { if (objEvent.key === "Enter") { objEvent.preventDefault(); applyMusterSearch(); } }} fullWidth />
+              <Box className={styles.searchActions}>
+                <Button controlId="attendance.muster.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={applyMusterSearch}>Search</Button>
+              </Box>
             </Box>
           </Box>
           <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -378,7 +391,7 @@ export default function AttendanceAdminPanel() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert>
       </Snackbar>
     </Box>

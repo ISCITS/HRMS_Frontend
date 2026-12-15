@@ -6,6 +6,7 @@ import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import FingerprintRoundedIcon from "@mui/icons-material/FingerprintRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LocationOnRoundedIcon from "@mui/icons-material/LocationOnRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Box,
@@ -248,7 +249,9 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
     punch,
   } = useMyAttendance();
   const [lstEmployees, setLstEmployees] = useState<ReviewEmployeeDto[]>([]);
+  // objSelectedEmployee is the APPLIED employee; the picker edits intDraftEmployeeID until Search.
   const [objSelectedEmployee, setObjSelectedEmployee] = useState<ReviewEmployeeDto | null>(null);
+  const [intDraftEmployeeID, setIntDraftEmployeeID] = useState<number | "">("");
   const [blnEmployeesResolved, setBlnEmployeesResolved] = useState(false);
   const intReviewEmployeeID = objSelectedEmployee?.intEmployeeID ?? undefined;
   // ESS mode only shows the Employee dropdown when the caller manages someone (more than just
@@ -282,7 +285,9 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
         if (!blnActive) return;
         setLstEmployees(lstResult);
         if (!blnHrMode) {
-          setObjSelectedEmployee(lstResult.find((objEmployee) => objEmployee.blnIsSelf) ?? lstResult[0] ?? null);
+          const objDefault = lstResult.find((objEmployee) => objEmployee.blnIsSelf) ?? lstResult[0] ?? null;
+          setObjSelectedEmployee(objDefault);
+          setIntDraftEmployeeID(objDefault?.intEmployeeID ?? "");
         }
       })
       .catch(() => {
@@ -299,9 +304,15 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
   const blnMobile = useMediaQuery(objTheme.breakpoints.down("sm"));
   const objToday = useMemo(() => new Date(), []);
   const strToday = useMemo(() => toLocalISO(objToday), [objToday]);
+  // objMonth is the APPLIED month. The Month/Year dropdowns edit the drafts until Search; the
+  // previous/next arrows and Today are navigation and move the applied month directly.
   const [objMonth, setObjMonth] = useState(
     () => new Date(objToday.getFullYear(), objToday.getMonth(), 1),
   );
+  const [intDraftMonth, setIntDraftMonth] = useState(() => objToday.getMonth());
+  const [intDraftYear, setIntDraftYear] = useState(() => objToday.getFullYear());
+  // Bumped by Search so it reloads even when the applied filters did not change.
+  const [intReloadToken, setIntReloadToken] = useState(0);
   const [strSelectedDate, setStrSelectedDate] = useState(strToday);
   const [blnPunchDialogOpen, setBlnPunchDialogOpen] = useState(false);
   const [strPunchGeoStatus, setStrPunchGeoStatus] = useState<"idle" | "capturing" | "captured" | "unavailable">("idle");
@@ -424,7 +435,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
     if (!blnEmployeesResolved) return; // wait until the initial/self selection (ESS) or list (HR) is known
     if (blnHrMode && !intReviewEmployeeID) return; // HR mode: wait until an employee is chosen
     void loadSelectedMonth();
-  }, [blnCanViewMyAttendance, blnRightsLoading, loadSelectedMonth, blnHrMode, blnEmployeesResolved, intReviewEmployeeID]);
+  }, [blnCanViewMyAttendance, blnRightsLoading, loadSelectedMonth, blnHrMode, blnEmployeesResolved, intReviewEmployeeID, intReloadToken]);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanViewMyAttendance) return;
@@ -464,7 +475,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
     return () => {
       blnCancelled = true;
     };
-  }, [blnCanViewMyAttendance, blnRightsLoading, strSelectedDate, blnHrMode, intReviewEmployeeID, blnEmployeesResolved]);
+  }, [blnCanViewMyAttendance, blnRightsLoading, strSelectedDate, blnHrMode, intReviewEmployeeID, blnEmployeesResolved, intReloadToken]);
 
   const lstCalendarCells = useMemo(() => {
     const intYear = objMonth.getFullYear();
@@ -489,15 +500,34 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
     [objToday],
   );
 
+  // Navigation: moves the applied month and keeps the Month/Year dropdowns in sync with it.
   function moveMonth(intDelta: number) {
     const objNextMonth = new Date(objMonth.getFullYear(), objMonth.getMonth() + intDelta, 1);
     setObjMonth(objNextMonth);
+    setIntDraftMonth(objNextMonth.getMonth());
+    setIntDraftYear(objNextMonth.getFullYear());
     setStrSelectedDate(toLocalISO(objNextMonth));
   }
 
   function goToToday() {
     setObjMonth(new Date(objToday.getFullYear(), objToday.getMonth(), 1));
+    setIntDraftMonth(objToday.getMonth());
+    setIntDraftYear(objToday.getFullYear());
     setStrSelectedDate(strToday);
+  }
+
+  // Search applies the draft employee and month/year, and always reloads.
+  function applySearch() {
+    const objNextEmployee = intDraftEmployeeID === ""
+      ? objSelectedEmployee
+      : lstEmployees.find((objEmployee) => objEmployee.intEmployeeID === intDraftEmployeeID) ?? objSelectedEmployee;
+    setObjSelectedEmployee(objNextEmployee);
+    if (intDraftYear !== objMonth.getFullYear() || intDraftMonth !== objMonth.getMonth()) {
+      const objNextMonth = new Date(intDraftYear, intDraftMonth, 1);
+      setObjMonth(objNextMonth);
+      setStrSelectedDate(toLocalISO(objNextMonth));
+    }
+    setIntReloadToken((intValue) => intValue + 1);
   }
 
   function openPunchDialog() {
@@ -585,23 +615,36 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
         strCode: objEmployee.strEmployeeCode ?? undefined,
       }))}
       getOptionLabel={(dicOption) => (dicOption.strCode ? `${dicOption.strLabel} (${dicOption.strCode})` : dicOption.strLabel)}
-      value={objSelectedEmployee?.intEmployeeID ?? ""}
+      value={intDraftEmployeeID}
       onChange={(intValue) => {
         if (intValue === "") return;
         const objNext = lstEmployees.find((objEmployee) => objEmployee.intEmployeeID === intValue) ?? null;
-        if (objNext) setObjSelectedEmployee(objNext);
+        if (objNext) setIntDraftEmployeeID(objNext.intEmployeeID);
       }}
       sx={{ width: { xs: "100%", sm: 300 } }}
     />
   ) : null;
+
+  const objSearchButton = (
+    <Button
+      data-control-id="ess.my-attendance.search.button"
+      className={styles.primaryButton}
+      startIcon={<SearchRoundedIcon />}
+      disabled={blnHrMode && intDraftEmployeeID === ""}
+      onClick={applySearch}
+    >
+      {t("search", "Search")}
+    </Button>
+  );
 
   return (
     <Stack spacing={1.5}>
       <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={blnHrMode ? t("breadcrumb_attendance_review", "Employee Attendance") : t("breadcrumb_my_attendance", "My Attendance")} />
       {blnHrMode && objEmployeeSelector && !objSelectedEmployee ? (
         <Box className={styles.controlsCard} data-control-id="attendance-review.filters.card" sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", sm: "minmax(260px, 420px)" }, alignItems: "center", mt: 1 }}>
+          <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", sm: "minmax(260px, 420px) auto" }, alignItems: "center", mt: 1 }}>
             {objEmployeeSelector}
+            <Box className={styles.searchActions}>{objSearchButton}</Box>
           </Box>
         </Box>
       ) : null}
@@ -692,12 +735,8 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
             data-control-id="ess.my-attendance.month.select"
             select
             size="small"
-            value={objMonth.getMonth()}
-            onChange={(objEvent) => {
-              const objNext = new Date(objMonth.getFullYear(), Number(objEvent.target.value), 1);
-              setObjMonth(objNext);
-              setStrSelectedDate(toLocalISO(objNext));
-            }}
+            value={intDraftMonth}
+            onChange={(objEvent) => setIntDraftMonth(Number(objEvent.target.value))}
             sx={{ width: 126 }}
           >
             {Array.from({ length: 12 }, (_, intMonth) => (
@@ -711,17 +750,14 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
             data-control-id="ess.my-attendance.year.select"
             select
             size="small"
-            value={objMonth.getFullYear()}
-            onChange={(objEvent) => {
-              const objNext = new Date(Number(objEvent.target.value), objMonth.getMonth(), 1);
-              setObjMonth(objNext);
-              setStrSelectedDate(toLocalISO(objNext));
-            }}
+            value={intDraftYear}
+            onChange={(objEvent) => setIntDraftYear(Number(objEvent.target.value))}
             sx={{ width: 96 }}
           >
             {lstYears.map((intYear) => <MenuItem key={intYear} value={intYear}>{intYear}</MenuItem>)}
           </TextField>
           <Button data-control-id="ess.my-attendance.today.button" variant="outlined" onClick={goToToday} sx={{ minWidth: 72, px: 1.5 }}>{t("today", "Today")}</Button>
+          {objSearchButton}
         </Stack>
       </Paper>
 

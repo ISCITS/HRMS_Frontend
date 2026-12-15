@@ -157,6 +157,8 @@ export default function ReimbursementReviewListPage() {
     strStatus: blnEmployeeContextAtOpen ? "" : strPendingReviewStatuses,
   });
   const [dicFilters, setDicFilters] = useState<PayrollReimbursementFilters>(buildDefaultFilters);
+  // Filters actually applied to the grid; set only when the user clicks Search.
+  const [dicAppliedFilters, setDicAppliedFilters] = useState<PayrollReimbursementFilters>(buildDefaultFilters);
   const [lstClaims, setLstClaims] = useState<ReimbursementClaimDto[]>([]);
   const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
   const [objEmployeeOptions, setObjEmployeeOptions] = useState<EmployeeFormOptions>(objEmptyEmployeeOptions);
@@ -186,7 +188,7 @@ export default function ReimbursementReviewListPage() {
   const blnCanViewEssReimbursement = canViewEssAny() || canDoEssAny("list") || canDoEssAny("view") || canDoEssAny("ess_reimbursement_view") || hasEssPermissionCode("ESS_REIMBURSEMENT_VIEW");
   const blnCanEditEssReimbursement = canDoEssAny("edit") || canDoEssAny("ess_reimbursement_edit") || hasEssPermissionCode("ESS_REIMBURSEMENT_EDIT");
 
-  async function loadClaims(dicNextFilters = dicFilters) {
+  async function loadClaims(dicNextFilters = dicAppliedFilters) {
     if (!blnCanView) {
       setLstClaims([]);
       setBlnLoading(false);
@@ -204,6 +206,11 @@ export default function ReimbursementReviewListPage() {
     } finally {
       setBlnLoading(false);
     }
+  }
+
+  function applySearch() {
+    setDicAppliedFilters(dicFilters);
+    void loadClaims(dicFilters);
   }
 
   useEffect(() => {
@@ -253,18 +260,18 @@ export default function ReimbursementReviewListPage() {
   );
 
   const lstFilteredClaims = useMemo(() => {
-    const strSearch = dicFilters.strSearchText.trim().toLowerCase();
+    const strSearch = dicAppliedFilters.strSearchText.trim().toLowerCase();
     return lstClaims.filter((objClaim) => {
       const blnNotDraft = objClaim.strClaimStatus !== "draft";
       const blnSearchMatch = !strSearch || [objClaim.strClaimNumber, objClaim.strClaimCode, objClaim.strClaimTitle, objClaim.strEmployeeCode, objClaim.strEmployeeName, objClaim.strEmployeeRemarks, objClaim.strReviewerRemarks].some((strValue) => (strValue || "").toLowerCase().includes(strSearch));
-      const blnMonthMatch = !dicFilters.strClaimMonth || (objClaim.dtClaimDate || "").startsWith(dicFilters.strClaimMonth);
-      const blnProofMatch = !dicFilters.strProofPending || (dicFilters.strProofPending === "yes" ? claimHasProofPending(objClaim) : !claimHasProofPending(objClaim));
-      const blnPayrollMatch = !dicFilters.strPayrollStatus || (dicFilters.strPayrollStatus === "in_payroll" ? ["locked", "pushed_to_payroll", "paid"].includes(objClaim.strClaimStatus) : !["locked", "pushed_to_payroll", "paid"].includes(objClaim.strClaimStatus));
-      const blnDepartmentMatch = !dicFilters.strDepartment || getClaimDepartmentName(objClaim, mapEmployees) === dicFilters.strDepartment;
-      const blnLocationMatch = !dicFilters.strLocation || getClaimLocationName(objClaim, mapEmployees) === dicFilters.strLocation;
+      const blnMonthMatch = !dicAppliedFilters.strClaimMonth || (objClaim.dtClaimDate || "").startsWith(dicAppliedFilters.strClaimMonth);
+      const blnProofMatch = !dicAppliedFilters.strProofPending || (dicAppliedFilters.strProofPending === "yes" ? claimHasProofPending(objClaim) : !claimHasProofPending(objClaim));
+      const blnPayrollMatch = !dicAppliedFilters.strPayrollStatus || (dicAppliedFilters.strPayrollStatus === "in_payroll" ? ["locked", "pushed_to_payroll", "paid"].includes(objClaim.strClaimStatus) : !["locked", "pushed_to_payroll", "paid"].includes(objClaim.strClaimStatus));
+      const blnDepartmentMatch = !dicAppliedFilters.strDepartment || getClaimDepartmentName(objClaim, mapEmployees) === dicAppliedFilters.strDepartment;
+      const blnLocationMatch = !dicAppliedFilters.strLocation || getClaimLocationName(objClaim, mapEmployees) === dicAppliedFilters.strLocation;
       return blnNotDraft && blnSearchMatch && blnMonthMatch && blnProofMatch && blnPayrollMatch && blnDepartmentMatch && blnLocationMatch;
     });
-  }, [dicFilters, lstClaims, mapEmployees]);
+  }, [dicAppliedFilters, lstClaims, mapEmployees]);
 
   const lstTableRows = useMemo(
     () =>
@@ -346,6 +353,7 @@ export default function ReimbursementReviewListPage() {
   function clearFilters() {
     const dicReset = buildDefaultFilters();
     setDicFilters(dicReset);
+    setDicAppliedFilters(dicReset);
     setLstClaims([]);
     setBlnHasSearched(false);
     setStrError("");
@@ -409,7 +417,7 @@ export default function ReimbursementReviewListPage() {
     <Box className={styles.page} data-controlid="reimbursements.review-list.page">
       <MasterBreadcrumbs strSection="Employee Services" strTitle={blnEmployeeReimbursementContext ? "Employee Reimbursements" : "Review Reimbursements"} />
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.compactSearchRow} aria-busy={blnBusy} onKeyDown={onSearchEnter(() => { if (!blnBusy) void loadClaims(); })}>
+        <Box className={styles.compactSearchRow} aria-busy={blnBusy} onKeyDown={onSearchEnter(() => { if (!blnBusy) applySearch(); })}>
           <Autocomplete
             size="small"
             options={lstClaimOptions}
@@ -444,7 +452,7 @@ export default function ReimbursementReviewListPage() {
               if (dicMoreFiltersSnapshot) setDicFilters(restoreMoreFilters(dicFilters, dicMoreFiltersSnapshot));
             }}
             onClearAll={() => setDicFilters(restoreMoreFilters(dicFilters, createInitialPayrollReimbursementFilters()))}
-            onApply={() => void loadClaims()}
+            onApply={applySearch}
           >
             <TextField className="app-mui-text-field" fullWidth size="small" type="month" label="Claim month" InputLabelProps={{ shrink: true }} value={dicFilters.strClaimMonth} onChange={(objEvent) => setDicFilters({ ...dicFilters, strClaimMonth: objEvent.target.value })} disabled={blnBusy} />
             <TextField className="app-mui-text-field" fullWidth select size="small" label="Proof pending" value={dicFilters.strProofPending} onChange={(objEvent) => setDicFilters({ ...dicFilters, strProofPending: objEvent.target.value })} disabled={blnBusy}>
@@ -481,7 +489,7 @@ export default function ReimbursementReviewListPage() {
             />
           </MasterMoreFilters>
           <Box className={styles.searchActions}>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={() => void loadClaims()} disabled={blnBusy} controlId="reimbursements.review-list.search.button">Search</Button>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy} controlId="reimbursements.review-list.search.button">Search</Button>
           </Box>
           <Box className={styles.searchActions}>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy} controlId="reimbursements.review-list.clear.button">Clear</Button>

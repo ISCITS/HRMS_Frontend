@@ -57,6 +57,7 @@ import type {
   SalaryComponentLookupOption,
   SalaryComponentTextFormValue
 } from "@/features/salary-components/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type SalaryComponentEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -1529,7 +1530,7 @@ export default function SalaryComponentEditorPage({
           </Stack>
 
           {strError ? <Alert data-controlid="salary-components.editor.error.alert" severity="error" onClose={() => setStrError("")}>{strError}</Alert> : null}
-          {strSuccess ? <Alert data-controlid="salary-components.editor.success.alert" severity="success" onClose={() => setStrSuccess("")}>{strSuccess}</Alert> : null}
+          <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} strControlId="salary-components.editor.success.alert" />
           {blnReadOnly ? <Alert data-controlid="salary-components.editor.read-only.alert" severity="info">{t("read_only_mode", blnExplicitViewMode ? "This salary component is open in view mode." : "You have view-only access for Salary Component.")}</Alert> : null}
         </Stack>
       </Paper>

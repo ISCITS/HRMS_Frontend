@@ -92,6 +92,8 @@ export default function EmployeeMonthlyTaxPage({
   const [strFinancialYearCode, setStrFinancialYearCode] = useState(strInitialFinancialYearCode || strDefaultFinancialYearCode);
   const [strEmployeeSearch, setStrEmployeeSearch] = useState("");
   const [blnHideZeroTds, setBlnHideZeroTds] = useState(true);
+  // The switch is a draft; the grid uses this applied copy, set when the user clicks Search.
+  const [blnAppliedHideZeroTds, setBlnAppliedHideZeroTds] = useState(true);
   const [intFilterEmployeeID, setIntFilterEmployeeID] = useState<number | undefined>(intInitialEmployeeID);
   const [objMatrix, setObjMatrix] = useState<MonthlyTaxMatrixResult | null>(null);
   const [lstEmployeeFilterOptions, setLstEmployeeFilterOptions] = useState<EmployeeFilterOption[]>([]);
@@ -168,6 +170,11 @@ export default function EmployeeMonthlyTaxPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function applySearch() {
+    setBlnAppliedHideZeroTds(blnHideZeroTds);
+    void loadMatrix();
+  }
+
   function clearLoadedMatrix() {
     setObjMatrix(null);
     setStrError("");
@@ -180,18 +187,18 @@ export default function EmployeeMonthlyTaxPage({
     const strSearch = strEmployeeSearch.trim().toLowerCase();
     return objMatrix.lstRows.filter((objRow) => {
       // A deep link to one employee always shows that employee, even with zero TDS.
-      if (blnHideZeroTds && !intFilterEmployeeID && Number(objRow.decFyTds) === 0) return false;
+      if (blnAppliedHideZeroTds && !intFilterEmployeeID && Number(objRow.decFyTds) === 0) return false;
       if (!strSearch) return true;
       return (
         objRow.strEmployeeCode?.toLowerCase().includes(strSearch) ||
         objRow.strEmployeeName?.toLowerCase().includes(strSearch)
       );
     });
-  }, [objMatrix, strEmployeeSearch, blnHideZeroTds, intFilterEmployeeID]);
+  }, [objMatrix, strEmployeeSearch, blnAppliedHideZeroTds, intFilterEmployeeID]);
 
   useEffect(() => {
     setIntPage(0);
-  }, [strEmployeeSearch, strNormalizedFinancialYearCode, intRowsPerPage, blnHideZeroTds]);
+  }, [strEmployeeSearch, strNormalizedFinancialYearCode, intRowsPerPage, blnAppliedHideZeroTds]);
 
   const blnFiltersAtDefault =
     strFinancialYearCode === strDefaultFinancialYearCode && !strEmployeeSearch && blnHideZeroTds && !intFilterEmployeeID;
@@ -200,6 +207,7 @@ export default function EmployeeMonthlyTaxPage({
     setStrFinancialYearCode(strDefaultFinancialYearCode);
     setStrEmployeeSearch("");
     setBlnHideZeroTds(true);
+    setBlnAppliedHideZeroTds(true);
     setIntFilterEmployeeID(undefined);
     setIntPage(0);
     clearLoadedMatrix();
@@ -263,7 +271,7 @@ export default function EmployeeMonthlyTaxPage({
         variant="contained"
         startIcon={<SearchRoundedIcon />}
         disabled={blnLoading || !strNormalizedFinancialYearCode}
-        onClick={() => void loadMatrix()}
+        onClick={applySearch}
         controlId="employee-monthly-tax.search.button"
       >
         {t("search", "Search")}
@@ -465,7 +473,7 @@ export default function EmployeeMonthlyTaxPage({
                 {lstFilteredRows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={lstVisibleMonths.length * 2 + 3} className={styles.emptyState}>
-                      {blnHideZeroTds && objMatrix.lstRows.length > 0
+                      {blnAppliedHideZeroTds && objMatrix.lstRows.length > 0
                         ? t("no_rows_with_tds", "No employees with TDS for this filter. Turn off \"Hide employees with zero TDS\" to see all.")
                         : t("no_rows", "No employees with monthly tax data for this financial year yet.")}
                     </TableCell>

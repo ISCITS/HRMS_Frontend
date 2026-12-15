@@ -362,7 +362,7 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
         open={objToast.blnOpen}
         autoHideDuration={3500}
         onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))} severity={objToast.strSeverity} variant="filled">
           {objToast.strMessage}

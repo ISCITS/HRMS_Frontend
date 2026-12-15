@@ -48,6 +48,7 @@ import type {
 import { getWorkHolidayBusinessStatus } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import { WORK_HOLIDAY_ACTION_ALIASES as dicActionAliases } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import { WORK_HOLIDAY_MODULE_CODES as lstModuleCodes } from "@/features/work-on-holiday/types/WorkHolidayTypes";
+import { AppToast } from "@/components/shared/AppToast";
 
 type WorkHolidayGridRow = Record<string, ReactNode> & { intID: number };
 type OptionalColumnKey = "dayType" | "currentApprover";
@@ -384,7 +385,7 @@ export default function EssWorkHolidayPage() {
           </Stack>
         ) : null}
       </Stack>
-      {strNotice ? <Alert data-control-id="work-on-holiday.ess.success.alert" severity="success" onClose={() => setStrNotice("")}>{strNotice}</Alert> : null}
+      <AppToast strMessage={strNotice} onClose={() => setStrNotice("")} strControlId="work-on-holiday.ess.success.alert" />
       {strError || strListError ? <Alert data-control-id="work-on-holiday.ess.error.alert" severity="error">{strError || strListError}</Alert> : null}
       <Paper sx={{ borderRadius: "10px", boxShadow: "none", border: "1px solid #e8eef5" }}><Tabs className="app-employee-tabs" value={intTab} onChange={changeTab} variant="scrollable" aria-label={t("ess_tabs", "Work on Holiday sections")}><Tab data-control-id="work-on-holiday.ess.new.tab" label={<Box component="span" className="app-employee-tab-label">{t("tab_new_request", "New Request")}</Box>} disabled={!blnCanCreate} /><Tab data-control-id="work-on-holiday.ess.my.tab" label={<Box component="span" className="app-employee-tab-label">{t("tab_my_requests", "My Requests")}</Box>} /><Tab data-control-id="work-on-holiday.ess.earned.tab" label={<Box component="span" className="app-employee-tab-label">{t("tab_earned_comp_off", "Earned Comp-Off")}</Box>} /></Tabs></Paper>
       {intTab === 0 ? (

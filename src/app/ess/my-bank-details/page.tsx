@@ -27,6 +27,7 @@ import type { EmployeeBankFormValues, EmployeeFormOptions } from "@/features/emp
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authApiService } from "@/services";
+import { AppToast } from "@/components/shared/AppToast";
 
 const dicEmptyForm: EmployeeBankFormValues = {
   intBankID: "",
@@ -213,7 +214,7 @@ export default function EssMyBankDetailsPage() {
     <Stack spacing={2}>
       {strRightsError ? <Alert severity="warning">{strRightsError}</Alert> : null}
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
 
       <Paper
         sx={{

@@ -70,6 +70,7 @@ import type {
   SalaryStructureOverrideMode,
   SalaryStructureTextFormValue
 } from "@/features/salary-structures/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type SalaryStructureEditorPageProps = {
   strMode: "add" | "edit";
@@ -1950,7 +1951,7 @@ export default function SalaryStructureEditorPage({
           </Stack>
 
           {strError ? <Alert severity="error" onClose={() => setStrError("")} sx={{ borderRadius: 0 }}>{strError}</Alert> : null}
-          {strSuccess ? <Alert severity="success" onClose={() => setStrSuccess("")} sx={{ borderRadius: 0 }}>{strSuccess}</Alert> : null}
+          <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
           {blnReadOnly ? <Alert severity="info">{t("read_only_mode", "You have view-only access for Salary Structure.")}</Alert> : null}
         </Stack>
       </Paper>

@@ -12,6 +12,7 @@ import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
@@ -54,7 +55,7 @@ import { type InputHTMLAttributes, type MouseEvent, type ReactNode, useEffect, u
 import { usePathname, useRouter } from "next/navigation";
 
 import PageNotices from "@/Common/components/PageNotices";
-import { DetailPageHeader } from "@/components/master/MasterListUi";
+import { DetailPageHeader, onSearchEnter } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import masterStyles from "@/components/master/MasterScreen.module.css";
@@ -480,8 +481,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnShowAllValidations, setBlnShowAllValidations] = useState(false);
   const [objProcessSummary, setObjProcessSummary] = useState<PayrollProcessSummary | null>(null);
   const [lstPayslips, setLstPayslips] = useState<PayslipRunListRecord[]>([]);
+  // Tab filters: the controls edit the *Draft values; the grids use the applied values set on Search.
   const [strPayslipSearch, setStrPayslipSearch] = useState("");
+  const [strPayslipSearchDraft, setStrPayslipSearchDraft] = useState("");
   const [strReviewResultSearch, setStrReviewResultSearch] = useState("");
+  const [strReviewResultSearchDraft, setStrReviewResultSearchDraft] = useState("");
   const [strPayslipPreviewHtml, setStrPayslipPreviewHtml] = useState("");
   const [intPreviewResultID, setIntPreviewResultID] = useState<number | null>(null);
   const [blnPayslipLoading, setBlnPayslipLoading] = useState(false);
@@ -512,6 +516,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   // no payslip and are left out of the salary register and bank file until released.
   const [objPaymentHoldSummary, setObjPaymentHoldSummary] = useState<PayrollRunPaymentHoldSummary | null>(null);
   const [strPaymentHoldFilter, setStrPaymentHoldFilter] = useState<PaymentHoldFilter>("all");
+  const [strPaymentHoldFilterDraft, setStrPaymentHoldFilterDraft] = useState<PaymentHoldFilter>("all");
   const [setSelectedHoldEmployeeIDs, setSetSelectedHoldEmployeeIDs] = useState<Set<number>>(new Set());
   const [objHoldDialog, setObjHoldDialog] = useState<{ strMode: "hold" | "release"; lstEmployeeIDs: number[] } | null>(null);
   const [strHoldDialogText, setStrHoldDialogText] = useState("");
@@ -1329,6 +1334,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const objSummaryPanelSx = { border: "1px solid #DCE4EF", borderRadius: "10px", minWidth: 0, p: 1.25 };
   const objSummaryPanelTitleSx = { color: "#64748b", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.04em", mb: 0.5, textTransform: "uppercase" };
 
+  function applyPayslipSearch() {
+    setStrPayslipSearch(strPayslipSearchDraft);
+  }
+  function clearPayslipSearch() {
+    setStrPayslipSearchDraft("");
+    setStrPayslipSearch("");
+  }
   const strPayslipSearchNormalized = strPayslipSearch.trim().toLowerCase();
   const lstFilteredPayslips = strPayslipSearchNormalized
     ? lstPayslips.filter(
@@ -1491,6 +1503,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     { field: "strFix", headerName: t("actions", "Actions"), width: 96, sortable: false, exportable: false },
   ];
 
+  function applyReviewResultSearch() {
+    setStrReviewResultSearch(strReviewResultSearchDraft);
+    setStrPaymentHoldFilter(strPaymentHoldFilterDraft);
+  }
+  function clearReviewResultSearch() {
+    setStrReviewResultSearchDraft("");
+    setStrReviewResultSearch("");
+    setStrPaymentHoldFilterDraft("all");
+    setStrPaymentHoldFilter("all");
+  }
   const strReviewResultSearchNormalized = strReviewResultSearch.trim().toLowerCase();
   const lstSearchedReviewResults = strReviewResultSearchNormalized
     ? lstRunResults.filter((dicRow) =>
@@ -2071,12 +2093,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
         {strActiveTab === "payslips" && blnShowPayslipsTab ? (
         <Box className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.25, mb: 1, mt: 0.75 }}>
+          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.25, mb: 1, mt: 0.75 }} onKeyDown={onSearchEnter(applyPayslipSearch)}>
             <TextField
               className="app-mui-text-field"
               label={t("review_results_search_label", "Employee name or code")}
-              value={strPayslipSearch}
-              onChange={(objEvent) => setStrPayslipSearch(objEvent.target.value)}
+              value={strPayslipSearchDraft}
+              onChange={(objEvent) => setStrPayslipSearchDraft(objEvent.target.value)}
               placeholder={t("payslip_search_placeholder", "Search by employee name or code")}
               size="small"
               sx={{ width: { xs: "100%", sm: 340 } }}
@@ -2087,12 +2109,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                     <SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 20 }} />
                   </InputAdornment>
                 ),
-                endAdornment: strPayslipSearch ? (
+                endAdornment: strPayslipSearchDraft ? (
                   <InputAdornment position="end">
                     <IconButton
                       size="small"
                       aria-label={t("clear_search", "Clear search")}
-                      onClick={() => setStrPayslipSearch("")}
+                      onClick={() => setStrPayslipSearchDraft("")}
                       controlId="payroll.run-detail.payslips.search.clear.icon-button"
                     >
                       <CloseRoundedIcon fontSize="small" />
@@ -2102,6 +2124,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
               }}
               controlId="payroll.run-detail.payslips.search.input"
             />
+            <Box className={masterStyles.searchActions}>
+              <Button className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applyPayslipSearch} controlId="payroll.run-detail.payslips.search.button">
+                {t("search", "Search")}
+              </Button>
+            </Box>
+            <Box className={masterStyles.searchActions}>
+              <Button className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearPayslipSearch} controlId="payroll.run-detail.payslips.clear.button">
+                {t("clear", "Clear")}
+              </Button>
+            </Box>
             <Typography sx={{ alignItems: "center", color: "#64748b", display: "flex", fontSize: "0.78rem", gap: 0.5 }}>
               <InfoOutlinedIcon sx={{ fontSize: 16 }} />
               {t("payslip_row_click_hint", "Click a row to open the payslip in a new tab.")}
@@ -2242,12 +2274,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
         {strActiveTab === "review" ? (
         <Box id="payroll-run-review-results" tabIndex={-1} className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, outline: "none", p: "12px !important", borderRadius: "10px !important", boxShadow: "none", scrollMarginTop: 88 }}>
-          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, mb: 1, mt: 0.75 }}>
+          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, mb: 1, mt: 0.75 }} onKeyDown={onSearchEnter(applyReviewResultSearch)}>
           <TextField
             className="app-mui-text-field"
             label={t("review_results_search_label", "Employee name or code")}
-            value={strReviewResultSearch}
-            onChange={(objEvent) => setStrReviewResultSearch(objEvent.target.value)}
+            value={strReviewResultSearchDraft}
+            onChange={(objEvent) => setStrReviewResultSearchDraft(objEvent.target.value)}
             placeholder={t("review_results_search_placeholder", "Search by employee name or code")}
             size="small"
             sx={{ width: { xs: "100%", sm: 300 } }}
@@ -2258,12 +2290,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                   <SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 20 }} />
                 </InputAdornment>
               ),
-              endAdornment: strReviewResultSearch ? (
+              endAdornment: strReviewResultSearchDraft ? (
                 <InputAdornment position="end">
                   <IconButton
                     size="small"
                     aria-label={t("clear_search", "Clear search")}
-                    onClick={() => setStrReviewResultSearch("")}
+                    onClick={() => setStrReviewResultSearchDraft("")}
                     controlId="payroll.run-detail.review-results.search.clear.icon-button"
                   >
                     <CloseRoundedIcon fontSize="small" />
@@ -2276,9 +2308,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <ToggleButtonGroup
             exclusive
             size="small"
-            value={strPaymentHoldFilter}
+            value={strPaymentHoldFilterDraft}
             onChange={(_objEvent, strValue: PaymentHoldFilter | null) => {
-              if (strValue) setStrPaymentHoldFilter(strValue);
+              if (strValue) setStrPaymentHoldFilterDraft(strValue);
             }}
             aria-label={t("payment_hold_filter", "Payment hold filter")}
             data-controlid="payroll.run-detail.review-results.payment-hold-filter"
@@ -2294,6 +2326,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
               {t("payment_filter_payable", "Payable")} ({dicPaymentHoldTotals.intPayableCount})
             </ToggleButton>
           </ToggleButtonGroup>
+          <Box className={masterStyles.searchActions}>
+            <Button className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applyReviewResultSearch} controlId="payroll.run-detail.review-results.search.button">
+              {t("search", "Search")}
+            </Button>
+          </Box>
+          <Box className={masterStyles.searchActions}>
+            <Button className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearReviewResultSearch} controlId="payroll.run-detail.review-results.clear.button">
+              {t("clear", "Clear")}
+            </Button>
+          </Box>
           {dicPaymentHoldTotals.intHeldCount ? (
             <Tooltip title={t("payment_hold_summary_tip", "Held salaries stay calculated in this run but get no payslip and are left out of the salary register and bank file until released.")} arrow>
               <Typography component="span" sx={{ color: "#c2410c", fontSize: "0.8rem", fontWeight: 800 }}>

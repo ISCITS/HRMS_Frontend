@@ -23,6 +23,7 @@ import { workHolidayService } from "@/features/work-on-holiday/services/workHoli
 import { WORK_HOLIDAY_ACTION_ALIASES as dicActionAliases } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import { WORK_HOLIDAY_MODULE_CODES as lstModuleCodes } from "@/features/work-on-holiday/types/WorkHolidayTypes";
 import type { WorkHolidayRequest } from "@/features/work-on-holiday/types/WorkHolidayTypes";
+import { AppToast } from "@/components/shared/AppToast";
 
 type WorkHolidayWorkbenchRow = Record<string, ReactNode> & { intID: number };
 const strTabStorageKey = "hrms:work-on-holiday:workbench-tab";
@@ -241,7 +242,7 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
   return (
     <Stack spacing={1.5}>
       <MasterBreadcrumbs strSection={t("breadcrumb_leave", blnEssManagerMode ? "Team" : "Leave Management")} strTitle={blnEssManagerMode ? t("breadcrumb_work_on_holiday_approvals", "Work on Holiday Approvals") : t("breadcrumb_work_on_holiday", "Work on Holiday Requests")} />
-      {strNotice ? <Alert data-control-id="work-on-holiday.workbench.success.alert" severity="success" onClose={() => setStrNotice("")}>{strNotice}</Alert> : null}
+      <AppToast strMessage={strNotice} onClose={() => setStrNotice("")} strControlId="work-on-holiday.workbench.success.alert" />
       {strError || strListError ? <Alert data-control-id="work-on-holiday.workbench.error.alert" severity="error" onClose={() => setStrError("")}>{strError || strListError}</Alert> : null}
       <Paper
         className={blnEssManagerMode ? styles.workbenchTabsCard : undefined}

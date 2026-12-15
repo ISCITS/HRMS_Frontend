@@ -6,6 +6,7 @@ import "@/features/dashboard/ess-dashboard.css";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import FingerprintRoundedIcon from "@mui/icons-material/FingerprintRounded";
@@ -39,6 +40,9 @@ import TimelineRoundedIcon from "@mui/icons-material/TimelineRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import WbSunnyRoundedIcon from "@mui/icons-material/WbSunnyRounded";
+import WbTwilightRoundedIcon from "@mui/icons-material/WbTwilightRounded";
+import NightsStayRoundedIcon from "@mui/icons-material/NightsStayRounded";
 import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, Menu, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography, useMediaQuery } from "@mui/material";
 
 import { useMyAttendance } from "@/features/attendance/hooks/useMyAttendance";
@@ -333,6 +337,16 @@ export default function RoleBasedDashboard({ objDashboard, objUserContext, strSe
 
 function WelcomeDashboard({ objUserContext, t }: Pick<RoleBasedDashboardProps, "objUserContext" | "t">) {
   const strDisplayName = objUserContext.objEmployee?.strFullName || objUserContext.objUser.strLoginName || objUserContext.objUser.strEmailAddress || t("workspace_user", "Workspace User");
+  const strCompanyName = objUserContext.objCompany?.strCompanyName || objUserContext.objTenant?.strTenantName || "";
+  const dtNow = new Date();
+  const intHour = dtNow.getHours();
+  const objGreeting =
+    intHour < 12
+      ? { strText: t("good_morning", "Good morning"), objIcon: <WbSunnyRoundedIcon sx={{ fontSize: 34 }} />, strColor: "#D97706", strSoft: "#FFF7ED" }
+      : intHour < 17
+        ? { strText: t("good_afternoon", "Good afternoon"), objIcon: <WbTwilightRoundedIcon sx={{ fontSize: 34 }} />, strColor: "#EA580C", strSoft: "#FFF7ED" }
+        : { strText: t("good_evening", "Good evening"), objIcon: <NightsStayRoundedIcon sx={{ fontSize: 34 }} />, strColor: "#4F46E5", strSoft: "#EEF2FF" };
+  const strToday = dtNow.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
     <Box
@@ -346,44 +360,70 @@ function WelcomeDashboard({ objUserContext, t }: Pick<RoleBasedDashboardProps, "
       }}
     >
       <Paper
+        elevation={0}
         sx={{
-          width: "min(680px, 100%)",
-          p: { xs: 3, sm: 4.5 },
-          borderRadius: "26px",
-          textAlign: "center",
-          border: "1px solid rgba(37,99,235,0.18)",
-          background: "linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%)",
-          boxShadow: "0 24px 70px rgba(15,23,42,0.16)",
-          position: "relative",
+          width: "min(600px, 100%)",
+          borderRadius: "24px",
+          border: `1px solid ${DASHBOARD_COLORS.border}`,
+          backgroundColor: "#FFFFFF",
+          boxShadow: "0 20px 60px rgba(15,23,42,0.10)",
           overflow: "hidden",
         }}
       >
-        <Box sx={{ position: "absolute", inset: 0, borderTop: `5px solid ${DASHBOARD_COLORS.blue}`, pointerEvents: "none" }} />
+        <Box sx={{ height: 6, background: DASHBOARD_COLORS.navGradient }} />
+        <Stack alignItems="center" spacing={2} sx={{ px: { xs: 3, sm: 6 }, pt: { xs: 4, sm: 5 }, pb: { xs: 3.5, sm: 4.5 }, textAlign: "center" }}>
+          <Box
+            sx={{
+              width: 72,
+              height: 72,
+              borderRadius: "20px",
+              display: "grid",
+              placeItems: "center",
+              color: objGreeting.strColor,
+              backgroundColor: objGreeting.strSoft,
+            }}
+          >
+            {objGreeting.objIcon}
+          </Box>
+          <Stack spacing={1} alignItems="center">
+            <Typography sx={{ color: DASHBOARD_COLORS.muted, fontSize: "1rem", fontWeight: 600 }}>
+              {objGreeting.strText},
+            </Typography>
+            <Typography component="h1" sx={{ color: DASHBOARD_COLORS.text, fontSize: { xs: "1.75rem", sm: "2.1rem" }, fontWeight: 800, lineHeight: 1.2, wordBreak: "break-word" }}>
+              {t("welcome_back_user", "Welcome back")}, {strDisplayName}
+            </Typography>
+            <Typography sx={{ maxWidth: 440, color: DASHBOARD_COLORS.muted, fontSize: "1rem", lineHeight: 1.65 }}>
+              {strCompanyName
+                ? `${t("welcome_message_company", "Wishing you a productive day at")} ${strCompanyName}.`
+                : t("welcome_message", "Wishing you a productive day.")}
+            </Typography>
+          </Stack>
+        </Stack>
         <Box
           sx={{
-            width: 76,
-            height: 76,
-            mx: "auto",
-            mb: 2.2,
-            borderRadius: "22px",
-            display: "grid",
-            placeItems: "center",
-            color: DASHBOARD_COLORS.blue,
-            backgroundColor: "#EFF6FF",
-            boxShadow: "0 14px 32px rgba(37,99,235,0.22)",
+            borderTop: `1px solid ${DASHBOARD_COLORS.border}`,
+            backgroundColor: DASHBOARD_COLORS.page,
+            px: { xs: 3, sm: 6 },
+            py: 2,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "center",
+            columnGap: 3,
+            rowGap: 1,
           }}
         >
-          <DashboardCustomizeRoundedIcon sx={{ fontSize: 38 }} />
+          <Stack direction="row" spacing={1} alignItems="center">
+            <CalendarTodayRoundedIcon sx={{ fontSize: 18, color: DASHBOARD_COLORS.blue }} />
+            <Typography sx={{ fontSize: "0.9rem", color: DASHBOARD_COLORS.text, fontWeight: 600 }}>{strToday}</Typography>
+          </Stack>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <DashboardCustomizeRoundedIcon sx={{ fontSize: 18, color: DASHBOARD_COLORS.blue }} />
+            <Typography sx={{ fontSize: "0.9rem", color: DASHBOARD_COLORS.muted }}>
+              {t("welcome_use_side_menu", "Use the side menu to open your modules.")}
+            </Typography>
+          </Stack>
         </Box>
-        <Typography sx={{ color: DASHBOARD_COLORS.blue, fontSize: "0.78rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0 }}>
-          {t("welcome_to_hrms", "Welcome to HRMS")}
-        </Typography>
-        <Typography sx={{ mt: 1, color: DASHBOARD_COLORS.text, fontSize: { xs: "1.7rem", sm: "2.2rem" }, fontWeight: 900, lineHeight: 1.15 }}>
-          {t("welcome_back_user", "Welcome back")}, {strDisplayName}
-        </Typography>
-        <Typography sx={{ mt: 1.5, mx: "auto", maxWidth: 520, color: DASHBOARD_COLORS.muted, fontSize: { xs: "0.98rem", sm: "1.05rem" }, lineHeight: 1.7 }}>
-          {t("dashboard_access_removed", "Please use the menu options assigned to your user group.")}
-        </Typography>
       </Paper>
     </Box>
   );
@@ -608,10 +648,21 @@ function PayrollDashboard({ objDashboard, strSelectedPayrollMonth, t, onPayrollM
     }
   }, [objNormalizedMonthOptions, strAllMonthsValue, strSelectedMonth, strSelectedPayrollMonth]);
 
+  // Draft month: the picker edits this only; the dashboard reloads when Search is clicked.
+  const [strDraftMonth, setStrDraftMonth] = useState(strSelectedMonth);
+
+  useEffect(() => {
+    setStrDraftMonth(strSelectedMonth);
+  }, [strSelectedMonth]);
+
   const handleSelectedMonthChange = useCallback((strMonth: string) => {
+    if (strMonth === strSelectedMonth) {
+      onRefresh?.();
+      return;
+    }
     setStrSelectedMonth(strMonth);
     onPayrollMonthChange?.(strMonth === strAllMonthsValue ? null : strMonth);
-  }, [onPayrollMonthChange, strAllMonthsValue]);
+  }, [onPayrollMonthChange, onRefresh, strAllMonthsValue, strSelectedMonth]);
 
   const intPendingApprovalCount = Number((((lstKpiWidgets.find((objWidget) => objWidget.strWidgetCode === "pending_approvals")?.objPayload as KpiPayload | undefined)?.intValue) || 0));
   const objSelectedRun = resolveSelectedRun(lstRecentRunRows, strSelectedMonth, strAllMonthsValue);
@@ -912,8 +963,8 @@ function PayrollDashboard({ objDashboard, strSelectedPayrollMonth, t, onPayrollM
                 }}
               />
               <Select
-                value={strSelectedMonth}
-                onChange={(objEvent) => handleSelectedMonthChange(String(objEvent.target.value || ""))}
+                value={strDraftMonth}
+                onChange={(objEvent) => setStrDraftMonth(String(objEvent.target.value || ""))}
                 variant="standard"
                 disableUnderline
                 IconComponent={KeyboardArrowDownRoundedIcon}
@@ -943,6 +994,15 @@ function PayrollDashboard({ objDashboard, strSelectedPayrollMonth, t, onPayrollM
                   </MenuItem>
                 ))}
               </Select>
+              <Button
+                variant="outlined"
+                startIcon={<SearchRoundedIcon sx={{ fontSize: 13 }} />}
+                onClick={() => handleSelectedMonthChange(strDraftMonth)}
+                disabled={blnRefreshing}
+                sx={{ minWidth: 80, height: 34, px: 1.1, borderRadius: "12px", textTransform: "none", fontSize: "0.76rem", border: "none", color: DASHBOARD_COLORS.text, fontWeight: 700, backgroundColor: "#fff", whiteSpace: "nowrap" }}
+              >
+                {t("search", "Search")}
+              </Button>
               <Tooltip title={strError ? strError : t("refresh_dashboard", "Refresh dashboard")}>
                 <span>
                   <Button
@@ -1526,11 +1586,13 @@ function SummaryPanel({ objWidget, t }: { objWidget: DashboardWidget; t: RoleBas
 
 function HighRiskEmployeesPanel({ lstEmployees, t }: { lstEmployees: HighRiskEmployeeRow[]; t: RoleBasedDashboardProps["t"] }) {
   const [strFilter, setStrFilter] = useState("All");
-  const [strSearch, setStrSearch] = useState("");
+  // Category chips act as tabs (instant); the text search is a draft applied on Search / Enter.
+  const [strSearchDraft, setStrSearchDraft] = useState("");
+  const [strSearchApplied, setStrSearchApplied] = useState("");
   const lstCategories = ["All", "Salary", "Bank", "Tax", "Payroll", "Reimbursement"];
   const lstFilteredRows = lstEmployees.filter((objEmployee) => {
     const blnCategoryMatch = strFilter === "All" || objEmployee.strRiskType.toLowerCase().includes(strFilter.toLowerCase());
-    const strQuery = strSearch.trim().toLowerCase();
+    const strQuery = strSearchApplied.trim().toLowerCase();
     const blnSearchMatch = !strQuery || `${objEmployee.strEmployeeName} ${objEmployee.strEmployeeCode || ""} ${objEmployee.strDetail}`.toLowerCase().includes(strQuery);
     return blnCategoryMatch && blnSearchMatch;
   });
@@ -1543,7 +1605,15 @@ function HighRiskEmployeesPanel({ lstEmployees, t }: { lstEmployees: HighRiskEmp
               <Chip key={strCategory} label={strCategory} size="small" clickable onClick={() => setStrFilter(strCategory)} sx={{ borderRadius: "999px", fontWeight: 700, backgroundColor: strFilter === strCategory ? DASHBOARD_COLORS.redSoft : "#F8FAFC", color: strFilter === strCategory ? DASHBOARD_COLORS.red : DASHBOARD_COLORS.muted }} />
             ))}
           </Stack>
-          <TextField size="small" value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_employees", "Search employees")} InputProps={{ startAdornment: <SearchRoundedIcon sx={{ fontSize: 16, color: DASHBOARD_COLORS.muted, mr: 0.8 }} /> }} sx={{ minWidth: { xs: "100%", md: 220 }, "& .MuiOutlinedInput-root": { borderRadius: "12px" } }} />
+          <Stack direction="row" spacing={0.8} alignItems="center">
+            <TextField size="small" value={strSearchDraft} onChange={(objEvent) => setStrSearchDraft(objEvent.target.value)} onKeyDown={(objEvent) => { if (objEvent.key === "Enter") { objEvent.preventDefault(); setStrSearchApplied(strSearchDraft); } }} placeholder={t("search_employees", "Search employees")} InputProps={{ startAdornment: <SearchRoundedIcon sx={{ fontSize: 16, color: DASHBOARD_COLORS.muted, mr: 0.8 }} /> }} sx={{ flex: 1, minWidth: { xs: 0, md: 220 }, "& .MuiOutlinedInput-root": { borderRadius: "12px" } }} />
+            <Button size="small" variant="contained" disableElevation startIcon={<SearchRoundedIcon sx={{ fontSize: 14 }} />} onClick={() => setStrSearchApplied(strSearchDraft)} sx={{ borderRadius: "12px", textTransform: "none", fontWeight: 700, whiteSpace: "nowrap" }}>
+              {t("search", "Search")}
+            </Button>
+            <Button size="small" variant="outlined" startIcon={<ClearRoundedIcon sx={{ fontSize: 14 }} />} onClick={() => { setStrSearchDraft(""); setStrSearchApplied(""); }} sx={{ borderRadius: "12px", textTransform: "none", fontWeight: 700, whiteSpace: "nowrap" }}>
+              {t("clear", "Clear")}
+            </Button>
+          </Stack>
         </Stack>
         {lstFilteredRows.length ? lstFilteredRows.slice(0, 8).map((objEmployee, intIndex) => (
           <Link key={`${objEmployee.strEmployeeName}-${intIndex}`} href={objEmployee.strRoutePath || "/employees"} style={{ textDecoration: "none" }}>

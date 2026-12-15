@@ -24,6 +24,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useRef, useState, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -39,6 +40,8 @@ type ItemView = "valid" | "unchanged" | "errors";
 type LeaveImportPanelProps = {
   /** Called after leave was posted so the ledger on screen can reload. */
   onImported: () => void;
+  /** Optional element (e.g. a filter-row slot) to render the Import button into. Undefined = render in place. */
+  objButtonContainer?: HTMLElement | null;
 };
 
 function formatDays(decValue: number): string {
@@ -51,7 +54,7 @@ function formatDays(decValue: number): string {
  * read from the title row -> review -> import. Each cell becomes a ledger debit; re-importing a
  * month posts only the difference.
  */
-export default function LeaveImportPanel({ onImported }: LeaveImportPanelProps) {
+export default function LeaveImportPanel({ onImported, objButtonContainer }: LeaveImportPanelProps) {
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
   const [objMenuAnchor, setObjMenuAnchor] = useState<HTMLElement | null>(null);
   const [blnBusy, setBlnBusy] = useState(false);
@@ -151,63 +154,71 @@ export default function LeaveImportPanel({ onImported }: LeaveImportPanelProps) 
   );
   const strPeriodLabel = objPreview?.intMonth && objPreview?.intYear ? `${lstMonthNames[objPreview.intMonth - 1]} ${objPreview.intYear}` : "";
 
-  return (
-    <Box sx={{ position: "relative", display: "flex", flexDirection: "column", gap: 1 }}>
+  // Import button + menu (+ busy overlay). Rendered in place, or into objButtonContainer (e.g. a slot
+  // in the screen's filter row) when the host passes one; preview/results stay below.
+  const objImportControls = (
+    <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
       <BlockingLoader blnOpen={blnBusy} strLabel="Please wait..." />
+      <Button
+        id="leave-ledger-import-menu-button"
+        data-control-id="leave-ledger.import.menu.button"
+        className={styles.secondaryButton}
+        startIcon={<UploadFileIcon />}
+        endIcon={<KeyboardArrowDownRoundedIcon />}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(objMenuAnchor)}
+        onClick={(objEvent) => setObjMenuAnchor(objEvent.currentTarget)}
+      >
+        Import
+      </Button>
+      <Menu
+        anchorEl={objMenuAnchor}
+        open={Boolean(objMenuAnchor)}
+        onClose={() => setObjMenuAnchor(null)}
+        MenuListProps={{ "aria-labelledby": "leave-ledger-import-menu-button" }}
+      >
+        <MenuItem
+          data-control-id="leave-ledger.import.download-template.button"
+          onClick={() => {
+            setObjMenuAnchor(null);
+            void handleDownloadTemplate();
+          }}
+        >
+          <ListItemIcon>
+            <DownloadIcon fontSize="small" />
+          </ListItemIcon>
+          Download Template
+        </MenuItem>
+        <MenuItem
+          data-control-id="leave-ledger.import.import-data.button"
+          onClick={() => {
+            setObjMenuAnchor(null);
+            objFileInputRef.current?.click();
+          }}
+        >
+          <ListItemIcon>
+            <UploadFileIcon fontSize="small" />
+          </ListItemIcon>
+          Import Leave Taken
+        </MenuItem>
+      </Menu>
+      <input
+        ref={objFileInputRef}
+        type="file"
+        accept=".xlsx,.xlsm,.xls,.csv"
+        hidden
+        onChange={handleFileSelected}
+        data-control-id="leave-ledger.import.file-input"
+      />
+    </Box>
+  );
+  const blnPortalMode = objButtonContainer !== undefined;
+  const blnHasInlineContent = Boolean(strError || objPreview || objResult);
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button
-          id="leave-ledger-import-menu-button"
-          data-control-id="leave-ledger.import.menu.button"
-          className={styles.secondaryButton}
-          startIcon={<UploadFileIcon />}
-          endIcon={<KeyboardArrowDownRoundedIcon />}
-          aria-haspopup="menu"
-          aria-expanded={Boolean(objMenuAnchor)}
-          onClick={(objEvent) => setObjMenuAnchor(objEvent.currentTarget)}
-        >
-          Import
-        </Button>
-        <Menu
-          anchorEl={objMenuAnchor}
-          open={Boolean(objMenuAnchor)}
-          onClose={() => setObjMenuAnchor(null)}
-          MenuListProps={{ "aria-labelledby": "leave-ledger-import-menu-button" }}
-        >
-          <MenuItem
-            data-control-id="leave-ledger.import.download-template.button"
-            onClick={() => {
-              setObjMenuAnchor(null);
-              void handleDownloadTemplate();
-            }}
-          >
-            <ListItemIcon>
-              <DownloadIcon fontSize="small" />
-            </ListItemIcon>
-            Download Template
-          </MenuItem>
-          <MenuItem
-            data-control-id="leave-ledger.import.import-data.button"
-            onClick={() => {
-              setObjMenuAnchor(null);
-              objFileInputRef.current?.click();
-            }}
-          >
-            <ListItemIcon>
-              <UploadFileIcon fontSize="small" />
-            </ListItemIcon>
-            Import Leave Taken
-          </MenuItem>
-        </Menu>
-        <input
-          ref={objFileInputRef}
-          type="file"
-          accept=".xlsx,.xlsm,.xls,.csv"
-          hidden
-          onChange={handleFileSelected}
-          data-control-id="leave-ledger.import.file-input"
-        />
-      </Box>
+  return (
+    <Box sx={{ position: "relative", display: blnPortalMode && !blnHasInlineContent ? "none" : "flex", flexDirection: "column", gap: 1 }}>
+      {blnPortalMode ? (objButtonContainer ? createPortal(objImportControls, objButtonContainer) : null) : objImportControls}
+
 
       {strError ? (
         <Alert severity="error" onClose={() => setStrError(null)}>

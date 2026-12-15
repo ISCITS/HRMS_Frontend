@@ -35,6 +35,7 @@ import { useEmployeeLabels } from "@/features/employee/hooks/useEmployeeLabels";
 import { employeeService } from "@/features/employee/services/employeeService";
 import { dicEmptyEmployeeForm, toEmployeeFormValues } from "@/features/employee/EmployeeFormUtils";
 import type { EmployeeDetailRecord, EmployeeFormOptions, EmployeeFormValues, EmployeeListRecord, EmployeeLookupOption, EmployeeStatus } from "@/features/employee/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type EmployeeMode = "add" | "edit" | "view";
 type SearchForm = {
@@ -345,7 +346,7 @@ export default function EmployeeMasterPanel() {
       </Box>
 
       <Box className="app-master-search-panel">
-        {strFeedback ? <Alert severity="success" onClose={() => setStrFeedback("")} sx={{ mt: 1.5 }}>{strFeedback}</Alert> : null}
+        <AppToast strMessage={strFeedback} onClose={() => setStrFeedback("")} />
         {strError && !blnDialogOpen ? <Alert severity="error" onClose={() => setStrError("")} sx={{ mt: 1.5 }}>{strError}</Alert> : null}
 
         <Box className={styles.searchRow}>

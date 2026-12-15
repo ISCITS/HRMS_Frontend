@@ -2,11 +2,14 @@
 
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Autocomplete,
   Box,
+  Button,
   Chip,
   MenuItem,
   Paper,
@@ -170,6 +173,12 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
   const [blnLoading, setBlnLoading] = useState(true);
   const [intReloadToken, setIntReloadToken] = useState(0); // bumped after a leave import to refetch the ledger
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
+  // Filters are edited as a draft and only applied (= fetched / filtered) on Search.
+  const [objDraftEmployee, setObjDraftEmployee] = useState<LedgerEmployeeDto | null>(null);
+  const [intDraftLeaveYear, setIntDraftLeaveYear] = useState<number>(intCurrentYear);
+  const [strDraftLeaveType, setStrDraftLeaveType] = useState<string>("all");
+  const [objDefaultEmployee, setObjDefaultEmployee] = useState<LedgerEmployeeDto | null>(null);
+  const [objImportSlot, setObjImportSlot] = useState<HTMLElement | null>(null);
 
   // Load the selectable employees once. ESS: self + direct reports, defaulting to self. HR: every
   // employee, with no default selection (the table stays empty until one is picked).
@@ -192,7 +201,10 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
         if (!blnActive) return;
         setLstEmployees(lstResult);
         if (!blnHrMode) {
-          setObjSelectedEmployee(lstResult.find((objEmployee) => objEmployee.blnIsSelf) ?? lstResult[0] ?? null);
+          const objSelf = lstResult.find((objEmployee) => objEmployee.blnIsSelf) ?? lstResult[0] ?? null;
+          setObjDefaultEmployee(objSelf);
+          setObjDraftEmployee(objSelf);
+          setObjSelectedEmployee(objSelf); // ESS opens on the user's own ledger
         }
       })
       .catch(() => {
@@ -225,7 +237,10 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
           : await leaveService.getMyLedger(intLeaveYear, intSelectedEmployeeID);
         if (blnActive) {
           setLstLedger(lstResult);
-          setStrLeaveTypeFilter("all"); // a new employee/year may not contain the previously selected type
+          // Keep the searched Leave Type only if the new employee/year actually has it.
+          const blnTypePresent = (strType: string) => strType === "all" || lstResult.some((objRow) => String(objRow.intLeaveTypeID) === strType);
+          setStrLeaveTypeFilter((strPrev) => (blnTypePresent(strPrev) ? strPrev : "all"));
+          setStrDraftLeaveType((strPrev) => (blnTypePresent(strPrev) ? strPrev : "all"));
           setSetCollapsed(new Set()); // groups start expanded
         }
       } catch (objError) {
@@ -296,17 +311,34 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
       );
   }, [lstGroups]);
 
+  function applySearch() {
+    setObjSelectedEmployee(objDraftEmployee);
+    setIntLeaveYear(intDraftLeaveYear);
+    setStrLeaveTypeFilter(strDraftLeaveType);
+    // Re-fetch even when the same employee/year is searched again.
+    setIntReloadToken((intPrev) => intPrev + 1);
+  }
+
+  function clearSearch() {
+    setObjDraftEmployee(objDefaultEmployee);
+    setIntDraftLeaveYear(intCurrentYear);
+    setStrDraftLeaveType("all");
+    setObjSelectedEmployee(objDefaultEmployee);
+    setIntLeaveYear(intCurrentYear);
+    setStrLeaveTypeFilter("all");
+  }
+
   // The filter row is identical in both modes; both now render inside the standard white filter card.
   const objHeaderFilters = (
     <>
       <Autocomplete
         size="small"
         options={lstEmployees}
-        value={objSelectedEmployee}
+        value={objDraftEmployee}
         getOptionLabel={(objOption) => employeeLabel(objOption)}
         isOptionEqualToValue={(objA, objB) => objA.intEmployeeID === objB.intEmployeeID}
         onChange={(_objEvent, objNext) => {
-          if (objNext) setObjSelectedEmployee(objNext);
+          if (objNext) setObjDraftEmployee(objNext);
         }}
         sx={{
           minWidth: { xs: "100%", sm: 360 },
@@ -328,9 +360,9 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
         className="app-mui-text-field"
         showSearchIcon={false}
         label="Leave Type"
-        value={strLeaveTypeFilter}
+        value={strDraftLeaveType}
         options={lstLeaveTypeSelectOptions}
-        onChange={(strValue) => setStrLeaveTypeFilter(strValue === "" ? "all" : String(strValue))}
+        onChange={(strValue) => setStrDraftLeaveType(strValue === "" ? "all" : String(strValue))}
         controlId="ess.leave-ledger.type.select"
         sx={{ minWidth: 160 }}
       />
@@ -339,8 +371,8 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
         select
         size="small"
         label="Leave Year"
-        value={String(intLeaveYear)}
-        onChange={(objEvent) => setIntLeaveYear(Number(objEvent.target.value))}
+        value={String(intDraftLeaveYear)}
+        onChange={(objEvent) => setIntDraftLeaveYear(Number(objEvent.target.value))}
         controlId="ess.leave-ledger.year.select"
         sx={{ minWidth: 130 }}
       >
@@ -350,37 +382,43 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
           </MenuItem>
         ))}
       </TextField>
+      <Box className={styles.searchActions}>
+        <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoading} data-control-id="leave-ledger.search.button">
+          Search
+        </Button>
+      </Box>
+      <Box className={styles.searchActions}>
+        <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearSearch} data-control-id="leave-ledger.clear.button">
+          Clear
+        </Button>
+      </Box>
+      {/* Import button (HR) is rendered into this slot by LeaveImportPanel. */}
+      <Box ref={setObjImportSlot} sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }} data-control-id="leave-ledger.import.slot" />
     </>
   );
 
   return (
     <Stack spacing={1.5}>
       <MasterBreadcrumbs strSection="Leave Management" strTitle={blnHrMode ? "Leave Ledger" : "My Leave Ledger"} />
-      {blnHrMode ? <LeaveImportPanel onImported={() => setIntReloadToken((intPrev) => intPrev + 1)} /> : null}
       <Box className={styles.controlsCard} data-control-id="leave-ledger.filters.card" sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           className={styles.searchRow}
           sx={{
             alignItems: "center",
-            "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(260px, 1.4fr) minmax(160px, 0.8fr) minmax(130px, 0.6fr) 1fr" } },
+            "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(260px, 1.4fr) minmax(160px, 0.8fr) minmax(130px, 0.6fr) auto auto 1fr" } },
           }}
         >
           {objHeaderFilters}
         </Box>
       </Box>
 
-      {objSelectedEmployee && !objSelectedEmployee.blnIsSelf ? (
-        <Alert severity="info" variant="outlined" sx={{ borderRadius: "12px", py: 0.25 }}>
-          Viewing leave ledger for <strong>{objSelectedEmployee.strFullName}</strong>
-          {objSelectedEmployee.strEmployeeCode ? ` (${objSelectedEmployee.strEmployeeCode})` : ""}
-        </Alert>
-      ) : null}
+      {blnHrMode ? <LeaveImportPanel objButtonContainer={objImportSlot} onImported={() => setIntReloadToken((intPrev) => intPrev + 1)} /> : null}
 
       {blnHrMode && !objSelectedEmployee ? (
         <Paper variant="outlined" sx={{ borderRadius: "16px", p: 6, textAlign: "center" }}>
           <ReceiptLongRoundedIcon sx={{ fontSize: 40, color: "#94a3b8", mb: 1 }} />
           <Typography sx={{ color: "text.secondary", fontWeight: 600 }}>
-            Select an employee to view their leave ledger.
+            Select an employee and click Search to view their leave ledger.
           </Typography>
         </Paper>
       ) : (
@@ -473,7 +511,7 @@ export default function EssLeaveLedgerPanel({ blnHrMode = false }: { blnHrMode?:
         open={objToast.blnOpen}
         autoHideDuration={4000}
         onClose={() => setObjToast((dicPrev) => ({ ...dicPrev, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((dicPrev) => ({ ...dicPrev, blnOpen: false }))}>
           {objToast.strMessage}

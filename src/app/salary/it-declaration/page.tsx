@@ -58,6 +58,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import type { FileUploadProgressHandler } from "@/lib/fileUploadService";
 import { openBlobUrlInNewTab } from "@/lib/openBlobUrlInNewTab";
 import { type EssDeclarationCategoryApiRecord } from "@/services/master/MasterApiService";
+import { AppToast } from "@/components/shared/AppToast";
 
 type FlowStatus = "NOT_STARTED" | "REGIME_SELECTED" | "IN_PROGRESS" | "SUBMITTED";
 type Regime = "Old Regime" | "New Regime";
@@ -1689,22 +1690,11 @@ export default function SalaryEssDeclarationsPage() {
         </Stack>
       </Paper>
 
-      {blnDraftSaved && !blnDismissDraftSavedAlert ? (
-        <Fade in={!blnDismissDraftSavedAlert}>
-          <Alert
-            severity="success"
-            variant="filled"
-            sx={{ borderRadius: "8px", py: 0.1 }}
-            action={
-              <IconButton size="small" color="inherit" onClick={() => setBlnDismissDraftSavedAlert(true)}>
-                <CloseRoundedIcon fontSize="small" />
-              </IconButton>
-            }
-          >
-            {t("draft_saved", "Draft saved")}
-          </Alert>
-        </Fade>
-      ) : null}
+      <AppToast
+        blnOpen={blnDraftSaved && !blnDismissDraftSavedAlert}
+        strMessage={t("draft_saved", "Draft saved")}
+        onClose={() => setBlnDismissDraftSavedAlert(true)}
+      />
       {!blnDraftSaved && (blnRegimeDirty || Object.keys(dicDirtyRows).length > 0) && !blnDismissUnsavedAlert ? (
         <Fade in={!blnDismissUnsavedAlert}>
           <Alert
@@ -2319,8 +2309,8 @@ export default function SalaryEssDeclarationsPage() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={Boolean(strSuccessToast)} autoHideDuration={2000} onClose={() => setStrSuccessToast("")} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
-        <Alert onClose={() => setStrSuccessToast("")} severity="success" sx={{ width: "100%" }}>
+      <Snackbar open={Boolean(strSuccessToast)} autoHideDuration={2000} onClose={() => setStrSuccessToast("")} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
+        <Alert variant="filled" onClose={() => setStrSuccessToast("")} severity="success" sx={{ width: "100%" }}>
           {strSuccessToast}
         </Alert>
       </Snackbar>

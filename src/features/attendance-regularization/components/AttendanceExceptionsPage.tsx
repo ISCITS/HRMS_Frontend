@@ -71,10 +71,15 @@ export default function AttendanceExceptionsPage() {
   const [objList, setObjList] = useState<ExceptionList | null>(null);
   const [intTab, setIntTab] = useState(0);
   const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
+  // Filter controls edit the draft; the queue only reloads from the applied copy (set on Search).
   const [objFilters, setObjFilters] = useState<ExceptionFilters>({
     strFromDate: monthStart(),
     strToDate: todayIso(),
   });
+  const [objAppliedFilters, setObjAppliedFilters] = useState<ExceptionFilters>(() => ({
+    strFromDate: monthStart(),
+    strToDate: todayIso(),
+  }));
   const [objSelected, setObjSelected] = useState<ExceptionRecord | null>(null);
   const [objDetail, setObjDetail] = useState<Record<string, unknown> | null>(
     null,
@@ -113,7 +118,7 @@ export default function AttendanceExceptionsPage() {
         attendanceRegularizationService.getHrLookups(
           intLanguageID || authHelpers.getLanguageID() || undefined,
         ),
-        attendanceRegularizationService.listExceptions(objFilters, 1, intExceptionGridFetchSize),
+        attendanceRegularizationService.listExceptions(objAppliedFilters, 1, intExceptionGridFetchSize),
       ]);
       setObjLookups(objLookupResult);
       setObjList(objQueueResult);
@@ -126,7 +131,7 @@ export default function AttendanceExceptionsPage() {
     } finally {
       setBlnLoading(false);
     }
-  }, [intLanguageID, objFilters, t]);
+  }, [intLanguageID, objAppliedFilters, t]);
 
   useEffect(() => {
     void loadQueue();
@@ -256,8 +261,14 @@ export default function AttendanceExceptionsPage() {
     setObjDialog({ strAction: "create-request", objException });
   }
 
+  // A new applied object always changes loadQueue, so Search reloads even with unchanged filters.
+  function applySearch(objNext: ExceptionFilters = objFilters) {
+    setObjFilters(objNext);
+    setObjAppliedFilters({ ...objNext });
+  }
+
   function clearFilters() {
-    setObjFilters({ strFromDate: monthStart(), strToDate: todayIso() });
+    applySearch({ strFromDate: monthStart(), strToDate: todayIso() });
   }
 
   const lstTableRows = useMemo(
@@ -369,7 +380,7 @@ export default function AttendanceExceptionsPage() {
                       objFilters.strFromDate,
                       objFilters.strToDate,
                     )
-                    .then(loadQueue)
+                    .then(() => applySearch())
                 }
               >
                 {t("generate", "Generate")}
@@ -379,17 +390,18 @@ export default function AttendanceExceptionsPage() {
           ) : null}
           {["BLOCKING", "ERROR", "WARNING", "INFO"].map((strSeverity) => {
           const objTone = dicSeverityTone[strSeverity];
-          const blnSelected = objFilters.strSeverityCode === strSeverity;
+          const blnSelected = objAppliedFilters.strSeverityCode === strSeverity;
           return (
             <Button
               key={strSeverity}
               data-control-id={`attendance-exceptions.card.${strSeverity.toLowerCase()}.button`}
               onClick={() =>
-                setObjFilters((objValue) => ({
-                  ...objValue,
+                // Card click is an explicit "filter by this severity and search".
+                applySearch({
+                  ...objFilters,
                   strSeverityCode:
-                    objValue.strSeverityCode === strSeverity ? undefined : strSeverity,
-                }))
+                    objAppliedFilters.strSeverityCode === strSeverity ? undefined : strSeverity,
+                })
               }
               sx={{
                 px: 1.5,
@@ -444,7 +456,7 @@ export default function AttendanceExceptionsPage() {
       </Box>
       {strError ? <Alert severity="error">{strError}</Alert> : null}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Grid container spacing={1} onKeyDown={onSearchEnter(() => void loadQueue())}>
+        <Grid container spacing={1} onKeyDown={onSearchEnter(() => applySearch())}>
           {/* Content-sized controls and actions share one toolbar row on desktop. */}
           <Grid item xs={12} sm={6} md={2} lg={1.45}>
             <TextField className="app-mui-text-field" size="small"
@@ -559,8 +571,8 @@ export default function AttendanceExceptionsPage() {
             >
               <MasterMoreFilters
                 strControlPrefix="attendance-exceptions"
-                intActiveCount={objFilters.strSortBy ? 1 : 0}
-                onApply={() => void loadQueue()}
+                intActiveCount={objAppliedFilters.strSortBy ? 1 : 0}
+                onApply={() => applySearch()}
                 onClearAll={() =>
                   setObjFilters((objValue) => ({ ...objValue, strSortBy: undefined, strSortDirection: undefined }))
                 }
@@ -610,9 +622,7 @@ export default function AttendanceExceptionsPage() {
                 className={styles.primaryButton}
                 size="small"
                 startIcon={<SearchRoundedIcon />}
-                onClick={() => {
-                  void loadQueue();
-                }}
+                onClick={() => applySearch()}
               >
                 {t("search", "Search")}
               </Button>
@@ -995,7 +1005,7 @@ export default function AttendanceExceptionsPage() {
         open={Boolean(objSnackbar)}
         autoHideDuration={4000}
         onClose={() => setObjSnackbar(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert
           onClose={() => setObjSnackbar(null)}

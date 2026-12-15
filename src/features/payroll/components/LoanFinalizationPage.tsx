@@ -1,6 +1,7 @@
 "use client";
 
 import BlockRoundedIcon from "@mui/icons-material/BlockRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
@@ -71,6 +72,8 @@ export default function LoanFinalizationPage() {
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstModuleCodes);
   const [lstPayrollRuns, setLstPayrollRuns] = useState<LoanRecoveryRunOption[]>([]);
   const [strSelectedRunUUID, setStrSelectedRunUUID] = useState("");
+  // The picker edits a draft; the run is only loaded when Search is clicked.
+  const [strDraftRunUUID, setStrDraftRunUUID] = useState("");
   const [objRun, setObjRun] = useState<LoanRecoveryRunOption | null>(null);
   const [lstRows, setLstRows] = useState<LoanRecoveryRow[]>([]);
   const [blnLoading, setBlnLoading] = useState(true);
@@ -133,6 +136,15 @@ export default function LoanFinalizationPage() {
     setStrError("");
     setStrSuccess("");
     void loadEligible(strRunUUID);
+  }
+
+  function applySearch() {
+    selectRun(strDraftRunUUID);
+  }
+
+  function clearSearch() {
+    setStrDraftRunUUID("");
+    selectRun("");
   }
 
   const lstPostableRows = useMemo(() => lstRows.filter((objRow) => objRow.blnCanPost), [lstRows]);
@@ -369,7 +381,7 @@ export default function LoanFinalizationPage() {
           className={styles.searchRow}
           aria-busy={blnLoading || blnRightsLoading || blnLoadingLabels || blnActionLoading}
           sx={{
-            gridTemplateColumns: "minmax(320px, 1fr) auto",
+            gridTemplateColumns: blnCanPost ? "minmax(320px, 1fr) auto auto auto" : "minmax(320px, 1fr) auto auto",
             alignItems: "center",
             "& .MuiButton-root": { alignSelf: "center" },
           }}
@@ -378,16 +390,26 @@ export default function LoanFinalizationPage() {
             size="small"
             fullWidth
             options={lstPayrollRuns}
-            value={lstPayrollRuns.find((objOption) => objOption.strRecordUUID === strSelectedRunUUID) ?? null}
+            value={lstPayrollRuns.find((objOption) => objOption.strRecordUUID === strDraftRunUUID) ?? null}
             getOptionLabel={(objOption) => `${objOption.strRunName} (${formatPayrollMonth(objOption.dtPayrollMonth)})`}
             isOptionEqualToValue={(objA, objB) => objA.strRecordUUID === objB.strRecordUUID}
-            onChange={(_e, objOption) => selectRun(objOption ? objOption.strRecordUUID : "")}
+            onChange={(_e, objOption) => setStrDraftRunUUID(objOption ? objOption.strRecordUUID : "")}
             sx={{ minWidth: 0 }}
             renderInput={(params) => (
               <TextField {...params} className="app-mui-text-field" size="small" label={t("field_payroll_run", "Payroll Run")} placeholder={t("select_run_prompt", "Search an open payroll run")} controlId="loan-recovery.select.payroll-run"
                 InputProps={{ ...params.InputProps, startAdornment: (<><InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>{params.InputProps.startAdornment}</>) }} />
             )}
           />
+          <Box className={styles.searchActions}>
+            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.search.button">
+              {t("search", "Search")}
+            </Button>
+          </Box>
+          <Box className={styles.searchActions}>
+            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.clear.button">
+              {t("clear", "Clear")}
+            </Button>
+          </Box>
           {blnCanPost ? (
             <Box className={styles.searchActions}>
               <Button
@@ -405,7 +427,7 @@ export default function LoanFinalizationPage() {
       </Box>
 
       {!objRun ? (
-        <Alert severity="info">{t("select_run_hint", "Select an open payroll run above to see the loan/advance installments due that month.")}</Alert>
+        <Alert severity="info">{t("select_run_hint", "Select an open payroll run above and click Search to see the loan/advance installments due that month.")}</Alert>
       ) : (
         <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
           <CommonTable
@@ -415,7 +437,7 @@ export default function LoanFinalizationPage() {
             exportFileName="loan-recovery"
             showPaginationSummary
             emptyMessage={t("empty_message", "No loan/advance installments due for this payroll run.")}
-            searchPromptMessage={strSelectedRunUUID ? undefined : "Select a payroll run to view the installments due."}
+            searchPromptMessage={strSelectedRunUUID ? undefined : "Select a payroll run and click Search to view the installments due."}
             testIdPrefix="loan-recovery.list"
             loading={blnLoading || blnRightsLoading || blnLoadingLabels || blnActionLoading}
             skeletonRowCount={8}

@@ -291,7 +291,7 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
     setObjMovement(null);
   }
 
-  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, display: "flex", flexDirection: "column", alignItems: "center" }}><DottedLoader /><Typography sx={{ mt: 1 }}>{t("loading_detail", "Loading employee Leave Plan...")}</Typography></Box>;
+  if (blnLoading || blnRightsLoading) return <Box sx={{ minHeight: 360, display: "grid", placeItems: "center" }}><Stack spacing={1.5} alignItems="center"><DottedLoader /><Typography className="app-master-empty-help">{t("loading_detail", "Loading employee Leave Plan...")}</Typography></Stack></Box>;
   if (!blnCanView) return <Box sx={{ p: 3 }}><Alert severity="warning">{t("access_denied", "Leave assignment access is not available for your user group.")}</Alert></Box>;
 
   // 12px between every card, matching the gap between the app header and the toolbar below it.
@@ -389,7 +389,7 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
       <Controller name="dtTransactionDate" control={objMovementForm.control} render={({ field }) => <TextField {...field} type="date" label={t("transaction_date", "Transaction Date")} InputLabelProps={{ shrink: true }} error={Boolean(objMovementForm.formState.errors.dtTransactionDate)} helperText={objMovementForm.formState.errors.dtTransactionDate?.message} inputProps={{ "data-control-id": "employee-leave-plan.movement.date.input" }} />} />
       <Controller name="strRemarks" control={objMovementForm.control} render={({ field }) => <TextField {...field} multiline minRows={3} label={t("remarks", "Remarks")} error={Boolean(objMovementForm.formState.errors.strRemarks)} helperText={objMovementForm.formState.errors.strRemarks?.message} inputProps={{ "data-control-id": "employee-leave-plan.movement.remarks.input", maxLength: 500 }} />} />
     </DialogContent><DialogActions><Button onClick={() => setObjMovement(null)} data-control-id="employee-leave-plan.movement.cancel.button">{t("cancel", "Cancel")}</Button><Button type="submit" variant="contained" disabled={blnSaving} data-control-id="employee-leave-plan.movement.save.button">{t("save", "Save")}</Button></DialogActions></Box></Dialog>
-    <Snackbar open={Boolean(strSuccess)} autoHideDuration={5000} onClose={() => setStrSuccess("")} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+    <Snackbar open={Boolean(strSuccess)} autoHideDuration={5000} onClose={() => setStrSuccess("")} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
       <Alert severity="success" variant="filled" onClose={() => setStrSuccess("")} data-control-id="employee-leave-plan.detail.success.toast">{strSuccess}</Alert>
     </Snackbar>
   </Stack>;
