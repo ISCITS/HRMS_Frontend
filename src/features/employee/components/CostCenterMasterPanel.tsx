@@ -616,7 +616,7 @@ export default function CostCenterMasterPanel() {
     }
     const dicPayload = ensureTenantLanguageRows({
       ...dicForm,
-      code: dicForm.code.trim().toUpperCase(),
+      code: capitalizeFirstLetter(dicForm.code.trim()),
       name: dicForm.name.trim(),
     });
 
@@ -827,7 +827,7 @@ export default function CostCenterMasterPanel() {
                 inputProps={{ "controlId": "cost-center-master.dialog.code.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, code: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, code: strValue }));
                   syncCostCenterCode(strValue);

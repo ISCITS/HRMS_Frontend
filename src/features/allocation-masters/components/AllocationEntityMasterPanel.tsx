@@ -631,7 +631,7 @@ export default function AllocationEntityMasterPanel() {
                 inputProps={{ controlId: "allocation-entity.dialog.code.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, strEntityCode: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, strEntityCode: strValue }));
                 }}

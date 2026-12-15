@@ -361,7 +361,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
     if (!validate()) return;
     setSubmitting(true);
     try {
-      const trimmed = { ...form, code: form.code.trim().toUpperCase(), name: form.name.trim() };
+      const trimmed = { ...form, code: capitalizeFirstLetter(form.code.trim()), name: form.name.trim() };
       const normalized = translationsEnabled ? ensureTenantLanguageRows(trimmed) : trimmed;
       if (mode === "add") await config.create(normalized);
       else await config.update(Number(editingId), normalized);
@@ -506,7 +506,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
             value={form.code}
             disabled={mode === "view"}
             onChange={(event) => {
-              const value = event.target.value.toUpperCase();
+              const value = capitalizeFirstLetter(event.target.value);
               setErrors((old) => ({ ...old, code: undefined }));
               setForm((old) => ({ ...old, code: value }));
               syncCode(value);

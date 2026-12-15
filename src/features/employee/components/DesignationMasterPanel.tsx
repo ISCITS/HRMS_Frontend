@@ -675,7 +675,7 @@ export default function DesignationMasterPanel() {
     }
     const dicPayload = ensureTenantLanguageRows({
       ...dicForm,
-      code: dicForm.code.trim().toUpperCase(),
+      code: capitalizeFirstLetter(dicForm.code.trim()),
       name: dicForm.name.trim(),
     });
 
@@ -871,7 +871,7 @@ export default function DesignationMasterPanel() {
                 inputProps={{ "controlId": "designation-master.dialog.code.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, code: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, code: strValue }));
                   syncDesignationCode(strValue);

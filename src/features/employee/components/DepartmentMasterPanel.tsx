@@ -617,7 +617,7 @@ export default function DepartmentMasterPanel() {
     }
     const dicPayload = ensureTenantLanguageRows({
       ...dicForm,
-      code: dicForm.code.trim().toUpperCase(),
+      code: capitalizeFirstLetter(dicForm.code.trim()),
       name: dicForm.name.trim(),
     });
 
@@ -944,7 +944,7 @@ export default function DepartmentMasterPanel() {
                 inputProps={{ "controlId": "department-master.dialog.code.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, code: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, code: strValue }));
                   syncDepartmentCode(strValue);

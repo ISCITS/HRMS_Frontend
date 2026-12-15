@@ -610,7 +610,7 @@ export default function GradeMasterPanel() {
     }
     const dicPayload = ensureTenantLanguageRows({
       ...dicForm,
-      code: dicForm.code.trim().toUpperCase(),
+      code: capitalizeFirstLetter(dicForm.code.trim()),
       name: dicForm.name.trim(),
     });
 
@@ -760,7 +760,7 @@ export default function GradeMasterPanel() {
                 value={dicForm.code}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value.toUpperCase();
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, code: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, code: strValue }));
                   syncGradeCode(strValue);

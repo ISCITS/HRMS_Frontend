@@ -393,7 +393,7 @@
         },
         "validation": {
             "codeRequired": "Department Code is required.",
-            "codeFormat": "Code must be 2-20 chars, uppercase letters, numbers, or hyphen.",
+            "codeFormat": "Code must be 2-20 chars, letters (first letter capital), numbers, or hyphen.",
             "codeDuplicate": "Department Code already exists.",
             "nameRequired": "Department Name is required.",
             "nameMin": "Department Name must be at least 3 characters.",
@@ -426,7 +426,7 @@
     },
     "validation": {
       "codeRequired": "Employee Category Code is required.",
-      "codeFormat": "Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, or underscore.",
+      "codeFormat": "Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, or underscore.",
       "codeDuplicate": "Employee Category Code already exists.",
       "nameRequired": "Employee Category Name is required.",
       "nameMin": "Employee Category Name must be at least 3 characters.",
@@ -457,7 +457,7 @@
         },
         "validation": {
             "codeRequired": "Designation Code is required.",
-            "codeFormat": "Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, or underscore.",
+            "codeFormat": "Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, or underscore.",
             "codeDuplicate": "Designation Code already exists.",
             "nameRequired": "Designation Name is required.",
             "nameMin": "Designation Name must be at least 3 characters.",
@@ -488,7 +488,7 @@
         },
         "validation": {
             "codeRequired": "Bank Code is required.",
-            "codeFormat": "Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
+            "codeFormat": "Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
             "codeDuplicate": "Bank Code already exists.",
             "nameRequired": "Bank Name is required.",
             "nameMin": "Bank Name must be at least 3 characters.",
@@ -558,7 +558,7 @@
         },
         "validation": {
             "codeRequired": "Cost Center Code is required.",
-            "codeFormat": "Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
+            "codeFormat": "Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
             "codeDuplicate": "Cost Center Code already exists.",
             "nameRequired": "Cost Center Name is required.",
             "nameMin": "Cost Center Name must be at least 3 characters.",
@@ -620,7 +620,7 @@
         },
         "validation": {
             "codeRequired": "Grade Code is required.",
-            "codeFormat": "Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
+            "codeFormat": "Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
             "codeDuplicate": "Grade Code already exists.",
             "nameRequired": "Grade Name is required.",
             "nameMin": "Grade Name must be at least 3 characters.",
@@ -689,7 +689,7 @@
             "cityMax": "City can be at most 100 characters.",
             "statusRequired": "Status is required.",
             "countryRequired": "Country is required.",
-            "codeFormat": "Location Code must be 2-50 chars, uppercase letters, numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
+            "codeFormat": "Location Code must be 2-50 chars, letters (first letter capital), numbers, spaces, slash, ampersand, hyphen, underscore, or dot.",
             "nameRequired": "Location Name is required.",
             "nameMin": "Location Name must be at least 3 characters."
         }
