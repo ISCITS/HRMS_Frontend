@@ -33,6 +33,7 @@ import { useRouter } from "next/navigation";
 
 import CommonSearchableMultiSelect from "@/Common/components/CommonSearchableMultiSelect";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -1553,7 +1554,7 @@ export default function SalaryComponentEditorPage({
             required
             label={t("component_name", "Component Name")}
             value={dicForm.strComponentName}
-            onChange={(objEvent) => syncEnglishComponentText(objEvent.target.value, dicForm.strComponentDescription)}
+            onChange={(objEvent) => syncEnglishComponentText(capitalizeFirstLetter(objEvent.target.value), dicForm.strComponentDescription)}
             disabled={blnFieldDisabled}
             fullWidth
             data-controlid="salary-components.editor.component-name.input"
@@ -2201,7 +2202,7 @@ export default function SalaryComponentEditorPage({
           <TextField
             label={t("name_on_payslip", "Name on Payslip")}
             value={dicForm.strPayslipDisplayName}
-            onChange={(objEvent) => updateRootField("strPayslipDisplayName", objEvent.target.value.slice(0, 100))}
+            onChange={(objEvent) => updateRootField("strPayslipDisplayName", capitalizeFirstLetter(objEvent.target.value.slice(0, 100)))}
             placeholder={dicForm.strComponentName || t("component_name", "Component Name")}
             helperText={t("name_on_payslip_help", "Leave blank to show the component name.")}
             disabled={blnFieldDisabled || blnIsFlexiBucketCategory || !dicForm.blnIncludeInPayslip}
@@ -2495,7 +2496,7 @@ export default function SalaryComponentEditorPage({
                 size="small"
                 label={t("component_name", "Component Name")}
                 value={dicText.strComponentName}
-                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strComponentName", objEvent.target.value)}
+                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strComponentName", capitalizeFirstLetter(objEvent.target.value))}
                 disabled={blnFieldDisabled || intIndex === 0}
                 data-controlid="salary-components.editor.multilingual.component-name.input"
                 inputProps={{ ...buildInputTestIdProps("salary-components.editor.multilingual.component-name.input"), "data-row-key": dicText.strRowID }}

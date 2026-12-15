@@ -22,6 +22,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import { authHelpers } from "@/lib/auth";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { usePayrollLookups } from "@/features/payroll-lookups/hooks/usePayrollLookups";
@@ -359,7 +360,7 @@ export default function TaxRegimeEditorPage({ strMode, strTaxRegimeID, blnEmbedd
           {dicForm.lstTexts.map((dicText) => (
             <Box key={dicText.strRowID} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "200px 1fr 1fr" }, gap: 1.25 }}>
               <TextField label={t("language", "Language")} value={dicText.strLanguageName} disabled fullWidth />
-              <TextField label={t("regime_name", "Regime Name")} value={dicText.strRegimeName} onChange={(objEvent) => updateTextRow(dicText.strRowID, "strRegimeName", objEvent.target.value)} disabled={blnFieldDisabled} fullWidth />
+              <TextField label={t("regime_name", "Regime Name")} value={dicText.strRegimeName} onChange={(objEvent) => updateTextRow(dicText.strRowID, "strRegimeName", capitalizeFirstLetter(objEvent.target.value))} disabled={blnFieldDisabled} fullWidth />
               <TextField label={t("description", "Description")} value={dicText.strDescription} onChange={(objEvent) => updateTextRow(dicText.strRowID, "strDescription", objEvent.target.value)} disabled={blnFieldDisabled} fullWidth />
             </Box>
           ))}

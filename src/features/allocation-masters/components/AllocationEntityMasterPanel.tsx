@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import { onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -649,7 +650,7 @@ export default function AllocationEntityMasterPanel() {
                 inputProps={{ controlId: "allocation-entity.dialog.name.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, strEntityName: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, strEntityName: strValue }));
                 }}

@@ -8,9 +8,10 @@ import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, Grid, IconButton, InputAdornment, Link, MenuItem, Paper, Stack, Tab, Tabs, TextField,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonDataGrid, { type DataGridColumn } from "@/components/ui/CommonDataGrid";
 import styles from "@/components/master/MasterScreen.module.css";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
@@ -69,6 +70,22 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
   const [strError, setStrError] = useState("");
   const [strNotice, setStrNotice] = useState("");
   const [blnOnBehalfOpen, setBlnOnBehalfOpen] = useState(false);
+  const [lstOnBehalfEmployees, setLstOnBehalfEmployees] = useState<{ intID: number; strLabel: string }[]>([]);
+  // Employee picker for Create on Behalf: loaded once, the first time the dialog opens.
+  useEffect(() => {
+    if (!blnOnBehalfOpen || lstOnBehalfEmployees.length > 0) return;
+    let blnMounted = true;
+    workHolidayService.listOnBehalfEmployees()
+      .then((lstEmployees) => {
+        if (!blnMounted) return;
+        setLstOnBehalfEmployees((lstEmployees ?? []).map((objEmployee) => ({
+          intID: objEmployee.intEmployeeID,
+          strLabel: [objEmployee.strEmployeeCode, objEmployee.strEmployeeName].filter(Boolean).join(" - "),
+        })));
+      })
+      .catch(() => { if (blnMounted) setLstOnBehalfEmployees([]); });
+    return () => { blnMounted = false; };
+  }, [blnOnBehalfOpen, lstOnBehalfEmployees.length]);
   const [blnActionMode, setBlnActionMode] = useState(false);
   const [objOnBehalf, setObjOnBehalf] = useState({
     intEmployeeID: "", dtWorkDate: "", strRequestedOutcomeCode: "COMPOFF",
@@ -318,14 +335,15 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
           </Alert>
           <Grid container spacing={2}>
             <Grid item xs={12} md={4}>
-              <TextField
-                data-control-id="work-on-holiday.on-behalf.employee.input"
+              <CommonSearchableSelect
+                controlId="work-on-holiday.on-behalf.employee.select"
+                size="medium"
                 fullWidth
                 required
-                type="number"
-                label={t("employee_id", "Employee ID")}
-                value={objOnBehalf.intEmployeeID}
-                onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: objEvent.target.value }))}
+                label={t("employee", "Employee")}
+                value={objOnBehalf.intEmployeeID === "" ? "" : Number(objOnBehalf.intEmployeeID)}
+                onChange={(intValue) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: intValue === "" ? "" : String(intValue) }))}
+                options={lstOnBehalfEmployees}
               />
             </Grid>
             <Grid item xs={12} md={4}>

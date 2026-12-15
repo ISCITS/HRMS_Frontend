@@ -8,6 +8,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import styles from "@/components/master/MasterScreen.module.css";
 import { MasterMoreFilters, onSearchEnter } from "@/components/master/MasterListUi";
 import type { AttendancePolicy, AttendancePolicyAssignmentEmployee } from "@/features/attendance/types";
+import { formatShiftLabel } from "@/features/attendance/utils/shiftLabel";
 
 export type ShiftAssignmentFilters = {
   intEmployeeID: number | "";
@@ -106,7 +107,7 @@ export default function ShiftAssignmentSearch({ objFilters, onChange, onSearch, 
             value={objMoreFilters.intCurrentPolicyID}
             onChange={(intValue) => setObjMoreFilters((objPrevious) => ({ ...objPrevious, intCurrentPolicyID: intValue }))}
             placeholder={strAll}
-            options={lstPolicies.map((objPolicy) => ({ intID: objPolicy.intID, strLabel: objPolicy.strPolicyName ?? "" }))}
+            options={lstPolicies.map((objPolicy) => ({ intID: objPolicy.intID, strLabel: formatShiftLabel(objPolicy) }))}
           />
           <TextField
             className="app-mui-text-field"

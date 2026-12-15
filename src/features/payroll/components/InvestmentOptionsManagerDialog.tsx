@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import { InvestmentOptionApiRecord, masterApiService } from "@/services/master/MasterApiService";
 
 type InvestmentOptionsManagerDialogProps = {
@@ -179,7 +180,7 @@ export default function InvestmentOptionsManagerDialog({
               label="Name"
               placeholder="Employee Provident Fund"
               value={dicNewForm.name}
-              onChange={(objEvent) => setDicNewForm((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }))}
+              onChange={(objEvent) => setDicNewForm((dicPrevious) => ({ ...dicPrevious, name: capitalizeFirstLetter(objEvent.target.value) }))}
               fullWidth
             />
             <TextField
@@ -229,7 +230,7 @@ export default function InvestmentOptionsManagerDialog({
                           <TextField
                             size="small"
                             value={dicEditForm.name}
-                            onChange={(objEvent) => setDicEditForm((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }))}
+                            onChange={(objEvent) => setDicEditForm((dicPrevious) => ({ ...dicPrevious, name: capitalizeFirstLetter(objEvent.target.value) }))}
                             fullWidth
                           />
                         </TableCell>

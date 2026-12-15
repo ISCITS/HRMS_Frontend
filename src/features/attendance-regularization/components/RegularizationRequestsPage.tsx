@@ -117,6 +117,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
   const [objAction, setObjAction] = useState<{ strAction: "approve" | "reject" | "send-back"; objRequest: RegularizationDetail } | null>(null);
   const [strRemarks, setStrRemarks] = useState("");
   const [blnOnBehalfOpen, setBlnOnBehalfOpen] = useState(false);
+  const [lstOnBehalfEmployees, setLstOnBehalfEmployees] = useState<{ intID: number; strLabel: string }[]>([]);
   const [objOnBehalf, setObjOnBehalf] = useState<RegularizationFormValues & { intEmployeeID: number | null; strOnBehalfReason: string }>(emptyOnBehalfForm);
   const [objOnBehalfContext, setObjOnBehalfContext] = useState<DateContext | null>(null);
 
@@ -162,6 +163,22 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
   const blnOnBehalfNeedsTimes = ["MISSING_IN", "MISSING_OUT", "MISSING_BOTH"].includes(objOnBehalf.strRequestTypeCode) || ["present", "half_day", "on_duty"].includes(objOnBehalf.strProposedStatus);
   const blnOnBehalfMissingOutOnly = objOnBehalf.strRequestTypeCode === "MISSING_OUT";
   const blnOnBehalfAutoCalculated = setAutoCalculatedRequestTypeCodes.has(objOnBehalf.strRequestTypeCode);
+
+  // Employee picker for Create on Behalf: loaded once, the first time the dialog opens.
+  useEffect(() => {
+    if (!blnOnBehalfOpen || blnEssManagerMode || lstOnBehalfEmployees.length > 0) return;
+    let blnMounted = true;
+    attendanceRegularizationService.listOnBehalfEmployees()
+      .then((lstEmployees) => {
+        if (!blnMounted) return;
+        setLstOnBehalfEmployees((lstEmployees ?? []).map((objEmployee) => ({
+          intID: objEmployee.intEmployeeID,
+          strLabel: [objEmployee.strEmployeeCode, objEmployee.strEmployeeName].filter(Boolean).join(" - "),
+        })));
+      })
+      .catch(() => { if (blnMounted) setLstOnBehalfEmployees([]); });
+    return () => { blnMounted = false; };
+  }, [blnEssManagerMode, blnOnBehalfOpen, lstOnBehalfEmployees.length]);
 
   useEffect(() => {
     if (!blnOnBehalfOpen || blnEssManagerMode || !objOnBehalf.intEmployeeID || !objOnBehalf.dtWorkDate) {
@@ -323,7 +340,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={6}>
-              <TextField data-control-id="regularization-requests.on-behalf.employee.input" fullWidth type="number" required label={t("employee_id", "Employee ID")} value={objOnBehalf.intEmployeeID ?? ""} onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: Number(objEvent.target.value) || null }))} />
+              <CommonSearchableSelect controlId="regularization-requests.on-behalf.employee.select" fullWidth required label={t("employee", "Employee")} value={objOnBehalf.intEmployeeID ?? ""} onChange={(intValue) => setObjOnBehalf((objValue) => ({ ...objValue, intEmployeeID: intValue === "" ? null : Number(intValue) }))} options={lstOnBehalfEmployees} />
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField data-control-id="regularization-requests.on-behalf.date.input" fullWidth type="date" required label={t("work_date", "Work Date")} InputLabelProps={{ shrink: true }} value={objOnBehalf.dtWorkDate} onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, dtWorkDate: objEvent.target.value }))} />

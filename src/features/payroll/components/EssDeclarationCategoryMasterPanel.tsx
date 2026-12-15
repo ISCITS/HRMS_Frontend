@@ -13,6 +13,7 @@ import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonT
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -781,7 +782,7 @@ export default function EssDeclarationCategoryMasterPanel({
                 value={dicForm.name}
                 onChange={(objEvent) => {
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
-                  setDicForm((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }));
+                  setDicForm((dicPrevious) => ({ ...dicPrevious, name: capitalizeFirstLetter(objEvent.target.value) }));
                 }}
                 error={Boolean(dicErrors.name)}
                 helperText={dicErrors.name}

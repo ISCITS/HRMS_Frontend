@@ -16,6 +16,7 @@ import MasterBreadcrumbs from "@/components/master/MasterBreadcrumbs";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authHelpers } from "@/lib/auth";
@@ -485,7 +486,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
             value={form.name}
             disabled={mode === "view"}
             onChange={(event) => {
-              const value = event.target.value;
+              const value = capitalizeFirstLetter(event.target.value);
               setErrors((old) => ({ ...old, name: undefined }));
               setForm((old) => ({ ...old, name: value }));
               syncPrimaryName(value);
@@ -556,7 +557,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
                     value={text.name}
                     inputProps={{ controlId: `${config.testId}.dialog.translated-name.input`, "data-row-key": text.strRowID }}
                     onChange={(event) => {
-                      const value = event.target.value;
+                      const value = capitalizeFirstLetter(event.target.value);
                       setForm((old) => ({
                         ...old,
                         lstTexts: old.lstTexts.map((row) => row.strRowID === text.strRowID ? { ...row, name: value } : row),

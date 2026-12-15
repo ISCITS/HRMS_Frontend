@@ -26,6 +26,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import styles from "@/components/master/MasterScreen.module.css";
 import { dicMasterNameLinkSx, dicMasterRowSx, MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -55,6 +56,21 @@ export default function AttendanceAdminPanel() {
   const [objRosterForm, setObjRosterForm] = useState({ intEmployeeID: "", intShiftID: 0, dtEffectiveFrom: new Date().toISOString().slice(0, 10), lstOff: [false, false, false, false, false, true, true] as boolean[] });
 
   const [objReconcile, setObjReconcile] = useState({ intEmployeeID: "", strPeriod: new Date().toISOString().slice(0, 7) });
+  // Employee pickers (Reconcile + Roster): active employees as "Code - Name".
+  const [lstEmployeeOptions, setLstEmployeeOptions] = useState<{ intID: number; strLabel: string }[]>([]);
+  useEffect(() => {
+    let blnMounted = true;
+    attendanceService.listPolicyAssignmentEmployees({ strEmployeeStatus: "Active" })
+      .then((lstEmployees) => {
+        if (!blnMounted) return;
+        setLstEmployeeOptions(lstEmployees.map((objEmployee) => ({
+          intID: objEmployee.intEmployeeID,
+          strLabel: [objEmployee.strEmployeeCode, objEmployee.strEmployeeName].filter(Boolean).join(" - "),
+        })));
+      })
+      .catch(() => { if (blnMounted) setLstEmployeeOptions([]); });
+    return () => { blnMounted = false; };
+  }, []);
   const [blnReconciling, setBlnReconciling] = useState(false);
 
   function showToast(strMessage: string, strSeverity: "success" | "error") {
@@ -280,7 +296,7 @@ export default function AttendanceAdminPanel() {
               Merge holidays, weekly-offs, approved leave and punches into one status per day.
             </Typography>
             <Box className={styles.searchRow} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "minmax(180px, 0.6fr) minmax(180px, 0.6fr) auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}>
-              <TextField className="app-mui-text-field" controlId="attendance.reconcile.employee.input" label="Employee ID" type="number" size="small" fullWidth value={objReconcile.intEmployeeID} onChange={(e) => setObjReconcile((p) => ({ ...p, intEmployeeID: e.target.value }))} />
+              <CommonSearchableSelect className="app-mui-text-field" controlId="attendance.reconcile.employee.select" label="Employee" fullWidth value={objReconcile.intEmployeeID === "" ? "" : Number(objReconcile.intEmployeeID)} onChange={(intValue) => setObjReconcile((p) => ({ ...p, intEmployeeID: intValue === "" ? "" : String(intValue) }))} options={lstEmployeeOptions} />
               <TextField className="app-mui-text-field" controlId="attendance.reconcile.period.input" label="Month" type="month" size="small" fullWidth InputLabelProps={{ shrink: true }} value={objReconcile.strPeriod} onChange={(e) => setObjReconcile((p) => ({ ...p, strPeriod: e.target.value }))} />
               <Button controlId="attendance.reconcile.run.button" className={styles.primaryButton} onClick={doReconcile} disabled={blnReconciling}>{blnReconciling ? "Reconciling..." : "Run Reconcile"}</Button>
             </Box>
@@ -313,7 +329,7 @@ export default function AttendanceAdminPanel() {
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={4}><TextField controlId="attendance.shift.code.input" label="Code" fullWidth size="small" value={objShiftForm.strShiftCode} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftCode: e.target.value.toUpperCase() }))} /></Grid>
-            <Grid item xs={12} sm={8}><TextField controlId="attendance.shift.name.input" label="Name" fullWidth size="small" value={objShiftForm.strShiftName} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftName: e.target.value }))} /></Grid>
+            <Grid item xs={12} sm={8}><TextField controlId="attendance.shift.name.input" label="Name" fullWidth size="small" value={objShiftForm.strShiftName} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftName: capitalizeFirstLetter(e.target.value) }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.start.input" label="Start" type="time" fullWidth size="small" InputLabelProps={{ shrink: true }} value={objShiftForm.tmStartTime} onChange={(e) => setObjShiftForm((p) => ({ ...p, tmStartTime: e.target.value }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.end.input" label="End" type="time" fullWidth size="small" InputLabelProps={{ shrink: true }} value={objShiftForm.tmEndTime} onChange={(e) => setObjShiftForm((p) => ({ ...p, tmEndTime: e.target.value }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.grace.input" label="Grace (min)" type="number" fullWidth size="small" value={objShiftForm.intGraceInMinutes} onChange={(e) => setObjShiftForm((p) => ({ ...p, intGraceInMinutes: Number(e.target.value) || 0 }))} /></Grid>
@@ -334,7 +350,7 @@ export default function AttendanceAdminPanel() {
         <DialogTitle sx={{ fontWeight: 800 }}>Assign Roster</DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
-            <Grid item xs={12} sm={6}><TextField controlId="attendance.roster.employee.input" label="Employee ID" type="number" fullWidth size="small" value={objRosterForm.intEmployeeID} onChange={(e) => setObjRosterForm((p) => ({ ...p, intEmployeeID: e.target.value }))} /></Grid>
+            <Grid item xs={12} sm={6}><CommonSearchableSelect controlId="attendance.roster.employee.select" label="Employee" fullWidth value={objRosterForm.intEmployeeID === "" ? "" : Number(objRosterForm.intEmployeeID)} onChange={(intValue) => setObjRosterForm((p) => ({ ...p, intEmployeeID: intValue === "" ? "" : String(intValue) }))} options={lstEmployeeOptions} /></Grid>
             <Grid item xs={12} sm={6}>
               <CommonSearchableSelect
                 controlId="attendance.roster.shift.select"

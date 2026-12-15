@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 
 import { DetailPageHeader } from "@/components/master/MasterListUi";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import payrollStyles from "@/features/payroll/components/PayrollScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -294,7 +295,7 @@ export default function PayrollRunEditorPage() {
             <TextField
               label={t("run_name", "Payroll Run")}
               value={dicForm.strRunName}
-              onChange={(objEvent) => updateField("strRunName", objEvent.target.value)}
+              onChange={(objEvent) => updateField("strRunName", capitalizeFirstLetter(objEvent.target.value))}
               disabled={blnFieldDisabled}
               controlId="payroll.run-editor.run-name.input"
               helperText={t("run_name_help", "Leave blank to auto-generate from the payroll month and schedule.")}

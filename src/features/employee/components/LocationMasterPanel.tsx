@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import MasterBreadcrumbs from "@/components/master/MasterBreadcrumbs";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -758,7 +759,7 @@ export default function LocationMasterPanel() {
                 value={dicForm.name}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishLocationName(strValue);
@@ -847,7 +848,7 @@ export default function LocationMasterPanel() {
                 value={dicForm.strCityName}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, strCityName: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, strCityName: strValue }));
                 }}
@@ -896,7 +897,7 @@ export default function LocationMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter location name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strLocationName}
                         inputProps={{ "controlId": "location-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strLocationName", objEvent.target.value)}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strLocationName", capitalizeFirstLetter(objEvent.target.value))}
                         disabled={strMode === "view"}
                         InputProps={{
                           endAdornment: dicTextTranslationLoading[dicText.strRowID] ? (

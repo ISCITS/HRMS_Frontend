@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { capitalizeFirstLetter } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -815,7 +816,7 @@ export default function EmployeeCategoryMasterPanel() {
                 inputProps={{ "controlId": "employee-category-master.dialog.name.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = objEvent.target.value;
+                  const strValue = capitalizeFirstLetter(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishEmployeeCategoryName(strValue);
@@ -890,7 +891,7 @@ export default function EmployeeCategoryMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter employee category name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strEmployeeCategoryName}
                         inputProps={{ "controlId": "employee-category-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strEmployeeCategoryName", objEvent.target.value)}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strEmployeeCategoryName", capitalizeFirstLetter(objEvent.target.value))}
                         disabled={strMode === "view"}
                         InputProps={{
                           endAdornment: dicTextTranslationLoading[dicText.strRowID] ? (
