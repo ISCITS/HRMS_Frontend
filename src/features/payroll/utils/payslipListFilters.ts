@@ -56,6 +56,23 @@ export function formatPayslipRunOption(dicRow: Pick<PayslipFilterRow, "strRunCod
   return strCode ? `${strName} (${strCode})` : strName;
 }
 
+/**
+ * Run dropdown entries: the value stays "Name (CODE)" so a pick matches exactly one run; the label
+ * is the run name alone, with the code added only when two listed runs share the same name.
+ */
+export function buildPayslipRunFilterOptions(lstRunOptions: string[]) {
+  const getName = (strOption: string) => strOption.replace(/\s*\([^()]+\)$/, "").trim() || strOption;
+  const dicNameCounts = new Map<string, number>();
+  lstRunOptions.forEach((strOption) => {
+    const strName = getName(strOption).toLowerCase();
+    dicNameCounts.set(strName, (dicNameCounts.get(strName) ?? 0) + 1);
+  });
+  return lstRunOptions.map((strOption) => {
+    const strName = getName(strOption);
+    return { strValue: strOption, strLabel: (dicNameCounts.get(strName.toLowerCase()) ?? 0) > 1 ? strOption : strName };
+  });
+}
+
 /** Selected month options ("Sep 2026") or typed months ("2026-09") as month keys. */
 export function getPayslipMonthKeys(strValue: string) {
   return splitPayslipFilterValue(strValue)

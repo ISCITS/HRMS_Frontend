@@ -62,6 +62,7 @@ import {
 } from "@/features/payroll/utils/payslipDocument";
 import {
   buildPayslipFilterOptions,
+  buildPayslipRunFilterOptions,
   buildPayslipFilterOptionsFromLookup,
   filterPayslipRows,
   getPayslipMonthKeys,
@@ -775,7 +776,7 @@ export default function PayrollResultListPage({
         }] as CommonTableColumn<(typeof lstTableRows)[number]>[] : []),
         { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 190, filterable: false, sortAccessor: (dicRow) => String(dicRow.strPayslipNumberSort) },
         ...lstPayslipDetails,
-        { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 120 },
+        { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
         ...(blnEssMode ? [{ field: "details" as const, headerName: "", sortable: false, filterable: false, exportable: false, width: 70 }] : []),
       ];
     }
@@ -939,7 +940,7 @@ export default function PayrollResultListPage({
                   strMonth={getPayslipMonthKeys(dicSearchDraft.strPayrollMonth)[0] ?? ""}
                   strValue={dicSearchDraft.strSearchRun}
                   fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))}
-                  lstOptions={dicPayslipFilterOptions.lstRuns.map((strRun) => ({ strValue: strRun, strLabel: strRun }))}
+                  lstOptions={buildPayslipRunFilterOptions(dicPayslipFilterOptions.lstRuns)}
                   blnOptionsReady={!blnSearchFirst || objFilterLookup !== null}
                   strControlId="payroll-results.list.payroll-run.select"
                   blnDisabled={blnBusy}
