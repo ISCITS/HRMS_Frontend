@@ -57,6 +57,8 @@ export type PayrollRunScopeType = "All" | "SelectedEmployee" | "EmployeeGroup" |
 
 /** Allocation Entity offered by "Process For: Entity", with its active employee count. */
 export type PayrollRunEntityOption = PayrollSelectOption & {
+  /** Allocation Entity Type, e.g. "Unit"; the dropdown shows "Unit - RPL". */
+  strEntityTypeName?: string | null;
   intActiveEmployeeCount: number;
 };
 

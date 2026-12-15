@@ -25,7 +25,6 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import SummarizeRoundedIcon from "@mui/icons-material/SummarizeRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
-import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import WalletRoundedIcon from "@mui/icons-material/WalletRounded";
 import {
   Alert,
@@ -508,7 +507,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
   const [objAttendanceValidationResult, setObjAttendanceValidationResult] = useState<AttendanceValidateRunResult | null>(null);
   const [blnAttendanceBlockedFilterActive, setBlnAttendanceBlockedFilterActive] = useState(false);
-  const [strActiveTab, setStrActiveTab] = useState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration" | "actions">("run");
+  const [strActiveTab, setStrActiveTab] = useState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration">("run");
   const [dicArrearSummary, setDicArrearSummary] = useState<{ intEmployeeCount: number; blnReviewPending: boolean }>({ intEmployeeCount: 0, blnReviewPending: false });
   const refDefaultedTabForRunID = useRef<number | null>(null);
   const [lstRunResults, setLstRunResults] = useState<PayrollResultListRecord[]>([]);
@@ -1294,10 +1293,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         ? `${objRun.strScopedEmployeeName}${objRun.strScopedEmployeeCode ? ` (${objRun.strScopedEmployeeCode})` : ""}`
         : `${t("scope_selected_employee", "Selected Employees")} #${objRun.intScopedEmployeeID ?? "-"}`)
     : objRun.strScopeType === "AllocationEntity"
-      ? `${t("scope_entity", "Entity")}: ${objRun.strScopedAllocationEntityName ?? `#${objRun.intScopedAllocationEntityID ?? "-"}`}`
+      ? `${t("scope_entity", "Entity")} (${objRun.strScopedAllocationEntityName ?? `#${objRun.intScopedAllocationEntityID ?? "-"}`})`
       : (objRun.strPayrollGroupName ?? t("scope_payroll_group", "Payroll Group"));
-  // Actions tab: imports into this run (Payable Days, TDS, Loans, Arrears), each by its own right.
-  const blnShowActionsTab = hasAnyRunImportPermission(dicPermissions, blnCanReprocess);
+  // Imports into this run (Payable Days, TDS, Loans, Arrears) under Run Summary, each by its own right.
+  const blnShowRunImports = hasAnyRunImportPermission(dicPermissions, blnCanReprocess, objRun.strRunTypeCode);
   const lstWorkflowSteps = getWorkflowSteps(objRun.strRunStatus, blnIsLocked);
   const blnShowReviewResults = ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus);
   // Arrears get their own step between Run Summary and Review Results (salary runs only).
@@ -1313,7 +1312,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
   const lstRunDetailItems = [
     { strLabel: t("payroll_month", "Payroll Month"), strValue: formatMonth(objRun.dtPayrollMonth), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "blue" as Tone },
-    { strLabel: t("run_scope", "Payroll Group / Scope"), strValue: strScopeLabel, objIcon: <GroupRoundedIcon sx={{ fontSize: 16 }} />, strTone: "blue" as Tone },
+    {
+      strLabel: objRun.strScopeType === "AllocationEntity" ? t("run_scope_payroll", "Payroll Scope") : t("run_scope", "Payroll Group / Scope"),
+      strValue: strScopeLabel, objIcon: <GroupRoundedIcon sx={{ fontSize: 16 }} />, strTone: "blue" as Tone },
     { strLabel: t("employees_in_run", "Employees in Run"), strValue: String(objRun.intEmployeeCount || objRun.dicSummary.intInputCount), objIcon: <TaskAltRoundedIcon sx={{ fontSize: 16 }} />, strTone: "green" as Tone },
     { strLabel: t("total_lwp", "Total LWP Days"), strValue: String(objRun.dicSummary.decTotalLwpDays ?? 0), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "amber" as Tone },
     { strLabel: t("total_lop", "Total LOP Days"), strValue: String(objRun.dicSummary.decTotalLopDays ?? 0), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "amber" as Tone },
@@ -1775,8 +1776,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             (strActiveTab === "review" && !blnShowReviewResults) ||
             (strActiveTab === "arrears" && !blnShowArrearsTab) ||
             (strActiveTab === "payslips" && !blnShowPayslipsTab) ||
-            (strActiveTab === "valid" && blnHideValidationIssues) ||
-            (strActiveTab === "actions" && !blnShowActionsTab)
+            (strActiveTab === "valid" && blnHideValidationIssues)
               ? "run"
               : strActiveTab
           }
@@ -1913,15 +1913,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             iconPosition="start"
             data-controlid="payroll.run-detail.tab.valid.button"
           />
-          ) : null}
-          {blnShowActionsTab ? (
-            <Tab
-              value="actions"
-              label={<span className="app-employee-tab-label">{t("actions_tab", "Actions")}</span>}
-              icon={<UploadFileRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
-              data-controlid="payroll.run-detail.tab.actions.button"
-            />
           ) : null}
         </Tabs>
 
@@ -2088,6 +2079,30 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           ) : null}
         </Box>
 
+        {blnShowRunImports ? (
+          <Box sx={{ ...objCardSx, minWidth: 0, mt: 1.25, p: 1.25 }}>
+            <PayrollRunImportActionsPanel
+              strRunID={strRunID}
+              objRun={objRun}
+              dicPermissions={dicPermissions}
+              blnCanReprocess={blnCanReprocess}
+              t={t}
+              onReprocessEmployees={async (lstEmployeeIDs, strReason) => {
+                // Arrears change a processed run's pay at once; a draft run picks them up at Process.
+                if (objRun.strRunStatus === "PROCESSED" && lstEmployeeIDs.length) {
+                  await payrollRunService.reprocessPayrollRun(strRunID, strReason, lstEmployeeIDs);
+                }
+                await loadRun(false);
+              }}
+              onImported={(strMessage) => {
+                setStrSuccess(strMessage);
+                loadRun(false).catch(() => undefined);
+              }}
+              onError={setStrError}
+            />
+          </Box>
+        ) : null}
+
         </>
         ) : null}
 
@@ -2241,33 +2256,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             }}
             onMessage={(strMessage, strSeverity) => (strSeverity === "success" ? setStrSuccess(strMessage) : setStrError(strMessage))}
             onSummaryChange={setDicArrearSummary}
-          />
-        </Box>
-        ) : null}
-
-        {strActiveTab === "actions" && blnShowActionsTab ? (
-        <Box
-          className={masterStyles.controlsCard}
-          sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}
-        >
-          <PayrollRunImportActionsPanel
-            strRunID={strRunID}
-            objRun={objRun}
-            dicPermissions={dicPermissions}
-            blnCanReprocess={blnCanReprocess}
-            t={t}
-            onReprocessEmployees={async (lstEmployeeIDs, strReason) => {
-              // Arrears change a processed run's pay at once; a draft run picks them up at Process.
-              if (objRun.strRunStatus === "PROCESSED" && lstEmployeeIDs.length) {
-                await payrollRunService.reprocessPayrollRun(strRunID, strReason, lstEmployeeIDs);
-              }
-              await loadRun(false);
-            }}
-            onImported={(strMessage) => {
-              setStrSuccess(strMessage);
-              loadRun(false).catch(() => undefined);
-            }}
-            onError={setStrError}
           />
         </Box>
         ) : null}

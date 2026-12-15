@@ -411,7 +411,7 @@ export default function PayrollRunEditorPage() {
                 value={dicForm.intScopedAllocationEntityID}
                 options={(objOptions?.lstAllocationEntities ?? []).map((dicEntity) => ({
                   intID: dicEntity.intID,
-                  strLabel: dicEntity.strCode ? `${dicEntity.strCode} - ${dicEntity.strLabel}` : dicEntity.strLabel,
+                  strLabel: dicEntity.strEntityTypeName ? `${dicEntity.strEntityTypeName} - ${dicEntity.strLabel}` : dicEntity.strLabel,
                 }))}
                 onChange={(intValue) => updateField("intScopedAllocationEntityID", intValue)}
                 disabled={blnFieldDisabled}
