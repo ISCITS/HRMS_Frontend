@@ -26,10 +26,13 @@ import { masterApiService } from "@/services/master/MasterApiService";
 type Status = "Active" | "Inactive";
 type Mode = "add" | "edit" | "view";
 type ApiRecord = { intID: number; blnIsActive: boolean } & Record<string, unknown>;
-type RecordRow = { id: string; code: string; name: string; status: Status };
+type RecordRow = { id: string; code: string; name: string; status: Status; flags: Record<string, boolean> };
 type SearchForm = { code: string; name: string; status: "All" | Status };
 type TextRow = { strRowID: string; intLanguageID: number | ""; strLanguageName: string; name: string; code: string };
-type FormState = { code: string; name: string; status: Status; lstTexts: TextRow[] };
+type FormState = { code: string; name: string; status: Status; lstTexts: TextRow[]; flags: Record<string, boolean> };
+// Optional Yes/No fields a master can add (e.g. Employment Type "Can Avail Leave?"). Shown in the
+// dialog as a Yes/No select and in the list as a column; the value is read from / sent as `key`.
+export type EmployeeAttributeFlag = { key: string; label: string; defaultValue: boolean; helperText?: string };
 type LanguageOption = { intID: number; strLabel: string; strCode?: string };
 
 export type EmployeeAttributeMasterConfig = {
@@ -49,6 +52,7 @@ export type EmployeeAttributeMasterConfig = {
   setStatus: (ids: number[], active: boolean) => Promise<unknown>;
   remove: (ids: number[]) => Promise<unknown>;
   hideGridLoadingOverlay?: boolean;
+  flags?: EmployeeAttributeFlag[];
 };
 
 const emptySearch: SearchForm = { code: "", name: "", status: "All" };
@@ -59,8 +63,15 @@ function createTextRow(): TextRow {
   return { strRowID: `employee-attribute-text-${Date.now()}-${intTextRowID}`, intLanguageID: "", strLanguageName: "", name: "", code: "" };
 }
 
-function createEmptyForm(): FormState {
-  return { code: "", name: "", status: "Active", lstTexts: [createTextRow()] };
+function readFlags(lstFlags: EmployeeAttributeFlag[] | undefined, objSource?: Record<string, unknown>): Record<string, boolean> {
+  return Object.fromEntries((lstFlags ?? []).map((objFlag) => {
+    const objValue = objSource?.[objFlag.key];
+    return [objFlag.key, typeof objValue === "boolean" ? objValue : objFlag.defaultValue];
+  }));
+}
+
+function createEmptyForm(lstFlags?: EmployeeAttributeFlag[]): FormState {
+  return { code: "", name: "", status: "Active", lstTexts: [createTextRow()], flags: readFlags(lstFlags) };
 }
 
 function EmployeeAttributeGridSkeleton({ testId }: { testId: string }) {
@@ -118,7 +129,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
   const [searchDraft, setSearchDraft] = useState<SearchForm>(emptySearch);
   const [objAppliedSearch, setSearchApplied] = useState<SearchForm | null>(null);
   const searchApplied = objAppliedSearch ?? emptySearch;
-  const [form, setForm] = useState<FormState>(() => createEmptyForm());
+  const [form, setForm] = useState<FormState>(() => createEmptyForm(config.flags));
   const [errors, setErrors] = useState<Partial<Record<"code" | "name", string>>>({});
   const [mode, setMode] = useState<Mode>("add");
   const [editingId, setEditingId] = useState("");
@@ -225,6 +236,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
         code: String(item[config.codeKey] ?? ""),
         name: String(item[config.nameKey] ?? ""),
         status: item.blnIsActive ? "Active" : "Inactive",
+        flags: readFlags(config.flags, item),
       })));
       if (objSearch) setSearchApplied(objSearch);
     } finally {
@@ -272,7 +284,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
     setEditingId(selected?.id ?? "");
     setErrors({});
     if (!selected) {
-      setForm(translationsEnabled ? ensureTenantLanguageRows(createEmptyForm()) : createEmptyForm());
+      setForm(translationsEnabled ? ensureTenantLanguageRows(createEmptyForm(config.flags)) : createEmptyForm(config.flags));
       setLastTranslatedSourceByRow({});
       setDialogOpen(true);
       return;
@@ -292,6 +304,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
         name: String(response.Data[config.nameKey] ?? ""),
         status: response.Data.blnIsActive ? "Active" : "Inactive",
         lstTexts: texts.length > 0 ? texts : [createTextRow()],
+        flags: readFlags(config.flags, response.Data),
       };
       setForm(translationsEnabled ? ensureTenantLanguageRows(nextForm) : nextForm);
       setLastTranslatedSourceByRow({});
@@ -426,10 +439,12 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
         {item.status}
       </span>
     ),
+    ...Object.fromEntries((config.flags ?? []).map((objFlag) => [`flag_${objFlag.key}`, item.flags[objFlag.key] ? "Yes" : "No"])),
   }));
   const columns: CommonTableColumn<(typeof rows)[number]>[] = [
     { field: "name", headerName: strNameLabel },
     { field: "code", headerName: strCodeLabel },
+    ...(config.flags ?? []).map((objFlag) => ({ field: `flag_${objFlag.key}` as keyof (typeof rows)[number], headerName: objFlag.label })),
     { field: "status", headerName: label("table_status", "Status"), sortable: false, filterable: false },
   ];
 
@@ -516,6 +531,25 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
             helperText={errors.code}
             fullWidth
           />
+          {(config.flags ?? []).map((objFlag) => (
+            <TextField
+              key={objFlag.key}
+              className="app-mui-text-field"
+              select
+              controlId={`${config.testId}.dialog.${objFlag.key}.select`}
+              inputProps={{ controlId: `${config.testId}.dialog.${objFlag.key}.select` }}
+              label={objFlag.label}
+              size="small"
+              value={form.flags[objFlag.key] ? "yes" : "no"}
+              disabled={mode === "view"}
+              onChange={(event) => setForm((old) => ({ ...old, flags: { ...old.flags, [objFlag.key]: event.target.value === "yes" } }))}
+              helperText={objFlag.helperText}
+              fullWidth
+            >
+              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.yes.option`} value="yes">Yes</MenuItem>
+              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.no.option`} value="no">No</MenuItem>
+            </TextField>
+          ))}
         </Box>
 
         {visibleTranslationRows.length > 0 ? (

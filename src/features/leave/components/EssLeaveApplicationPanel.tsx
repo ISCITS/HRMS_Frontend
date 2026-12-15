@@ -68,6 +68,7 @@ import {
   type RestrictedHolidayDto,
 } from "@/features/leave/types";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { CANNOT_AVAIL_LEAVE_MESSAGE, leaveService, type LeaveAvailabilityDto } from "@/features/leave/services/leaveService";
 
 type LeaveDuration = "full" | "half";
 type LeaveHalfSession = "first" | "second" | "";
@@ -308,6 +309,10 @@ export default function EssLeaveApplicationPanel() {
   // below the form fields on Submit, not in the Live Preview.
   const [lstServerFormErrors, setLstServerFormErrors] = useState<string[]>([]);
   const blnInitialRouteHandledRef = useRef(false);
+  // LEAVEAPPLY01: null while loading; Employment Type "Can avail leave?" = No disables Apply / Submit.
+  const [objAvailability, setObjAvailability] = useState<LeaveAvailabilityDto | null>(null);
+  const blnCannotAvail = objAvailability?.blnCanAvailLeave === false;
+  const strCannotAvailMessage = objAvailability?.strMessage || CANNOT_AVAIL_LEAVE_MESSAGE;
 
   const { control, handleSubmit, reset, setValue, setError, formState: { errors: objFormErrors } } = useForm<LeaveFormValues>({
     resolver: yupResolver(objFormSchema) as Resolver<LeaveFormValues>, defaultValues: fnDefaultForm(), mode: "onSubmit", reValidateMode: "onSubmit",
@@ -353,14 +358,23 @@ export default function EssLeaveApplicationPanel() {
   const setBlockingBalanceErrors = new Set(["BALANCE_NOT_FOUND", "BALANCE_LOCKED", "INSUFFICIENT_BALANCE", "MINIMUM_BALANCE_NOT_MET"]);
   const blnRestrictedBalanceAvailable = !blnRestrictedHolidayType || !objPreview?.lstErrors.some((objError) => setBlockingBalanceErrors.has(objError.strCode));
   const blnHourWindowReady = !blnHourUnit || decRequestedHours !== null;
-  const blnCanSubmit = blnCanManage && !blnSaving && !blnPreviewLoading && Number(objWatchedForm.intLeaveTypeID) > 0 && blnDatesPresent && blnHourWindowReady && blnRestrictedHolidaySelected && blnRestrictedPreviewMatchesSelection && blnRestrictedBalanceAvailable;
+  const blnCanSubmit = blnCanManage && !blnCannotAvail && !blnSaving && !blnPreviewLoading && Number(objWatchedForm.intLeaveTypeID) > 0 && blnDatesPresent && blnHourWindowReady && blnRestrictedHolidaySelected && blnRestrictedPreviewMatchesSelection && blnRestrictedBalanceAvailable;
 
   function fnShowToast(strMessage: string, strSeverity: "success" | "error") { setObjToast({ blnOpen: true, strMessage, strSeverity }); }
 
   useEffect(() => {
-    if (blnLoading || blnInitialRouteHandledRef.current) return;
+    let blnActive = true;
+    // A failed check falls back to allowed: the server still refuses the submit with the same message.
+    leaveService.getMyLeaveAvailability()
+      .then((objResult) => { if (blnActive) setObjAvailability(objResult); })
+      .catch(() => { if (blnActive) setObjAvailability({ blnCanAvailLeave: true, strMessage: null }); });
+    return () => { blnActive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (blnLoading || objAvailability === null || blnInitialRouteHandledRef.current) return;
     blnInitialRouteHandledRef.current = true;
-    if (objSearchParams.get("view") === "apply") {
+    if (objSearchParams.get("view") === "apply" && !blnCannotAvail) {
       setObjEditing(null); setObjPreview(null); setLstQueuedFiles([]); setLstExistingAttachments([]);
       setBlnShowValidation(false); setLstServerFormErrors([]); {
         const strLinkedDate = objSearchParams.get("date") ?? "";
@@ -371,7 +385,7 @@ export default function EssLeaveApplicationPanel() {
       }
       setBlnFormOpen(true);
     }
-  }, [blnLoading, lstTypes, objSearchParams, reset]);
+  }, [blnLoading, objAvailability, blnCannotAvail, lstTypes, objSearchParams, reset]);
   useEffect(() => { setIntPage(0); }, [dicFilterApplied]);
 
   function fnApplySearch() {
@@ -626,10 +640,11 @@ export default function EssLeaveApplicationPanel() {
 
   return <Stack spacing={2}>
     <MasterBreadcrumbs strSection={t("breadcrumb_leave", "Leave")} strTitle={t("apply_leave", "Apply Leave")} />
+    {blnCannotAvail ? <Alert data-controlid="ess.leave.cannot-avail.message" severity="warning" sx={{ borderRadius: "12px", fontWeight: 600 }}>{t("cannot_avail_leave", strCannotAvailMessage)}</Alert> : null}
     {/* Apply Leave sits with the list filters (next to Status) rather than in its own row above. */}
     {blnLoading ? <LoadingSkeleton /> : strLoadError ? <Paper sx={{ p: 3, borderRadius: "18px", border: "1px solid #fecaca", textAlign: "center" }}><Alert severity="error" sx={{ mb: 2 }}>{strLoadError}</Alert><Button startIcon={<RefreshRoundedIcon />} variant="outlined" onClick={() => void fnLoadAll()}>{t("retry", "Retry")}</Button></Paper> : <>
       <Paper id="leave-applications" sx={{ borderRadius: "18px", border: "1px solid #e2e8f0", overflow: "hidden" }}>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} justifyContent="space-between" sx={{ p: 2 }}><Box><Typography component="h2" sx={{ fontWeight: 800 }}>{t("applications_title", "My Leave Applications")}</Typography><Typography sx={{ fontSize: ".78rem", color: "#64748b" }}>{intPendingCount} {t("pending", "pending")}</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", md: "auto" } }}><TextField data-controlid="ess.leave.search" size="small" value={dicFilterDraft.strSearch} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strSearch: strValue })); }} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search applications")} inputProps={{ "aria-label": t("search_placeholder", "Search applications") }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }} /><TextField data-controlid="ess.leave.status.filter" select size="small" label={t("status", "Status")} value={dicFilterDraft.strStatus} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strStatus: strValue })); }} sx={{ minWidth: 150 }}>{lstStatusOptions.map((strOption) => <MenuItem key={strOption} value={strOption}>{strOption === "all" ? t("all_statuses", "All statuses") : strOption.replaceAll("_", " ")}</MenuItem>)}</TextField><Button data-controlid="ess.leave.search.button" variant="contained" startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("search", "Search")}</Button><Button data-controlid="ess.leave.clear.button" variant="outlined" startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("clear", "Clear")}</Button>{blnCanManage && !blnRightsLoading ? <Button data-controlid="ess.leave.apply.open" variant="contained" startIcon={<AddRoundedIcon />} onClick={() => fnOpenNewForm()} sx={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("apply_leave", "Apply Leave")}</Button> : null}</Stack></Stack>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} justifyContent="space-between" sx={{ p: 2 }}><Box><Typography component="h2" sx={{ fontWeight: 800 }}>{t("applications_title", "My Leave Applications")}</Typography><Typography sx={{ fontSize: ".78rem", color: "#64748b" }}>{intPendingCount} {t("pending", "pending")}</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", md: "auto" } }}><TextField data-controlid="ess.leave.search" size="small" value={dicFilterDraft.strSearch} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strSearch: strValue })); }} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search applications")} inputProps={{ "aria-label": t("search_placeholder", "Search applications") }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }} /><TextField data-controlid="ess.leave.status.filter" select size="small" label={t("status", "Status")} value={dicFilterDraft.strStatus} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strStatus: strValue })); }} sx={{ minWidth: 150 }}>{lstStatusOptions.map((strOption) => <MenuItem key={strOption} value={strOption}>{strOption === "all" ? t("all_statuses", "All statuses") : strOption.replaceAll("_", " ")}</MenuItem>)}</TextField><Button data-controlid="ess.leave.search.button" variant="contained" startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("search", "Search")}</Button><Button data-controlid="ess.leave.clear.button" variant="outlined" startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("clear", "Clear")}</Button>{blnCanManage && !blnRightsLoading ? <Tooltip title={blnCannotAvail ? t("cannot_avail_leave", strCannotAvailMessage) : ""} arrow><span style={{ display: "inline-flex" }}><Button data-controlid="ess.leave.apply.open" variant="contained" startIcon={<AddRoundedIcon />} onClick={() => fnOpenNewForm()} disabled={blnCannotAvail || objAvailability === null} sx={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("apply_leave", "Apply Leave")}</Button></span></Tooltip> : null}</Stack></Stack>
         <Divider />
         {lstPagedApplications.length === 0 ? <EmptyState strMessage={t("applications_empty", "No leave applications match the selected filters.")} /> : blnMobile ? <Stack spacing={1} sx={{ p: 1.5 }}>{lstPagedApplications.map((objApplication) => <ApplicationCard key={objApplication.intID} objApplication={objApplication} blnCanManage={blnCanManage} fnOnView={() => void fnOpenDetail(objApplication.intID)} fnOnEdit={() => void fnOpenEditForm(objApplication)} fnOnWithdraw={() => { setStrWithdrawReason(""); setObjConfirm({ strKind: "withdraw", intApplicationID: objApplication.intID, blnApproved: objApplication.strStatus === "approved" }); }} />)}</Stack> : <ApplicationTable lstApplications={lstPagedApplications} blnCanManage={blnCanManage} fnOnView={(intApplicationID) => void fnOpenDetail(intApplicationID)} fnOnEdit={(objApplication) => void fnOpenEditForm(objApplication)} fnOnWithdraw={(objApplicationRow) => { setStrWithdrawReason(""); setObjConfirm({ strKind: "withdraw", intApplicationID: objApplicationRow.intID, blnApproved: objApplicationRow.strStatus === "approved" }); }} fnLabel={t} />}
         <TablePagination component="div" count={lstFilteredApplications.length} page={intPage} onPageChange={(_objEvent, intNextPage) => setIntPage(intNextPage)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[10, 25, 50, 100]} />

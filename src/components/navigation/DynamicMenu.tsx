@@ -760,6 +760,8 @@ function removeHrOnlyMenusFromEss(lstItems: MenuItem[]): MenuItem[] {
     const blnIsHrOnlyMenu =
       strRoute === "/leave/approvals" ||
       strRoute.startsWith("/leave/approvals/") ||
+      strRoute === "/leave/applications" ||
+      strModuleCode === "leave_applications" ||
       strRoute === "/payroll/fnf-settlements" ||
       strRoute.startsWith("/payroll/fnf-settlements/") ||
       strRoute === "/employee-separations" ||

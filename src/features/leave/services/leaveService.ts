@@ -37,6 +37,20 @@ import type {
   TeamCalendarDto,
 } from "@/features/leave/types";
 
+export type LeaveAvailabilityDto = { blnCanAvailLeave: boolean; strMessage: string | null };
+export type LeaveOnBehalfEmployeeDto = {
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  dtDateOfJoining: string | null;
+  strDepartmentName: string | null;
+  strDesignationName: string | null;
+  strEmploymentTypeName: string | null;
+  blnCanAvailLeave: boolean;
+};
+// Shown when the employee's Employment Type has "Can avail leave?" = No (server sends the same text).
+export const CANNOT_AVAIL_LEAVE_MESSAGE = "Cannot avail leave, contact HR.";
+
 const LEAVE_VIEW = "LEAVE_VIEW";
 const LEAVE_MANAGE = "LEAVE_MANAGE";
 
@@ -240,6 +254,16 @@ export const leaveService = {
     return objResult.Data ?? [];
   },
 
+  // ---- ESS: can the caller avail leave at all (Employment Type "Can avail leave?") ----
+  async getMyLeaveAvailability(): Promise<LeaveAvailabilityDto> {
+    const objResult = await requestApi<LeaveAvailabilityDto>({
+      strPath: "/ess/leave/availability",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: LEAVE_VIEW,
+    });
+    return objResult.Data ?? { blnCanAvailLeave: true, strMessage: null };
+  },
+
   // ---- ESS: my balance ----
   async getMyBalances(): Promise<LeaveBalanceDto[]> {
     const objResult = await requestApi<LeaveBalanceDto[]>({
@@ -355,6 +379,25 @@ export const leaveService = {
   },
 
   // ---- HR: apply leave on behalf of an employee (requires the Leave override right) ----
+  // LEAVEAPPLY01: active employees for the HR Apply Leave screen (with "Can avail leave?").
+  async listOnBehalfEmployees(): Promise<LeaveOnBehalfEmployeeDto[]> {
+    const objResult = await requestApi<LeaveOnBehalfEmployeeDto[]>({
+      strPath: "/leave/on-behalf/employees",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async getOnBehalfLeaveAvailability(intEmployeeID: number): Promise<LeaveAvailabilityDto> {
+    const objResult = await requestApi<LeaveAvailabilityDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/availability`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? { blnCanAvailLeave: true, strMessage: null };
+  },
+
   async getOnBehalfLeaveTypes(intEmployeeID: number, strEffectiveOn?: string): Promise<LeaveTypeDto[]> {
     const strQuery = strEffectiveOn ? `?effective_on=${encodeURIComponent(strEffectiveOn)}` : "";
     const objResult = await requestApi<LeaveTypeDto[]>({

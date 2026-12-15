@@ -74,6 +74,7 @@ export type EmploymentTypeApiRecord = {
   strEmploymentTypeCode: string;
   strEmploymentTypeName: string;
   blnIsActive: boolean;
+  blnCanAvailLeave?: boolean;
   intTenantID: number;
 };
 
@@ -2003,10 +2004,10 @@ export const masterApiService = {
   getEmploymentType(intID: number) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmploymentTypeList });
   },
-  createEmploymentType(objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean }) {
+  createEmploymentType(objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean }) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: MasterApiResource.EmploymentTypes, strMethod: ApiRequestMethod.Post, objBody, strMenuAction: MasterMenuAction.EmploymentTypeCreate });
   },
-  updateEmploymentType(intID: number, objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean }) {
+  updateEmploymentType(intID: number, objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean }) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Put, objBody, strMenuAction: MasterMenuAction.EmploymentTypeUpdate });
   },
   bulkEmploymentTypeStatus(lstIDs: number[], blnIsActive: boolean) {

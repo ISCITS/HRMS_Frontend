@@ -207,6 +207,10 @@ function getPageTitle(strPathname: string) {
   if (strPathname === "/leave/approvals" || strPathname === "/hr/leave/requests-approvals") {
     return "Leave Requests & Approvals";
   }
+  // HR Apply Leave (on behalf of an employee), LEAVEAPPLY01.
+  if (strPathname === "/leave/applications") {
+    return "Apply Leave";
+  }
   // Work on Holiday keeps its own identity in the breadcrumb even though its routes are
   // nested under legacy /leave and /ess paths (see DynamicMenu.tsx route resolution).
   if (strPathname === "/leave/work-on-holiday/requests" || strPathname === "/ess/work-on-holiday/approvals") {
@@ -1265,6 +1269,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/salary/flexi-pay-declarations",
     "/leave",
     "/leave/approvals",
+    "/leave/applications",
     "/leave/leave-ledger",
     "/ess/leave-ledger",
     "/leave/plans",

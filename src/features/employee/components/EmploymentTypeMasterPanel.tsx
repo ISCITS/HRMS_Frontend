@@ -9,11 +9,12 @@ const config: EmployeeAttributeMasterConfig = {
   codeKey: "strEmploymentTypeCode", nameKey: "strEmploymentTypeName",
   list: () => masterApiService.getEmploymentTypes(),
   get: (id) => masterApiService.getEmploymentType(id),
-  create: (form) => masterApiService.createEmploymentType({ strEmploymentTypeCode: form.code, strEmploymentTypeName: form.name, blnIsActive: form.status === "Active" }),
-  update: (id, form) => masterApiService.updateEmploymentType(id, { strEmploymentTypeCode: form.code, strEmploymentTypeName: form.name, blnIsActive: form.status === "Active" }),
+  create: (form) => masterApiService.createEmploymentType({ strEmploymentTypeCode: form.code, strEmploymentTypeName: form.name, blnIsActive: form.status === "Active", blnCanAvailLeave: form.flags.blnCanAvailLeave !== false }),
+  update: (id, form) => masterApiService.updateEmploymentType(id, { strEmploymentTypeCode: form.code, strEmploymentTypeName: form.name, blnIsActive: form.status === "Active", blnCanAvailLeave: form.flags.blnCanAvailLeave !== false }),
   setStatus: (ids, active) => masterApiService.bulkEmploymentTypeStatus(ids, active),
   remove: (ids) => masterApiService.bulkEmploymentTypeDelete(ids),
   hideGridLoadingOverlay: true,
+  flags: [{ key: "blnCanAvailLeave", label: "Can Avail Leave?", defaultValue: true, helperText: "No: employees of this type cannot apply for leave." }],
 };
 
 export default function EmploymentTypeMasterPanel() { return <EmployeeAttributeMasterPanel config={config} />; }
