@@ -9,6 +9,7 @@ import { Box, Button } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import PayrollRunFilter from "./PayrollRunFilter";
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
@@ -27,9 +28,10 @@ import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFilte
 import type { PayrollResultListRecord } from "@/features/payroll/types";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
-// No Payroll Run / Status filters: the register is picked by Payroll Month (and optionally employee).
+// Picked by Payroll Month, optionally narrowed to one of that month's runs (and employee etc.).
 type SearchForm = {
   strSearchEmployee: string;
+  strSearchRun: string;
   strDepartment: string;
   strLocation: string;
   strAllocationEntity: string;
@@ -38,6 +40,7 @@ type SearchForm = {
 
 const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
+  strSearchRun: "",
   strDepartment: "",
   strLocation: "",
   strAllocationEntity: "",
@@ -161,7 +164,7 @@ export default function PayrollRegisterReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getMonthRunFilterOptions, blnLookupReady, strLookupError, setStrLookupError, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   // Payroll Month opens on the month of the last payroll generated (a ?month= link still wins).
@@ -299,7 +302,10 @@ export default function PayrollRegisterReportPage() {
   type PayrollRegisterTableRow = (typeof lstTableRows)[number];
   const registerExportInput = (objView: RegisterExportView<PayrollRegisterTableRow>) => ({
     strTitle: dicLabels.strReportTitle,
-    strSubtitle: dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : undefined,
+    strSubtitle: [
+      dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : "",
+      dicAppliedSearch.strSearchRun ? `Payroll Run: ${dicAppliedSearch.strSearchRun}` : "",
+    ].filter(Boolean).join(" · ") || undefined,
     lstColumns: lstTableColumns,
     objView,
   });
@@ -329,6 +335,9 @@ export default function PayrollRegisterReportPage() {
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
           <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.payroll-register.payroll-month.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <PayrollRunFilter strMonth={dicSearchDraft.strPayrollMonth} strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getMonthRunFilterOptions(dicSearchDraft.strPayrollMonth)} blnOptionsReady={blnLookupReady} strControlId="reports.payroll-register.payroll-run.select" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
           <SingleSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicFilterOptions.lstEmployees} strPlaceholder="Search by employee code or name" strControlId="reports.payroll-register.employee-search.input" blnDisabled={blnPageLoading} />

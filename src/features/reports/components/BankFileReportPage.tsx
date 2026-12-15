@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import PayrollRunFilter from "./PayrollRunFilter";
 import { exportRegisterViewCsv, exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
@@ -22,11 +23,13 @@ import { payrollReportService } from "@/features/reports/services/payrollReportS
 import type { PayrollResultListRecord } from "@/features/payroll/types";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
-// Bank File filters: Payroll Month (mandatory, opens on the latest payroll month), Employee (one
+// Bank File filters: Payroll Month (mandatory, opens on the latest payroll month), Payroll Run (the
+// month's runs; picked on its own when there is only one), Employee (one
 // entry per employee, pick one or many) and, under More filters, Department / Location /
 // Allocation Entity. Rows are always the statuses a bank file is built from (see payrollReportService).
 type SearchForm = {
   strPayrollMonth: string;
+  strSearchRun: string;
   strSearchEmployee: string;
   strDepartment: string;
   strLocation: string;
@@ -35,6 +38,7 @@ type SearchForm = {
 
 const dicEmptySearch: SearchForm = {
   strPayrollMonth: "",
+  strSearchRun: "",
   strSearchEmployee: "",
   strDepartment: "",
   strLocation: "",
@@ -90,7 +94,7 @@ export default function BankFileReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getMonthRunFilterOptions, blnLookupReady, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   // Payroll Month opens on the latest payroll month that has results.
@@ -191,7 +195,10 @@ export default function BankFileReportPage() {
   // Every download follows the screen: only the visible columns (a column removed under Columns is
   // left out), in screen order, rows in the current sort.
   const strFileStem = `bank-file-${dicAppliedSearch.strPayrollMonth || "report"}`;
-  const strSubtitle = dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : undefined;
+  const strSubtitle = [
+    dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : "",
+    dicAppliedSearch.strSearchRun ? `Payroll Run: ${dicAppliedSearch.strSearchRun}` : "",
+  ].filter(Boolean).join(" · ") || undefined;
   const objViewerProps = {
     title: "Bank File",
     loading: blnPageLoading,
@@ -216,6 +223,9 @@ export default function BankFileReportPage() {
       <PayrollReportFilters>
         <Box className={styles.reportSearchField}>
           <ReportMonthField blnRequired strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.bank-file.payroll-month.input" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
+          <PayrollRunFilter strMonth={dicSearchDraft.strPayrollMonth} strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getMonthRunFilterOptions(dicSearchDraft.strPayrollMonth)} blnOptionsReady={blnLookupReady} strControlId="reports.bank-file.payroll-run.select" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
           {/* One entry per employee code (no code / name / "code - name" duplicates); pick one or many. */}

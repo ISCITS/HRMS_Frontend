@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import PayrollRunFilter from "./PayrollRunFilter";
 import { exportRegisterViewExcel, registerCellValue } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
@@ -48,8 +49,8 @@ const dicEmptySearch: SearchForm = {
   strPayrollMonth: "",
 };
 const lstRowsPerPageOptions = [10, 20, 50];
-type MoreFiltersForm = Pick<SearchForm, "strSearchRun" | "strDepartment" | "strLocation" | "strAllocationEntity">;
-const dicEmptyMoreFilters: MoreFiltersForm = { strSearchRun: "", strDepartment: "", strLocation: "", strAllocationEntity: "" };
+type MoreFiltersForm = Pick<SearchForm, "strDepartment" | "strLocation" | "strAllocationEntity">;
+const dicEmptyMoreFilters: MoreFiltersForm = { strDepartment: "", strLocation: "", strAllocationEntity: "" };
 const lstReportTypes: Array<{ strCode: StatutoryReportCode; strLabel: string; strFile: string }> = [
   { strCode: "PF", strLabel: "PF Report", strFile: "pf-report" },
   { strCode: "ESI", strLabel: "ESI Report", strFile: "esi-report" },
@@ -84,7 +85,7 @@ export default function StatutoryReportPage() {
   const blnPageLoading = blnRightsLoading || blnLoading;
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   // Search-first: nothing loads on open; dropdowns come from a light lookup.
-  const { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
+  const { dicFilterOptions, getMonthRunFilterOptions, blnLookupReady, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth } = usePayrollReportFilterOptions(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
   const [blnShowCriteriaHint, setBlnShowCriteriaHint] = useState(false);
   // Payroll Month opens on the latest payroll month that has results.
@@ -194,7 +195,10 @@ export default function StatutoryReportPage() {
   const lstActiveColumns = lstDetailTableColumns as unknown as RegisterViewerColumn<StatutoryTableRow>[];
   const exportInput = (objView: RegisterExportView<StatutoryTableRow>) => ({
     strTitle: dicReportMeta.strLabel,
-    strSubtitle: dicSearchApplied.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicSearchApplied.strPayrollMonth}-01`)}` : undefined,
+    strSubtitle: [
+      dicSearchApplied.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicSearchApplied.strPayrollMonth}-01`)}` : "",
+      dicSearchApplied.strSearchRun ? `Payroll Run: ${dicSearchApplied.strSearchRun}` : "",
+    ].filter(Boolean).join(" · ") || undefined,
     lstColumns: lstActiveColumns,
     objView,
     // Amount / rate columns export as numbers, the rest as shown on screen.
@@ -230,19 +234,21 @@ export default function StatutoryReportPage() {
           <ReportMonthField strValue={dicSearchDraft.strPayrollMonth} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))} strControlId="reports.statutory.payroll-month.input" blnDisabled={blnPageLoading} />
         </Box>
         <Box className={styles.reportSearchField}>
+          <PayrollRunFilter strMonth={dicSearchDraft.strPayrollMonth} strValue={dicSearchDraft.strSearchRun} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getMonthRunFilterOptions(dicSearchDraft.strPayrollMonth)} blnOptionsReady={blnLookupReady} strControlId="reports.statutory.payroll-run.select" blnDisabled={blnPageLoading} />
+        </Box>
+        <Box className={styles.reportSearchField}>
           {/* One entry per employee code (no code / name / "code - name" duplicates); pick one or many. */}
           <CheckboxMultiSelectFilter strLabel="Employee" strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={lstEmployeeOptions} strPlaceholder="All employees" strControlId="reports.statutory.employee-search.input" blnDisabled={blnPageLoading} />
         </Box>
         <PayrollReportActions>
           <ReportMoreFilters
             strControlPrefix="reports.statutory"
-            intActiveCount={(dicSearchDraft.strSearchRun ? 1 : 0) + (dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
+            intActiveCount={(dicSearchDraft.strDepartment ? 1 : 0) + (dicSearchDraft.strLocation ? 1 : 0) + (dicSearchDraft.strAllocationEntity ? 1 : 0)}
             blnDisabled={blnPageLoading}
-            onOpen={() => setDicMoreFiltersDraft({ strSearchRun: dicSearchDraft.strSearchRun, strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
+            onOpen={() => setDicMoreFiltersDraft({ strDepartment: dicSearchDraft.strDepartment, strLocation: dicSearchDraft.strLocation, strAllocationEntity: dicSearchDraft.strAllocationEntity })}
             onApply={applyMoreFilters}
             onClearAll={() => setDicMoreFiltersDraft(dicEmptyMoreFilters)}
           >
-            <SingleSelectFilter strLabel="Payroll Month / Run" strValue={dicMoreFiltersDraft.strSearchRun} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))} lstOptions={getRunOptions(dicSearchDraft.strPayrollMonth)} strPlaceholder="Payroll month or run" strControlId="reports.statutory.run-search.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Department" strValue={dicMoreFiltersDraft.strDepartment} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicFilterOptions.lstDepartments} strPlaceholder="All" strControlId="reports.statutory.department.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Location" strValue={dicMoreFiltersDraft.strLocation} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicFilterOptions.lstLocations} strPlaceholder="All" strControlId="reports.statutory.location.input" blnDisabled={blnPageLoading} />
             <SingleSelectFilter strLabel="Allocation Entity" strValue={dicMoreFiltersDraft.strAllocationEntity} fnOnChange={(strValue) => setDicMoreFiltersDraft((dicPrevious) => ({ ...dicPrevious, strAllocationEntity: strValue }))} lstOptions={dicFilterOptions.lstAllocationEntities} strPlaceholder="All" strControlId="reports.statutory.allocation-entity.input" blnDisabled={blnPageLoading} />

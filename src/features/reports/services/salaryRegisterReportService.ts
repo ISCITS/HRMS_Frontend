@@ -40,6 +40,13 @@ export type SalaryRegisterRow = {
   strTdsSource?: string | null;
 };
 
+export type SalaryRegisterRun = {
+  intPayrollRunID: number;
+  strRunCode: string;
+  strRunName: string;
+  strRunStatus: string;
+};
+
 export type SalaryRegisterEnvelope = {
   lstItems: SalaryRegisterRow[];
   intTotal: number;
@@ -90,6 +97,17 @@ export const salaryRegisterReportService = {
       items.push(...next.lstItems);
     }
     return { ...first, lstItems: items };
+  },
+  /** The month's processed salary runs ("YYYY-MM"): choices of the Payroll Run filter, newest first. */
+  async getRuns(strPeriod: string): Promise<SalaryRegisterRun[]> {
+    const [strYear, strMonth] = strPeriod.split("-");
+    const result = await requestEncryptedApi<{ lstRuns: SalaryRegisterRun[] }>({
+      strPath: `${ApiRoutePrefix.ApiV1}/reports/salary/register/runs${buildQuery({ year: strYear, month: Number(strMonth) })}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "SALARY_REGISTER",
+      blnUseAuthHeader: true,
+    });
+    return result.Data?.lstRuns ?? [];
   },
   /** "YYYY-MM" of the latest processed / finalized salary run, or null when none is processed yet. */
   async getLatestProcessedPeriod(): Promise<string | null> {

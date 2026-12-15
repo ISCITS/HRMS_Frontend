@@ -12,6 +12,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
+import PayrollRunFilter, { type PayrollRunFilterOption } from "./PayrollRunFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import PageNotices from "@/Common/components/PageNotices";
@@ -49,6 +50,8 @@ function writeShowArrearColumnsPreference(blnValue: boolean) {
 
 type SearchForm = {
   strPeriod: string;
+  // One of the month's salary runs ("" = all of them).
+  strPayrollRunID: string;
   strEmployeeIDs: string;
   strDepartmentIDs: string;
   strDesignationIDs: string;
@@ -82,6 +85,7 @@ function getFinancialYearPeriods(objToday = new Date()): string[] {
 function getDefaultSearch(strPeriod: string = getCurrentPeriod()): SearchForm {
   return {
     strPeriod,
+    strPayrollRunID: "",
     strEmployeeIDs: "",
     strDepartmentIDs: "",
     strDesignationIDs: "",
@@ -142,6 +146,9 @@ export default function SalaryRegisterReportPage() {
   const [lstAllocationEntityOptions, setLstAllocationEntityOptions] = useState<SelectOption[]>([]);
   const [lstEmployeeCategoryOptions, setLstEmployeeCategoryOptions] = useState<SelectOption[]>([]);
   const [blnLoadingMasters, setBlnLoadingMasters] = useState(true);
+  // Payroll Run filter: the processed salary runs of the picked month.
+  const [lstRunOptions, setLstRunOptions] = useState<PayrollRunFilterOption[]>([]);
+  const [strRunsPeriod, setStrRunsPeriod] = useState("");
   const [blnLoadingReport, setBlnLoadingReport] = useState(false);
   const objPayrollFreshness = usePayrollDataFreshness(blnCanView);
   const [blnHasSearched, setBlnHasSearched] = useState(false);
@@ -207,6 +214,29 @@ export default function SalaryRegisterReportPage() {
     return () => { blnActive = false; };
   }, [blnCanView, blnRightsLoading]);
 
+  // The month's runs follow the picked month (a slower answer for an earlier month is dropped).
+  const strPickedPeriod = dicSearch.strPeriod;
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView || !/^\d{4}-(0[1-9]|1[0-2])$/.test(strPickedPeriod)) {
+      setLstRunOptions([]);
+      setStrRunsPeriod(strPickedPeriod);
+      return;
+    }
+    let blnActive = true;
+    setStrRunsPeriod("");
+    salaryRegisterReportService.getRuns(strPickedPeriod)
+      .then((lstRuns) => {
+        if (!blnActive) return;
+        setLstRunOptions(lstRuns.map((dicRun) => {
+          const strName = `${dicRun.strRunName} (${dicRun.strRunCode})`;
+          return { strValue: String(dicRun.intPayrollRunID), strLabel: dicRun.strRunStatus ? `${strName} · ${dicRun.strRunStatus}` : strName };
+        }));
+      })
+      .catch(() => { if (blnActive) setLstRunOptions([]); })
+      .finally(() => { if (blnActive) setStrRunsPeriod(strPickedPeriod); });
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading, strPickedPeriod]);
+
   async function loadReport(dicFilters: typeof dicSearch = dicSearch) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(dicFilters.strPeriod)) {
       setStrError("Select a valid report month.");
@@ -221,6 +251,7 @@ export default function SalaryRegisterReportPage() {
       const objEnvelope = await objPayrollFreshness.trackLoad(() => salaryRegisterReportService.getSalaryRegister({
         year: strYear,
         month: strMonth,
+        payroll_run_id: dicFilters.strPayrollRunID,
         employee_id: dicFilters.strEmployeeIDs,
         department_id: dicFilters.strDepartmentIDs,
         designation_id: dicFilters.strDesignationIDs,
@@ -304,6 +335,7 @@ export default function SalaryRegisterReportPage() {
     };
     const strDefaultStatus = getDefaultSearch().strEmploymentStatus;
     return [
+      { strLabel: "Payroll Run", strValue: fnPicked(objSearch.strPayrollRunID, lstRunOptions) },
       { strLabel: "Employee", strValue: fnPicked(objSearch.strEmployeeIDs, lstEmployeeOptions) },
       { strLabel: "Department", strValue: fnPicked(objSearch.strDepartmentIDs, lstDepartmentOptions) },
       { strLabel: "Allocation Entity", strValue: fnPicked(objSearch.strAllocationEntityIDs, lstAllocationEntityOptions) },
@@ -353,7 +385,7 @@ export default function SalaryRegisterReportPage() {
       {objViewTabs}
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(6, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 }, "& .MuiFormControl-root": { minWidth: 0 }, "& .MuiFormLabel-asterisk": { color: "error.main" } }}>
+        <Box className={styles.reportSearchPanelRow} sx={{ "&&": { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(7, minmax(0, 1fr)) auto" }, gap: 1 }, "&& > div": { minWidth: 0 }, "& .MuiFormControl-root": { minWidth: 0 }, "& .MuiFormLabel-asterisk": { color: "error.main" } }}>
           <Box className={styles.reportSearchField} sx={{ flex: "0 1 190px", minWidth: 170 }}>
             <ReportMonthField
               strLabel="Month"
@@ -364,6 +396,17 @@ export default function SalaryRegisterReportPage() {
               blnRequired
               strMin={lstAllowedMonths[0]}
               strMax={lstAllowedMonths[lstAllowedMonths.length - 1]}
+            />
+          </Box>
+          <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
+            <PayrollRunFilter
+              strMonth={dicSearch.strPeriod}
+              strValue={dicSearch.strPayrollRunID}
+              fnOnChange={(strValue) => setDicSearch((dicPrevious) => ({ ...dicPrevious, strPayrollRunID: strValue }))}
+              lstOptions={lstRunOptions}
+              blnOptionsReady={strRunsPeriod === dicSearch.strPeriod}
+              strControlId="reports.salary-register.payroll-run.select"
+              blnDisabled={blnPageLoading}
             />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 220px", minWidth: 200 }}>
