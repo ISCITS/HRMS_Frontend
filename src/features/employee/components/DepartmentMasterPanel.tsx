@@ -19,10 +19,10 @@ import {
   Tooltip,
   MenuItem,
   Skeleton,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";

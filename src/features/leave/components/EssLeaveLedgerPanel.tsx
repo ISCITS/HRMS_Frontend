@@ -13,7 +13,6 @@ import {
   Chip,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -24,6 +23,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";

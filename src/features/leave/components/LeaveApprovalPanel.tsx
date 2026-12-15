@@ -14,11 +14,38 @@ import ReplayRoundedIcon from "@mui/icons-material/ReplayRounded";
 import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  Drawer, Grid, IconButton, InputAdornment, Link, MenuItem, Paper, Skeleton,
-  Snackbar, Stack, Tab, Table, TableBody, TableCell, TableHead, TablePagination, TableRow,
-  Tabs, TextField, Typography, useMediaQuery, useTheme,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  Grid,
+  IconButton,
+  InputAdornment,
+  Link,
+  MenuItem,
+  Paper,
+  Skeleton,
+  Stack,
+  Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TablePagination,
+  TableRow,
+  Tabs,
+  TextField,
+  Typography,
+  useMediaQuery,
+  useTheme
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";

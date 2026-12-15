@@ -16,12 +16,12 @@ import {
   FormControlLabel,
   Grid,
   Link,
-  Snackbar,
   Stack,
   Switch,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useState } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";

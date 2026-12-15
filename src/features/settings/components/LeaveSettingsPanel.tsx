@@ -12,7 +12,8 @@ import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import SpaRoundedIcon from "@mui/icons-material/SpaRounded";
-import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, InputAdornment, Menu, MenuItem, Paper, Snackbar, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, InputAdornment, Menu, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
@@ -198,6 +199,9 @@ export default function LeaveSettingsPanel() {
   const blnConfigTab = strActiveCategory === "leave" || strActiveCategory === "attendance";
   const blnBusy = blnRightsLoading || (blnLoading && blnConfigTab);
 
+  // Header slot that the Payroll sub-tabs portal their Cancel / Save into.
+  const [objHeaderActionsSlot, setObjHeaderActionsSlot] = useState<HTMLElement | null>(null);
+
   async function handleSave() {
     setBlnSaving(true);
     try {
@@ -305,7 +309,9 @@ export default function LeaveSettingsPanel() {
           <Typography className="app-master-dialog-required-fields">
             Required fields are marked <Box component="span" className="app-master-dialog-required-asterisk">*</Box>
           </Typography>
-          {/* Only Leave and Attendance save here; the Payroll tab saves its own formats (own rights). */}
+          {/* Leave and Attendance save here; each Payroll sub-tab saves its own data (own rights) and
+              portals its Cancel / Save into this slot, so the buttons are always top right. */}
+          <Box ref={setObjHeaderActionsSlot} sx={{ display: "contents" }} />
           {!blnReadOnly && blnConfigTab ? (
             <>
               <Button className="app-btn app-btn-outline" startIcon={<CancelRoundedIcon />} onClick={handleCancel} disabled={blnSaving || blnBusy} controlId="settings.cancel.button">Cancel</Button>
@@ -480,11 +486,11 @@ export default function LeaveSettingsPanel() {
             sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}
           >
             {strPayrollTab === "arrears" ? (
-              <ArrearSettingsPanel onMessage={showToast} />
+              <ArrearSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
             ) : strPayrollTab === "fnf-rules" ? (
-              <FNFRulesSettingsPanel onMessage={showToast} />
+              <FNFRulesSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
             ) : (
-              <PayrollDocumentFormatSettings strSection={strPayrollTab} onMessage={showToast} />
+              <PayrollDocumentFormatSettings strSection={strPayrollTab} onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
             )}
           </Box>
         </>

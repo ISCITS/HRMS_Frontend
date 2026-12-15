@@ -1,12 +1,8 @@
 "use client";
 
-import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
-import CurrencyRupeeRoundedIcon from "@mui/icons-material/CurrencyRupeeRounded";
-import PercentRoundedIcon from "@mui/icons-material/PercentRounded";
-import RequestQuoteRoundedIcon from "@mui/icons-material/RequestQuoteRounded";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import { Box, Button, Chip, Tooltip, Typography } from "@mui/material";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Box, Button, Tooltip, Typography } from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
 
 import LoanAdvanceImportDialog from "@/features/payroll/components/LoanAdvanceImportDialog";
 import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
@@ -36,86 +32,29 @@ type Props = {
   onError: (strMessage: string) => void;
 };
 
-/** Whether the Actions tab has anything to offer this user. */
-export function hasAnyRunImportPermission(dicPermissions: PayrollRunPermissions | null, blnCanReprocess: boolean): boolean {
+function canImportArrears(dicPermissions: PayrollRunPermissions | null, blnCanReprocess: boolean, strRunTypeCode: string) {
+  return Boolean(dicPermissions?.import_arrears) && blnCanReprocess && strRunTypeCode !== "VARIABLE_PAY";
+}
+
+/** Whether the Imports section has anything to offer this user on this run. */
+export function hasAnyRunImportPermission(
+  dicPermissions: PayrollRunPermissions | null,
+  blnCanReprocess: boolean,
+  strRunTypeCode: string
+): boolean {
   return Boolean(
     dicPermissions?.import_payable_days ||
       dicPermissions?.import_tds ||
       dicPermissions?.import_loans ||
-      (dicPermissions?.import_arrears && blnCanReprocess)
+      canImportArrears(dicPermissions, blnCanReprocess, strRunTypeCode)
   );
-}
-
-function ImportCard({
-  strControlId,
-  objIcon,
-  strTitle,
-  strDescription,
-  strLastImport,
-  strDisabledReason,
-  blnLoading,
-  strButtonLabel,
-  onOpen,
-}: {
-  strControlId: string;
-  objIcon: ReactNode;
-  strTitle: string;
-  strDescription: string;
-  strLastImport: string;
-  strDisabledReason: string | null;
-  blnLoading: boolean;
-  strButtonLabel: string;
-  onOpen: () => void;
-}) {
-  const blnDisabled = blnLoading || Boolean(strDisabledReason);
-  return (
-    <Box
-      data-controlid={strControlId}
-      sx={{
-        border: "1px solid #e2e8f0",
-        borderRadius: "10px",
-        background: "#fff",
-        display: "flex",
-        flexDirection: "column",
-        gap: 1,
-        minWidth: 0,
-        p: 1.5,
-      }}
-    >
-      <Box sx={{ alignItems: "center", display: "flex", gap: 1 }}>
-        <Box sx={{ alignItems: "center", background: "#eff6ff", borderRadius: "8px", color: "#2563eb", display: "flex", p: 0.75 }}>{objIcon}</Box>
-        <Typography sx={{ color: "#0f172a", fontSize: "0.95rem", fontWeight: 800 }}>{strTitle}</Typography>
-      </Box>
-      <Typography sx={{ color: "#475569", fontSize: "0.8rem" }}>{strDescription}</Typography>
-      {strLastImport ? <Typography sx={{ color: "#64748b", fontSize: "0.75rem" }}>{strLastImport}</Typography> : null}
-      <Box sx={{ mt: "auto" }}>
-        <Tooltip title={strDisabledReason ?? ""}>
-          <span>
-            <Button
-              size="small"
-              className="app-btn app-btn-outline"
-              startIcon={<UploadFileIcon />}
-              disabled={blnDisabled}
-              onClick={onOpen}
-              controlId={`${strControlId}.button`}
-            >
-              {strButtonLabel}
-            </Button>
-          </span>
-        </Tooltip>
-      </Box>
-    </Box>
-  );
-}
-
-function formatDateTime(strValue: string | null | undefined): string {
-  return strValue ? new Date(strValue).toLocaleString("en-IN") : "";
 }
 
 /**
- * Payroll run > Actions: imports into this run (Payable Days, TDS, Loans, Arrears). Each import
- * accepts only the run's employees (for an entity run, the entity's employees); the imported data
- * shows on its own list screen as before. Each card appears only with its right.
+ * Payroll run > Run Summary > Imports: Payable Days, TDS, Loans, Arrears into this run. Each
+ * import accepts only the run's employees (for an entity run, the entity's employees); the data
+ * shows on its own list screen. A button appears only with its right; when the run cannot take
+ * the import (locked, finalized, ...) it is disabled with the reason on hover.
  */
 export default function PayrollRunImportActionsPanel({
   strRunID,
@@ -130,7 +69,7 @@ export default function PayrollRunImportActionsPanel({
   const blnPayableDays = Boolean(dicPermissions?.import_payable_days);
   const blnTds = Boolean(dicPermissions?.import_tds);
   const blnLoans = Boolean(dicPermissions?.import_loans);
-  const blnArrears = Boolean(dicPermissions?.import_arrears) && blnCanReprocess && objRun.strRunTypeCode !== "VARIABLE_PAY";
+  const blnArrears = canImportArrears(dicPermissions, blnCanReprocess, objRun.strRunTypeCode);
   const strRunLabel = objRun.strRunName || objRun.strRunCode || "";
 
   const [objPayableDaysStatus, setObjPayableDaysStatus] = useState<PayableDaysImportStatus | null>(null);
@@ -178,113 +117,60 @@ export default function PayrollRunImportActionsPanel({
     void loadStatuses();
   }
 
-  if (!blnPayableDays && !blnTds && !blnLoans && !blnArrears) {
-    return (
-      <Typography sx={{ color: "#64748b", fontSize: "0.85rem", py: 1 }} data-testid="payroll.run-detail.actions.empty">
-        {t("actions_no_rights", "No import is available for your user group.")}
-      </Typography>
-    );
+  const strNotLoaded = t("imports_status_unavailable", "Import status could not be loaded.");
+  function disabledReason(objStatus: { blnImportEnabled?: boolean } | null, strReason: string | null | undefined) {
+    if (!objStatus) return blnLoading ? null : strNotLoaded;
+    return objStatus.blnImportEnabled === false ? strReason || t("imports_not_available", "Not available for this run.") : null;
   }
 
-  const strNotLoaded = t("actions_status_unavailable", "Import status could not be loaded.");
+  const lstButtons: Array<{ strKey: ImportKey; blnShow: boolean; strLabel: string; strDisabledReason: string | null }> = [
+    {
+      strKey: "payableDays",
+      blnShow: blnPayableDays,
+      strLabel: t("payable_days_import_button", "Import Payable Days"),
+      strDisabledReason: disabledReason(objPayableDaysStatus, objPayableDaysStatus?.strImportDisabledReason),
+    },
+    {
+      strKey: "tds",
+      blnShow: blnTds,
+      strLabel: t("tds_import_button", "Import TDS"),
+      strDisabledReason: disabledReason(objTdsStatus, objTdsStatus?.strImportDisabledReason),
+    },
+    {
+      strKey: "loans",
+      blnShow: blnLoans,
+      strLabel: t("loan_advance_import_title", "Import Loans"),
+      strDisabledReason: disabledReason(objLoanStatus, objLoanStatus?.strImportDisabledReason),
+    },
+    {
+      strKey: "arrears",
+      blnShow: blnArrears,
+      strLabel: t("arrears_import_button", "Import Arrears"),
+      strDisabledReason: disabledReason(objArrearStatus, objArrearStatus?.strDisabledReason),
+    },
+  ];
 
   return (
-    <Box data-testid="payroll.run-detail.actions" sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
-        <Typography sx={{ color: "#0f172a", fontSize: "1rem", fontWeight: 900 }}>{t("actions_imports_title", "Imports")}</Typography>
-        {objRun.strScopeType === "AllocationEntity" && objRun.strScopedAllocationEntityName ? (
-          <Chip
-            size="small"
-            color="primary"
-            variant="outlined"
-            label={`${t("scope_entity", "Entity")}: ${objRun.strScopedAllocationEntityName}`}
-            data-controlid="payroll.run-detail.actions.entity.chip"
-          />
-        ) : null}
-      </Box>
-
-      <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" } }}>
-        {blnPayableDays ? (
-          <ImportCard
-            strControlId="payroll.run-detail.actions.payable-days"
-            objIcon={<CalendarMonthRoundedIcon fontSize="small" />}
-            strTitle={t("payable_days_import_button", "Import Payable Days")}
-            strDescription={t("actions_payable_days_help", "Client payable / LOP days for this run's employees. Shows on Payroll Input.")}
-            strLastImport={
-              objPayableDaysStatus?.dtLastImportedOn
-                ? `${t("actions_last_import", "Last import")}: ${formatDateTime(objPayableDaysStatus.dtLastImportedOn)} · ${objPayableDaysStatus.intEmployeesWithImportedDays} ${t("actions_employees", "employee(s)")}`
-                : ""
-            }
-            strDisabledReason={objPayableDaysStatus ? (objPayableDaysStatus.blnImportEnabled ? null : objPayableDaysStatus.strImportDisabledReason) : blnLoading ? null : strNotLoaded}
-            blnLoading={blnLoading}
-            strButtonLabel={t("actions_import", "Import")}
-            onOpen={() => setStrOpenImport("payableDays")}
-          />
-        ) : null}
-        {blnTds ? (
-          <ImportCard
-            strControlId="payroll.run-detail.actions.tds"
-            objIcon={<PercentRoundedIcon fontSize="small" />}
-            strTitle={t("tds_import_button", "Import TDS")}
-            strDescription={
-              objTdsStatus
-                ? `${t("actions_tds_help", "Client TDS for this run's employees. Shows on Payroll Input.")} ${t("tds_mode", "TDS mode")}: ${objTdsStatus.strTdsModeLabel}.`
-                : t("actions_tds_help", "Client TDS for this run's employees. Shows on Payroll Input.")
-            }
-            strLastImport={
-              objTdsStatus?.objLastImport
-                ? `${t("actions_last_import", "Last import")}: ${objTdsStatus.objLastImport.strFileName ?? "-"} · ${formatDateTime(objTdsStatus.objLastImport.dtImportedOn)}`
-                : ""
-            }
-            strDisabledReason={objTdsStatus ? (objTdsStatus.blnImportEnabled ? null : objTdsStatus.strImportDisabledReason) : blnLoading ? null : strNotLoaded}
-            blnLoading={blnLoading}
-            strButtonLabel={t("actions_import", "Import")}
-            onOpen={() => setStrOpenImport("tds")}
-          />
-        ) : null}
-        {blnLoans ? (
-          <ImportCard
-            strControlId="payroll.run-detail.actions.loans"
-            objIcon={<RequestQuoteRoundedIcon fontSize="small" />}
-            strTitle={t("loan_advance_import_title", "Import Loans")}
-            strDescription={t("actions_loans_help", "New loans for this run's employees, created as Active. Shows on Loans & Advances.")}
-            strLastImport={
-              objLoanStatus?.objLastImport
-                ? `${t("actions_last_import", "Last import")}: ${objLoanStatus.objLastImport.strFileName ?? "-"} · ${objLoanStatus.objLastImport.intCreatedCount} ${t("loan_advance_import_loans_created", "loan(s) created")}`
-                : ""
-            }
-            strDisabledReason={
-              objLoanStatus
-                ? objLoanStatus.blnImportEnabled === false
-                  ? objLoanStatus.strImportDisabledReason ?? null
-                  : null
-                : blnLoading
-                  ? null
-                  : strNotLoaded
-            }
-            blnLoading={blnLoading}
-            strButtonLabel={t("actions_import", "Import")}
-            onOpen={() => setStrOpenImport("loans")}
-          />
-        ) : null}
-        {blnArrears ? (
-          <ImportCard
-            strControlId="payroll.run-detail.actions.arrears"
-            objIcon={<CurrencyRupeeRoundedIcon fontSize="small" />}
-            strTitle={t("actions_arrears_title", "Import Arrears")}
-            strDescription={t("actions_arrears_help", "Arrears for this run's employees; they are reprocessed straight after. Shows on Review Arrears.")}
-            strLastImport={
-              objArrearStatus?.lstBatches?.length
-                ? `${t("actions_imports_done", "Imports")}: ${objArrearStatus.lstBatches.length}`
-                : ""
-            }
-            strDisabledReason={objArrearStatus ? (objArrearStatus.blnImportEnabled ? null : objArrearStatus.strDisabledReason) : blnLoading ? null : strNotLoaded}
-            blnLoading={blnLoading}
-            strButtonLabel={t("actions_import", "Import")}
-            onOpen={() => setStrOpenImport("arrears")}
-          />
-        ) : null}
-      </Box>
+    <Box data-testid="payroll.run-detail.imports" sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
+      <Typography sx={{ color: "#0f172a", fontSize: "1rem", fontWeight: 900, mr: 1 }}>{t("imports_title", "Imports")}</Typography>
+      {lstButtons
+        .filter((objButton) => objButton.blnShow)
+        .map((objButton) => (
+          <Tooltip key={objButton.strKey} title={objButton.strDisabledReason ?? ""}>
+            <span>
+              <Button
+                size="small"
+                className="app-btn app-btn-outline"
+                startIcon={<UploadFileIcon />}
+                disabled={blnLoading || Boolean(objButton.strDisabledReason)}
+                onClick={() => setStrOpenImport(objButton.strKey)}
+                controlId={`payroll.run-detail.imports.${objButton.strKey}.button`}
+              >
+                {objButton.strLabel}
+              </Button>
+            </span>
+          </Tooltip>
+        ))}
 
       {blnPayableDays && strOpenImport === "payableDays" ? (
         <PayrollInputPayableDaysImportDialog

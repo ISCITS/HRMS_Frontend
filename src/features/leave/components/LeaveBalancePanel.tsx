@@ -6,10 +6,10 @@ import {
   Chip,
   Grid,
   Paper,
-  Snackbar,
   Stack,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useState } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";

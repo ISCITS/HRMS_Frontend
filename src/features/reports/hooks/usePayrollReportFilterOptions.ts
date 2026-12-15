@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import type { PayrollRunFilterOption } from "@/features/reports/components/PayrollRunFilter";
 import { getUniqueOptions } from "@/features/reports/components/ReportMultiSelectField";
 import {
   payrollResultService,
@@ -76,6 +77,28 @@ export function usePayrollReportFilterOptions(blnEnabled: boolean, blnVariablePa
       .flatMap((dicRun) => [dicRun.strRunCode, dicRun.strRunName]));
   }, [dicFilterOptions.lstRuns, objLookup]);
 
+  /**
+   * Payroll Run dropdown (PayrollRunFilter) for the picked month: one option per run, newest first.
+   * The value is "Run Name (RUN_CODE)", which the server matches to exactly that run. With no month
+   * picked every run is listed.
+   */
+  const getMonthRunFilterOptions = useCallback((strPayrollMonth?: string): PayrollRunFilterOption[] => {
+    const strMonth = strPayrollMonth?.trim().slice(0, 7);
+    const dicSeen = new Set<string>();
+    return [...(objLookup?.lstRuns ?? [])]
+      .filter((dicRun) => !strMonth || dicRun.dtPayrollMonth?.slice(0, 7) === strMonth)
+      .sort((dicLeft, dicRight) =>
+        String(dicRight.dtPayrollMonth ?? "").localeCompare(String(dicLeft.dtPayrollMonth ?? ""))
+        || String(dicRight.strRunCode ?? "").localeCompare(String(dicLeft.strRunCode ?? ""), undefined, { numeric: true }))
+      .flatMap((dicRun) => {
+        const strValue = formatRunFilterValue(dicRun.strRunName, dicRun.strRunCode);
+        if (!strValue || dicSeen.has(strValue)) return [];
+        dicSeen.add(strValue);
+        const strStatus = (dicRun.strRunStatus || "").trim();
+        return [{ strValue, strLabel: strStatus ? `${strValue} · ${strStatus}` : strValue }];
+      });
+  }, [objLookup]);
+
   /** One option per employee (value = employee code, label = "code - name") for multi-select filters. */
   const lstEmployeeOptions = useMemo(() => {
     const dicByCode = new Map<string, { strValue: string; strLabel: string }>();
@@ -94,7 +117,24 @@ export function usePayrollReportFilterOptions(blnEnabled: boolean, blnVariablePa
     [dicFilterOptions.lstMonths],
   );
 
-  return { dicFilterOptions, getRunOptions, strLookupError, setStrLookupError, lstEmployeeOptions, strLatestPayrollMonth };
+  return {
+    dicFilterOptions,
+    getRunOptions,
+    getMonthRunFilterOptions,
+    blnLookupReady: objLookup !== null,
+    strLookupError,
+    setStrLookupError,
+    lstEmployeeOptions,
+    strLatestPayrollMonth,
+  };
+}
+
+/** "Run Name (RUN_CODE)": the value a picked run is sent as (the server matches it to that run only). */
+export function formatRunFilterValue(strRunName?: string | null, strRunCode?: string | null) {
+  const strName = String(strRunName ?? "").trim();
+  const strCode = String(strRunCode ?? "").trim();
+  if (!strName) return strCode;
+  return strCode ? `${strName} (${strCode})` : strName;
 }
 
 /** A payroll report search must name an employee, a payroll month or a run before it loads. */

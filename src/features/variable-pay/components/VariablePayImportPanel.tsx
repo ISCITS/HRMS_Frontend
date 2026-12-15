@@ -11,7 +11,6 @@ import {
   Checkbox,
   Chip,
   Paper,
-  Snackbar,
   Table,
   TableBody,
   TableCell,
@@ -19,8 +18,9 @@ import {
   TableHead,
   TableRow,
   Tooltip,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";

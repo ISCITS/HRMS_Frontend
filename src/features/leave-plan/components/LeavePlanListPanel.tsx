@@ -4,7 +4,8 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Button, Checkbox, InputAdornment, Link, MenuItem, Snackbar, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, InputAdornment, Link, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type InputHTMLAttributes } from "react";
 

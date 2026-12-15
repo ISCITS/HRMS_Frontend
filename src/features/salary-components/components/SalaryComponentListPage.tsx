@@ -17,10 +17,10 @@ import {
   Menu,
   MenuItem,
   Skeleton,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 

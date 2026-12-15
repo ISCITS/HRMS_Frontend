@@ -24,13 +24,13 @@ import {
   IconButton,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Switch,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 

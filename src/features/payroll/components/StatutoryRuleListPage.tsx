@@ -10,11 +10,11 @@ import {
   InputAdornment,
   Link,
   MenuItem,
-  Snackbar,
   Stack,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -23,6 +23,7 @@ import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonT
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import {
@@ -71,8 +72,8 @@ export default function StatutoryRuleListPage() {
   const [lstRules, setLstRules] = useState<StatutoryRuleListRecord[]>([]);
   const [blnLoading, setBlnLoading] = useState(true);
   const [strError, setStrError] = useState("");
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("statutory-rules.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("statutory-rules.searchApplied", dicEmptySearch);
   const [objPreviewRule, setObjPreviewRule] = useState<StatutoryRuleDetailRecord | null>(null);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const blnCanView = canViewAny() || canDoAny("list");

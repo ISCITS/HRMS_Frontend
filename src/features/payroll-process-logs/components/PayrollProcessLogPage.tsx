@@ -10,15 +10,16 @@ import {
   Button,
   InputAdornment,
   Link,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import { usePayrollProcessLogLabels } from "@/features/payroll-process-logs/hooks/usePayrollProcessLogLabels";
@@ -92,7 +93,13 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
   );
 
   const [lstLogs, setLstLogs] = useState<PayrollProcessLogListRecord[]>([]);
-  const [dicFiltersDraft, setDicFiltersDraft] = useState<PayrollProcessLogFilters>(dicInitialFilters);
+  // Filters survive opening a run's log page and coming back; a run-scoped page keeps its own key.
+  const strListStateKey = strInitialPayrollRunRecordUUID
+    ? `payroll-process-logs.run.${strInitialPayrollRunRecordUUID}`
+    : "payroll-process-logs";
+  const [dicFiltersDraft, setDicFiltersDraft] = usePersistedListState<PayrollProcessLogFilters>(`${strListStateKey}.searchDraft`, dicInitialFilters);
+  // Filters of the last Search (null = not searched yet); used to reload the grid on return.
+  const [dicFiltersApplied, setDicFiltersApplied] = usePersistedListState<PayrollProcessLogFilters | null>(`${strListStateKey}.searchApplied`, null);
   const [dicOptions, setDicOptions] = useState<PayrollProcessLogFormOptions>(dicEmptyOptions);
   const [blnLoading, setBlnLoading] = useState(true);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -145,7 +152,7 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
     }
 
     loadFormOptions().catch(() => undefined);
-    loadLogs(dicInitialFilters).catch(() => undefined);
+    loadLogs(dicFiltersApplied ?? dicInitialFilters).catch(() => undefined);
   }, [blnRightsLoading, dicInitialFilters]);
 
   const lstTableRows = useMemo(
@@ -212,12 +219,14 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
       setBlnShowCriteriaHint(true);
       return;
     }
+    setDicFiltersApplied(dicFiltersDraft);
     loadLogs(dicFiltersDraft).catch(() => undefined);
   }
 
   function clearFilters() {
     const dicReset = dicInitialFilters;
     setDicFiltersDraft(dicReset);
+    setDicFiltersApplied(null);
     setBlnShowCriteriaHint(false);
     loadLogs(dicReset).catch(() => undefined);
   }

@@ -58,10 +58,15 @@ function shouldRedirectToSessionExpired(objError: unknown) {
   return Boolean((typeof strAuthorizationHeader === "string" ? strAuthorizationHeader.trim() : "") || authHelpers.getAccessToken());
 }
 
-// One user action (a click or Enter) often sends several write requests, e.g. an employee Save sends the
-// main record, address, bank and statutory updates. Every write sent within INT_ACTION_WINDOW_MS of the
-// same gesture carries the same X-Correlation-Id, so the audit trail can show them as one activity.
+// One user action (a click or Enter) sends several requests: Sign in loads the user, menu, rights, labels
+// and dashboard; an employee Save sends the main record, address, bank and statutory updates; opening a
+// menu loads the list and its dropdowns. Every request (reads included) sent within INT_ACTION_WINDOW_MS
+// of the same gesture carries the same X-Correlation-Id, so the audit trail shows one row per action
+// with its requests listed in the popup.
+// The id is also kept in sessionStorage because Sign in reloads the page: the screen loads that follow
+// must still belong to the login. (Not an "hrms_" key, so the session clear done at login keeps it.)
 const INT_ACTION_WINDOW_MS = 15_000;
+const STR_ACTION_STORAGE_KEY = "navhr.audit.current-action";
 let strActionCorrelationID = "";
 let intActionStartedOn = 0;
 
@@ -77,6 +82,27 @@ function newCorrelationID(): string {
 function startUserAction() {
   strActionCorrelationID = newCorrelationID();
   intActionStartedOn = Date.now();
+  try {
+    window.sessionStorage.setItem(STR_ACTION_STORAGE_KEY, JSON.stringify({ strID: strActionCorrelationID, intOn: intActionStartedOn }));
+  } catch {
+    // Storage blocked: the id still works until the next page load.
+  }
+}
+
+/** After a full page load (e.g. right after Sign in) pick up the action that caused it. */
+function restoreUserAction() {
+  if (strActionCorrelationID || typeof window === "undefined") {
+    return;
+  }
+  try {
+    const objStored = JSON.parse(window.sessionStorage.getItem(STR_ACTION_STORAGE_KEY) ?? "null") as { strID?: string; intOn?: number } | null;
+    if (objStored?.strID && typeof objStored.intOn === "number") {
+      strActionCorrelationID = objStored.strID;
+      intActionStartedOn = objStored.intOn;
+    }
+  } catch {
+    // Nothing stored.
+  }
 }
 
 if (typeof window !== "undefined") {
@@ -85,6 +111,7 @@ if (typeof window !== "undefined") {
 }
 
 function currentActionCorrelationID(): string {
+  restoreUserAction();
   return strActionCorrelationID && Date.now() - intActionStartedOn <= INT_ACTION_WINDOW_MS ? strActionCorrelationID : "";
 }
 
@@ -117,7 +144,7 @@ axiosInstance.interceptors.request.use(async (config) => {
     if (strTenantID) headers.set("X-Tenant-Id", strTenantID);
     if (strCompanyID) headers.set("X-Company-Id", strCompanyID);
     const strCorrelationID = currentActionCorrelationID();
-    if (strCorrelationID && (dicConfig.method ?? "get").toLowerCase() !== "get" && !headers.has("X-Correlation-Id")) {
+    if (strCorrelationID && !headers.has("X-Correlation-Id")) {
       headers.set("X-Correlation-Id", strCorrelationID);
     }
   }

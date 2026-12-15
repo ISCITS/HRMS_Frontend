@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Snackbar } from "@mui/material";
+import { Alert } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import type { AlertColor } from "@mui/material";
 
 /**

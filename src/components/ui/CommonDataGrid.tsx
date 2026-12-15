@@ -24,7 +24,9 @@ import {
   Typography,
   Theme
 } from "@mui/material";
-import { ReactNode, isValidElement, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { ReactNode, isValidElement, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { usePathname } from "next/navigation";
+import { usePersistedListState } from "@/Common/utils/listState";
 import dicConstant from "@/constants/Constant.json";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -92,6 +94,11 @@ export type CommonDataGridProps<T extends Record<string, ReactNode>> = {
   loading?: boolean;
   loadingHeaderSkeleton?: boolean;
   skeletonRowCount?: number;
+  /**
+   * Keep page, rows per page and sort when the user opens a row's edit page and comes back
+   * (default true). Reset by any side-menu click. Turn off for grids inside dialogs.
+   */
+  persistState?: boolean;
 };
 
 // Renders a generic client-side data grid with filter, sort, pagination, and optional export.
@@ -128,7 +135,8 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   wrapColumnHeaders = true,
   loading = false,
   loadingHeaderSkeleton = false,
-  skeletonRowCount
+  skeletonRowCount,
+  persistState = true
 }: CommonDataGridProps<T>) {
   const { t } = useModuleLabels("common_data_grid");
   /*
@@ -148,10 +156,15 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   - If PDF popup is blocked, export handler safely returns without crashing.
   */
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
-  const [sortBy, setSortBy] = useState<keyof T | null>(defaultSortBy ?? null);
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(defaultPageSize);
+  // Page / rows per page / sort survive an edit-page round trip (see src/Common/utils/listState.ts).
+  // Keyed by route + testIdPrefix so each grid on each screen keeps its own state.
+  const strPathname = usePathname() ?? "";
+  const strGridStateKey = persistState ? `grid:${strPathname}:${testIdPrefix}` : null;
+  const [sortByState, setSortBy] = usePersistedListState<string | null>(strGridStateKey && `${strGridStateKey}.sortBy`, defaultSortBy !== undefined ? String(defaultSortBy) : null);
+  const sortBy = sortByState as keyof T | null;
+  const [sortDirection, setSortDirection] = usePersistedListState<"asc" | "desc">(strGridStateKey && `${strGridStateKey}.sortDirection`, "asc");
+  const [page, setPage] = usePersistedListState<number>(strGridStateKey && `${strGridStateKey}.page`, 0);
+  const [rowsPerPage, setRowsPerPage] = usePersistedListState<number>(strGridStateKey && `${strGridStateKey}.rowsPerPage`, defaultPageSize);
   const strExportExcelLabel = t("export_excel", dicConstant.common.exportExcel);
   const strExportPdfLabel = t("export_pdf", dicConstant.common.exportPdf);
   const strRowsPerPageLabel = t("rows_per_page", dicConstant.common.rowsPerPage);
@@ -222,7 +235,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
       return;
     }
-    setSortBy(field);
+    setSortBy(String(field));
     setSortDirection("asc");
   };
 
@@ -274,9 +287,17 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     onRowDoubleClick?.(row, objEvent);
   };
 
+  // Back to page 1 when the user changes sort or rows per page, but not on mount: a restored page
+  // must survive the first render.
+  const objPreviousPagingRef = useRef({ sortBy, sortDirection, rowsPerPage });
   useEffect(() => {
+    const objPrevious = objPreviousPagingRef.current;
+    if (objPrevious.sortBy === sortBy && objPrevious.sortDirection === sortDirection && objPrevious.rowsPerPage === rowsPerPage) {
+      return;
+    }
+    objPreviousPagingRef.current = { sortBy, sortDirection, rowsPerPage };
     setPage(0);
-  }, [sortBy, sortDirection, rowsPerPage]);
+  }, [sortBy, sortDirection, rowsPerPage, setPage]);
 
   const paginatedRows = useMemo(() => {
     /*
@@ -286,6 +307,19 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
     const intStart = page * rowsPerPage;
     return filteredAndSortedRows.slice(intStart, intStart + rowsPerPage);
   }, [filteredAndSortedRows, page, rowsPerPage]);
+
+  // A restored page can be past the end once the rows come back shorter (e.g. a row was deleted):
+  // move to the last page instead of showing an empty one. Empty results are left alone so a page
+  // restored before the data has loaded is not lost.
+  useEffect(() => {
+    if (filteredAndSortedRows.length === 0) {
+      return;
+    }
+    const intLastPage = Math.max(0, Math.ceil(filteredAndSortedRows.length / rowsPerPage) - 1);
+    if (page > intLastPage) {
+      setPage(intLastPage);
+    }
+  }, [filteredAndSortedRows.length, page, rowsPerPage, setPage]);
 
   const exportColumns = orderedColumns.filter((column) => column.exportable !== false);
 

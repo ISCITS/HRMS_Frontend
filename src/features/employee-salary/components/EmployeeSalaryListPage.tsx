@@ -14,10 +14,10 @@ import {
   Link,
   MenuItem,
   Skeleton,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 

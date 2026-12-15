@@ -17,11 +17,11 @@ import {
   Link,
   MenuItem,
   Skeleton,
-  Snackbar,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";

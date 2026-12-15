@@ -86,7 +86,16 @@ export async function clearAuthCookies(objResponse: NextResponse) {
   objResponse.cookies.set(appConfig.tenantCookieName, "", { path: "/", maxAge: 0 });
 }
 
-function buildPublicProxyHeaders(strMenuAction: string) {
+/**
+ * The browser's X-Correlation-Id (one id per user action, see axiosInstance.ts) passed on to the
+ * backend, so a login and the screen loads it triggers are recorded as one activity in the audit trail.
+ */
+function correlationHeader(objRequestHeaders?: Headers): Record<string, string> {
+  const strCorrelationID = objRequestHeaders?.get("X-Correlation-Id")?.trim() || "";
+  return /^[0-9a-f-]{36}$/i.test(strCorrelationID) ? { "X-Correlation-Id": strCorrelationID } : {};
+}
+
+function buildPublicProxyHeaders(strMenuAction: string, objRequestHeaders?: Headers) {
   const strFrontendOrigin = getServerAppOrigin();
 
   return {
@@ -94,6 +103,7 @@ function buildPublicProxyHeaders(strMenuAction: string) {
     [apiConstants.csrfHeaderName]: generateCSRFToken(getServerCsrfSecretKey(), strMenuAction),
     "X-Tenant-Id": DefaultContextValue.PrimaryId,
     "X-Company-Id": DefaultContextValue.PrimaryId,
+    ...correlationHeader(objRequestHeaders),
   };
 }
 
@@ -115,27 +125,27 @@ export async function proxyTenantLookupPayload(objBody: unknown) {
   });
 }
 
-export async function proxyTenantLogin(objBody: unknown) {
+export async function proxyTenantLogin(objBody: unknown, objRequestHeaders?: Headers) {
   return callBackendApi<ApiEnvelope<AuthSuccessData>>("/api/v1/auth/login", {
     method: "POST",
     objJsonBody: objBody,
-    headers: buildPublicProxyHeaders("AUTH_LOGIN")
+    headers: buildPublicProxyHeaders("AUTH_LOGIN", objRequestHeaders)
   });
 }
 
-export async function proxyGenericLogin(objBody: unknown) {
+export async function proxyGenericLogin(objBody: unknown, objRequestHeaders?: Headers) {
   return callBackendApi<ApiEnvelope<AuthSuccessData>>("/api/v1/auth/login/generic", {
     method: "POST",
     objJsonBody: objBody,
-    headers: buildPublicProxyHeaders("AUTH_GENERIC_LOGIN")
+    headers: buildPublicProxyHeaders("AUTH_GENERIC_LOGIN", objRequestHeaders)
   });
 }
 
-export async function proxyVerifyOtp(objBody: unknown) {
+export async function proxyVerifyOtp(objBody: unknown, objRequestHeaders?: Headers) {
   return callBackendApi<ApiEnvelope<AuthSuccessData | GoogleMfaChallengeData>>("/api/v1/auth/verify-otp", {
     method: "POST",
     objJsonBody: objBody,
-    headers: buildPublicProxyHeaders("AUTH_VERIFY_OTP")
+    headers: buildPublicProxyHeaders("AUTH_VERIFY_OTP", objRequestHeaders)
   });
 }
 
@@ -166,6 +176,7 @@ function buildProtectedProxyHeaders(strAccessToken: string, strMenuAction: strin
     [apiConstants.csrfHeaderName]: generateCSRFToken(getServerCsrfSecretKey(), strMenuAction),
     ...(strTenantID ? { "X-Tenant-Id": strTenantID } : {}),
     ...(strCompanyID ? { "X-Company-Id": strCompanyID } : {}),
+    ...correlationHeader(objRequestHeaders),
   };
 }
 

@@ -12,6 +12,7 @@ import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import RegularPayrollPolicySection from "@/features/settings/components/RegularPayrollPolicySection";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPolicy, FNFPolicySection } from "@/features/payroll/types";
+import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
 type SectionKey = "salary" | "leave_encashment" | "notice" | "gratuity" | "bonus" | "rounding" | "approval" | "closure";
 type FieldSpec =
@@ -127,6 +128,8 @@ const lstSections: { strKey: SectionKey; strTitle: string; lstFields: FieldSpec[
 
 type Props = {
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
+  /** Settings header slot that receives Cancel / Save (top right, same place as the other tabs). */
+  objHeaderActionsContainer?: HTMLElement | null;
 };
 
 /**
@@ -134,7 +137,7 @@ type Props = {
  * F&F Settlement screen). Same API and rights as before: F&F "View" to see, F&F "Approve" to change.
  * Saved rules apply the next time a settlement is calculated.
  */
-export default function FNFRulesSettingsPanel({ onMessage }: Props) {
+export default function FNFRulesSettingsPanel({ onMessage, objHeaderActionsContainer }: Props) {
   const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
   const blnCanView = canView() || can("edit");
   const blnCanEdit = can("approve");
@@ -266,9 +269,9 @@ export default function FNFRulesSettingsPanel({ onMessage }: Props) {
       ))}
 
       {!blnReadOnly ? (
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <SettingsHeaderActions objContainer={objHeaderActionsContainer}>
           {objDefaults ? (
-            <Button className="app-btn app-btn-outline" startIcon={<RestartAltRoundedIcon />} onClick={() => setObjDraft(objDefaults)} disabled={blnSaving} controlId="settings.fnf-rules.reset.button" sx={{ mr: "auto !important" }}>
+            <Button className="app-btn app-btn-outline" startIcon={<RestartAltRoundedIcon />} onClick={() => setObjDraft(objDefaults)} disabled={blnSaving} controlId="settings.fnf-rules.reset.button">
               Reset to defaults
             </Button>
           ) : null}
@@ -276,7 +279,7 @@ export default function FNFRulesSettingsPanel({ onMessage }: Props) {
           <Button className="app-btn app-btn-primary" startIcon={<SaveRoundedIcon />} onClick={() => void handleSave()} disabled={blnSaving || !blnDirty} controlId="settings.fnf-rules.save.button">
             {blnSaving ? "Saving..." : "Save F&F Rules"}
           </Button>
-        </Stack>
+        </SettingsHeaderActions>
       ) : null}
 
       {/* Effective-dated and versioned on its own, so it has its own Save. */}

@@ -18,7 +18,6 @@ import {
   DialogTitle,
   Divider,
   Paper,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -29,6 +28,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type PropsWithChildren, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";

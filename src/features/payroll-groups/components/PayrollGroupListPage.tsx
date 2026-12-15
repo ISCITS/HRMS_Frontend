@@ -14,11 +14,11 @@ import {
   InputAdornment,
   Link,
   MenuItem,
-  Snackbar,
   Skeleton,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";

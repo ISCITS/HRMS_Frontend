@@ -21,13 +21,13 @@ import {
   Link,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

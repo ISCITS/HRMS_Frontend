@@ -28,6 +28,7 @@ import { exportRegisterViewPdf, registerNodeText } from "@/features/reports/util
 import { ReportBreadcrumbs } from "@/features/reports/components/ReportsHubBreadcrumb";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import { ReportMonthField, SingleSelectFilter } from "@/features/reports/components/ReportFilterUi";
+import PayrollRunFilter from "@/features/reports/components/PayrollRunFilter";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
 import { usePersistedListState, writeListState } from "@/Common/utils/listState";
@@ -915,7 +916,7 @@ export default function PayrollResultListPage({
               "&&": {
                 gridTemplateColumns: blnEssMode
                   ? { xs: "minmax(0, 1fr) max-content max-content", md: "minmax(220px, 320px) max-content max-content" }
-                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(150px, 0.8fr) minmax(200px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr) max-content max-content max-content max-content" },
+                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(150px, 0.8fr) minmax(170px, 1.1fr) minmax(200px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr) max-content max-content max-content max-content" },
               },
               "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
             }}
@@ -932,6 +933,17 @@ export default function PayrollResultListPage({
             />
             {!blnEssMode ? (
               <>
+                {/* The picked month's runs; picked on its own when the month has only one. */}
+                <PayrollRunFilter
+                  strLabel={t("payroll_run", "Payroll Run")}
+                  strMonth={getPayslipMonthKeys(dicSearchDraft.strPayrollMonth)[0] ?? ""}
+                  strValue={dicSearchDraft.strSearchRun}
+                  fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchRun: strValue }))}
+                  lstOptions={dicPayslipFilterOptions.lstRuns.map((strRun) => ({ strValue: strRun, strLabel: strRun }))}
+                  blnOptionsReady={!blnSearchFirst || objFilterLookup !== null}
+                  strControlId="payroll-results.list.payroll-run.select"
+                  blnDisabled={blnBusy}
+                />
                 <SingleSelectFilter strLabel={t("employee", "Employee")} strValue={dicSearchDraft.strSearchEmployee} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }))} lstOptions={dicPayslipFilterOptions.lstEmployees} strPlaceholder={t("employee_search_placeholder", "Search by employee code or name")} strControlId="payroll-results.list.employee-search.input" blnDisabled={blnBusy} />
                 <SingleSelectFilter strLabel={t("department", "Department")} strValue={dicSearchDraft.strDepartment} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strDepartment: strValue }))} lstOptions={dicPayslipFilterOptions.lstDepartments} strPlaceholder={t("department", "Department")} strControlId="payroll-results.list.department.input" blnDisabled={blnBusy} />
                 <SingleSelectFilter strLabel={t("location", "Location")} strValue={dicSearchDraft.strLocation} fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strLocation: strValue }))} lstOptions={dicPayslipFilterOptions.lstLocations} strPlaceholder={t("location", "Location")} strControlId="payroll-results.list.location.input" blnDisabled={blnBusy} />

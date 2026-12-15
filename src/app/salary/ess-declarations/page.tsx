@@ -6,6 +6,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, Link, MenuItem, Stack, TextField } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterAddColumnsControl, MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter, type MasterOptionalColumn } from "@/components/master/MasterListUi";
 
 import { itDeclarationService, type ItDeclarationDashboardCardDto, type ItDeclarationRegime } from "@/features/it-declaration/services/itDeclarationService";
@@ -73,10 +74,11 @@ export default function SalaryEssDeclarationsPage() {
   const [blnAddDialogOpen, setBlnAddDialogOpen] = useState(false);
   const [strAddFy, setStrAddFy] = useState("");
   const [strAddRegime, setStrAddRegime] = useState<ItDeclarationRegime>("Old Regime");
-  const [strSearchFy, setStrSearchFy] = useState("");
-  const [strSearchRegime, setStrSearchRegime] = useState("");
-  const [strSearchStatus, setStrSearchStatus] = useState("All");
-  const [dicAppliedFilters, setDicAppliedFilters] = useState({ fy: "", regime: "", status: "All" });
+  // Filters are kept for the tab so the list reopens as left after opening a declaration.
+  const [strSearchFy, setStrSearchFy] = usePersistedListState("ess-declarations.searchFy", "");
+  const [strSearchRegime, setStrSearchRegime] = usePersistedListState("ess-declarations.searchRegime", "");
+  const [strSearchStatus, setStrSearchStatus] = usePersistedListState("ess-declarations.searchStatus", "All");
+  const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState("ess-declarations.searchApplied", { fy: "", regime: "", status: "All" });
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   const blnCanView = canViewAny() || canDoAny("view") || canDoAny("list");
   const blnCanAdd = canDoAny("add") || canDoAny("start") || canDoAny("create");

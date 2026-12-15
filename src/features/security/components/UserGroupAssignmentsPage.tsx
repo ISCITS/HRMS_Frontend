@@ -8,11 +8,11 @@ import {
   Button,
   IconButton,
   MenuItem,
-  Snackbar,
   Stack,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import { useEffect, useState } from "react";
 

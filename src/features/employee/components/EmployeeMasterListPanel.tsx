@@ -9,7 +9,8 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ViewColumnRoundedIcon from "@mui/icons-material/ViewColumnRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import EmployeeImportDialog from "@/features/employee/components/EmployeeImportDialog";
-import { Alert, Box, Breadcrumbs, Button, Checkbox, Drawer, IconButton, InputAdornment, Link, Menu, MenuItem, Popover, Skeleton, Snackbar, TextField, Typography } from "@mui/material";
+import { Alert, Box, Breadcrumbs, Button, Checkbox, Drawer, IconButton, InputAdornment, Link, Menu, MenuItem, Popover, Skeleton, TextField, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import NextLink from "next/link";
@@ -297,7 +298,7 @@ export default function EmployeeMasterListPanel() {
       });
 
     return () => { blnActive = false; };
-  }, [blnCanView, blnRightsLoading, objSavedEmployee, t]);
+  }, [blnCanView, blnRightsLoading, objSavedEmployee, setBlnHasSearched, t]);
 
   useEffect(() => {
     if (!blnReloadOnReturn || blnRightsLoading) return;
