@@ -13,12 +13,12 @@ import {
   Button,
   Chip,
   MenuItem,
-  Snackbar,
   Stack,
   Switch,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState } from "react";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";

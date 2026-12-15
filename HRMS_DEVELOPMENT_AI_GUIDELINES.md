@@ -211,7 +211,8 @@ OTHER SCREEN STANDARDS
 • Employee selection: always a searchable employee dropdown ("Code - Name"), never a typed Employee ID box.
 • UI text uses a single hyphen ("- Select -"), never "--" or an em dash.
 • Notifications (save / update / delete / error toasts): always top-right in the header line, next to the
-  avatar. Use <AppToast> (src/components/shared/AppToast.tsx) or a plain <Snackbar> with a filled <Alert>
+  avatar. Use <AppToast> (src/components/shared/AppToast.tsx) or Snackbar imported from
+  @/components/shared/AppSnackbar (portals to <body>, never import Snackbar from @mui/material) with a filled <Alert>
   and NO anchorOrigin prop: position and compact size come from MuiSnackbar defaults in src/lib/theme.ts.
   Never anchor a toast at the bottom, and never show a success message as an inline <Alert> on the page.
   Inline Alerts are only for form validation, load errors, persistent state banners and messages inside a dialog.

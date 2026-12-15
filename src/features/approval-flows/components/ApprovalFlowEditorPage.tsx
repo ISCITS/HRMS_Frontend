@@ -9,12 +9,12 @@ import {
   Button,
   Chip,
   MenuItem,
-  Snackbar,
   Stack,
   Switch,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 

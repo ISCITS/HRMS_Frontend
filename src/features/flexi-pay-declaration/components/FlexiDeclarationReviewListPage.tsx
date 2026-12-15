@@ -3,10 +3,11 @@
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, Chip, Link, MenuItem, Stack, TextField } from "@mui/material";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import {
@@ -43,14 +44,17 @@ export default function FlexiDeclarationReviewListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
-  const [strWorkflowStatus, setStrWorkflowStatus] = useState("submitted");
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("flexi-declaration-review.hasSearched", false);
+  const [strWorkflowStatus, setStrWorkflowStatus] = usePersistedListState("flexi-declaration-review.statusDraft", "submitted");
+  // Status of the last Search; used to reload the grid when coming back from a declaration page.
+  const [strAppliedStatus, setStrAppliedStatus] = usePersistedListState("flexi-declaration-review.statusApplied", "submitted");
   const [lstRows, setLstRows] = useState<FlexiDeclarationHistoryRecord[]>([]);
 
   const loadData = useCallback(async function loadData(strStatus = strWorkflowStatus) {
     setBlnLoading(true);
     setStrError("");
     setBlnHasSearched(true);
+    setStrAppliedStatus(strStatus);
     try {
       const lstData = await hrFlexiDeclarationReviewService.getList(strStatus);
       setLstRows(lstData || []);
@@ -59,7 +63,15 @@ export default function FlexiDeclarationReviewListPage() {
     } finally {
       setBlnLoading(false);
     }
-  }, [strWorkflowStatus]);
+  }, [setBlnHasSearched, setStrAppliedStatus, strWorkflowStatus]);
+
+  useEffect(() => {
+    if (blnHasSearched) {
+      void loadData(strAppliedStatus);
+    }
+    // Runs once on open: reloads a list the user had already searched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const objSummary = useMemo(
     () =>

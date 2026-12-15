@@ -10,10 +10,10 @@ import {
   InputAdornment,
   Link,
   MenuItem,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -21,6 +21,7 @@ import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonT
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader from "@/components/shared/BlockingLoader";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { payrollCycleService } from "@/features/payroll-cycles/services/payrollCycleService";
 import type { PayrollCycleListRecord } from "@/features/payroll-cycles/types";
@@ -46,8 +47,8 @@ export default function PayrollCycleListPage() {
   const { t } = useModuleLabels("payroll-cycles");
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstPayrollCycleModuleCodes);
   const [lstCycles, setLstCycles] = useState<PayrollCycleListRecord[]>([]);
-  const [dicSearchDraft, setDicSearchDraft] = useState<SearchForm>(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState<SearchForm>(dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("payroll-schedules.searchDraft", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("payroll-schedules.searchApplied", dicEmptySearch);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });

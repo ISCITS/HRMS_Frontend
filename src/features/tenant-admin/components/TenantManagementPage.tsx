@@ -26,6 +26,7 @@ import {
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 
+import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import TenantAdminShell from "@/features/tenant-admin/components/TenantAdminShell";
 import type { TenantManagementListItem } from "@/models/TenantAdministrationModels";
 import { authHelpers } from "@/lib/auth";
@@ -53,11 +54,24 @@ export default function TenantManagementPage() {
 function TenantManagementPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  // A deep link (?search= / ?status= / ?sort=) wins over the filters kept from the last visit.
+  useState(() => {
+    if (["search", "status", "sort"].some((strParam) => searchParams.has(strParam))) {
+      const strUrlSearch = searchParams.get("search") ?? "";
+      const strUrlStatus = searchParams.get("status") ?? "";
+      const strUrlSort = searchParams.get("sort") ?? strDefaultSort;
+      writeListState("tenant-management.searchDraft", strUrlSearch);
+      writeListState("tenant-management.statusDraft", strUrlStatus);
+      writeListState("tenant-management.sortDraft", strUrlSort);
+      writeListState("tenant-management.searchApplied", { strSearch: strUrlSearch, strStatus: strUrlStatus, strSort: strUrlSort, intNonce: 0 });
+    }
+    return true;
+  });
   // Draft filters (edited by the filter row) and applied filters (drive the server query, set on Search).
-  const [strSearch, setStrSearch] = useState(searchParams.get("search") ?? "");
-  const [strStatus, setStrStatus] = useState(searchParams.get("status") ?? "");
-  const [strSort, setStrSort] = useState(searchParams.get("sort") ?? strDefaultSort);
-  const [dicApplied, setDicApplied] = useState(() => ({
+  const [strSearch, setStrSearch] = usePersistedListState("tenant-management.searchDraft", searchParams.get("search") ?? "");
+  const [strStatus, setStrStatus] = usePersistedListState("tenant-management.statusDraft", searchParams.get("status") ?? "");
+  const [strSort, setStrSort] = usePersistedListState("tenant-management.sortDraft", searchParams.get("sort") ?? strDefaultSort);
+  const [dicApplied, setDicApplied] = usePersistedListState("tenant-management.searchApplied", () => ({
     strSearch: searchParams.get("search") ?? "",
     strStatus: searchParams.get("status") ?? "",
     strSort: searchParams.get("sort") ?? strDefaultSort,

@@ -15,6 +15,7 @@ import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanel
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFLeaverRow, FNFLeaversResponse } from "@/features/payroll/types";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 const lstEmployeeStatuses = [
   { strValue: "All", strLabel: "All" },
@@ -34,7 +35,7 @@ type LeaverTableRow = Omit<FNFLeaverRow, "blnIsInactive" | "decNetPayable" | "de
 export default function FNFLeaversPage() {
   const objRouter = useRouter();
   const { blnLoading: blnRightsLoading, can, canView } = useFNFRights();
-  const [dicFilters, setDicFilters] = useState({ lwd_from: "", lwd_to: "", employee_status: "All" });
+  const [dicFilters, setDicFilters] = usePersistedListState("fnf-leavers.filters", { lwd_from: "", lwd_to: "", employee_status: "All" });
   const [objData, setObjData] = useState<FNFLeaversResponse | null>(null);
   const [lstSelectedIDs, setLstSelectedIDs] = useState<number[]>([]);
   const [blnConfirmOpen, setBlnConfirmOpen] = useState(false);

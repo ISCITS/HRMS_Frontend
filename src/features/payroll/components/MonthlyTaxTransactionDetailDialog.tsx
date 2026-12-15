@@ -2,8 +2,19 @@
 
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import {
-  Alert, Box, IconButton, MenuItem, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Alert,
+  Box,
+  IconButton,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";

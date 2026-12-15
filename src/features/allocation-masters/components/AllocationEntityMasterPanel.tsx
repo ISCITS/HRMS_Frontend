@@ -5,7 +5,8 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Breadcrumbs, Button, IconButton, InputAdornment, Link, MenuItem, Snackbar, TextField, Typography } from "@mui/material";
+import { Alert, Box, Breadcrumbs, Button, IconButton, InputAdornment, Link, MenuItem, TextField, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";

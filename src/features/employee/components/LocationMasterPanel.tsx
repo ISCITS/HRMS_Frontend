@@ -14,11 +14,11 @@ import {
   InputAdornment,
   Link,
   MenuItem,
-  Snackbar,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";

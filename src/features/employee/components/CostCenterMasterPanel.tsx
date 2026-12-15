@@ -16,11 +16,11 @@ import {
   Link,
   MenuItem,
   Skeleton,
-  Snackbar,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 

@@ -4,7 +4,8 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
-import { Alert, Badge, Box, ClickAwayListener, IconButton, Snackbar, Stack, Tooltip, Typography } from "@mui/material";
+import { Alert, Badge, Box, ClickAwayListener, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { keyframes } from "@mui/material/styles";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 

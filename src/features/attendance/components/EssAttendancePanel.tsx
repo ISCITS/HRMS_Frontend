@@ -22,14 +22,14 @@ import {
   Grid,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   TextField,
   Tooltip,
   Typography,
   useMediaQuery,
-  useTheme,
+  useTheme
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";

@@ -3,7 +3,7 @@
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import FNFReportHeader from "@/features/payroll/components/FNFReportHeader";
@@ -14,6 +14,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import type { FNFPaymentAdviceRow, FNFRegisterResponse, FNFRegisterRow } from "@/features/payroll/types";
 import { useFNFReportRights, useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { buildFNFRegisterColumns, buildFNFRegisterRows, type FNFRegisterGridRow } from "@/features/payroll/utils/fnfRegisterGrid";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 const lstStatuses = ["All", "calculated", "under_review", "approved", "locked", "paid", "recovered"];
 // Summary figures above the grid.
@@ -62,7 +63,10 @@ export default function FNFRegisterPage() {
     const { strFrom, strTo } = getMonthBounds();
     return { lwd_from: strFrom, lwd_to: strTo, status: "All" };
   });
-  const [dicFilters, setDicFilters] = useState(dicDefaultFilters);
+  const [dicFilters, setDicFilters] = usePersistedListState("fnf-register.filters", dicDefaultFilters);
+  // Coming back from a settlement page: regenerate the register with the restored filters.
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("fnf-register.hasSearched", false);
+  const blnRestoreLoadDoneRef = useRef(false);
   const [objRegister, setObjRegister] = useState<FNFRegisterResponse | null>(null);
   const [strError, setStrError] = useState("");
   const [strInfo, setStrInfo] = useState("");
@@ -74,6 +78,7 @@ export default function FNFRegisterPage() {
   async function loadRegister() {
     setBlnLoading(true);
     setStrError("");
+    setBlnHasSearched(true);
     try {
       setObjRegister(await fnfSettlementService.getRegister(dicFilters));
     } catch (objError) {
@@ -100,6 +105,15 @@ export default function FNFRegisterPage() {
   }
 
   // Search-first: the register loads only when the user clicks Search.
+  useEffect(() => {
+    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    blnRestoreLoadDoneRef.current = true;
+    if (blnHasSearched && blnCanView) {
+      loadRegister().catch(() => undefined);
+    }
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
 
   // Component columns (Basic, HRA, Leave Encashment, ...) come from the settlements' lines, so the
   // grid - and the Excel export, which writes the same columns - shows every component paid.
@@ -126,7 +140,7 @@ export default function FNFRegisterPage() {
           </TextField>,
         ]}
         fnSearch={() => loadRegister().catch(() => undefined)}
-        fnClear={() => { setDicFilters(dicDefaultFilters); setObjRegister(null); setStrError(""); setStrInfo(""); }}
+        fnClear={() => { setDicFilters(dicDefaultFilters); setObjRegister(null); setBlnHasSearched(false); setStrError(""); setStrInfo(""); }}
         objExtraActions={blnCanDownloadAdvice ? <Button className={reportStyles.secondaryButton} startIcon={<DownloadRoundedIcon />} onClick={() => handlePaymentAdvice().catch(() => undefined)} controlId="payroll.fnf-register.payment-advice.button">Payment Advice</Button> : null}
         lstNotices={[
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },

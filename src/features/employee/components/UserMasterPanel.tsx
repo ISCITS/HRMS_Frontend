@@ -22,12 +22,12 @@ import {
   MenuItem,
   Radio,
   Skeleton,
-  Snackbar,
   Switch,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 

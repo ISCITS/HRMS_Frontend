@@ -5,7 +5,7 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, InputAdornment, Link, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { MasterAddColumnsControl, MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter, type MasterOptionalColumn } from "@/components/master/MasterListUi";
@@ -18,6 +18,7 @@ import { claimHasProofPending } from "@/features/reimbursements/hrRules";
 import { canEditReimbursementClaim } from "@/features/reimbursements/rules";
 import { createInitialPayrollReimbursementFilters, payrollReimbursementService, type PayrollReimbursementFilters } from "@/features/reimbursements/services/payrollReimbursementService";
 import type { ReimbursementClaimDto } from "@/features/reimbursements/types";
+import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 const lstClaimStatuses = ["submitted", "resubmitted", "under_review", "approved", "partially_approved", "rejected", "released", "locked", "pushed_to_payroll", "paid"];
@@ -156,9 +157,11 @@ export default function ReimbursementReviewListPage() {
     ...createInitialPayrollReimbursementFilters(),
     strStatus: blnEmployeeContextAtOpen ? "" : strPendingReviewStatuses,
   });
-  const [dicFilters, setDicFilters] = useState<PayrollReimbursementFilters>(buildDefaultFilters);
+  // Filters survive opening a claim and coming back (one key per screen that uses this list).
+  const strListStateKey = blnEmployeeContextAtOpen ? "employee-reimbursements" : "reimbursement-review";
+  const [dicFilters, setDicFilters] = usePersistedListState<PayrollReimbursementFilters>(`${strListStateKey}.searchDraft`, buildDefaultFilters);
   // Filters actually applied to the grid; set only when the user clicks Search.
-  const [dicAppliedFilters, setDicAppliedFilters] = useState<PayrollReimbursementFilters>(buildDefaultFilters);
+  const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState<PayrollReimbursementFilters>(`${strListStateKey}.searchApplied`, buildDefaultFilters);
   const [lstClaims, setLstClaims] = useState<ReimbursementClaimDto[]>([]);
   const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
   const [objEmployeeOptions, setObjEmployeeOptions] = useState<EmployeeFormOptions>(objEmptyEmployeeOptions);
@@ -168,7 +171,8 @@ export default function ReimbursementReviewListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
-  const [blnHasSearched, setBlnHasSearched] = useState(false);
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState(`${strListStateKey}.hasSearched`, false);
+  const blnRestoreLoadDoneRef = useRef(false);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
   const [dicMoreFiltersSnapshot, setDicMoreFiltersSnapshot] = useState<PayrollReimbursementFilters | null>(null);
   const blnEmployeeReimbursementContext =
@@ -212,6 +216,17 @@ export default function ReimbursementReviewListPage() {
     setDicAppliedFilters(dicFilters);
     void loadClaims(dicFilters);
   }
+
+  // Coming back from a claim page: reload the grid with the restored filters once rights are known.
+  useEffect(() => {
+    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    blnRestoreLoadDoneRef.current = true;
+    if (blnHasSearched) {
+      void loadClaims(dicAppliedFilters);
+    }
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) {

@@ -13,6 +13,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import RegisterViewer, { type RegisterViewerColumn } from "@/features/reports/components/RegisterViewer";
 import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import type { FNFPayslipEmployeeOption, FNFReportRow, FNFSettlementRecord } from "@/features/payroll/types";
+import { usePersistedListState } from "@/Common/utils/listState";
 
 const dicEmptySearch = { strLwdFrom: "", strLwdTo: "", strStatus: "All", intEmployeeID: 0, strDepartment: "" };
 const lstStatuses = ["draft", "calculated", "under_review", "released", "approved", "locked", "paid", "recovered", "cancelled"];
@@ -207,10 +208,10 @@ export default function FNFReportPage() {
   const blnCanView = canView();
   const blnCanExport = can("export");
   const [lstEmployees, setLstEmployees] = useState<FNFPayslipEmployeeOption[]>([]);
-  const [dicSearchDraft, setDicSearchDraft] = useState(dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState("fnf-report.searchDraft", dicEmptySearch);
   const [dicMoreDraft, setDicMoreDraft] = useState({ strStatus: "All", strDepartment: "" });
   // Search-first: null until the user clicks Search, so nothing loads on open.
-  const [dicSearchApplied, setDicSearchApplied] = useState<typeof dicEmptySearch | null>(null);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<typeof dicEmptySearch | null>("fnf-report.searchApplied", null);
   const [lstRows, setLstRows] = useState<FNFReportRow[]>([]);
   const [dicTotals, setDicTotals] = useState<Record<string, number>>({});
   const [objDetailRow, setObjDetailRow] = useState<FNFReportRow | null>(null);

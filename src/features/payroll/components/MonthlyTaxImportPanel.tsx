@@ -5,9 +5,22 @@ import { useRef, useState, type ReactNode, type ChangeEvent } from "react";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DownloadIcon from "@mui/icons-material/Download";
 import {
-  Alert, Box, Button, Checkbox, Chip, Paper, Snackbar, Table, TableBody, TableCell,
-  TableContainer, TableHead, TableRow, Tooltip, Typography,
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Tooltip,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 
 import PageNotices from "@/Common/components/PageNotices";
 import payrollStyles from "@/features/payroll/components/PayrollScreen.module.css";

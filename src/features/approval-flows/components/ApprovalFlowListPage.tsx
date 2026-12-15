@@ -6,14 +6,15 @@ import {
   Box,
   Chip,
   MenuItem,
-  Snackbar,
   TextField,
   Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -42,8 +43,8 @@ export default function ApprovalFlowListPage() {
 
   const [blnLoading, setBlnLoading] = useState(true);
   const [lstFlows, setLstFlows] = useState<ApprovalFlowRecord[]>([]);
-  const [strSearch, setStrSearch] = useState("");
-  const [strStatus, setStrStatus] = useState("ALL");
+  const [strSearch, setStrSearch] = usePersistedListState("approval-flows.search", "");
+  const [strStatus, setStrStatus] = usePersistedListState("approval-flows.status", "ALL");
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
   function showToast(strMessage: string, strSeverity: "success" | "error") {
