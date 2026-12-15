@@ -257,8 +257,9 @@ export const attendanceService = {
     return objResult.Data;
   },
 
-  async loadDaily(objFilters: { strDate: string; intDepartmentID?: number; intLocationID?: number; strSearch?: string }): Promise<DailyAttendanceRow[]> {
+  async loadDaily(objFilters: { strDate: string; intDepartmentID?: number; intLocationID?: number; intEntityID?: number; strSearch?: string }): Promise<DailyAttendanceRow[]> {
     const objQuery = new URLSearchParams({ date: objFilters.strDate });
+    if (objFilters.intEntityID) objQuery.set("entity_id", String(objFilters.intEntityID));
     if (objFilters.intDepartmentID) objQuery.set("department_id", String(objFilters.intDepartmentID));
     if (objFilters.intLocationID) objQuery.set("location_id", String(objFilters.intLocationID));
     if (objFilters.strSearch) objQuery.set("search", objFilters.strSearch);

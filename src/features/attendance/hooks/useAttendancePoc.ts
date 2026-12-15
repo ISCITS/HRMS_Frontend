@@ -53,7 +53,7 @@ export function useAttendancePoc(blnLoadPolicies = true) {
   async function deletePolicy(intPolicyID: number) {
     setBlnSaving(true); try { return await attendanceService.deletePolicy(intPolicyID); } finally { setBlnSaving(false); }
   }
-  const loadDaily = useCallback(async (objFilters: { strDate: string; intDepartmentID?: number; intLocationID?: number; strSearch?: string }) => {
+  const loadDaily = useCallback(async (objFilters: { strDate: string; intDepartmentID?: number; intLocationID?: number; intEntityID?: number; strSearch?: string }) => {
     setBlnLoading(true); setStrError("");
     try { const lstRows = await attendanceService.loadDaily(objFilters); setLstDailyRows(lstRows); return lstRows; }
     catch (objError) { setStrError(objError instanceof Error ? objError.message : "Unable to load daily attendance."); throw objError; }

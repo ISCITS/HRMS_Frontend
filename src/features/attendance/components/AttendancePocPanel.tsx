@@ -1,8 +1,14 @@
 "use client";
 
+import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import EditCalendarRoundedIcon from "@mui/icons-material/EditCalendarRounded";
+import EditNoteRoundedIcon from "@mui/icons-material/EditNoteRounded";
+import EventBusyRoundedIcon from "@mui/icons-material/EventBusyRounded";
+import ReportProblemRoundedIcon from "@mui/icons-material/ReportProblemRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 
 import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
@@ -18,20 +24,26 @@ import {
   Button,
   Checkbox,
   Chip,
+  Divider,
   FormControlLabel,
   Grid,
   InputAdornment,
   Link,
+  ListItemIcon,
+  ListItemText,
+  Menu,
   MenuItem,
   Paper,
   Snackbar,
   Stack,
   Switch,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
+  Tabs,
   TextField,
   Typography
 } from "@mui/material";
@@ -51,6 +63,7 @@ import AttendancePolicyRosterWorkspace from "@/features/attendance/components/At
 import ShiftAssignmentImportDialog from "@/features/attendance/components/ShiftAssignmentImportDialog";
 import ShiftAssignmentSearch, { formatShiftAssignmentDate, objDefaultShiftAssignmentFilters, type ShiftAssignmentFilters } from "@/features/attendance/components/ShiftAssignmentSearch";
 import ShiftAssignmentTabs from "@/features/attendance/components/ShiftAssignmentTabs";
+import AttendanceExceptionsPage from "@/features/attendance-regularization/components/AttendanceExceptionsPage";
 import { LATE_ARRIVAL_BADGE_COLOR } from "@/features/attendance/dto";
 import { useAttendancePoc } from "@/features/attendance/hooks/useAttendancePoc";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
@@ -126,7 +139,11 @@ function formatShiftDate(strIso?: string | null) {
   return strMonthName ? `${strDay} ${strMonthName} ${strYear}` : strIso;
 }
 
+// Shown in any grid cell that has no value, instead of "0h 00m" / "0 min".
+const strEmptyCell = "—";
+
 function formatWorkedDuration(decHours?: number | null) {
+  if (!decHours || Number(decHours) <= 0) return strEmptyCell;
   const intTotalMinutes = Math.max(0, Math.round(Number(decHours ?? 0) * 60));
   const intHours = Math.floor(intTotalMinutes / 60);
   const intMinutes = intTotalMinutes % 60;
@@ -154,8 +171,8 @@ function getAttentionReason(objRow: DailyAttendanceRow): { strKey: string; strDe
   if (setNoReviewStatuses.has(objRow.strStatus ?? "")) return null;
   const blnHasIn = Boolean(objRow.strFirstIn);
   const blnHasOut = Boolean(objRow.strLastOut);
+  // Needs Attention is strictly a missing-punch flag; lateness is visible in Late Minutes / Arrival Status.
   if (blnHasIn !== blnHasOut) return blnHasIn ? { strKey: "attention_missing_out", strDefault: "Missing out punch" } : { strKey: "attention_missing_in", strDefault: "Missing in punch" };
-  if (objRow.strArrivalStatus === "LATE") return { strKey: "attention_late", strDefault: "Late", strSuffix: ` ${objRow.intLateMinutes} min` };
   return null;
 }
 
@@ -212,7 +229,18 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [objFinalizeResult, setObjFinalizeResult] = useState<DailyAttendanceFinalizeResult | null>(null);
   const [blnDetailLoading, setBlnDetailLoading] = useState(false);
   const [strKpiFilter, setStrKpiFilter] = useState<DailyKpiKey>("all");
-  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>([]);
+  // Late Minutes, Arrival Status and OT Hours are on by default; the rest stay opt-in via "Add columns".
+  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>(["lateMinutes", "arrivalStatus", "otHours"]);
+  const [intEntity, setIntEntity] = useState<number | "">("");
+  const [intStatusFilter, setIntStatusFilter] = useState<number | "">("");
+  // Status is filtered client-side, but only takes effect on Search like every other filter.
+  const [strAppliedStatus, setStrAppliedStatus] = useState("");
+  const [blnFiltersApplied, setBlnFiltersApplied] = useState(false);
+  const [lstEntityOptions, setLstEntityOptions] = useState<Array<{ intID: number; strLabel: string }>>([]);
+  const [intDailyTab, setIntDailyTab] = useState(0);
+  const [blnExceptionsVisited, setBlnExceptionsVisited] = useState(false);
+  const [objRowMenu, setObjRowMenu] = useState<{ intTop: number; intLeft: number; objRow: DailyAttendanceRow } | null>(null);
+  const { canViewAny: canViewExceptions } = useModuleActionAccess(["ATTENDANCE_EXCEPTIONS"]);
   // True while an import is validating/committing, so the grid shows its skeleton instead of a blocking overlay.
   const [blnImportBusy, setBlnImportBusy] = useState(false);
   const blnActionWorking = blnSaving || blnDetailLoading || blnOverrideSubmitting || blnFinalizeSubmitting || blnFillSubmitting;
@@ -246,6 +274,15 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     if (strAppliedEmployee !== "") return;
     setLstEmployeeOptions(Array.from(new Map(lstDailyRows.map((objRow) => [objRow.intEmployeeID, { intID: objRow.intEmployeeID, strLabel: objRow.strEmployeeName, strCode: objRow.strEmployeeCode }])).values()));
   }, [lstDailyRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Entity options come from the full (unfiltered) employee list so the dropdown never shrinks after a search.
+  useEffect(() => {
+    if (blnFiltersApplied) return;
+    setLstEntityOptions(Array.from(new Map(lstDailyRows.filter((objRow) => objRow.intEntityID).map((objRow): [number, string] => [objRow.intEntityID as number, objRow.strEntityName ?? ""])).entries()).map(([intID, strLabel]) => ({ intID, strLabel })));
+  }, [lstDailyRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Deep link: /attendance/daily?tab=exceptions opens the Exceptions tab (old Attendance Exceptions menu route redirects here).
+  useEffect(() => {
+    if (strView === "daily" && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "exceptions") { setIntDailyTab(1); setBlnExceptionsVisited(true); }
+  }, [strView]);
   useEffect(() => { if (strInitialWorkspace === "assignment") void openAssignment(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function showToast(strMessage: string, strSeverity: "success" | "error") { setObjToast({ blnOpen: true, strMessage, strSeverity }); }
@@ -336,8 +373,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   async function searchDaily(strDateOverride?: string) {
     const strEmployeeCode = lstEmployeeOptions.find((objOption) => objOption.intID === intEmployee)?.strCode ?? "";
     setStrAppliedEmployee(strEmployeeCode);
+    setStrAppliedStatus(intStatusFilter === "" ? "" : lstStatuses[Number(intStatusFilter) - 1] ?? "");
+    setBlnFiltersApplied(intEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
     setStrKpiFilter("all");
-    await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, strSearch: strEmployeeCode });
+    await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, intEntityID: intEntity === "" ? undefined : intEntity, strSearch: strEmployeeCode });
   }
   async function clearPolicySearch() {
     setStrPolicySearch("");
@@ -348,6 +387,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     setIntDepartment("");
     setIntLocation("");
     setIntEmployee("");
+    setIntEntity("");
+    setIntStatusFilter("");
+    setStrAppliedStatus("");
+    setBlnFiltersApplied(false);
     setStrAppliedEmployee("");
     setStrKpiFilter("all");
     await loadDaily({ strDate });
@@ -789,12 +832,24 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     { strKey: "on_leave", strLabel: t("daily_summary_leave", "Leave"), strColor: "#2b6fd6" },
     { strKey: "absent", strLabel: t("daily_summary_absent", "Absent"), strColor: "#7b8794" },
     { strKey: "off", strLabel: t("daily_summary_weekly_off_holiday", "Weekly Off / Holiday"), strColor: "#6a4fc9" },
-    { strKey: "attention", strLabel: t("daily_summary_attention", "Needs Attention"), strColor: "#c62828" },
+    { strKey: "attention", strLabel: t("daily_summary_missing_punch", "Missing Punch"), strColor: "#c62828" },
   ];
-  const lstVisibleRows = strKpiFilter === "all" ? lstEditableRows : lstEditableRows.filter(dicKpiMatchers[strKpiFilter]);
+  const lstStatusFilterOptions = lstStatuses.map((strStatus, intIndex) => ({ intID: intIndex + 1, strLabel: t(`status_${strStatus}`, lstStatusLabels[strStatus] ?? strStatus) }));
+  const lstVisibleRows = lstEditableRows
+    .filter((objRow) => strKpiFilter === "all" || dicKpiMatchers[strKpiFilter](objRow))
+    .filter((objRow) => strAppliedStatus === "" || (objRow.strStatus ?? "absent") === strAppliedStatus);
+  const strFilterActive = strKpiFilter !== "all" || strAppliedStatus !== "";
 
   const lstDailyGridRows = lstVisibleRows.map((objRow) => ({
     intEmployeeID: objRow.intEmployeeID,
+    // Plain values the grid sorts on (the visible cells below are rich nodes).
+    statusSort: t(`status_${objRow.strStatus ?? "absent"}`, lstStatusLabels[objRow.strStatus ?? "absent"] ?? "Absent"),
+    firstInSort: formatTimeWithoutSeconds(objRow.strFirstIn),
+    lastOutSort: formatTimeWithoutSeconds(objRow.strLastOut),
+    workedSort: Number(objRow.decWorkedHours ?? 0),
+    lateSort: Number(objRow.intLateMinutes ?? 0),
+    otSort: Number(objRow.decOtHours ?? 0),
+    attentionSort: getAttentionReason(objRow)?.strDefault ?? "",
     attention: (() => {
       const objReason = getAttentionReason(objRow);
       return objReason
@@ -802,14 +857,15 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
         : <Typography variant="body2" color="text.disabled">—</Typography>;
     })(),
     employeeCode: objRow.strEmployeeCode,
-    employeeName: objRow.strEmployeeName,
-    department: objRow.strDepartmentName,
-    location: objRow.strLocationName,
+    employeeName: <Link component="button" type="button" underline="none" className="app-master-first-column-link" data-control-id={`attendance.daily.${objRow.intEmployeeID}.employee.link`} onClick={(objEvent: React.MouseEvent<HTMLElement>) => { objEvent.stopPropagation(); setObjRowMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objRow }); }} sx={dicMasterNameLinkSx}>{objRow.strEmployeeName || strEmptyCell}</Link>,
+    employeeNameSort: objRow.strEmployeeName ?? "",
+    department: objRow.strDepartmentName || strEmptyCell,
+    location: objRow.strLocationName || strEmptyCell,
     status: <Chip size="small" data-control-id={`attendance.daily.${objRow.intEmployeeID}.status.value`} label={t(`status_${objRow.strStatus ?? "absent"}`, lstStatusLabels[objRow.strStatus ?? "absent"] ?? "Absent")} />,
     firstIn: <Typography variant="body2" data-control-id={`attendance.daily.${objRow.intEmployeeID}.first-in.value`}>{formatTimeWithoutSeconds(objRow.strFirstIn) || "—"}</Typography>,
     lastOut: <Typography variant="body2" data-control-id={`attendance.daily.${objRow.intEmployeeID}.last-out.value`}>{formatTimeWithoutSeconds(objRow.strLastOut) || "—"}</Typography>,
     workedHours: <Typography variant="body2" color="text.secondary" data-control-id={`attendance.daily.${objRow.intEmployeeID}.decWorkedHours.value`}>{formatWorkedDuration(objRow.decWorkedHours)}</Typography>,
-    lateMinutes: <Typography variant="body2" color="text.secondary" data-control-id={`attendance.daily.${objRow.intEmployeeID}.intLateMinutes.value`}>{objRow.intLateMinutes} {t("minutes_short","min")}</Typography>,
+    lateMinutes: <Typography variant="body2" color="text.secondary" data-control-id={`attendance.daily.${objRow.intEmployeeID}.intLateMinutes.value`}>{objRow.intLateMinutes > 0 ? `${objRow.intLateMinutes} ${t("minutes_short","min")}` : strEmptyCell}</Typography>,
     arrivalStatus: objRow.strArrivalStatus === "LATE" ? (
       <Chip
         size="small"
@@ -824,7 +880,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     ),
     otHours: <Typography variant="body2" color="text.secondary" data-control-id={`attendance.daily.${objRow.intEmployeeID}.decOtHours.value`}>{formatWorkedDuration(objRow.decOtHours)}</Typography>,
     paidDay: <Chip size="small" data-control-id={`attendance.daily.${objRow.intEmployeeID}.paid.value`} label={objRow.blnIsPaid ? t("yes","Yes") : t("no","No")} title={t("paid_day_auto_hint","Derived automatically from status")} />,
-    remarks: <Typography variant="body2" color={!isBlankRemark(objRow.strRemark) ? "text.primary" : "text.secondary"} data-control-id={`attendance.daily.${objRow.intEmployeeID}.remarks.value`}>{!isBlankRemark(objRow.strRemark) ? objRow.strRemark : (objRow.strLopReasonLabel || objRow.strRemark || "")}</Typography>,
+    remarks: <Typography variant="body2" color={!isBlankRemark(objRow.strRemark) ? "text.primary" : "text.secondary"} data-control-id={`attendance.daily.${objRow.intEmployeeID}.remarks.value`}>{!isBlankRemark(objRow.strRemark) ? objRow.strRemark : (objRow.strLopReasonLabel || objRow.strRemark || strEmptyCell)}</Typography>,
   }));
   // Core columns always show; the rest are opt-in through "Add columns" so the grid fits without side-scrolling.
   const lstOptionalDailyColumns: MasterOptionalColumn<DailyOptionalColumnKey>[] = [
@@ -837,18 +893,18 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   ];
   const lstAllDailyColumns: Array<CommonTableColumn<(typeof lstDailyGridRows)[number]> & { strOptionalKey?: DailyOptionalColumnKey }> = [
     { field: "employeeCode", headerName: t("table_employee_code", "Employee Code"), width: 130 },
-    { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 190 },
+    { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 190, sortAccessor: (objGridRow) => objGridRow.employeeNameSort },
     { field: "department", headerName: t("table_department", "Department"), width: 150 },
     { field: "location", headerName: t("table_location", "Location"), width: 150, strOptionalKey: "location" },
-    { field: "status", headerName: t("table_status", "Status"), sortable: false, width: 110 },
-    { field: "firstIn", headerName: t("table_first_in", "First In"), width: 100 },
-    { field: "lastOut", headerName: t("table_last_out", "Last Out"), width: 100 },
-    { field: "workedHours", headerName: t("table_worked_hours", "Worked Hours"), width: 120 },
-    { field: "lateMinutes", headerName: t("table_late_minutes", "Late Minutes"), width: 120, strOptionalKey: "lateMinutes" },
+    { field: "status", headerName: t("table_status", "Status"), width: 110, sortAccessor: (objGridRow) => objGridRow.statusSort, exportAccessor: (objGridRow) => objGridRow.statusSort },
+    { field: "firstIn", headerName: t("table_first_in", "First In"), width: 100, sortAccessor: (objGridRow) => objGridRow.firstInSort },
+    { field: "lastOut", headerName: t("table_last_out", "Last Out"), width: 100, sortAccessor: (objGridRow) => objGridRow.lastOutSort },
+    { field: "workedHours", headerName: t("table_worked_hours", "Worked Hours"), width: 120, sortAccessor: (objGridRow) => objGridRow.workedSort },
+    { field: "lateMinutes", headerName: t("table_late_minutes", "Late Minutes"), width: 120, strOptionalKey: "lateMinutes", sortAccessor: (objGridRow) => objGridRow.lateSort },
     { field: "arrivalStatus", headerName: t("table_arrival_status", "Arrival Status"), sortable: false, width: 160, strOptionalKey: "arrivalStatus" },
-    { field: "otHours", headerName: t("table_ot_hours", "OT Hours"), width: 100, strOptionalKey: "otHours" },
+    { field: "otHours", headerName: t("table_ot_hours", "OT Hours"), width: 100, strOptionalKey: "otHours", sortAccessor: (objGridRow) => objGridRow.otSort },
     { field: "paidDay", headerName: t("table_paid_day", "Paid Day"), width: 100, strOptionalKey: "paidDay" },
-    { field: "attention", headerName: t("table_needs_attention", "Needs Attention"), sortable: false, filterable: false, width: 170 },
+    { field: "attention", headerName: t("table_needs_attention", "Needs Attention"), filterable: false, width: 170, sortAccessor: (objGridRow) => objGridRow.attentionSort },
     { field: "remarks", headerName: t("table_remarks", "Remarks"), width: 180, strOptionalKey: "remarks" },
   ];
   const lstDailyColumns: CommonTableColumn<(typeof lstDailyGridRows)[number]>[] = lstAllDailyColumns
@@ -863,12 +919,87 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     </>
   );
 
+  // Employee action menu: every attendance-related destination for the clicked employee/day, with the
+  // most relevant one for what is wrong with that day flagged as "Suggested".
+  const objMenuRow = objRowMenu?.objRow ?? null;
+  const strMenuDate = objMenuRow?.dtWorkDate?.slice(0, 10) || strDate;
+  const objMenuAttention = objMenuRow ? getAttentionReason(objMenuRow) : null;
+  const blnMenuAbsent = objMenuRow ? (objMenuRow.strStatus ?? "absent") === "absent" : false;
+  const blnMenuLate = objMenuRow ? objMenuRow.strArrivalStatus === "LATE" : false;
+  const strMenuHint = objMenuAttention ? t(objMenuAttention.strKey, objMenuAttention.strDefault)
+    : blnMenuAbsent ? t("menu_hint_absent", "Marked absent")
+    : blnMenuLate ? `${t("late_arrival", "Late Arrival")} ${objMenuRow?.intLateMinutes ?? 0} ${t("minutes_short", "min")}`
+    : "";
+  function goTo(strPath: string) { setObjRowMenu(null); router.push(strPath); }
+  const nodeRowMenu = (
+    <Menu
+      open={objRowMenu !== null}
+      onClose={() => setObjRowMenu(null)}
+      anchorReference="anchorPosition"
+      anchorPosition={objRowMenu ? { top: objRowMenu.intTop, left: objRowMenu.intLeft } : undefined}
+      slotProps={{ paper: { sx: { minWidth: 280, borderRadius: "10px" } } }}
+      data-control-id="attendance.daily.row-menu"
+    >
+      {objMenuRow ? (
+        <Box sx={{ px: 2, py: 1 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: 14 }}>{objMenuRow.strEmployeeName}</Typography>
+          <Typography variant="caption" color="text.secondary">{objMenuRow.strEmployeeCode} · {formatShiftDate(strMenuDate)}</Typography>
+          {strMenuHint ? <Typography variant="caption" sx={{ display: "block", color: "#b45309", fontWeight: 700 }}>{strMenuHint}</Typography> : null}
+        </Box>
+      ) : null}
+      <Divider />
+      {objMenuRow ? [
+        <MenuItem key="view" data-control-id="attendance.daily.row-menu.view-attendance" onClick={() => goTo(`/attendance/review?employee=${objMenuRow.intEmployeeID}&date=${strMenuDate}`)}>
+          <ListItemIcon><VisibilityRoundedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary={t("menu_view_attendance", "View employee attendance")} secondary={t("menu_view_attendance_hint", "Monthly calendar, punches and shift")} />
+        </MenuItem>,
+        <MenuItem key="regularize" data-control-id="attendance.daily.row-menu.regularize" onClick={() => goTo(`/attendance/regularization-requests?onBehalf=1&employee=${objMenuRow.intEmployeeID}&date=${strMenuDate}`)}>
+          <ListItemIcon><EditCalendarRoundedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary={t("menu_regularize", "Regularize attendance")} secondary={objMenuAttention || blnMenuAbsent || blnMenuLate ? t("menu_suggested", "Suggested for this day") : t("menu_regularize_hint", "Correct punches or status on behalf of the employee")} secondaryTypographyProps={objMenuAttention || blnMenuAbsent || blnMenuLate ? { sx: { color: "#b45309", fontWeight: 700 } } : undefined} />
+        </MenuItem>,
+        <MenuItem key="leave" data-control-id="attendance.daily.row-menu.leave" onClick={() => goTo("/hr/leave/requests-approvals")}>
+          <ListItemIcon><EventBusyRoundedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary={t("menu_leave_requests", "Leave requests & approvals")} secondary={blnMenuAbsent ? t("menu_suggested_leave", "Check whether this absence is covered by leave") : t("menu_leave_hint", "Review applied and pending leave")} secondaryTypographyProps={blnMenuAbsent ? { sx: { color: "#b45309", fontWeight: 700 } } : undefined} />
+        </MenuItem>,
+        <MenuItem key="ledger" data-control-id="attendance.daily.row-menu.leave-ledger" onClick={() => goTo("/leave/leave-ledger")}>
+          <ListItemIcon><AccountBalanceWalletRoundedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary={t("menu_leave_ledger", "Leave ledger")} secondary={t("menu_leave_ledger_hint", "Leave balance and history")} />
+        </MenuItem>,
+        canViewExceptions() ? (
+          <MenuItem key="exceptions" data-control-id="attendance.daily.row-menu.exceptions" onClick={() => { setObjRowMenu(null); setIntDailyTab(1); setBlnExceptionsVisited(true); }}>
+            <ListItemIcon><ReportProblemRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={t("menu_exceptions", "Attendance exceptions")} secondary={t("menu_exceptions_hint", "Open the exceptions queue")} />
+          </MenuItem>
+        ) : null,
+        blnCanOverride ? <Divider key="divider" /> : null,
+        blnCanOverride ? (
+          <MenuItem key="override" data-control-id="attendance.daily.row-menu.override" onClick={() => { setObjRowMenu(null); openOverrideDialog(objMenuRow); }}>
+            <ListItemIcon><EditNoteRoundedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={t("menu_override", "Edit / override attendance")} secondary={t("menu_override_hint", "Audited administrative correction")} />
+          </MenuItem>
+        ) : null,
+      ] : null}
+    </Menu>
+  );
+
   return <Box className={styles.page} sx={{ position: "relative" }}>
     {nodeActionLoader}
-    <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_daily_attendance", "Daily Attendance")} />
+    <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={intDailyTab === 1 ? t("breadcrumb_attendance_exceptions", "Attendance Exceptions") : t("breadcrumb_daily_attendance", "Daily Attendance")} />
     {strError ? <Alert severity="error">{strError}</Alert> : null}
-    <>
-      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchDaily())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "165px minmax(170px,.65fr) minmax(170px,.65fr) minmax(220px,1fr) auto auto 1fr" } }, "& .MuiButton-root": { alignSelf: "center" } }}><TextField className="app-mui-text-field" data-control-id="attendance.daily.date.input" type="date" size="small" InputLabelProps={{ shrink: true }} label={t("date","Date")} value={strDate} onChange={(objEvent) => setStrDate(objEvent.target.value)} fullWidth /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.department.select" label={t("department","Department")} value={intDepartment} onChange={(intValue) => setIntDepartment(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstDepartments.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.location.select" label={t("location","Location")} value={intLocation} onChange={(intValue) => setIntLocation(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstLocations.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.employee-search.input" label={t("employee_search_label","Employee")} value={intEmployee} onChange={(intValue) => setIntEmployee(intValue === "" ? "" : Number(intValue))} placeholder={t("employee_search","Employee Code or Name")} showSearchIcon={false} fullWidth options={lstEmployeeOptions} /><Box className={styles.searchActions}><Button data-control-id="attendance.daily.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchDaily()}>{t("search","Search")}</Button></Box><Box className={styles.searchActions}><Button data-control-id="attendance.daily.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearDailySearch()}>{t("clear","Clear")}</Button></Box></Box>
+    {canViewExceptions() ? (
+      <Tabs value={intDailyTab} onChange={(_objEvent, intValue: number) => { setIntDailyTab(intValue); if (intValue === 1) setBlnExceptionsVisited(true); }} sx={{ flex: "0 0 auto", minHeight: 40 }}>
+        <Tab data-control-id="attendance.daily.tab.attendance" label={t("tab_daily_attendance", "Daily Attendance")} />
+        <Tab data-control-id="attendance.daily.tab.exceptions" label={t("tab_attendance_exceptions", "Exceptions")} />
+      </Tabs>
+    ) : null}
+    {blnExceptionsVisited && canViewExceptions() ? (
+      <Box sx={{ display: intDailyTab === 1 ? "flex" : "none", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }}>
+        <AttendanceExceptionsPage blnEmbedded />
+      </Box>
+    ) : null}
+    <Box sx={{ display: intDailyTab === 0 || !canViewExceptions() ? "flex" : "none", flexDirection: "column", gap: "12px", flex: "1 1 auto", minHeight: 0 }}>
+    {nodeRowMenu}
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}><Box className={styles.searchRow} onKeyDown={onSearchEnter(() => void searchDaily())} sx={{ alignItems: "center", "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "150px repeat(4, minmax(120px,1fr)) minmax(170px,1.2fr) auto auto" } }, "& .MuiButton-root": { alignSelf: "center" } }}><TextField className="app-mui-text-field" data-control-id="attendance.daily.date.input" type="date" size="small" InputLabelProps={{ shrink: true }} label={t("date","Date")} value={strDate} onChange={(objEvent) => setStrDate(objEvent.target.value)} fullWidth /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.entity.select" label={t("entity","Entity")} value={intEntity} onChange={(intValue) => setIntEntity(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstEntityOptions} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.department.select" label={t("department","Department")} value={intDepartment} onChange={(intValue) => setIntDepartment(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstDepartments.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.location.select" label={t("location","Location")} value={intLocation} onChange={(intValue) => setIntLocation(intValue)} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstLocations.map(([intID,strName]) => ({ intID, strLabel: strName }))} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.status.select" label={t("status","Status")} value={intStatusFilter} onChange={(intValue) => setIntStatusFilter(intValue === "" ? "" : Number(intValue))} placeholder={t("all","All")} showSearchIcon={false} fullWidth options={lstStatusFilterOptions} /><CommonSearchableSelect className="app-mui-text-field" controlId="attendance.daily.employee-search.input" label={t("employee_search_label","Employee")} value={intEmployee} onChange={(intValue) => setIntEmployee(intValue === "" ? "" : Number(intValue))} placeholder={t("employee_search","Employee Code or Name")} showSearchIcon={false} fullWidth options={lstEmployeeOptions} /><Box className={styles.searchActions}><Button data-control-id="attendance.daily.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => void searchDaily()}>{t("search","Search")}</Button></Box><Box className={styles.searchActions}><Button data-control-id="attendance.daily.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={() => void clearDailySearch()}>{t("clear","Clear")}</Button></Box></Box>
       </Box>
       {/* Process row: Generate -> Review -> Finalize stepper, the Import menu and the step actions. */}
       <Box className={styles.controlsCard} sx={{ p: "12px 16px !important", borderRadius: "10px !important", boxShadow: "none" }} data-control-id="attendance.daily.process">
@@ -905,8 +1036,8 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
           );
         })}
       </Box>
-      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{blnLoading || blnImportBusy ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={8} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="attendance.daily.list" lstColumns={lstOptionalDailyColumns} lstVisibleKeys={lstVisibleDailyColumns} onChange={setLstVisibleDailyColumns} strButtonLabel={t("add_columns", "Add columns")} />} showPaginationSummary minTableWidth={1100} emptyMessage={strKpiFilter === "all" ? t("load_daily_prompt","Select filters and load employees for the date.") : t("daily_filter_empty", "No employees in this group. Click the card again to clear the filter.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowDoubleClick={blnCanOverride ? (objRow) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) { openOverrideDialog(objSourceRow); } } : undefined} />}</Box>
-    </>
+      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>{blnLoading || blnImportBusy ? <MasterGridSkeleton strControlId="attendance.daily.list.skeleton" intColumns={8} /> : <CommonTable columns={lstDailyColumns} rows={lstDailyGridRows} rowIdField="intEmployeeID" hideToolbar toolbarAfterExport={<MasterAddColumnsControl strControlPrefix="attendance.daily.list" lstColumns={lstOptionalDailyColumns} lstVisibleKeys={lstVisibleDailyColumns} onChange={setLstVisibleDailyColumns} strButtonLabel={t("add_columns", "Add columns")} />} showPaginationSummary minTableWidth={1100} emptyMessage={!strFilterActive ? t("load_daily_prompt","Select filters and load employees for the date.") : t("daily_filter_empty", "No employees match the selected status or summary card. Clear the filter to see everyone.")} testIdPrefix="attendance.daily.list" hideRowClickHint getRowSx={() => dicMasterRowSx} sx={{ p: 0, boxShadow: "none", background: "transparent" }} onRowClick={(objRow, objEvent) => { const objSourceRow = lstEditableRows.find((objSource) => objSource.intEmployeeID === objRow.intEmployeeID); if (objSourceRow) setObjRowMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objRow: objSourceRow }); }} />}</Box>
+    </Box>
     <CommonMasterDialog blnOpen={blnFillDialogOpen} strTitle={t("generate_attendance_title","Generate Attendance for a Date Range")} nodeContent={nodeFillDialogContent} strSecondaryLabel={t("cancel","Cancel")} onClose={() => setBlnFillDialogOpen(false)} strPrimaryLabel={t("generate_attendance_submit","Generate")} onPrimaryAction={() => void submitFillRange()} blnPrimaryDisabled={blnFillSubmitting || !intFillEmployeeID || !strFillStatus} maxWidth="sm" rootControlId="attendance.daily.fill-month.dialog" cancelButtonControlId="attendance.daily.fill-month.dialog.cancel.button" primaryButtonControlId="attendance.daily.fill-month.dialog.submit.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />
     <CommonMasterDialog blnOpen={objOverrideRow !== null} strTitle={t("override_dialog_title", `Edit / Override Attendance${objOverrideRow ? ` — ${objOverrideRow.strEmployeeName}` : ""}`)} nodeContent={
       <Grid container spacing={1.5} sx={{ minWidth: { sm: 420 }, pt: 0.5 }}>

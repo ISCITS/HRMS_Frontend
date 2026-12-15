@@ -59,7 +59,7 @@ function todayIso() {
   return `${objDate.getFullYear()}-${String(objDate.getMonth() + 1).padStart(2, "0")}-${String(objDate.getDate()).padStart(2, "0")}`;
 }
 
-export default function AttendanceExceptionsPage() {
+export default function AttendanceExceptionsPage({ blnEmbedded = false }: { blnEmbedded?: boolean } = {}) {
   const objRouter = useRouter();
   const { t, intLanguageID } = useModuleLabels("attendance_exceptions");
   const {
@@ -338,7 +338,7 @@ export default function AttendanceExceptionsPage() {
   return (
     <Box className={styles.page} sx={{ position: "relative", "& .MuiAlert-root": { borderRadius: "9px" } }}>
       <BlockingLoader blnOpen={blnWorking} strLabel={t("working", "Please wait...")} />
-      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} />
+      {blnEmbedded ? null : <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} />}
       <Tabs value={intTab} onChange={(_objEvent, intValue: number) => setIntTab(intValue)} sx={{ flex: "0 0 auto", minHeight: 40 }}>
         <Tab data-control-id="attendance-exceptions.queue.tab" label={t("tab_exceptions", "Exceptions")} />
         <Tab

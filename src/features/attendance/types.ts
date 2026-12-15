@@ -151,6 +151,8 @@ export type DailyAttendanceRow = {
   strDepartmentName: string | null;
   intLocationID: number;
   strLocationName: string | null;
+  intEntityID?: number | null;
+  strEntityName?: string | null;
   strStatus: string | null;
   strFirstIn: string | null;
   strLastOut: string | null;
@@ -233,6 +235,8 @@ export type AttendanceImportRow = {
   intShiftID: number | null;
   intLateMinutes: number;
   intEarlyMinutes: number;
+  decWorkedHours?: number;
+  decOtHours?: number;
   blnClientLate: boolean | null;
   blnClientEarly: boolean | null;
   strWarning: string | null;

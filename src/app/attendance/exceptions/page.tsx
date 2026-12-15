@@ -1,5 +1,6 @@
-import AttendanceExceptionsPage from "@/features/attendance-regularization/components/AttendanceExceptionsPage";
+import { redirect } from "next/navigation";
 
+// Attendance Exceptions now lives as a tab inside Daily Attendance; old menu links and bookmarks land there.
 export default function AttendanceExceptionsRoute() {
-  return <AttendanceExceptionsPage />;
+  redirect("/attendance/daily?tab=exceptions");
 }
