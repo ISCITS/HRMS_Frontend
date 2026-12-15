@@ -1,6 +1,7 @@
 "use client";
 
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import ListAltOutlinedIcon from "@mui/icons-material/ListAltOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
@@ -9,6 +10,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
+import ActionRequestsDialog, { type ActionRequestLine } from "@/features/audit-trail/components/ActionRequestsDialog";
 import DataChangesDialog from "@/features/audit-trail/components/DataChangesDialog";
 import { formatAuditDateTime, humanizeField, type AuditTranslate } from "@/features/audit-trail/components/AuditShared";
 import { useAuditTrailLabels } from "@/features/audit-trail/hooks/useAuditTrailLabels";
@@ -106,19 +108,26 @@ function isWrite(objEvent: AuditTimelineEvent): boolean {
   return ["ADD", "EDIT", "DELETE"].includes((objEvent.strActionCode ?? "").toUpperCase()) || Boolean(objEvent.intDataChangeCount);
 }
 
+/** The sign-in request (or its recorded success) that starts a login group. */
+function isLoginEvent(objEvent: AuditTimelineEvent): boolean {
+  return ["LOGIN", "LOGIN_SUCCESS"].includes((objEvent.strActionCode ?? "").toUpperCase());
+}
+
 /** Gap between requests of one save sent before correlation ids existed (e.g. employee + address + bank + statutory). */
 const INT_SAVE_GAP_MS = 5_000;
 
 /**
- * One row per user action. Requests sent by one click carry the same correlation id; older requests
- * without one are joined when they are writes of the same user, session and menu a few seconds apart.
+ * One row per user action. Every request sent by one click / Enter / Sign in (reads included) carries
+ * the same correlation id, so a login and the user, menu, rights, labels and dashboard loads it caused
+ * are one row, with the requests listed in "View Requests". Older requests without a correlation id
+ * are joined only when they are writes of the same user, session and menu a few seconds apart.
  * lstEvents is newest first, and so are the groups and the events inside each group.
  */
 function groupActions(lstEvents: AuditTimelineEvent[]): AuditTimelineEvent[][] {
   const lstGroups: AuditTimelineEvent[][] = [];
   const dicByCorrelation: Record<string, AuditTimelineEvent[]> = {};
   lstEvents.forEach((objEvent) => {
-    const strCorrelation = isWrite(objEvent) ? objEvent.strCorrelationID : null;
+    const strCorrelation = objEvent.strCorrelationID || null;
     if (strCorrelation) {
       if (dicByCorrelation[strCorrelation]) {
         dicByCorrelation[strCorrelation].push(objEvent);
@@ -255,6 +264,7 @@ export default function AuditTrailPage() {
   /** Action filter as of the last Search (applied to the loaded rows). */
   const [strAppliedAction, setStrAppliedAction] = useState("");
   const [objOpenChanges, setObjOpenChanges] = useState<{ lstApiUUIDs: string[]; strSubtitle: string } | null>(null);
+  const [objOpenRequests, setObjOpenRequests] = useState<{ lstLines: ActionRequestLine[]; strSubtitle: string } | null>(null);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) {
@@ -343,8 +353,14 @@ export default function AuditTrailPage() {
     const lstEvents = (objTimeline?.lstEvents ?? []).filter((objEvent) => !strAppliedAction || effectiveAction(objEvent) === strAppliedAction);
     return groupActions(lstEvents).map((lstGroup) => {
       const lstOldestFirst = [...lstGroup].reverse();
-      // The row describes the first request that changed data (the main save), else the first request.
-      const objMain = lstOldestFirst.find((objEvent) => objEvent.intDataChangeCount) ?? lstOldestFirst[0];
+      // The row describes what the user did: the sign-in, else the first request that changed data (the
+      // main save), else the first write, else the first screen load with a menu, else the first request.
+      const objLogin = lstOldestFirst.find((objEvent) => isLoginEvent(objEvent));
+      const objMain = objLogin
+        ?? lstOldestFirst.find((objEvent) => objEvent.intDataChangeCount)
+        ?? lstOldestFirst.find((objEvent) => isWrite(objEvent))
+        ?? lstOldestFirst.find((objEvent) => objEvent.intMenuID)
+        ?? lstOldestFirst[0];
       const objLatest = lstGroup[0];
       const lstChangedUUIDs = lstOldestFirst
         .filter((objEvent) => objEvent.strApiUUID && objEvent.intDataChangeCount)
@@ -353,8 +369,12 @@ export default function AuditTrailPage() {
       const blnFailed = lstGroup.some((objEvent) => objEvent.strOutcome === "FAILURE");
       const blnPending = !blnFailed && lstGroup.some((objEvent) => objEvent.strOutcome === "PENDING");
       const blnLocked = lstGroup.some((objEvent) => objEvent.blnLockTriggered);
-      const { strTitle, strDescription: strEventText } = activityText(objMain, t);
-      const strUser = objMain.strUser ?? (objMain.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
+      const objMainText = activityText(objMain, t);
+      // A successful sign-in group reads "Logged in" rather than the raw "Sign-in & Access - Login request".
+      const strTitle = objLogin && !blnFailed ? t("act_login_success", "Logged in") : objMainText.strTitle;
+      const strEventText = objLogin ? "" : objMainText.strDescription;
+      const objWithUser = lstOldestFirst.find((objEvent) => objEvent.strUser);
+      const strUser = objMain.strUser ?? objWithUser?.strUser ?? (objMain.blnIdentityUnresolved ? t("unresolved_identity", "Unknown login") : "-");
       const strUpdatedOn = formatAuditDateTime(objLatest.dtEventOn);
       const objWithEmployee = lstOldestFirst.find((objEvent) => objEvent.strEmployeeCode || objEvent.strEmployeeName);
       const strEmployee = objWithEmployee ? [objWithEmployee.strEmployeeCode, objWithEmployee.strEmployeeName].filter(Boolean).join(" - ") : "";
@@ -376,8 +396,37 @@ export default function AuditTrailPage() {
               {blnLocked ? <Chip size="small" color="error" variant="outlined" label={t("account_locked", "Account locked")} /> : null}
             </Box>
             {strDescription ? <Typography component="span" sx={{ fontSize: 12, color: "#64748b" }}>{strDescription}</Typography> : null}
-            {lstChangedUUIDs.length ? (
-              <Box>
+            {lstGroup.length > 1 || lstChangedUUIDs.length ? (
+              <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+                {lstGroup.length > 1 ? (
+                  <Button
+                    size="small"
+                    variant="text"
+                    startIcon={<ListAltOutlinedIcon sx={{ fontSize: "16px !important" }} />}
+                    data-controlid={`audit-trail.grid.view-requests.${objMain.strEventKey}`}
+                    onClick={(objClick) => {
+                      objClick.stopPropagation();
+                      setObjOpenRequests({
+                        lstLines: lstOldestFirst.map((objEvent) => {
+                          const objText = activityText(objEvent, t);
+                          return {
+                            strKey: objEvent.strEventKey,
+                            strTime: formatAuditDateTime(objEvent.dtEventOn),
+                            strSortTime: objEvent.dtEventOn,
+                            strActivity: objText.strTitle,
+                            strDetail: objText.strDescription,
+                            strOutcome: objEvent.strOutcome
+                          };
+                        }),
+                        strSubtitle: [strTitle, strUser, strUpdatedOn].join(" · ")
+                      });
+                    }}
+                    sx={{ p: 0, minWidth: 0, fontSize: 12, fontWeight: 600, textTransform: "none" }}
+                  >
+                    {t("view_requests", "View Requests")} ({lstGroup.length})
+                  </Button>
+                ) : null}
+                {lstChangedUUIDs.length ? (
                 <Button
                   size="small"
                   variant="text"
@@ -391,6 +440,7 @@ export default function AuditTrailPage() {
                 >
                   {t("view_changes", "View Changes")} ({intChangeCount})
                 </Button>
+                ) : null}
               </Box>
             ) : null}
           </Box>
@@ -529,6 +579,12 @@ export default function AuditTrailPage() {
         lstApiUUIDs={objOpenChanges?.lstApiUUIDs ?? []}
         strSubtitle={objOpenChanges?.strSubtitle}
         onClose={() => setObjOpenChanges(null)}
+        t={t}
+      />
+      <ActionRequestsDialog
+        lstLines={objOpenRequests?.lstLines ?? []}
+        strSubtitle={objOpenRequests?.strSubtitle}
+        onClose={() => setObjOpenRequests(null)}
         t={t}
       />
     </Box>

@@ -44,6 +44,7 @@ import type {
   ArrearSettings,
   ArrearSettingsConfigDto,
 } from "@/features/settings/types";
+import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
 const ARREAR_SETTINGS_VIEW = "payroll_arrear_settings_view";
 const ARREAR_SETTINGS_EDIT = "payroll_arrear_settings_edit";
@@ -107,6 +108,8 @@ const DIC_SELECT_OPTIONS: Partial<Record<keyof ArrearSettings, SelectOption[]>> 
 
 type Props = {
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
+  /** Settings header slot that receives Cancel / Save (top right, same place as the other tabs). */
+  objHeaderActionsContainer?: HTMLElement | null;
 };
 
 /**
@@ -114,7 +117,7 @@ type Props = {
  * "Arrear Settings - View" to see, "Arrear Settings - Edit" to change. Default is Off, which keeps
  * payroll exactly as it is today.
  */
-export default function ArrearSettingsPanel({ onMessage }: Props) {
+export default function ArrearSettingsPanel({ onMessage, objHeaderActionsContainer }: Props) {
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
   const blnCanView = canDo("settings", ARREAR_SETTINGS_VIEW);
   const blnCanEdit = canDo("settings", ARREAR_SETTINGS_EDIT);
@@ -433,12 +436,12 @@ export default function ArrearSettingsPanel({ onMessage }: Props) {
       </Paper>
 
       {!blnReadOnly ? (
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <SettingsHeaderActions objContainer={objHeaderActionsContainer}>
           <Button className="app-btn app-btn-outline" startIcon={<CancelRoundedIcon />} onClick={() => applyConfig(objConfig)} disabled={blnSaving || !blnDirty} controlId="settings.arrears.cancel.button">Cancel</Button>
           <Button className="app-btn app-btn-primary" startIcon={<SaveRoundedIcon />} onClick={() => void handleSave()} disabled={blnSaving || !blnDirty} controlId="settings.arrears.save.button">
             {blnSaving ? "Saving..." : "Save"}
           </Button>
-        </Stack>
+        </SettingsHeaderActions>
       ) : null}
 
       <ArrearExclusionsSection blnReadOnly={blnReadOnly} onMessage={onMessage} sxCard={sxCard} sxSubHeading={sxSubHeading} sxSubCaption={sxSubCaption} />

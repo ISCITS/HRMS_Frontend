@@ -15,6 +15,7 @@ import PayslipHeaderEditor from "@/features/settings/components/PayslipHeaderEdi
 import { settingsService } from "@/features/settings/services/settingsService";
 import type { PayrollDocumentFormatConfigDto, PayrollDocumentFormatSaveRequest, PayrollDocumentTemplateDto, PayslipHeaderLine } from "@/features/settings/types";
 import { cloneHeaderLines, sameHeaderLines, toSaveHeaderLines, validateHeaderLines } from "@/features/settings/utils/payslipHeader";
+import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
 type FormatDraft = Required<PayrollDocumentFormatSaveRequest> & { lstHeaderLines: PayslipHeaderLine[] };
 
@@ -70,6 +71,8 @@ function toFNFFormat(strFormat: DocumentFormat, strCurrent: FNFFormat): FNFForma
 type Props = {
   strSection: PayrollDocumentFormatSection;
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
+  /** Settings header slot that receives Cancel / Save (top right, same place as the other tabs). */
+  objHeaderActionsContainer?: HTMLElement | null;
 };
 
 /**
@@ -78,7 +81,7 @@ type Props = {
  * Statement). Each tab loads the saved settings when opened, so a save never overwrites another
  * tab's saved values. Rights: "Payslip & F&F Format - View" to see, "- Edit" to change.
  */
-export default function PayrollDocumentFormatSettings({ strSection, onMessage }: Props) {
+export default function PayrollDocumentFormatSettings({ strSection, onMessage, objHeaderActionsContainer }: Props) {
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
   const blnCanView = canDo("settings", PAYROLL_FORMAT_VIEW);
   const blnCanEdit = canDo("settings", PAYROLL_FORMAT_EDIT);
@@ -436,12 +439,12 @@ export default function PayrollDocumentFormatSettings({ strSection, onMessage }:
       ) : null}
 
       {!blnReadOnly ? (
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <SettingsHeaderActions objContainer={objHeaderActionsContainer}>
           <Button className="app-btn app-btn-outline" startIcon={<CancelRoundedIcon />} onClick={handleCancel} disabled={blnSaving || !blnDirty} controlId="settings.payroll-format.cancel.button">Cancel</Button>
           <Button className="app-btn app-btn-primary" startIcon={<SaveRoundedIcon />} onClick={() => void handleSave()} disabled={blnSaving || !blnDirty || Boolean(strHeaderError)} controlId="settings.payroll-format.save.button">
             {blnSaving ? "Saving..." : "Save"}
           </Button>
-        </Stack>
+        </SettingsHeaderActions>
       ) : null}
 
       <Dialog open={Boolean(objPreview)} onClose={() => setObjPreview(null)} maxWidth="lg" fullWidth data-testid="settings.payroll-format.preview">
