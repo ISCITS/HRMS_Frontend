@@ -24,6 +24,7 @@ import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { PayrollRunListRecord } from "@/features/payroll/types";
+import { canShowEditRun, getEffectiveRunStatusLabel } from "@/features/payroll/utils/payrollRunWorkflow";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
@@ -73,20 +74,11 @@ function getStatusPillSx(strStatus: string) {
     PROCESSED: { background: "#0f766e", color: "#fff" },
     FINALIZED: { background: "#475569", color: "#fff" },
     CANCELLED: { background: "#dc2626", color: "#fff" },
+    LOCKED: { background: "#c2410c", color: "#fff" },
   };
   return dicToneByStatus[strStatus] ?? { background: "#2563eb", color: "#fff" };
 }
 
-function getPayrollRunStatusLabel(strStatus: string) {
-  const dicLabels: Record<string, string> = {
-    DRAFT: "Draft",
-    VALIDATED: "Validated",
-    PROCESSED: "Processed",
-    FINALIZED: "Finalized",
-    CANCELLED: "Cancelled",
-  };
-  return dicLabels[strStatus] ?? strStatus;
-}
 
 export default function PayrollRunListPage() {
   const objRouter = useRouter();
@@ -104,6 +96,7 @@ export default function PayrollRunListPage() {
   const blnCanView = canViewAny() || canDoAny("list");
   const blnCanAdd = canDoAny("add");
   const blnCanExport = canDoAny("export");
+  const blnCanEdit = canDoAny("edit");
   const lstStatusOptions = useMemo(() => ([
     { intID: "All", strLabel: t("status_all", "All") },
     { intID: "DRAFT", strLabel: t("status_draft", "Draft") },
@@ -206,17 +199,32 @@ export default function PayrollRunListPage() {
         dtPayrollMonth: formatMonth(dicRow.dtPayrollMonth),
         intPayrollMonthSort: payrollMonthSortValue(dicRow.dtPayrollMonth),
         strPayrollSchedule: dicRow.strPayrollGroupName ?? dicRow.strPayrollScheduleName ?? "-",
-        intInputCount: dicRow.dicSummary.intInputCount,
+        // A run that has not counted its employees yet shows a dash, not 0.
+        intInputCount: (dicRow.intEmployeeCount || dicRow.dicSummary.intInputCount) || "—",
+        intInputCountSort: dicRow.intEmployeeCount || dicRow.dicSummary.intInputCount || 0,
         strRunStatus: (
-          <span className={styles.statusPill} style={getStatusPillSx(dicRow.strRunStatus)}>
-            {getPayrollRunStatusLabel(dicRow.strRunStatus)}
+          <span className={styles.statusPill} style={getStatusPillSx(dicRow.strRunStatus === "PROCESSED" && dicRow.blnIsLocked ? "LOCKED" : dicRow.strRunStatus)}>
+            {getEffectiveRunStatusLabel(dicRow)}
           </span>
         ),
         dtLastProcessedOn: dicRow.dtLastExecutedOn
           ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(dicRow.dtLastExecutedOn))
-          : "-",
+          : "—",
+        objActions: canShowEditRun(dicRow, blnCanEdit) ? (
+          <Link
+            component="button"
+            type="button"
+            underline="hover"
+            data-controlid="payroll-runs.list.row.edit.link"
+            data-row-key={String(dicRow.intID)}
+            onClick={(objEvent) => { objEvent.stopPropagation(); objRouter.push(`/payroll/runs/${dicRow.strRecordUUID}/edit`); }}
+            sx={{ fontWeight: 800 }}
+          >
+            {t("edit", "Edit")}
+          </Link>
+        ) : "",
       })),
-    [lstFilteredRows, objRouter, t]
+    [lstFilteredRows, objRouter, t, blnCanEdit]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
@@ -224,11 +232,12 @@ export default function PayrollRunListPage() {
       { field: "strRunName", headerName: t("run_name", "Payroll Run"), sortAccessor: (dicRow) => dicRow.strRunNameSort },
       { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.intPayrollMonthSort },
       { field: "strPayrollSchedule", headerName: t("payroll_group", "Payroll Schedule / Group") },
-      { field: "intInputCount", headerName: t("inputs", "Employees"), align: "right" },
+      { field: "intInputCount", headerName: t("inputs", "Employees"), align: "right", sortAccessor: (dicRow) => dicRow.intInputCountSort },
       { field: "strRunStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
       { field: "dtLastProcessedOn", headerName: t("last_processed_on", "Last Processed On") },
+      ...(blnCanEdit ? [{ field: "objActions" as const, headerName: t("actions", "Actions"), sortable: false, filterable: false, exportable: false, width: 90 }] : []),
     ],
-    [t]
+    [t, blnCanEdit]
   );
 
   const blnBusy = blnLoading || blnRightsLoading;

@@ -5,6 +5,7 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
@@ -31,6 +32,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
@@ -68,6 +70,7 @@ const dicScheduleStatusFallbackLabels: Record<string, string> = {
 };
 
 export default function LoanFinalizationPage() {
+  const objRouter = useRouter();
   const { t, blnLoadingLabels } = useModuleLabels("loan-recovery");
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstModuleCodes);
   const [lstPayrollRuns, setLstPayrollRuns] = useState<LoanRecoveryRunOption[]>([]);
@@ -103,11 +106,25 @@ export default function LoanFinalizationPage() {
   const blnCanSkip = canDoAny("loan_adv_skip_installment");
   const blnCanAdjust = canDoAny("loan_adv_adjust_schedule");
 
+  // Opened from a payroll run (?runId=<run uuid>): that run is picked and its dues listed, with a
+  // way back to the run.
+  const [strReturnRunUUID] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const strRunUUID = (new URLSearchParams(window.location.search).get("runId") ?? "").trim();
+    return /^[0-9a-fA-F-]{32,36}$/.test(strRunUUID) ? strRunUUID : "";
+  });
+
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
     loanRecoveryService
       .listEligiblePayrollRuns()
-      .then(setLstPayrollRuns)
+      .then((lstRuns) => {
+        setLstPayrollRuns(lstRuns);
+        if (strReturnRunUUID) {
+          setStrDraftRunUUID(strReturnRunUUID);
+          selectRun(strReturnRunUUID);
+        }
+      })
       .catch((objError) => setStrError(objError instanceof Error ? objError.message : t("error_load_runs", "Unable to load eligible payroll runs.")))
       .finally(() => setBlnLoading(false));
   }, [blnRightsLoading, blnCanView]);
@@ -375,6 +392,18 @@ export default function LoanFinalizationPage() {
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
         ]}
       />
+      {strReturnRunUUID ? (
+        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+          <Button
+            className={styles.secondaryButton}
+            startIcon={<ArrowBackRoundedIcon />}
+            onClick={() => objRouter.push(`/payroll/runs/${strReturnRunUUID}`)}
+            data-testid="loan-recovery.back-to-run.button"
+          >
+            {t("back_to_payroll_run", "Back to Payroll Run")}
+          </Button>
+        </Box>
+      ) : null}
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box

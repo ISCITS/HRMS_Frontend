@@ -17,6 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLink";
 
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
@@ -160,12 +161,29 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
       return;
     }
     (async () => {
-      const objInitial = await pfEcrReportService.getOptions("").catch(() => null);
-      const strMonth = objInitial?.strDefaultPayrollMonth || getPreviousMonth();
+      // Opened from a payroll run (?month=&run=): that month and run, generated at once.
+      const objDeepLink = readReportRunDeepLink();
+      const objInitial = objDeepLink ? null : await pfEcrReportService.getOptions("").catch(() => null);
+      const strMonth = objDeepLink?.strMonth || objInitial?.strDefaultPayrollMonth || getPreviousMonth();
       setStrPayrollMonth(strMonth);
-      await loadOptions(strMonth);
+      const objOptions = await loadOptions(strMonth);
+      const objLinkedRun = objDeepLink?.strRunID
+        ? objOptions?.lstRuns.find((dicRun) => String(dicRun.intPayrollRunID) === objDeepLink.strRunID)
+        : undefined;
+      if (objLinkedRun) {
+        setStrPayrollRunID(objLinkedRun.strValue);
+        setBlnAutoGenerate(true);
+      }
     })().catch(() => undefined);
   }, [blnCanView]);
+
+  const [blnAutoGenerate, setBlnAutoGenerate] = useState(false);
+  useEffect(() => {
+    if (!blnAutoGenerate || !strPayrollRunID || blnOptionsLoading) return;
+    setBlnAutoGenerate(false);
+    generateReport().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnAutoGenerate, strPayrollRunID, blnOptionsLoading]);
 
   function clearReport() {
     intRequestSequence.current += 1;
