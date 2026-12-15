@@ -263,7 +263,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
                   onClick={() => { setObjImportMenuAnchor(null); void handleRunScheduledImport(); }}
                 >
                   <ListItemIcon><FolderOpenIcon fontSize="small" /></ListItemIcon>
-                  {t("schedule_now", "Run folder import")}
+                  {t("run_scheduler", "Run scheduler")}
                 </MenuItem>
               </span>
             </Tooltip>

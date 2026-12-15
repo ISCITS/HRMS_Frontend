@@ -3,6 +3,7 @@
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import {
   Alert,
@@ -105,11 +106,13 @@ type RosterProps = {
   nodeHeader: ReactNode;
   /** Applied values of the shared search card; a new object reloads the grid. */
   objFilters: ShiftAssignmentFilters;
+  /** False until the user clicks Search; the grid is not loaded before that. */
+  blnSearched: boolean;
   strEmployeeCode: string;
   showToast: (strMessage: string, strSeverity: "success" | "error") => void;
 };
 
-export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHeader, objFilters, strEmployeeCode, showToast }: RosterProps) {
+export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHeader, objFilters, blnSearched, strEmployeeCode, showToast }: RosterProps) {
   const [objConfig, setObjConfig] = useState<PolicyRosterConfig>(objDefaultConfig);
   const [blnConfigLoaded, setBlnConfigLoaded] = useState(false);
   const [strAnchor, setStrAnchor] = useState(() => toIso(new Date()));
@@ -177,7 +180,7 @@ export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objPeriod.strFrom, objPeriod.strTo, objFilters, strEmployeeCode]);
 
-  useEffect(() => { if (blnConfigLoaded) void loadGrid(); }, [blnConfigLoaded, loadGrid]);
+  useEffect(() => { if (blnConfigLoaded && blnSearched) void loadGrid(); }, [blnConfigLoaded, blnSearched, loadGrid]);
 
   function savedValue(objEmployee: PolicyRosterEmployee, strDate: string): number | null {
     return objEmployee.dicDayPolicyIDs[strDate] ?? null;
@@ -395,7 +398,7 @@ export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHe
                   })}
                 </TableRow>
               ))}
-              {!blnLoading && lstEmployees.length === 0 ? <TableRow><TableCell colSpan={lstDates.length + 2} align="center">{t("no_assignment_employees", "No employees found.")}</TableCell></TableRow> : null}
+              {!blnLoading && (!blnSearched || lstEmployees.length === 0) ? <TableRow><TableCell colSpan={lstDates.length + 2} align="center" sx={{ py: blnSearched ? undefined : 7 }}>{blnSearched ? t("no_assignment_employees", "No employees found.") : <Box data-control-id="attendance.roster.search-prompt" sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}><SearchRoundedIcon sx={{ fontSize: 40, color: "#94a3b8" }} /><Typography sx={{ fontWeight: 600, color: "#334155", fontSize: "0.95rem" }}>{t("assignment_search_prompt", "Select filters and click Search to view employees.")}</Typography></Box>}</TableCell></TableRow> : null}
             </TableBody>
           </Table>
         </Box>
