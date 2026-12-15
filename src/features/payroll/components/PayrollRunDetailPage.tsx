@@ -295,7 +295,8 @@ function PayrollRunDetailPageLegacy({
         strRunStatusForSave,
         blnIsLocked,
         objRun.strScopeType,
-        objRun.intScopedEmployeeID ?? ""
+        objRun.intScopedEmployeeID ?? "",
+        objRun.intScopedAllocationEntityID ?? null
       );
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);

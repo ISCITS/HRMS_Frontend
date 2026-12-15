@@ -28,6 +28,7 @@ import {
   payrollRunService,
 } from "@/features/payroll/services/payrollRunService";
 import type {
+  PayrollRunEntityPreview,
   PayrollRunFormOptions,
   PayrollRunFormValues,
 } from "@/features/payroll/types";
@@ -53,6 +54,9 @@ export default function PayrollRunEditorPage() {
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
   const [strSuccess, setStrSuccess] = useState("");
+  const [objEntityPreview, setObjEntityPreview] = useState<PayrollRunEntityPreview | null>(null);
+  const [blnLoadingEntityPreview, setBlnLoadingEntityPreview] = useState(false);
+  const [strEntityPreviewError, setStrEntityPreviewError] = useState("");
   const { strMin: strMinMonth, strMax: strMaxMonth } = payrollRunMonthRange();
   const blnCanAdd = canDoAny("add");
   const blnFieldDisabled = blnSaving || blnLoadingOptions || blnRightsLoading || !blnCanAdd;
@@ -107,6 +111,12 @@ export default function PayrollRunEditorPage() {
     }
     if (dicForm.strScopeType === "SelectedEmployee" && dicForm.lstScopedEmployeeIDs.length === 0) {
       return t("scoped_employee_required", "At least one employee is required for a selected employee payroll run.");
+    }
+    if (dicForm.strScopeType === "AllocationEntity" && !dicForm.intScopedAllocationEntityID) {
+      return t("scoped_entity_required", "Entity is required when Process For is Entity.");
+    }
+    if (dicForm.strScopeType === "AllocationEntity" && objEntityPreview && objEntityPreview.intEmployeeCount === 0) {
+      return t("scoped_entity_no_employees", "The selected entity has no employees for this payroll schedule and month.");
     }
     if (blnIsVariablePayRun && !dicForm.intVariablePayTypeID) {
       return t("variable_pay_type_required", "Variable Pay Type is required for a Variable Pay run.");
@@ -176,6 +186,68 @@ export default function PayrollRunEditorPage() {
       return dicPrevious;
     });
   }, [dicForm.dtPayrollMonth, dicForm.intPayrollCycleID, dicForm.strProcessFor, objOptions]);
+
+  // Process For = Entity: count of the entity's employees this run would pay, refreshed when the
+  // schedule, month, run type or entity changes.
+  useEffect(() => {
+    if (
+      dicForm.strProcessFor !== "Entity" ||
+      !dicForm.intScopedAllocationEntityID ||
+      !dicForm.intPayrollCycleID ||
+      !dicForm.dtPayrollMonth
+    ) {
+      setObjEntityPreview(null);
+      setStrEntityPreviewError("");
+      return;
+    }
+    let blnMounted = true;
+    setBlnLoadingEntityPreview(true);
+    setStrEntityPreviewError("");
+    payrollRunService
+      .getEntityPreview({
+        intPayrollCycleID: Number(dicForm.intPayrollCycleID),
+        dtPayrollMonth: dicForm.dtPayrollMonth,
+        intAllocationEntityID: Number(dicForm.intScopedAllocationEntityID),
+        intRunTypeID: dicForm.intRunTypeID,
+      })
+      .then((objPreview) => {
+        if (blnMounted) {
+          setObjEntityPreview(objPreview);
+        }
+      })
+      .catch((objError) => {
+        if (blnMounted) {
+          setObjEntityPreview(null);
+          setStrEntityPreviewError(
+            objError instanceof Error ? objError.message : "Unable to count the entity's employees."
+          );
+        }
+      })
+      .finally(() => {
+        if (blnMounted) {
+          setBlnLoadingEntityPreview(false);
+        }
+      });
+    return () => {
+      blnMounted = false;
+    };
+  }, [
+    dicForm.strProcessFor,
+    dicForm.intScopedAllocationEntityID,
+    dicForm.intPayrollCycleID,
+    dicForm.dtPayrollMonth,
+    dicForm.intRunTypeID,
+  ]);
+
+  const strEntityCountText = !dicForm.intScopedAllocationEntityID
+    ? t("scope_entity_help", "Select the entity; only its employees are paid and can be imported into this run.")
+    : blnLoadingEntityPreview
+      ? t("scope_entity_counting", "Counting employees...")
+      : strEntityPreviewError
+        ? strEntityPreviewError
+        : objEntityPreview
+          ? `${t("scope_entity_employee_count", "Employees in this run")}: ${objEntityPreview.intEmployeeCount}`
+          : "";
 
   const strResolvedPayrollGroupLabel =
     objOptions?.lstPayrollCycles.find((dicItem) => dicItem.intID === dicForm.intPayrollCycleID)
@@ -311,8 +383,14 @@ export default function PayrollRunEditorPage() {
                   ...dicPrevious,
                   strProcessFor: objEvent.target.value as PayrollRunFormValues["strProcessFor"],
                   strScopeType:
-                    objEvent.target.value === "SelectedEmployees" ? "SelectedEmployee" : "All",
+                    objEvent.target.value === "SelectedEmployees"
+                      ? "SelectedEmployee"
+                      : objEvent.target.value === "Entity"
+                        ? "AllocationEntity"
+                        : "All",
                   intScopedEmployeeID: "",
+                  intScopedAllocationEntityID:
+                    objEvent.target.value === "Entity" ? dicPrevious.intScopedAllocationEntityID : "",
                   lstScopedEmployeeIDs:
                     objEvent.target.value === "SelectedEmployees" ? dicPrevious.lstScopedEmployeeIDs : [],
                 }))
@@ -323,7 +401,24 @@ export default function PayrollRunEditorPage() {
               <MenuItem value="PayrollGroup">{t("scope_payroll_group", "Payroll Group")}</MenuItem>
               <MenuItem value="AllEmployees">{t("scope_all", "All Employees")}</MenuItem>
               <MenuItem value="SelectedEmployees">{t("scope_selected_employee", "Selected Employees")}</MenuItem>
+              <MenuItem value="Entity">{t("scope_entity", "Entity")}</MenuItem>
             </TextField>
+            {dicForm.strProcessFor === "Entity" ? (
+              <CommonSearchableSelect
+                controlId="payroll.run-editor.entity.select"
+                required
+                label={t("scope_entity_select", "Entity")}
+                value={dicForm.intScopedAllocationEntityID}
+                options={(objOptions?.lstAllocationEntities ?? []).map((dicEntity) => ({
+                  intID: dicEntity.intID,
+                  strLabel: dicEntity.strCode ? `${dicEntity.strCode} - ${dicEntity.strLabel}` : dicEntity.strLabel,
+                }))}
+                onChange={(intValue) => updateField("intScopedAllocationEntityID", intValue)}
+                disabled={blnFieldDisabled}
+                fullWidth
+                helperText={strEntityCountText}
+              />
+            ) : null}
             {dicForm.strProcessFor === "PayrollGroup" ? (
               <TextField
                 label={t("resolved_payroll_group", "Payroll Group")}

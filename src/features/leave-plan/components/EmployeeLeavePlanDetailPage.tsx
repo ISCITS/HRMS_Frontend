@@ -291,7 +291,7 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
     setObjMovement(null);
   }
 
-  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, textAlign: "center" }}><DottedLoader /><Typography>{t("loading_detail", "Loading employee Leave Plan...")}</Typography></Box>;
+  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, display: "flex", flexDirection: "column", alignItems: "center" }}><DottedLoader /><Typography sx={{ mt: 1 }}>{t("loading_detail", "Loading employee Leave Plan...")}</Typography></Box>;
   if (!blnCanView) return <Box sx={{ p: 3 }}><Alert severity="warning">{t("access_denied", "Leave assignment access is not available for your user group.")}</Alert></Box>;
 
   // 12px between every card, matching the gap between the app header and the toolbar below it.
@@ -348,7 +348,7 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
       <Controller name="strAssignmentReason" control={objAssignmentForm.control} render={({ field }) => <TextField {...field} label={t("assignment_reason", "Assignment Reason")} error={Boolean(objAssignmentForm.formState.errors.strAssignmentReason)} helperText={objAssignmentForm.formState.errors.strAssignmentReason?.message} inputProps={{ "data-control-id": "employee-leave-plan.assignment.reason.input", maxLength: 500 }} />} />
     </Box>
       {objSelectedPlanSummary ? <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>{t("plan_validity_hint", "Selected plan validity: {from} – {to}").replace("{from}", formatDate(strPlanEffectiveFrom || null)).replace("{to}", formatDate(strPlanEffectiveTo || null))}{strJoiningDate ? ` · ${t("joining_date_hint", "Employee joining date: {date}").replace("{date}", formatDate(strJoiningDate))}` : ""}</Typography> : null}
-      {blnPreviewLoading ? <Box sx={{ mt: 2, textAlign: "center" }}><DottedLoader intSize={22} /></Box> : lstPreviewItems.length ? <Box sx={{ mt: 2 }}>
+      {blnPreviewLoading ? <Box sx={{ mt: 2, display: "flex", justifyContent: "center" }}><DottedLoader intSize={22} /></Box> : lstPreviewItems.length ? <Box sx={{ mt: 2 }}>
         <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>{t("preview_title", "Plan Entitlement Preview")}</Typography>
         <TableContainer><Table size="small"><TableHead><TableRow>{["leave_type", "annual_entitlement", "opening_allowed", "negative_limit", "opening_balance"].map((strKey) => <TableCell key={strKey} sx={{ fontWeight: 800 }}>{t(`preview_${strKey}`, strKey.replaceAll("_", " "))}</TableCell>)}</TableRow></TableHead><TableBody>
           {lstPreviewItems.map((objItem) => <TableRow key={objItem.intLeaveTypeID}>
@@ -367,23 +367,6 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
     <CollapsibleCard strTitle={t("section_plan_history", "Leave Plan History")}>
       <TableContainer><Table size="small"><TableHead><TableRow>{["plan", "effective_from", "effective_to", "status", "reason"].map((strKey) => <TableCell key={strKey} sx={{ fontWeight: 800 }}>{t(`history_${strKey}`, strKey.replaceAll("_", " "))}</TableCell>)}</TableRow></TableHead><TableBody>{!(objOverview?.lstAssignments.length) ? <TableRow><TableCell colSpan={5} align="center">{t("no_assignment_history", "No plan history.")}</TableCell></TableRow> : objOverview.lstAssignments.map((objRow) => <TableRow key={objRow.intID}><TableCell>{dicPlanNames[objRow.intLeavePlanID] ?? `#${objRow.intLeavePlanID}`}</TableCell><TableCell>{formatDate(objRow.dtEffectiveFrom)}</TableCell><TableCell>{formatDate(objRow.dtEffectiveTo)}</TableCell><TableCell>{objRow.strAssignmentStatus}</TableCell><TableCell>{objRow.strAssignmentReason ?? "—"}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
     </CollapsibleCard>
-
-    {/* Footer actions, mirroring the Leave Plan editor. Saving opens the Replace/Assign section first
-        so any validation message is visible instead of firing inside a collapsed card. */}
-    {blnCanManage ? (
-      <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1 }}>
-        <Button onClick={() => objRouter.push("/leave/plan-assignments")} disabled={blnSaving} data-control-id="employee-leave-plan.detail.cancel.button">{t("cancel", "Cancel")}</Button>
-        <Button
-          variant="contained"
-          startIcon={<SaveRoundedIcon />}
-          disabled={blnSaving}
-          onClick={() => { setBlnReplaceOpen(true); void objAssignmentForm.handleSubmit(submitAssignment)(); }}
-          data-control-id="employee-leave-plan.detail.save.bottom.button"
-        >
-          {blnSaving ? t("saving", "Saving...") : t("save_leave_plan", "Save Leave Plan")}
-        </Button>
-      </Stack>
-    ) : null}
 
     <Dialog open={Boolean(objPendingAssignment)} onClose={() => !blnSaving && setObjPendingAssignment(null)} fullWidth maxWidth="sm" PaperProps={{ "data-control-id": "employee-leave-plan.replace.dialog" } as Record<string, string>}><DialogTitle>{t("replace_confirm_title", "Confirm Plan Replacement")}</DialogTitle><DialogContent><Typography sx={{ mb: 1.5 }}>{t("replace_confirm_message", "The current Plan will be end-dated and replaced from the selected effective date. Continue?")}</Typography>
       {/* Pre-save impact summary (§7): retained / added / removed-frozen and any blocking Leave Types. */}

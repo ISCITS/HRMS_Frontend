@@ -245,7 +245,7 @@ export default function LeavePlanEditorPage({ strMode, strPlanID, strReturnTo }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dicPolicies, strEffectiveFrom]);
 
-  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, textAlign: "center" }}><DottedLoader /><Typography sx={{ mt: 1 }}>{t("editor_loading", "Loading Leave Plan...")}</Typography></Box>;
+  if (blnLoading || blnRightsLoading) return <Box sx={{ py: 10, display: "flex", flexDirection: "column", alignItems: "center" }}><DottedLoader /><Typography sx={{ mt: 1 }}>{t("editor_loading", "Loading Leave Plan...")}</Typography></Box>;
 
   return (
     <Stack spacing={1.5} sx={{ height: "100%", overflow: "auto", pr: 0.5, pb: 4 }} component="form" onSubmit={handleSubmit(submitForm, onInvalidForm)}>
@@ -415,13 +415,6 @@ export default function LeavePlanEditorPage({ strMode, strPlanID, strReturnTo }:
               </Stack>
             </Box>
           </Paper>
-        ) : null}
-
-        {!blnReadOnly ? (
-          <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1 }}>
-            <Button onClick={() => objRouter.push(strBackPath)} data-control-id="leave-plan.editor.cancel.button">{t("cancel", "Cancel")}</Button>
-            <Button type="submit" variant="contained" startIcon={<SaveRoundedIcon />} disabled={blnSaving} data-control-id="leave-plan.editor.save.bottom.button">{blnSaving ? t("saving", "Saving...") : t("save_plan", "Save Leave Plan")}</Button>
-          </Stack>
         ) : null}
       </fieldset>
 

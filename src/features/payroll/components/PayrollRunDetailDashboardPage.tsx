@@ -24,6 +24,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import SummarizeRoundedIcon from "@mui/icons-material/SummarizeRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
+import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import WalletRoundedIcon from "@mui/icons-material/WalletRounded";
 import {
   Alert,
@@ -67,6 +68,7 @@ import {
 } from "@/features/payroll/utils/payrollJobResult";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 import PayrollRunArrearsPanel from "@/features/payroll/components/PayrollRunArrearsPanel";
+import PayrollRunImportActionsPanel, { hasAnyRunImportPermission } from "@/features/payroll/components/PayrollRunImportActionsPanel";
 import PayslipHtmlPreview from "@/features/payroll/components/PayslipHtmlPreview";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
 import ResultLinesTable from "@/features/payroll/components/ResultLinesTable";
@@ -502,7 +504,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
   const [objAttendanceValidationResult, setObjAttendanceValidationResult] = useState<AttendanceValidateRunResult | null>(null);
   const [blnAttendanceBlockedFilterActive, setBlnAttendanceBlockedFilterActive] = useState(false);
-  const [strActiveTab, setStrActiveTab] = useState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration">("run");
+  const [strActiveTab, setStrActiveTab] = useState<"run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration" | "actions">("run");
   const [dicArrearSummary, setDicArrearSummary] = useState<{ intEmployeeCount: number; blnReviewPending: boolean }>({ intEmployeeCount: 0, blnReviewPending: false });
   const refDefaultedTabForRunID = useRef<number | null>(null);
   const [lstRunResults, setLstRunResults] = useState<PayrollResultListRecord[]>([]);
@@ -1269,6 +1271,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     "PAY_ARREAR_PENDING",
     "PAY_DAYS_NEGATIVE",
     "PAY_DAYS_EXCEED_PERIOD",
+    "PAY_DAYS_EXCEED_JOINING",
   ]);
   const fnIsKeyIssue = (dicIssue: PayrollValidationResultRecord) =>
     dicIssue.blnIsBlocking || (dicIssue.strSeverity !== "INFO" && setImportantWarningCodes.has(dicIssue.strValidationCode));
@@ -1285,7 +1288,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     ? (objRun.strScopedEmployeeName
         ? `${objRun.strScopedEmployeeName}${objRun.strScopedEmployeeCode ? ` (${objRun.strScopedEmployeeCode})` : ""}`
         : `${t("scope_selected_employee", "Selected Employees")} #${objRun.intScopedEmployeeID ?? "-"}`)
-    : (objRun.strPayrollGroupName ?? t("scope_payroll_group", "Payroll Group"));
+    : objRun.strScopeType === "AllocationEntity"
+      ? `${t("scope_entity", "Entity")}: ${objRun.strScopedAllocationEntityName ?? `#${objRun.intScopedAllocationEntityID ?? "-"}`}`
+      : (objRun.strPayrollGroupName ?? t("scope_payroll_group", "Payroll Group"));
+  // Actions tab: imports into this run (Payable Days, TDS, Loans, Arrears), each by its own right.
+  const blnShowActionsTab = hasAnyRunImportPermission(dicPermissions, blnCanReprocess);
   const lstWorkflowSteps = getWorkflowSteps(objRun.strRunStatus, blnIsLocked);
   const blnShowReviewResults = ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus);
   // Arrears get their own step between Run Summary and Review Results (salary runs only).
@@ -1746,7 +1753,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             (strActiveTab === "review" && !blnShowReviewResults) ||
             (strActiveTab === "arrears" && !blnShowArrearsTab) ||
             (strActiveTab === "payslips" && !blnShowPayslipsTab) ||
-            (strActiveTab === "valid" && blnHideValidationIssues)
+            (strActiveTab === "valid" && blnHideValidationIssues) ||
+            (strActiveTab === "actions" && !blnShowActionsTab)
               ? "run"
               : strActiveTab
           }
@@ -1883,6 +1891,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             iconPosition="start"
             data-controlid="payroll.run-detail.tab.valid.button"
           />
+          ) : null}
+          {blnShowActionsTab ? (
+            <Tab
+              value="actions"
+              label={<span className="app-employee-tab-label">{t("actions_tab", "Actions")}</span>}
+              icon={<UploadFileRoundedIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              data-controlid="payroll.run-detail.tab.actions.button"
+            />
           ) : null}
         </Tabs>
 
@@ -2192,6 +2209,33 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             }}
             onMessage={(strMessage, strSeverity) => (strSeverity === "success" ? setStrSuccess(strMessage) : setStrError(strMessage))}
             onSummaryChange={setDicArrearSummary}
+          />
+        </Box>
+        ) : null}
+
+        {strActiveTab === "actions" && blnShowActionsTab ? (
+        <Box
+          className={masterStyles.controlsCard}
+          sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}
+        >
+          <PayrollRunImportActionsPanel
+            strRunID={strRunID}
+            objRun={objRun}
+            dicPermissions={dicPermissions}
+            blnCanReprocess={blnCanReprocess}
+            t={t}
+            onReprocessEmployees={async (lstEmployeeIDs, strReason) => {
+              // Arrears change a processed run's pay at once; a draft run picks them up at Process.
+              if (objRun.strRunStatus === "PROCESSED" && lstEmployeeIDs.length) {
+                await payrollRunService.reprocessPayrollRun(strRunID, strReason, lstEmployeeIDs);
+              }
+              await loadRun(false);
+            }}
+            onImported={(strMessage) => {
+              setStrSuccess(strMessage);
+              loadRun(false).catch(() => undefined);
+            }}
+            onError={setStrError}
           />
         </Box>
         ) : null}
