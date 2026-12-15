@@ -83,6 +83,8 @@ export default function AttendanceExceptionsPage() {
     strFromDate: monthStart(),
     strToDate: todayIso(),
   }));
+  // The queue is only fetched once the user clicks Search (or a severity card); opening the screen just loads lookups.
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("attendance-exceptions.searched", false);
   const [objSelected, setObjSelected] = useState<ExceptionRecord | null>(null);
   const [objDetail, setObjDetail] = useState<Record<string, unknown> | null>(
     null,
@@ -121,10 +123,12 @@ export default function AttendanceExceptionsPage() {
         attendanceRegularizationService.getHrLookups(
           intLanguageID || authHelpers.getLanguageID() || undefined,
         ),
-        attendanceRegularizationService.listExceptions(objAppliedFilters, 1, intExceptionGridFetchSize),
+        blnHasSearched
+          ? attendanceRegularizationService.listExceptions(objAppliedFilters, 1, intExceptionGridFetchSize)
+          : Promise.resolve(null),
       ]);
       setObjLookups(objLookupResult);
-      setObjList(objQueueResult);
+      if (objQueueResult) setObjList(objQueueResult);
     } catch (objError) {
       setStrError(
         objError instanceof Error
@@ -134,7 +138,7 @@ export default function AttendanceExceptionsPage() {
     } finally {
       setBlnLoading(false);
     }
-  }, [intLanguageID, objAppliedFilters, t]);
+  }, [intLanguageID, objAppliedFilters, blnHasSearched, t]);
 
   useEffect(() => {
     void loadQueue();
@@ -267,6 +271,7 @@ export default function AttendanceExceptionsPage() {
   // A new applied object always changes loadQueue, so Search reloads even with unchanged filters.
   function applySearch(objNext: ExceptionFilters = objFilters) {
     setObjFilters(objNext);
+    setBlnHasSearched(true);
     setObjAppliedFilters({ ...objNext });
   }
 
@@ -655,6 +660,7 @@ export default function AttendanceExceptionsPage() {
             minTableWidth={1250}
             exportFileName="attendance_exceptions"
             emptyMessage={t("no_exceptions", "No exceptions found.")}
+            searchPromptMessage={blnHasSearched ? undefined : t("search_prompt", "Select filters and click Search to view exceptions.")}
             testIdPrefix="attendance-exceptions.list"
             withPaper={false}
             hideRowClickHint
