@@ -12,6 +12,7 @@ import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import SpaRoundedIcon from "@mui/icons-material/SpaRounded";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, InputAdornment, Menu, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -27,9 +28,10 @@ import PayrollSettingsTabs, { LST_PAYROLL_SETTINGS_TABS, type PayrollSettingsTab
 import { getSettingsTabSx, settingsTabBarSx } from "./settingsTabStyles";
 import { settingsService } from "@/features/settings/services/settingsService";
 import type { ApproverEmployeeDto, ApproverSnapshotDto, DefaultApproverSource, LeaveSettingsConfigDto } from "@/features/settings/types";
+import GeneralSettingsPanel from "@/features/settings/components/GeneralSettingsPanel";
 
 type ToastState = { blnOpen: boolean; strMessage: string; strSeverity: "success" | "error" };
-type SettingsCategoryKey = "leave" | "attendance" | "payroll" | "employee" | "security" | "notifications";
+type SettingsCategoryKey = "general" | "leave" | "attendance" | "payroll" | "employee" | "security" | "notifications";
 type SearchOption = { strLabel: string; strCategory: SettingsCategoryKey; strAnchor: string; strPayrollTab?: PayrollSettingsTabCode };
 
 const lstMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -41,6 +43,8 @@ const lstApproverSourceOptions: { strValue: DefaultApproverSource; strLabel: str
 const lstDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** The Settings tabs in order; each shows only to user groups holding its right on the Settings menu. */
 const lstCategories: { strKey: SettingsCategoryKey; strRight: string; strLabel: string; objIcon: ReactNode; strSubtitle: string }[] = [
+  // Personal preferences of the signed-in user (saved in this browser): no tab right, open to everyone who can open Settings.
+  { strKey: "general", strRight: "", strLabel: "General", objIcon: <TuneRoundedIcon />, strSubtitle: "Your personal preferences for this browser, such as how long list filters are kept." },
   { strKey: "payroll", strRight: "settings_tab_payroll", strLabel: "Payroll", objIcon: <PaymentsRoundedIcon />, strSubtitle: "Payslip, F&F report and CTC formats, payslip header, arrears and F&F rules." },
   { strKey: "attendance", strRight: "settings_tab_attendance", strLabel: "Attendance", objIcon: <CalendarMonthRoundedIcon />, strSubtitle: "Configure default approval behaviour for attendance related requests." },
   { strKey: "leave", strRight: "settings_tab_leave", strLabel: "Leave", objIcon: <SpaRoundedIcon />, strSubtitle: "Configure leave calendar and default approval behaviour." },
@@ -49,6 +53,7 @@ const lstCategories: { strKey: SettingsCategoryKey; strRight: string; strLabel: 
   { strKey: "notifications", strRight: "settings_tab_notifications", strLabel: "Notifications", objIcon: <NotificationsRoundedIcon />, strSubtitle: "Notification settings will appear here when enabled." },
 ];
 const lstSearchOptions: SearchOption[] = [
+  { strLabel: "Filter Retention", strCategory: "general", strAnchor: "settings-section-general-list-screens" },
   { strLabel: "Leave Year", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Calendar", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Approver", strCategory: "leave", strAnchor: "settings-section-leave-approval" },
@@ -76,7 +81,7 @@ export default function LeaveSettingsPanel() {
   const { canDo, blnLoading: blnRightsLoading } = useActionRights();
   const blnCanEdit = canDo("settings", "EDIT");
   const blnReadOnly = !blnCanEdit;
-  const lstAllowedCategories = lstCategories.filter((objCategory) => canDo("settings", objCategory.strRight));
+  const lstAllowedCategories = lstCategories.filter((objCategory) => !objCategory.strRight || canDo("settings", objCategory.strRight));
   const blnLeaveTab = lstAllowedCategories.some((objCategory) => objCategory.strKey === "leave");
   const blnAttendanceTab = lstAllowedCategories.some((objCategory) => objCategory.strKey === "attendance");
   const [strPickedCategory, setStrActiveCategory] = useState<SettingsCategoryKey | null>(null);
@@ -426,6 +431,8 @@ export default function LeaveSettingsPanel() {
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}><DottedLoader /></Box>
       ) : !objActiveCategory ? (
         <Alert severity="info">No Settings tab is available for your user group.</Alert>
+      ) : strActiveCategory === "general" ? (
+        <GeneralSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
       ) : strActiveCategory === "leave" ? (
         <>
           <Paper id="settings-section-leave-calendar" variant="outlined" sx={sxCard}>

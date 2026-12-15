@@ -75,7 +75,62 @@ export function writeListState<T>(strKey: string, objValue: T): void {
   }
 }
 
-/** Forget every saved list state (called on side-menu navigation). */
+/*
+Personal preference "Filter Retention in List Screens" (Settings > General):
+  MENU_CHANGE (default) - saved list state is reset when the user picks a side-menu option.
+  SESSION               - saved list state is kept until logout.
+It is stored only in this browser (localStorage) for the signed-in user, so two people signed in with
+the same login on different machines each keep their own choice. The key does not start with "hrms_",
+so the preference survives logout on this browser.
+*/
+export type ListFilterRetention = "MENU_CHANGE" | "SESSION";
+export const STR_DEFAULT_LIST_FILTER_RETENTION: ListFilterRetention = "MENU_CHANGE";
+
+/** Signed-in user id from the access token ("sub"), used only to scope the browser preference. */
+function getCurrentUserKey(): string {
+  try {
+    const strToken = authHelpers.getAccessToken() || "";
+    const strPayload = strToken.split(".")[1];
+    if (!strPayload) {
+      return "0";
+    }
+    const strJson = window.atob(strPayload.replace(/-/g, "+").replace(/_/g, "/"));
+    const objClaims = JSON.parse(strJson) as { sub?: string | number };
+    return objClaims.sub !== undefined && objClaims.sub !== null ? String(objClaims.sub) : "0";
+  } catch {
+    return "0";
+  }
+}
+
+function getRetentionKey(): string {
+  return `navhr.pref.list-filter-retention:${authHelpers.getTenantID() ?? 0}:${getCurrentUserKey()}`;
+}
+
+export function getListFilterRetention(): ListFilterRetention {
+  try {
+    const strValue = typeof window !== "undefined" ? window.localStorage.getItem(getRetentionKey()) : null;
+    return strValue === "SESSION" || strValue === "MENU_CHANGE" ? strValue : STR_DEFAULT_LIST_FILTER_RETENTION;
+  } catch {
+    return STR_DEFAULT_LIST_FILTER_RETENTION;
+  }
+}
+
+export function setListFilterRetention(strValue: ListFilterRetention): void {
+  try {
+    window.localStorage.setItem(getRetentionKey(), strValue);
+  } catch {
+    // Storage blocked: the default (reset on menu change) applies.
+  }
+}
+
+/** Side-menu navigation: reset saved list state unless the user chose to keep it for the whole session. */
+export function clearListStatesOnMenuChange(): void {
+  if (getListFilterRetention() === "MENU_CHANGE") {
+    clearListStates();
+  }
+}
+
+/** Forget every saved list state (menu change in the default mode). Logout clears it via clearSession(). */
 export function clearListStates(): void {
   const objStorage = getSessionStorage();
   if (!objStorage) {

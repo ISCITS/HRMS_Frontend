@@ -219,7 +219,8 @@ OTHER SCREEN STANDARDS
 • List state survives edit round-trips: a list that opens a separate edit / view / detail page must reopen
   with the same filters (draft and applied), quick search, page, rows per page, sort and tab when the user
   comes back. Use usePersistedListState (src/Common/utils/listState.ts) instead of useState for that state.
-  Picking a side-menu option resets it (DynamicMenu calls clearListStates()), and so does logout. Deep-link
+  Picking a side-menu option resets it (DynamicMenu calls clearListStatesOnMenuChange()) unless the user chose
+  "Entire session" in Settings > General (personal, per browser + user, localStorage); logout always resets. Deep-link
   URL parameters still win over the saved state.
 
 
