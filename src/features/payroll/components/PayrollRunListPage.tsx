@@ -341,16 +341,6 @@ export default function PayrollRunListPage() {
       </Box>
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        {blnCanView && !blnBusy ? (
-          <Box sx={{ alignItems: "baseline", display: "flex", justifyContent: "space-between", px: 2.25, pt: 1.75 }} data-testid="payroll-runs.list.table-header">
-            <Typography sx={{ color: "#1b2f4b", fontSize: "1.15rem", fontWeight: 800 }}>{t("table_title", "Payroll runs")}</Typography>
-            {blnHasSearched ? (
-              <Typography sx={{ color: "#5b6b82", fontSize: "0.92rem" }}>
-                {lstTableRows.length} {lstTableRows.length === 1 ? t("record", "record") : t("records", "records")}
-              </Typography>
-            ) : null}
-          </Box>
-        ) : null}
         {blnBusy ? (
           <MasterGridSkeleton strControlId="payroll-runs.list.skeleton" intColumns={7} />
         ) : !blnCanView ? (
