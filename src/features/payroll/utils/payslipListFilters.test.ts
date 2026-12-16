@@ -132,3 +132,15 @@ describe("payslip search-first screen", () => {
     expect(dicOptions.lstStatuses).toEqual(["Finalized", "Processed"]);
   });
 });
+
+describe("payroll run filter labels", () => {
+  it("shows the run name only, with the code only when two runs share a name", async () => {
+    const { buildPayslipRunFilterOptions } = await import("./payslipListFilters");
+    expect(buildPayslipRunFilterOptions(["Jan-2027 Payroll (PR-202701-001)", "Jan-2027 Bonus (PR-202701-002)"])).toEqual([
+      { strValue: "Jan-2027 Payroll (PR-202701-001)", strLabel: "Jan-2027 Payroll" },
+      { strValue: "Jan-2027 Bonus (PR-202701-002)", strLabel: "Jan-2027 Bonus" },
+    ]);
+    expect(buildPayslipRunFilterOptions(["Sept 2026 Payroll (PR-1)", "Sept 2026 Payroll (PR-2)"]).map((objOption) => objOption.strLabel))
+      .toEqual(["Sept 2026 Payroll (PR-1)", "Sept 2026 Payroll (PR-2)"]);
+  });
+});
