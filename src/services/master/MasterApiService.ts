@@ -69,12 +69,17 @@ export type EmployeeFunctionApiRecord = {
   lstTexts?: Array<{ intLanguageID: number; strLanguageName: string; strEmployeeFunctionName: string }>;
 };
 
+// LEAVEAPPLY02: who applies leave for the type (OWN = employee in ESS, ON_BEHALF = HR only).
+export type EmploymentTypeLeaveApplyMode = "OWN" | "ON_BEHALF";
+
 export type EmploymentTypeApiRecord = {
   intID: number;
   strEmploymentTypeCode: string;
   strEmploymentTypeName: string;
   blnIsActive: boolean;
   blnCanAvailLeave?: boolean;
+  strLeaveApplyMode?: EmploymentTypeLeaveApplyMode;
+  blnLeaveAutoApprove?: boolean;
   intTenantID: number;
 };
 
@@ -2004,10 +2009,10 @@ export const masterApiService = {
   getEmploymentType(intID: number) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmploymentTypeList });
   },
-  createEmploymentType(objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean }) {
+  createEmploymentType(objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean; strLeaveApplyMode?: EmploymentTypeLeaveApplyMode; blnLeaveAutoApprove?: boolean }) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: MasterApiResource.EmploymentTypes, strMethod: ApiRequestMethod.Post, objBody, strMenuAction: MasterMenuAction.EmploymentTypeCreate });
   },
-  updateEmploymentType(intID: number, objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean }) {
+  updateEmploymentType(intID: number, objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean; strLeaveApplyMode?: EmploymentTypeLeaveApplyMode; blnLeaveAutoApprove?: boolean }) {
     return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Put, objBody, strMenuAction: MasterMenuAction.EmploymentTypeUpdate });
   },
   bulkEmploymentTypeStatus(lstIDs: number[], blnIsActive: boolean) {

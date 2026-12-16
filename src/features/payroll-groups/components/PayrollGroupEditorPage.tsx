@@ -36,7 +36,7 @@ import type {
   PayrollGroupTextFormValue
 } from "@/features/payroll-groups/types";
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { AppToast } from "@/components/shared/AppToast";
 
@@ -383,7 +383,7 @@ const PayrollGroupEditorPage = forwardRef<PayrollGroupEditorHandle, PayrollGroup
             onChange={(objEvent) => {
               setStrError("");
               setStrNameError("");
-              syncPrimaryPayrollGroupName(capitalizeFirstLetter(objEvent.target.value));
+              syncPrimaryPayrollGroupName(toNameCase(objEvent.target.value));
             }}
             disabled={blnFieldDisabled}
             fullWidth
@@ -450,7 +450,7 @@ const PayrollGroupEditorPage = forwardRef<PayrollGroupEditorHandle, PayrollGroup
                       placeholder={t("group_translated_name_placeholder", "Enter payroll group name in {language}").replace("{language}", strLanguageLabel)}
                       value={dicText.strPayrollGroupName}
                       inputProps={{ "controlId": "payroll-groups.editor.translated-name.input", "data-row-key": intIndex }}
-                      onChange={(objEvent) => updateTextRow(intIndex, capitalizeFirstLetter(objEvent.target.value))}
+                      onChange={(objEvent) => updateTextRow(intIndex, toNameCase(objEvent.target.value))}
                       disabled={blnFieldDisabled}
                       InputProps={{
                         endAdornment: dicTextTranslationLoading[Number(dicText.intLanguageID)]

@@ -28,7 +28,7 @@ import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { capitalizeFirstLetter, toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -923,7 +923,7 @@ export default function DepartmentMasterPanel() {
                 inputProps={{ "controlId": "department-master.dialog.name.input" }}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = capitalizeFirstLetter(objEvent.target.value);
+                  const strValue = toNameCase(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishDepartmentName(strValue);
@@ -993,7 +993,7 @@ export default function DepartmentMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter department name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strDepartmentName}
                         inputProps={{ "controlId": "department-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strDepartmentName", capitalizeFirstLetter(objEvent.target.value))}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strDepartmentName", toNameCase(objEvent.target.value))}
                         disabled={strMode === "view"}
                         InputProps={{
                           endAdornment: dicTextTranslationLoading[dicText.strRowID] ? (

@@ -27,7 +27,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import styles from "@/components/master/MasterScreen.module.css";
 import { dicMasterNameLinkSx, dicMasterRowSx, MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -342,7 +342,7 @@ export default function AttendanceAdminPanel() {
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={4}><TextField controlId="attendance.shift.code.input" label="Code" fullWidth size="small" value={objShiftForm.strShiftCode} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftCode: e.target.value.toUpperCase() }))} /></Grid>
-            <Grid item xs={12} sm={8}><TextField controlId="attendance.shift.name.input" label="Name" fullWidth size="small" value={objShiftForm.strShiftName} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftName: capitalizeFirstLetter(e.target.value) }))} /></Grid>
+            <Grid item xs={12} sm={8}><TextField controlId="attendance.shift.name.input" label="Name" fullWidth size="small" value={objShiftForm.strShiftName} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftName: toNameCase(e.target.value) }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.start.input" label="Start" type="time" fullWidth size="small" InputLabelProps={{ shrink: true }} value={objShiftForm.tmStartTime} onChange={(e) => setObjShiftForm((p) => ({ ...p, tmStartTime: e.target.value }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.end.input" label="End" type="time" fullWidth size="small" InputLabelProps={{ shrink: true }} value={objShiftForm.tmEndTime} onChange={(e) => setObjShiftForm((p) => ({ ...p, tmEndTime: e.target.value }))} /></Grid>
             <Grid item xs={6} sm={3}><TextField controlId="attendance.shift.grace.input" label="Grace (min)" type="number" fullWidth size="small" value={objShiftForm.intGraceInMinutes} onChange={(e) => setObjShiftForm((p) => ({ ...p, intGraceInMinutes: Number(e.target.value) || 0 }))} /></Grid>

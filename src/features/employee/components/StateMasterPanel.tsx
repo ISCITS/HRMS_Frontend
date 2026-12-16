@@ -15,7 +15,7 @@ import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -688,7 +688,7 @@ export default function StateMasterPanel() {
                 value={dicForm.name}
                 disabled={strMode === "view"}
                 onChange={(objEvent) => {
-                  const strValue = capitalizeFirstLetter(objEvent.target.value);
+                  const strValue = toNameCase(objEvent.target.value);
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, name: undefined }));
                   setDicForm((dicPrevious) => ({ ...dicPrevious, name: strValue }));
                   syncEnglishStateName(strValue);
@@ -766,7 +766,7 @@ export default function StateMasterPanel() {
                         placeholder={t("dialog_translated_name_placeholder", "Enter state name in {language}").replace("{language}", objFormOptions.lstLanguages.find((dicLanguage) => dicLanguage.intID === Number(dicText.intLanguageID))?.strLabel ?? dicText.strLanguageName)}
                         value={dicText.strStateName}
                         inputProps={{ "controlId": "state-master.dialog.translated-name.input", "data-row-key": dicText.strRowID }}
-                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStateName", capitalizeFirstLetter(objEvent.target.value))}
+                        onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStateName", toNameCase(objEvent.target.value))}
                         disabled={strMode === "view"}
                         sx={{ background: "#fff" }}
                         InputProps={{

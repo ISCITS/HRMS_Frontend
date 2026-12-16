@@ -3,7 +3,7 @@
 import {
   isCtcProvisionCategory } from "@/lib/salaryCategories";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
@@ -1978,7 +1978,7 @@ export default function SalaryStructureEditorPage({
             <TextField
               label={t("structure_name", "Structure Name")}
               value={dicForm.strStructureName}
-              onChange={(objEvent) => syncDefaultStructureText(capitalizeFirstLetter(objEvent.target.value))}
+              onChange={(objEvent) => syncDefaultStructureText(toNameCase(objEvent.target.value))}
               disabled={blnFieldDisabled}
               fullWidth
               controlId="salary-structures.editor.structure-name.input"
@@ -2934,7 +2934,7 @@ export default function SalaryStructureEditorPage({
               <TextField
                 label={t("structure_name", "Structure Name")}
                 value={dicText.strStructureName}
-                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStructureName", capitalizeFirstLetter(objEvent.target.value))}
+                onChange={(objEvent) => updateTextRow(dicText.strRowID, "strStructureName", toNameCase(objEvent.target.value))}
                 disabled={blnFieldDisabled || intIndex === 0}
                 controlId="salary-structures.editor.multilingual.structure-name.input"
                 inputProps={buildInputTestIdProps("salary-structures.editor.multilingual.structure-name.input", { "data-row-key": dicText.strRowID })}
@@ -2992,7 +2992,7 @@ export default function SalaryStructureEditorPage({
               <TextField
                 label={t("new_structure_name", "New Structure Name")}
                 value={dicCloneForm.strStructureName}
-                onChange={(objEvent) => updateCloneField("strStructureName", capitalizeFirstLetter(objEvent.target.value))}
+                onChange={(objEvent) => updateCloneField("strStructureName", toNameCase(objEvent.target.value))}
                 disabled={blnCloneSaving}
                 fullWidth
                 required

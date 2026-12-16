@@ -17,7 +17,7 @@ import MasterBreadcrumbs from "@/components/master/MasterBreadcrumbs";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { capitalizeFirstLetter, toNameCase } from "@/Common/utils/textCase";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { authHelpers } from "@/lib/auth";
@@ -32,7 +32,23 @@ type TextRow = { strRowID: string; intLanguageID: number | ""; strLanguageName: 
 type FormState = { code: string; name: string; status: Status; lstTexts: TextRow[]; flags: Record<string, boolean> };
 // Optional Yes/No fields a master can add (e.g. Employment Type "Can Avail Leave?"). Shown in the
 // dialog as a Yes/No select and in the list as a column; the value is read from / sent as `key`.
-export type EmployeeAttributeFlag = { key: string; label: string; defaultValue: boolean; helperText?: string };
+// yesLabel / noLabel rename the two options (e.g. "On Behalf" / "Own"); read() maps the value from a
+// non-boolean API field; visibleWhen() shows the flag only while earlier flags allow it (a hidden
+// flag shows "-" in the list and the caller decides what to send for it).
+export type EmployeeAttributeFlag = {
+  key: string;
+  label: string;
+  defaultValue: boolean;
+  helperText?: string;
+  yesLabel?: string;
+  noLabel?: string;
+  read?: (objSource: Record<string, unknown>) => boolean | undefined;
+  visibleWhen?: (objFlags: Record<string, boolean>) => boolean;
+};
+
+function isFlagVisible(objFlag: EmployeeAttributeFlag, objFlags: Record<string, boolean>): boolean {
+  return objFlag.visibleWhen ? objFlag.visibleWhen(objFlags) : true;
+}
 type LanguageOption = { intID: number; strLabel: string; strCode?: string };
 
 export type EmployeeAttributeMasterConfig = {
@@ -65,7 +81,7 @@ function createTextRow(): TextRow {
 
 function readFlags(lstFlags: EmployeeAttributeFlag[] | undefined, objSource?: Record<string, unknown>): Record<string, boolean> {
   return Object.fromEntries((lstFlags ?? []).map((objFlag) => {
-    const objValue = objSource?.[objFlag.key];
+    const objValue = objSource ? (objFlag.read ? objFlag.read(objSource) : objSource[objFlag.key]) : undefined;
     return [objFlag.key, typeof objValue === "boolean" ? objValue : objFlag.defaultValue];
   }));
 }
@@ -439,7 +455,10 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
         {item.status}
       </span>
     ),
-    ...Object.fromEntries((config.flags ?? []).map((objFlag) => [`flag_${objFlag.key}`, item.flags[objFlag.key] ? "Yes" : "No"])),
+    ...Object.fromEntries((config.flags ?? []).map((objFlag) => [
+      `flag_${objFlag.key}`,
+      !isFlagVisible(objFlag, item.flags) ? "-" : item.flags[objFlag.key] ? (objFlag.yesLabel ?? "Yes") : (objFlag.noLabel ?? "No"),
+    ])),
   }));
   const columns: CommonTableColumn<(typeof rows)[number]>[] = [
     { field: "name", headerName: strNameLabel },
@@ -502,7 +521,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
             value={form.name}
             disabled={mode === "view"}
             onChange={(event) => {
-              const value = capitalizeFirstLetter(event.target.value);
+              const value = toNameCase(event.target.value);
               setErrors((old) => ({ ...old, name: undefined }));
               setForm((old) => ({ ...old, name: value }));
               syncPrimaryName(value);
@@ -531,7 +550,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
             helperText={errors.code}
             fullWidth
           />
-          {(config.flags ?? []).map((objFlag) => (
+          {(config.flags ?? []).filter((objFlag) => isFlagVisible(objFlag, form.flags)).map((objFlag) => (
             <TextField
               key={objFlag.key}
               className="app-mui-text-field"
@@ -546,8 +565,8 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
               helperText={objFlag.helperText}
               fullWidth
             >
-              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.yes.option`} value="yes">Yes</MenuItem>
-              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.no.option`} value="no">No</MenuItem>
+              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.yes.option`} value="yes">{objFlag.yesLabel ?? "Yes"}</MenuItem>
+              <MenuItem controlId={`${config.testId}.dialog.${objFlag.key}.no.option`} value="no">{objFlag.noLabel ?? "No"}</MenuItem>
             </TextField>
           ))}
         </Box>
@@ -592,7 +611,7 @@ export default function EmployeeAttributeMasterPanel({ config }: { config: Emplo
                     value={text.name}
                     inputProps={{ controlId: `${config.testId}.dialog.translated-name.input`, "data-row-key": text.strRowID }}
                     onChange={(event) => {
-                      const value = capitalizeFirstLetter(event.target.value);
+                      const value = toNameCase(event.target.value);
                       setForm((old) => ({
                         ...old,
                         lstTexts: old.lstTexts.map((row) => row.strRowID === text.strRowID ? { ...row, name: value } : row),

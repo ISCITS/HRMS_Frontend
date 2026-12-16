@@ -29,7 +29,8 @@ type Props = {
   strEmployeeCode?: string | null;
   strInitialDate: string;
   fnOnClose: () => void;
-  fnOnSubmitted: () => void;
+  // Receives the saved status: "approved" when the Employment Type auto-approves HR leave (LEAVEAPPLY02).
+  fnOnSubmitted: (strStatus?: string) => void;
 };
 
 // HR applies leave FOR an employee (balance, plan and approval route are the employee's; the HR user
@@ -164,8 +165,8 @@ export default function HrApplyLeaveOnBehalfDialog({
     setBlnSaving(true);
     setStrError("");
     try {
-      await leaveService.applyLeaveOnBehalf(intEmployeeID, objPayload);
-      fnOnSubmitted();
+      const objSaved = await leaveService.applyLeaveOnBehalf(intEmployeeID, objPayload);
+      fnOnSubmitted(objSaved?.strStatus);
     } catch (objError) {
       const objHandled = await createApiRequestError(objError);
       setStrError(objHandled.message);

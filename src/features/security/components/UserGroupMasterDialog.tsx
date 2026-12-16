@@ -17,7 +17,7 @@ import { type HTMLAttributes, useEffect, useMemo, useState } from "react";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -419,7 +419,7 @@ export default function UserGroupMasterDialog({
                 className="app-mui-text-field"
                 label={dicLabels.fieldGroupName}
                 value={objForm.strGroupName}
-                onChange={(objEvent) => updateField("strGroupName", capitalizeFirstLetter(objEvent.target.value))}
+                onChange={(objEvent) => updateField("strGroupName", toNameCase(objEvent.target.value))}
                 disabled={blnReadOnly}
                 required
                 error={Boolean(dicFieldErrors.strGroupName)}

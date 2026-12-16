@@ -93,6 +93,7 @@ import {
 import { useEmployeeDetailsLabels } from "@/features/employee/hooks/useEmployeeDetailsLabels";
 import { rememberSavedEmployee } from "@/features/employee/employeeSaveReturn";
 import { employeeService } from "@/features/employee/services/employeeService";
+import { toNameCase } from "@/Common/utils/textCase";
 import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import type {
@@ -396,6 +397,14 @@ function buildEmployeeAvatarUrl(intEmployeeID: number, strProfilePhotoUrl?: stri
   return withBasePath(`${strVersionedAvatarUrl.pathname}${strVersionedAvatarUrl.search}`);
 }
 
+// NAMECASE03: fields saved as "Each Word Capital" (same list as clsEmployeeRequestSchema / clsEmployeeBankAccountRequestSchema).
+const setNameCaseEmployeeFields = new Set<string>([
+  "strTitle", "strFirstName", "strMiddleName", "strLastName", "strFatherOrHusbandName", "strMotherName", "strSpouseName",
+  "strSpouseOccupation", "strEmergencyContactPerson", "strPlaceOfBirth", "strPassportPlaceOfIssue", "strReferredBy",
+  "strInitialPostingLocation", "strEmployeeWorkgroup",
+]);
+const setNameCaseBankFields = new Set<string>(["strAccountHolderName", "strSecondaryAccountHolderName", "strBranchName"]);
+
 export default function EmployeeEditorScreen({
   strMode,
   strEmployeeID,
@@ -695,8 +704,10 @@ export default function EmployeeEditorScreen({
   );
 
   function updateBasicField<TKey extends keyof EmployeeFormValues>(strField: TKey, objValue: EmployeeFormValues[TKey]) {
+    // NAMECASE03: person / place names follow the "Each Word Capital" rule while typing.
+    const objNextValue = (typeof objValue === "string" && setNameCaseEmployeeFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeFormValues[TKey];
     setDicBasicErrors((dicPrevious) => ({ ...dicPrevious, [strField]: undefined }));
-    setDicBasicForm((dicPrevious) => ({ ...dicPrevious, [strField]: objValue }));
+    setDicBasicForm((dicPrevious) => ({ ...dicPrevious, [strField]: objNextValue }));
   }
 
   function renderOptionalEmployeeField(strField: keyof EmployeeFormValues, strLabel: string, strType = "text") {
@@ -804,8 +815,9 @@ export default function EmployeeEditorScreen({
   }
 
   function updateBankField<TKey extends keyof EmployeeBankFormValues>(strField: TKey, objValue: EmployeeBankFormValues[TKey]) {
+    const objNextValue = (typeof objValue === "string" && setNameCaseBankFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeBankFormValues[TKey];
     setDicBankErrors((dicPrevious) => ({ ...dicPrevious, [strField]: undefined }));
-    setDicBankForm((dicPrevious) => ({ ...dicPrevious, [strField]: objValue }));
+    setDicBankForm((dicPrevious) => ({ ...dicPrevious, [strField]: objNextValue }));
   }
 
   function renderBankAccountListItem(strAccount: "primary" | "secondary") {

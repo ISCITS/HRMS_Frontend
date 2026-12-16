@@ -199,9 +199,14 @@ Reference implementations:
 OTHER SCREEN STANDARDS
 ----------------------------------------------------------
 
-• Master names and codes: the first letter is always a capital, the rest is kept exactly as typed
-  ("hrms" -> "Hrms", "HRMS" stays). Frontend: capitalizeFirstLetter (src/Common/utils/textCase.ts);
-  backend: clsCapitalizedNameMixin / capitalizeFirstLetter (app/utilities/TextCaseHelper.py).
+• Names (NAMECASE03): every master name and every person / place name is saved as "Each Word Capital"
+  ("PRODUCTION" -> "Production", "Mr. JAI RAM" -> "Mr. Jai Ram", "STATE BANK OF INDIA" -> "State Bank of India").
+  Abbreviations in the keep-list stay in capitals (HR, IT, PF, HRA, TDS, RPL...), joining words (of/and/the/for...)
+  stay lower case mid-name, words starting with a digit keep capitals ("80C") except ordinals ("3rd").
+  Frontend: toNameCase (src/Common/utils/textCase.ts) in the input onChange; backend: clsCapitalizedNameMixin +
+  tplCapitalizedNameFields on the request schema (app/utilities/TextCaseHelper.py), which also covers imports.
+  A new abbreviation goes in BOTH word lists (and in the NAMECASE03 script for data fixes).
+• Codes: first letter capital, rest kept as typed (capitalizeFirstLetter, frontend and backend). Never title-case a code.
   Duplicate checks on codes stay case-insensitive. Payroll-key codes (salary component, structure,
   leave type, tax regime) and standard codes (country, state, currency, IFSC, employee code) stay upper-case.
 • Editor pages: Save / Back live in the top page header only. No duplicate Save / Cancel bar at the bottom.

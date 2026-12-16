@@ -59,6 +59,15 @@ export default function HrApplyLeavePanel() {
 
   const objEmployee = useMemo(() => lstEmployees.find((objItem) => objItem.intEmployeeID === intEmployeeID) ?? null, [lstEmployees, intEmployeeID]);
   const blnCannotAvail = objEmployee ? !objEmployee.blnCanAvailLeave : false;
+  // LEAVEAPPLY02: Employment Type "Leave Applied By" = On Behalf + "Auto Approve?" = Yes.
+  const blnAutoApprove = Boolean(objEmployee && !blnCannotAvail && objEmployee.strLeaveApplyMode === "ON_BEHALF" && objEmployee.blnLeaveAutoApprove);
+  const strApprovalLabel = !objEmployee || blnCannotAvail
+    ? "-"
+    : blnAutoApprove
+      ? "Auto-approved on submit"
+      : objEmployee.strLeaveApplyMode === "ON_BEHALF"
+        ? "HR applies, normal approval"
+        : "Normal approval";
   const lstEmployeeOptions = useMemo(
     () => lstEmployees.map((objItem) => ({ intID: objItem.intEmployeeID, strLabel: `${objItem.strEmployeeName} (${objItem.strEmployeeCode})`, strCode: objItem.strEmployeeCode })),
     [lstEmployees],
@@ -199,6 +208,7 @@ export default function HrApplyLeavePanel() {
                   ["Designation", objEmployee.strDesignationName],
                   ["Employment Type", objEmployee.strEmploymentTypeName],
                   ["Date of Joining", formatLeaveDate(objEmployee.dtDateOfJoining)],
+                  ["Leave Approval", strApprovalLabel],
                 ].map(([strLabel, strValue]) => (
                   <Box key={strLabel}>
                     <Typography sx={{ fontSize: ".72rem", color: "#64748b" }}>{strLabel}</Typography>
@@ -212,6 +222,11 @@ export default function HrApplyLeavePanel() {
           {blnCannotAvail ? (
             <Alert data-controlid="leave.apply-on-behalf.cannot-avail.message" severity="warning" sx={{ borderRadius: "12px", fontWeight: 600 }}>
               {CANNOT_AVAIL_LEAVE_MESSAGE}
+            </Alert>
+          ) : null}
+          {blnAutoApprove ? (
+            <Alert data-controlid="leave.apply-on-behalf.auto-approve.message" severity="info" sx={{ borderRadius: "12px", fontWeight: 600 }}>
+              Leave you apply for this employee is approved on submit (Employment Type setting). Balance and policy checks still apply.
             </Alert>
           ) : null}
           {strDetailError ? <Alert severity="error" sx={{ borderRadius: "12px" }}>{strDetailError}</Alert> : null}
@@ -278,9 +293,12 @@ export default function HrApplyLeavePanel() {
           strEmployeeCode={objEmployee.strEmployeeCode}
           strInitialDate={todayISO()}
           fnOnClose={() => setBlnDialogOpen(false)}
-          fnOnSubmitted={() => {
+          fnOnSubmitted={(strStatus) => {
             setBlnDialogOpen(false);
-            setObjToast({ strMessage: "Leave applied successfully.", strSeverity: "success" });
+            setObjToast({
+              strMessage: String(strStatus ?? "").toLowerCase() === "approved" ? "Leave applied and approved." : "Leave applied successfully.",
+              strSeverity: "success",
+            });
             void fnLoadEmployeeDetail(objEmployee.intEmployeeID);
           }}
         />

@@ -37,7 +37,16 @@ import type {
   TeamCalendarDto,
 } from "@/features/leave/types";
 
-export type LeaveAvailabilityDto = { blnCanAvailLeave: boolean; strMessage: string | null };
+// LEAVEAPPLY02: OWN = employee applies in ESS; ON_BEHALF = only HR applies (optionally auto-approved).
+export type LeaveApplyMode = "OWN" | "ON_BEHALF";
+export type LeaveAvailabilityDto = {
+  blnCanAvailLeave: boolean;
+  strLeaveApplyMode?: LeaveApplyMode;
+  blnLeaveAutoApprove?: boolean;
+  // false when the employee may not apply in ESS (Can avail = No, or Applied By = On Behalf).
+  blnCanApplySelf?: boolean;
+  strMessage: string | null;
+};
 export type LeaveOnBehalfEmployeeDto = {
   intEmployeeID: number;
   strEmployeeCode: string;
@@ -47,9 +56,13 @@ export type LeaveOnBehalfEmployeeDto = {
   strDesignationName: string | null;
   strEmploymentTypeName: string | null;
   blnCanAvailLeave: boolean;
+  strLeaveApplyMode?: LeaveApplyMode;
+  blnLeaveAutoApprove?: boolean;
 };
 // Shown when the employee's Employment Type has "Can avail leave?" = No (server sends the same text).
 export const CANNOT_AVAIL_LEAVE_MESSAGE = "Cannot avail leave, contact HR.";
+// Shown in ESS when the Employment Type has "Leave Applied By" = On Behalf (server sends the same text).
+export const LEAVE_APPLIED_BY_HR_MESSAGE = "Your leave is applied by HR, contact HR.";
 
 const LEAVE_VIEW = "LEAVE_VIEW";
 const LEAVE_MANAGE = "LEAVE_MANAGE";

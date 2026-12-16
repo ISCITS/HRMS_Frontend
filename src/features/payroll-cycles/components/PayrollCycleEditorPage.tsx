@@ -32,7 +32,7 @@ import type {
 import { setPayrollScheduleSelectedID } from "@/features/payroll-cycles/utils/payrollScheduleRouteState";
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
-import { capitalizeFirstLetter } from "@/Common/utils/textCase";
+import { toNameCase } from "@/Common/utils/textCase";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 type PayrollCycleEditorPageProps = {
@@ -287,7 +287,7 @@ export default function PayrollCycleEditorPage({
               inputProps={{ "controlId": "payroll-cycles.editor.cycle-name.input" }}
               required
               value={dicForm.strCycleName}
-              onChange={(objEvent) => updateField("strCycleName", capitalizeFirstLetter(objEvent.target.value))}
+              onChange={(objEvent) => updateField("strCycleName", toNameCase(objEvent.target.value))}
               disabled={blnFieldDisabled}
               helperText={t("cycle_name_help")}
               fullWidth
