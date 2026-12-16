@@ -19,7 +19,7 @@ import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } 
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
-import { objWorkspaceButtonSx, RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
+import { RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { PayrollRunListRecord } from "@/features/payroll/types";
 import { canShowEditRun } from "@/features/payroll/utils/payrollRunWorkflow";
@@ -256,21 +256,9 @@ export default function PayrollRunListPage() {
         ]}
       />
 
-      <Box sx={{ alignItems: { xs: "flex-start", sm: "center" }, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5, justifyContent: "space-between", py: 0.5 }}>
-        <Typography component="h1" sx={{ color: "#0f2747", fontSize: { xs: "1.35rem", md: "1.6rem" }, fontWeight: 800, lineHeight: 1.2 }}>
-          {t("page_title", "Payroll Runs")}
-        </Typography>
-        {blnCanAdd ? (
-          <Button
-            controlId="payroll-runs.list.add.button"
-            sx={{ ...objWorkspaceButtonSx.primary, flexShrink: 0, "& .MuiButton-startIcon": { mr: 0.75 } }}
-            startIcon={<AddRoundedIcon sx={{ fontSize: "20px !important" }} />}
-            onClick={() => objRouter.push("/payroll/runs/new")}
-          >
-            {t("add_button", "Add Payroll Run")}
-          </Button>
-        ) : null}
-      </Box>
+      <Typography component="h1" sx={{ color: "#0f2747", fontSize: { xs: "1.35rem", md: "1.6rem" }, fontWeight: 800, lineHeight: 1.2 }}>
+        {t("page_title", "Payroll Runs")}
+      </Typography>
 
       <Box className={masterStyles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
@@ -381,6 +369,17 @@ export default function PayrollRunListPage() {
             emptyMessage={t("empty_message", "No payroll runs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : "Select filters and click Search to view payroll runs."}
             testIdPrefix="payroll-runs.list"
+            // Add sits in the table toolbar, before Export, like the other list screens.
+            toolbarLeft={blnCanAdd ? (
+              <Button
+                controlId="payroll-runs.list.add.button"
+                className={masterStyles.primaryButton}
+                startIcon={<AddRoundedIcon />}
+                onClick={() => objRouter.push("/payroll/runs/new")}
+              >
+                {t("add_button", "Add Payroll Run")}
+              </Button>
+            ) : undefined}
             onRowClick={(dicRow) => openRun(dicRow.strRecordUUID)}
             minTableWidth={900}
             hideRowClickHint
