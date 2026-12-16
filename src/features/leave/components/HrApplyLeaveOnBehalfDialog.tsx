@@ -29,8 +29,11 @@ type Props = {
   strEmployeeCode?: string | null;
   strInitialDate: string;
   fnOnClose: () => void;
-  // Receives the saved status: "approved" when the Employment Type auto-approves HR leave (LEAVEAPPLY02).
+  // Receives the saved status: "approved" after "Submit & Approve" (LEAVEAPPLY02).
   fnOnSubmitted: (strStatus?: string) => void;
+  // LEAVEAPPLY02: the employee's Employment Type is On Behalf + "Approve on Submit?", the user holds
+  // the leave approve right and it is not their own leave. Submit then asks whether to approve too.
+  blnCanApproveOnSubmit?: boolean;
 };
 
 // HR applies leave FOR an employee (balance, plan and approval route are the employee's; the HR user
@@ -43,6 +46,7 @@ export default function HrApplyLeaveOnBehalfDialog({
   strInitialDate,
   fnOnClose,
   fnOnSubmitted,
+  blnCanApproveOnSubmit = false,
 }: Props) {
   const [lstTypes, setLstTypes] = useState<LeaveTypeDto[]>([]);
   const [blnTypesLoading, setBlnTypesLoading] = useState(false);
@@ -58,6 +62,7 @@ export default function HrApplyLeaveOnBehalfDialog({
   const [blnPreviewLoading, setBlnPreviewLoading] = useState(false);
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
+  const [blnAskApprove, setBlnAskApprove] = useState(false);
 
   const objType = useMemo(() => lstTypes.find((objItem) => objItem.intID === intLeaveTypeID) ?? null, [lstTypes, intLeaveTypeID]);
   const blnHourBased = objType?.strUnit === "hour";
@@ -160,12 +165,14 @@ export default function HrApplyLeaveOnBehalfDialog({
   const blnProofBlocked =Boolean(objPreview?.blnProofRequired);
   const blnCanSubmit = Boolean(objPayload && objPreview?.blnValid && !blnProofBlocked && !blnPreviewLoading && !blnSaving);
 
-  async function submit() {
+  async function submit(blnApprove = false) {
     if (!objPayload) return;
+    setBlnAskApprove(false);
     setBlnSaving(true);
     setStrError("");
     try {
-      const objSaved = await leaveService.applyLeaveOnBehalf(intEmployeeID, objPayload);
+      // Submit & Approve is one server call: the leave is saved already approved by this user.
+      const objSaved = await leaveService.applyLeaveOnBehalf(intEmployeeID, objPayload, blnApprove);
       fnOnSubmitted(objSaved?.strStatus);
     } catch (objError) {
       const objHandled = await createApiRequestError(objError);
@@ -265,7 +272,7 @@ export default function HrApplyLeaveOnBehalfDialog({
                     <Alert severity="success" sx={{ py: 0 }}>
                       {objPreview.decCalculatedDays} {objPreview.strUnit === "hour" ? "hour(s)" : "day(s)"} will be charged
                       {objPreview.decAvailableBefore != null && objPreview.decAvailableAfter != null
-                        ? ` — balance ${objPreview.decAvailableBefore} → ${objPreview.decAvailableAfter}`
+                        ? ` - balance ${objPreview.decAvailableBefore} → ${objPreview.decAvailableAfter}`
                         : ""}
                       .
                     </Alert>
@@ -289,10 +296,34 @@ export default function HrApplyLeaveOnBehalfDialog({
       </DialogContent>
       <DialogActions>
         <Button data-control-id="attendance.review.apply-leave.cancel.button" onClick={fnOnClose} disabled={blnSaving}>Cancel</Button>
-        <Button data-control-id="attendance.review.apply-leave.submit.button" variant="contained" disabled={!blnCanSubmit} onClick={() => void submit()}>
+        <Button
+          data-control-id="attendance.review.apply-leave.submit.button"
+          variant="contained"
+          disabled={!blnCanSubmit}
+          onClick={() => (blnCanApproveOnSubmit ? setBlnAskApprove(true) : void submit())}
+        >
           {blnSaving ? "Submitting..." : "Submit"}
         </Button>
       </DialogActions>
+
+      <Dialog open={blnAskApprove} onClose={() => setBlnAskApprove(false)} maxWidth="xs" fullWidth data-control-id="leave.apply-on-behalf.approve-confirm.dialog">
+        <DialogTitle sx={{ fontWeight: 800 }}>Approve this leave?</DialogTitle>
+        <DialogContent>
+          <Typography>Do you also want to approve this leave?</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            Submit &amp; Approve: the leave is approved now, by you. Submit for Approval: it goes to {strEmployeeName}&apos;s normal approvers.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
+          <Button data-control-id="leave.apply-on-behalf.approve-confirm.cancel.button" onClick={() => setBlnAskApprove(false)}>Cancel</Button>
+          <Button data-control-id="leave.apply-on-behalf.approve-confirm.submit-only.button" variant="outlined" onClick={() => void submit(false)}>
+            Submit for Approval
+          </Button>
+          <Button data-control-id="leave.apply-on-behalf.approve-confirm.submit-approve.button" variant="contained" color="success" onClick={() => void submit(true)}>
+            Submit &amp; Approve
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

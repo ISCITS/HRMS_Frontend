@@ -57,7 +57,10 @@ export type LeaveOnBehalfEmployeeDto = {
   strEmploymentTypeName: string | null;
   blnCanAvailLeave: boolean;
   strLeaveApplyMode?: LeaveApplyMode;
+  // Employment Type "Approve on Submit?" (stored as leave_auto_approve).
   blnLeaveAutoApprove?: boolean;
+  // Whether this user is offered "Submit & Approve" for this employee (flag + approve right + not own).
+  blnCanApproveOnSubmit?: boolean;
 };
 // Shown when the employee's Employment Type has "Can avail leave?" = No (server sends the same text).
 export const CANNOT_AVAIL_LEAVE_MESSAGE = "Cannot avail leave, contact HR.";
@@ -440,9 +443,9 @@ export const leaveService = {
     return objResult.Data;
   },
 
-  async applyLeaveOnBehalf(intEmployeeID: number, objPayload: LeaveApplyRequest): Promise<LeaveApplicationDto> {
+  async applyLeaveOnBehalf(intEmployeeID: number, objPayload: LeaveApplyRequest, blnApproveOnSubmit = false): Promise<LeaveApplicationDto> {
     const objResult = await requestApi<LeaveApplicationDto>({
-      strPath: `/leave/on-behalf/employees/${intEmployeeID}/apply`,
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/apply${blnApproveOnSubmit ? "?approve_on_submit=true" : ""}`,
       strMethod: ApiRequestMethod.Post,
       objBody: objPayload,
       strMenuAction: "LEAVE_OVERRIDE",

@@ -59,15 +59,14 @@ export default function HrApplyLeavePanel() {
 
   const objEmployee = useMemo(() => lstEmployees.find((objItem) => objItem.intEmployeeID === intEmployeeID) ?? null, [lstEmployees, intEmployeeID]);
   const blnCannotAvail = objEmployee ? !objEmployee.blnCanAvailLeave : false;
-  // LEAVEAPPLY02: Employment Type "Leave Applied By" = On Behalf + "Auto Approve?" = Yes.
-  const blnAutoApprove = Boolean(objEmployee && !blnCannotAvail && objEmployee.strLeaveApplyMode === "ON_BEHALF" && objEmployee.blnLeaveAutoApprove);
+  // LEAVEAPPLY02: this user may approve on submit (Employment Type On Behalf + "Approve on Submit?",
+  // the user's approve right, not their own leave - decided by the server).
+  const blnCanApproveOnSubmit = Boolean(objEmployee && !blnCannotAvail && objEmployee.blnCanApproveOnSubmit);
   const strApprovalLabel = !objEmployee || blnCannotAvail
     ? "-"
-    : blnAutoApprove
-      ? "Auto-approved on submit"
-      : objEmployee.strLeaveApplyMode === "ON_BEHALF"
-        ? "HR applies, normal approval"
-        : "Normal approval";
+    : blnCanApproveOnSubmit
+      ? "You can approve on submit"
+      : "Normal approval";
   const lstEmployeeOptions = useMemo(
     () => lstEmployees.map((objItem) => ({ intID: objItem.intEmployeeID, strLabel: `${objItem.strEmployeeName} (${objItem.strEmployeeCode})`, strCode: objItem.strEmployeeCode })),
     [lstEmployees],
@@ -224,9 +223,9 @@ export default function HrApplyLeavePanel() {
               {CANNOT_AVAIL_LEAVE_MESSAGE}
             </Alert>
           ) : null}
-          {blnAutoApprove ? (
-            <Alert data-controlid="leave.apply-on-behalf.auto-approve.message" severity="info" sx={{ borderRadius: "12px", fontWeight: 600 }}>
-              Leave you apply for this employee is approved on submit (Employment Type setting). Balance and policy checks still apply.
+          {blnCanApproveOnSubmit ? (
+            <Alert data-controlid="leave.apply-on-behalf.approve-on-submit.message" severity="info" sx={{ borderRadius: "12px", fontWeight: 600 }}>
+              On Submit you will be asked whether to approve this leave as well. Balance and policy checks still apply.
             </Alert>
           ) : null}
           {strDetailError ? <Alert severity="error" sx={{ borderRadius: "12px" }}>{strDetailError}</Alert> : null}
@@ -292,6 +291,7 @@ export default function HrApplyLeavePanel() {
           strEmployeeName={objEmployee.strEmployeeName}
           strEmployeeCode={objEmployee.strEmployeeCode}
           strInitialDate={todayISO()}
+          blnCanApproveOnSubmit={blnCanApproveOnSubmit}
           fnOnClose={() => setBlnDialogOpen(false)}
           fnOnSubmitted={(strStatus) => {
             setBlnDialogOpen(false);

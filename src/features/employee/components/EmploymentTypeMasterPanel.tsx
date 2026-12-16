@@ -5,7 +5,7 @@ import { masterApiService } from "@/services/master/MasterApiService";
 
 type EmploymentTypeForm = { code: string; name: string; status: string; flags: Record<string, boolean> };
 
-// LEAVEAPPLY01/02: Can Avail Leave? -> Leave Applied By (Own / On Behalf) -> Auto Approve?
+// LEAVEAPPLY01/02: Can Avail Leave? -> Leave Applied By (Own / On Behalf) -> Approve on Submit?
 // Each later flag is shown, and sent as set, only while the one before allows it.
 function buildBody(form: EmploymentTypeForm) {
   const blnCanAvailLeave = form.flags.blnCanAvailLeave !== false;
@@ -45,9 +45,9 @@ const config: EmployeeAttributeMasterConfig = {
     },
     {
       key: "blnLeaveAutoApprove",
-      label: "Auto Approve?",
+      label: "Approve on Submit?",
       defaultValue: false,
-      helperText: "Yes: leave applied by HR is approved on submit. No: it goes to the normal approvers.",
+      helperText: "Yes: HR users who can approve leave are asked \"Do you also want to approve this leave?\" on submit. No: it always goes to the normal approvers.",
       visibleWhen: (objFlags) => objFlags.blnCanAvailLeave !== false && objFlags.blnLeaveOnBehalf === true,
     },
   ],
