@@ -1,8 +1,6 @@
 "use client";
 
 import DownloadIcon from "@mui/icons-material/Download";
-import PauseCircleOutlineRoundedIcon from "@mui/icons-material/PauseCircleOutlineRounded";
-import PlayCircleOutlineRoundedIcon from "@mui/icons-material/PlayCircleOutlineRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
 import {
   Box,
@@ -141,14 +139,21 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanR
     }
   }
 
+  const objTitle = (strRight: string) => (
+    <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", mb: 1.25 }}>
+      <Typography sx={{ color: "#0f2747", fontSize: "1.15rem", fontWeight: 800 }}>Review Arrears</Typography>
+      <Typography sx={{ color: "#5b6b82", fontSize: "0.92rem" }}>{strRight}</Typography>
+    </Box>
+  );
   if (blnLoading) {
     return <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}><DottedLoader /></Box>;
   }
-  // Import Arrears lives on the run's Actions tab.
+  // Arrears are calculated automatically by the arrear engine; there is no routine import here.
   if (!objData?.blnAvailable || (!objData.lstEmployees.length && !(objData.dicSummary?.lstFailures?.length))) {
     return (
-      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", py: 1 }} data-testid="payroll.run-detail.arrears.empty">
-        <Typography sx={{ color: "#64748b", fontSize: "0.85rem" }}>No arrears in this run.</Typography>
+      <Box sx={{ backgroundColor: "#fff", border: "1px solid #dce4ef", borderRadius: "12px", p: 2 }} data-testid="payroll.run-detail.arrears.empty">
+        {objTitle("0 arrear entries")}
+        <Typography sx={{ color: "#5b6b82", fontSize: "0.92rem" }}>No arrears in this run.</Typography>
       </Box>
     );
   }
@@ -156,15 +161,17 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanR
   const blnPreview = isArrearPreview(objData);
   const objSummary = objData.dicSummary;
   const { decArrearTotal: decTotal, decRecoveryTotal: decRecovery } = getArrearTotals(objData);
+  const blnShowEsi = objData.lstEmployees.some((objEmployee) => Number(objEmployee.decEsiEmployee || 0) !== 0);
+  const objHeadSx = { backgroundColor: "#eaf0f8", color: "#0f2747", fontWeight: 800, borderBottom: "none" };
 
   return (
     <Box
-      sx={{ border: "1px solid #dfe9f5", borderRadius: "10px", p: 1.5, mb: 1.5, backgroundColor: "#fff" }}
+      sx={{ border: "1px solid #dce4ef", borderRadius: "12px", p: 2, backgroundColor: "#fff" }}
       data-testid="payroll.run-detail.arrears"
     >
+      {objTitle(`${objData.lstEmployees.length} arrear ${objData.lstEmployees.length === 1 ? "entry" : "entries"}`)}
       <Stack direction={{ xs: "column", md: "row" }} spacing={1} alignItems={{ md: "center" }} justifyContent="space-between">
         <Stack direction="row" spacing={1} alignItems="center">
-          <Typography sx={{ fontWeight: 800, color: "#172033" }}>Arrears</Typography>
           <Chip size="small" color={blnPreview ? "default" : "primary"} label={blnPreview ? "Preview - not paid" : "Paid in this run"} />
           <PageNotices
             blnSmall
@@ -183,7 +190,7 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanR
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center">
           <Typography sx={{ color: "#48638d", fontSize: "0.85rem" }}>
-            {objData.lstEmployees.length} employee(s) - arrears {money(decTotal)}
+            Arrears {money(decTotal)}
             {decRecovery ? ` - recoveries ${money(decRecovery)}` : ""}
           </Typography>
           {blnCanRegister ? (
@@ -209,47 +216,57 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanR
           )}
         </Stack>
       ) : null}
-      <Table size="small" sx={{ mt: 1 }}>
+      <Table size="small" sx={{ mt: 1.25, "& td": { borderColor: "#dce4ef", py: 1.25 } }}>
         <TableHead>
           <TableRow>
-            <TableCell>Employee</TableCell>
-            <TableCell>Months</TableCell>
-            <TableCell align="right">Arrear</TableCell>
-            <TableCell align="right">Recovery</TableCell>
-            <TableCell align="right">PF on arrears</TableCell>
-            <TableCell align="right">ESI on arrears</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell align="right" />
+            <TableCell sx={{ ...objHeadSx, borderRadius: "8px 0 0 8px" }}>Employee</TableCell>
+            <TableCell sx={objHeadSx}>Months</TableCell>
+            <TableCell sx={objHeadSx}>Arrear</TableCell>
+            <TableCell sx={objHeadSx}>Recovery</TableCell>
+            <TableCell sx={objHeadSx}>PF on arrears</TableCell>
+            {blnShowEsi ? <TableCell sx={objHeadSx}>ESI on arrears</TableCell> : null}
+            <TableCell sx={objHeadSx}>Status</TableCell>
+            <TableCell sx={{ ...objHeadSx, borderRadius: "0 8px 8px 0" }} />
           </TableRow>
         </TableHead>
         <TableBody>
-          {objData.lstEmployees.map((objEmployee) => (
-            <TableRow key={objEmployee.intEmployeeID} hover sx={{ cursor: "pointer" }} onClick={() => void openDetail(objEmployee)}>
-              <TableCell>{objEmployee.strEmployeeCode} - {objEmployee.strEmployeeName}</TableCell>
-              <TableCell>{objEmployee.strPeriodLabel}</TableCell>
-              <TableCell align="right">{money(objEmployee.decArrearAmount)}</TableCell>
-              <TableCell align="right">{objEmployee.decRecoveryAmount ? money(objEmployee.decRecoveryAmount) : ""}</TableCell>
-              <TableCell align="right">{objEmployee.decPfEmployee ? money(objEmployee.decPfEmployee) : ""}</TableCell>
-              <TableCell align="right">{objEmployee.decEsiEmployee ? money(objEmployee.decEsiEmployee) : ""}</TableCell>
-              <TableCell>
-                {objEmployee.blnHeld ? <Chip size="small" color="warning" label="Held" /> : <Chip size="small" label={objEmployee.strStatus === "PAID" ? "Paid" : objEmployee.strStatus === "PAYABLE" ? "To pay" : "Preview"} />}
-              </TableCell>
-              <TableCell align="right" onClick={(objEvent) => objEvent.stopPropagation()}>
-                {blnCanHold && !blnFinalized ? (
-                  <Button
-                    size="small"
-                    className="app-btn app-btn-outline"
-                    startIcon={objEmployee.blnHeld ? <PlayCircleOutlineRoundedIcon /> : <PauseCircleOutlineRoundedIcon />}
-                    onClick={() => void toggleHold(objEmployee)}
-                    disabled={blnBusy}
-                    controlId={`payroll.run-detail.arrears.${objEmployee.intEmployeeID}.hold.button`}
-                  >
-                    {objEmployee.blnHeld ? "Release" : "Hold"}
-                  </Button>
-                ) : null}
-              </TableCell>
-            </TableRow>
-          ))}
+          {objData.lstEmployees.map((objEmployee) => {
+            const strStatus = objEmployee.blnHeld ? "Held" : objEmployee.strStatus === "PAID" ? "Paid" : objEmployee.strStatus === "PAYABLE" ? "To pay" : "Preview";
+            const objTone = objEmployee.blnHeld ? { bg: "#fdf1dc", fg: "#94600b" } : strStatus === "Preview" ? { bg: "#e9edf2", fg: "#3d4c63" } : { bg: "#e6f4ea", fg: "#17703c" };
+            return (
+              <TableRow key={objEmployee.intEmployeeID} hover sx={{ cursor: "pointer" }} onClick={() => void openDetail(objEmployee)}>
+                <TableCell>
+                  <Typography component="span" title={objEmployee.strEmployeeCode} sx={{ color: "#1f5fa8", fontSize: "inherit", fontWeight: 800 }}>
+                    {objEmployee.strEmployeeName || objEmployee.strEmployeeCode}
+                  </Typography>
+                </TableCell>
+                <TableCell>{objEmployee.strPeriodLabel}</TableCell>
+                <TableCell>₹{money(objEmployee.decArrearAmount)}</TableCell>
+                <TableCell>₹{money(objEmployee.decRecoveryAmount)}</TableCell>
+                <TableCell>₹{money(objEmployee.decPfEmployee)}</TableCell>
+                {blnShowEsi ? <TableCell>₹{money(objEmployee.decEsiEmployee)}</TableCell> : null}
+                <TableCell>
+                  <Box component="span" sx={{ background: objTone.bg, borderRadius: "999px", color: objTone.fg, display: "inline-flex", fontSize: "0.82rem", fontWeight: 800, px: 1.25, py: 0.5, whiteSpace: "nowrap" }}>
+                    {strStatus}
+                  </Box>
+                </TableCell>
+                <TableCell onClick={(objEvent) => objEvent.stopPropagation()}>
+                  {blnCanHold && !blnFinalized ? (
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => void toggleHold(objEmployee)}
+                      disabled={blnBusy}
+                      controlId={`payroll.run-detail.arrears.${objEmployee.intEmployeeID}.hold.button`}
+                      sx={{ color: "#0f2747", fontWeight: 500, minWidth: 0, textTransform: "none" }}
+                    >
+                      {objEmployee.blnHeld ? "Release" : "Hold"}
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
 

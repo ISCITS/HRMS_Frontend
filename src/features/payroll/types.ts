@@ -94,6 +94,8 @@ export type PayrollValidationResultRecord = {
   intEmployeeID: number | null;
   strEmployeeCode?: string | null;
   strEmployeeName?: string | null;
+  /** Employee's public id, for the View Employee / Employee Salary links. */
+  strEmployeeRecordUUID?: string | null;
   strValidationCode: string;
   strValidationLevel: string;
   strValidationMessage: string;
@@ -226,12 +228,24 @@ export type PayrollRunDetailRecord = PayrollRunRecord & {
   dtAddedOn: string | null;
   dtLastModifiedOn: string | null;
   dtClosedOn: string | null;
+  /** Data Collection & Readiness: when / by whom the run's inputs were confirmed (null = Pending). */
+  dtDataReadinessConfirmedOn?: string | null;
+  strDataReadinessConfirmedBy?: string | null;
   /** Finalize response only: the background job saving the finalized payslips (null when none started). */
   dicPayslipJob?: PayrollJobStatus | null;
   /** Reopen response only: arrears for this month already paid in later runs (arrear automation). */
   lstArrearWarnings?: string[];
   lstValidationResults: PayrollValidationResultRecord[];
   lstProcessedResults?: Array<PayrollResultRecord & { lstLines?: PayrollResultLineRecord[] }>;
+};
+
+/** Edit Payroll Run: what the form may change (Name / Remarks on any Draft; the rest only when
+ * nothing is linked to the run yet). */
+export type PayrollRunEditState = {
+  blnEditable: boolean;
+  blnStructuralEditable: boolean;
+  lstStructuralBlockers: string[];
+  strStructuralBlockedMessage: string | null;
 };
 
 export type PayrollRunFormValues = {

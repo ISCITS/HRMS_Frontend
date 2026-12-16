@@ -21,6 +21,7 @@ import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import { salaryRegisterReportService, type SalaryRegisterRow } from "@/features/reports/services/salaryRegisterReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
+import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLink";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearRegisterReport from "@/features/reports/components/ArrearRegisterReport";
 import { buildSalaryRegisterArrearLayout, type SalaryRegisterArrearLayout } from "@/features/reports/utils/salaryRegisterArrearLayout";
@@ -196,9 +197,16 @@ export default function SalaryRegisterReportPage() {
     ])
       .then(([lstEmployees, dicOptions, strLatestPeriod]) => {
         if (!blnActive) return;
+        // Opened from a payroll run (?month=&run=): that month and run, generated at once.
+        const objDeepLink = readReportRunDeepLink();
         if (strLatestPeriod && /^\d{4}-(0[1-9]|1[0-2])$/.test(strLatestPeriod)) {
           setStrDefaultPeriod(strLatestPeriod);
-          setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: strLatestPeriod }));
+          if (!objDeepLink) setDicSearch((dicPrevious) => ({ ...dicPrevious, strPeriod: strLatestPeriod }));
+        }
+        if (objDeepLink) {
+          const dicLinked = { ...getDefaultSearch(objDeepLink.strMonth), strPayrollRunID: objDeepLink.strRunID };
+          setDicSearch(dicLinked);
+          loadReport(dicLinked).catch(() => undefined);
         }
         setLstEmployeeOptions(lstEmployees.filter((dicEmployee) => !dicEmployee.blnIsPartialSave).map((dicEmployee) => ({
           strValue: String(dicEmployee.intID), strLabel: `${dicEmployee.strEmployeeCode} - ${dicEmployee.strFullName}`,

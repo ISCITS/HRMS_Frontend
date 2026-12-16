@@ -23,7 +23,7 @@ describe("buildPayrollJobResult", () => {
     expect(objResult.strMessage).toBe("Payroll has been successfully processed for {employeeCount}.");
     expect(objResult.objSuccess).toEqual({
       strEmployeeCount: "12 employees",
-      strReviewMessage: "Please review and verify the payroll results before locking and finalizing the payroll.",
+      strReviewMessage: "Please review the results before locking the payroll.",
       strReviewButton: "Review Results",
     });
   });
@@ -34,7 +34,7 @@ describe("buildPayrollJobResult", () => {
     expect(objResult.strMessage).toBe("Payroll has been successfully reprocessed for {employeeCount}.");
     expect(objResult.objSuccess).toEqual({
       strEmployeeCount: "499 employees",
-      strReviewMessage: "Please review and verify the updated payroll results before locking and finalizing the payroll.",
+      strReviewMessage: "Please review the updated results before locking the payroll.",
       strReviewButton: "Review Results",
     });
   });

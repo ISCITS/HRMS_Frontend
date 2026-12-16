@@ -6,6 +6,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import FilterAltOutlinedIcon from "@mui/icons-material/FilterAltOutlined";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
 import ViewColumnRoundedIcon from "@mui/icons-material/ViewColumnRounded";
 import { Autocomplete, Box, Breadcrumbs, Button, Checkbox, IconButton, Link, Menu, MenuItem, Popover, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,9 @@ import { usePersistedListState } from "@/Common/utils/listState";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
+import LoanAdvanceImportDialog from "@/features/payroll/components/LoanAdvanceImportDialog";
 import LoanAdvanceStatusBadge from "@/features/payroll/components/LoanAdvanceStatusBadge";
+import { loanAdvanceImportService, type LoanAdvanceImportStatus } from "@/features/payroll/services/loanAdvanceImportService";
 import styles from "@/components/master/MasterScreen.module.css";
 import { employeeService } from "@/features/employee/services/employeeService";
 import type { EmployeeListRecord } from "@/features/employee/types";
@@ -133,6 +136,9 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
   const [blnHasSearched, setBlnHasSearched] = useState(strMode === "ess");
   const [blnHasMenuFallbackAccess, setBlnHasMenuFallbackAccess] = useState(false);
   const [strError, setStrError] = useState("");
+  const [objImportStatus, setObjImportStatus] = useState<LoanAdvanceImportStatus | null>(null);
+  const [blnImportOpen, setBlnImportOpen] = useState(false);
+  const [strImportMessage, setStrImportMessage] = useState("");
   const [objMoreFiltersAnchor, setObjMoreFiltersAnchor] = useState<HTMLElement | null>(null);
   const [objColumnsAnchor, setObjColumnsAnchor] = useState<HTMLElement | null>(null);
   const [lstVisibleOptionalColumns, setLstVisibleOptionalColumns] = useState<OptionalColumnKey[]>([]);
@@ -223,6 +229,12 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
     if (blnRightsLoading || !blnCanView) return;
     (blnIsEssMode ? loanAdvanceService.listEssCategories() : loanAdvanceService.listCategories()).then(setLstCategories).catch(() => setLstCategories([]));
   }, [blnRightsLoading, blnCanView, blnIsEssMode]);
+
+  useEffect(() => {
+    // Import Loans (HR list only): the button shows when the import is enabled for the organisation.
+    if (blnRightsLoading || blnIsEssMode || !blnCanCreate) return;
+    loanAdvanceImportService.getStatus().then(setObjImportStatus).catch(() => setObjImportStatus(null));
+  }, [blnRightsLoading, blnIsEssMode, blnCanCreate]);
 
   useEffect(() => {
     // ESS lists only the logged-in employee's own requests, so no employee/department filter data is needed.
@@ -487,6 +499,7 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
           lstNotices={[
             { strKey: "rights", strSeverity: "warning", objMessage: strRightsError || strLabelError },
             { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+            { strKey: "import", strSeverity: "success", objMessage: strImportMessage, fnDismiss: () => setStrImportMessage("") },
             !blnCanView && !blnRightsLoading
               ? { strKey: "no-access", strSeverity: "warning", objMessage: blnIsEssMode ? t("ess_no_access", "ESS loans and advances access is not available for your user group.") : t("no_access", "Loans and advances access is not available for your user group.") }
               : null,
@@ -547,6 +560,16 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
                 >
                   {t("add_button", "New Request")}
                 </Button>
+                {!blnIsEssMode && objImportStatus?.blnEnabled ? (
+                  <Button
+                    className={styles.secondaryButton}
+                    startIcon={<UploadFileIcon />}
+                    onClick={() => setBlnImportOpen(true)}
+                    data-testid="loan-advance.list.import.button"
+                  >
+                    {t("loan_advance_import_title", "Import Loans")}
+                  </Button>
+                ) : null}
               </>
             ) : undefined}
             toolbarAfterExport={(
@@ -589,6 +612,20 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
         )}
       </Box>
 
+      {blnImportOpen ? (
+        <LoanAdvanceImportDialog
+          blnOpen
+          objStatus={objImportStatus}
+          t={t}
+          onClose={() => setBlnImportOpen(false)}
+          onImported={(strMessage) => {
+            setBlnImportOpen(false);
+            setStrImportMessage(strMessage);
+            loanAdvanceImportService.getStatus().then(setObjImportStatus).catch(() => undefined);
+            if (blnHasSearched) void loadRows(dicAppliedFilters ?? dicFilters);
+          }}
+        />
+      ) : null}
     </Box>
   );
 }

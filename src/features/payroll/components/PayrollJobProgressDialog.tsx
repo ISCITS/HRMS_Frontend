@@ -138,10 +138,11 @@ export default function PayrollJobProgressDialog({
           { strKey: "finalizing", strLabel: t("job_step_finalize", "Finalize") },
         ]
       : [
-          ...(strKind === "process" ? [] : [{ strKey: "syncing" as StepKey, strLabel: t("job_step_sync", "Sync attendance") }]),
-          { strKey: "validating", strLabel: t("job_step_validate", "Validate") },
-          ...(strKind === "validate" ? [] : [{ strKey: "processing" as StepKey, strLabel: t("job_step_calculate", "Calculate") }]),
-          { strKey: "finalizing", strLabel: t("job_step_finalize", "Finalize") },
+          // Mockup 13: Validating / Calculating / Saving results.
+          ...(strKind === "process" ? [] : [{ strKey: "syncing" as StepKey, strLabel: t("job_step_syncing", "Syncing attendance") }]),
+          { strKey: "validating", strLabel: t("job_step_validating", "Validating") },
+          ...(strKind === "validate" ? [] : [{ strKey: "processing" as StepKey, strLabel: t("job_step_calculating", "Calculating") }]),
+          { strKey: "finalizing", strLabel: t("job_step_saving_results", "Saving results") },
         ];
   const strPhase = (objJob?.strPhase ?? "queued") as StepKey | "queued";
   const intActiveStep = blnDone

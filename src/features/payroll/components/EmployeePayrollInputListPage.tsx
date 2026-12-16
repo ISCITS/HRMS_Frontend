@@ -338,6 +338,29 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
         ]}
       />
 
+      {/* Mockup 7: title, the run it was opened from, and the way back to that run. */}
+      <Box sx={{ alignItems: { sm: "center" }, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5, justifyContent: "space-between" }}>
+        <Box>
+          <Typography component="h1" sx={{ color: "#1b2f4b", fontSize: { xs: "1.35rem", md: "1.6rem" }, fontWeight: 800, lineHeight: 1.2 }}>
+            {t("page_title", "Payroll Input")}
+          </Typography>
+          {objSelectedRun ? (
+            <Typography sx={{ color: "#5b6b82", fontSize: "0.92rem", mt: 0.4 }} data-testid="payroll-input.list.run-subtitle">
+              {objSelectedRun.strLabel}
+            </Typography>
+          ) : null}
+        </Box>
+        {intInitialRunID ? (
+          <Button
+            className={styles.secondaryButton}
+            onClick={() => window.history.back()}
+            data-testid="payroll-input.list.back-to-run.button"
+          >
+            {t("back_to_payroll_run", "Back to Payroll Run")}
+          </Button>
+        ) : null}
+      </Box>
+
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           className={styles.searchRow}

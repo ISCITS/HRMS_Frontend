@@ -1,31 +1,17 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
-import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
-import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import CurrencyRupeeRoundedIcon from "@mui/icons-material/CurrencyRupeeRounded";
-import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
-import EditNoteRoundedIcon from "@mui/icons-material/EditNoteRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
-import PauseCircleOutlineRoundedIcon from "@mui/icons-material/PauseCircleOutlineRounded";
-import PlayCircleOutlineRoundedIcon from "@mui/icons-material/PlayCircleOutlineRounded";
-import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
-import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
-import SummarizeRoundedIcon from "@mui/icons-material/SummarizeRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
-import WalletRoundedIcon from "@mui/icons-material/WalletRounded";
 import {
   Alert,
   Box,
@@ -45,8 +31,6 @@ import {
   Tab,
   Tabs,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -55,10 +39,8 @@ import { readListState, usePersistedListState } from "@/Common/utils/listState";
 import { usePathname, useRouter } from "next/navigation";
 
 import PageNotices from "@/Common/components/PageNotices";
-import { DetailPageHeader, onSearchEnter } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import masterStyles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobProgressDialog";
 import PayrollJobResultDialog from "@/features/payroll/components/PayrollJobResultDialog";
@@ -69,7 +51,31 @@ import {
 } from "@/features/payroll/utils/payrollJobResult";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 import PayrollRunArrearsPanel from "@/features/payroll/components/PayrollRunArrearsPanel";
-import PayrollRunImportActionsPanel, { hasAnyRunImportPermission } from "@/features/payroll/components/PayrollRunImportActionsPanel";
+import {
+  objCardTitleSx,
+  objRunLinkSx,
+  objWorkspaceButtonSx,
+  objWorkspaceCardSx,
+  ReadinessConfirmDialog,
+  RunHintStrip,
+  RunInputsCard,
+  RunReadinessCard,
+  RunReportsCard,
+  RunStatusPill,
+  RunStepIndicator,
+  RunTotalsCard,
+  RunValidationSummaryCard,
+  RunWorkspaceHeader,
+  STR_RUN_BLUE,
+  STR_RUN_MUTED,
+  WorkspaceChip,
+} from "@/features/payroll/components/PayrollRunWorkspaceCards";
+import {
+  canShowEditRun,
+  getRunHeaderActions,
+  needsReadinessBeforeValidate,
+  type RunActionKey,
+} from "@/features/payroll/utils/payrollRunWorkflow";
 import PayslipHtmlPreview from "@/features/payroll/components/PayslipHtmlPreview";
 import { usePayslipViewChooser } from "@/features/payroll/components/PayslipViewChooser";
 import ResultLinesTable from "@/features/payroll/components/ResultLinesTable";
@@ -123,9 +129,6 @@ type PayrollRunDetailDashboardPageProps = {
 type Tone = "blue" | "green" | "amber" | "red" | "slate";
 
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
-// Payslips need no step of their own: until Finalize every payslip is built from the latest
-// results whenever it is opened, and Finalize saves the official copies.
-const lstWorkflowStepNames = ["Draft", "Validate", "Process", "Lock", "Finalize"] as const;
 
 function formatDateTime(strDate: string | null) {
   if (!strDate) {
@@ -153,84 +156,7 @@ function formatCurrency(decValue: number) {
   }).format(decValue || 0);
 }
 
-function getPayrollRunStatusLabel(strStatus: string) {
-  const dicLabels: Record<string, string> = {
-    DRAFT: "Draft",
-    VALIDATED: "Validated",
-    PROCESSED: "Processed",
-    FINALIZED: "Finalized",
-    CANCELLED: "Cancelled",
-  };
-  return dicLabels[strStatus] ?? strStatus;
-}
 
-function getWorkflowSteps(strRunStatus: string, blnIsLocked: boolean) {
-  const strCurrentStep =
-    strRunStatus === "FINALIZED" || (strRunStatus === "PROCESSED" && blnIsLocked)
-      ? "Finalize"
-      : strRunStatus === "PROCESSED"
-        ? "Lock"
-        : strRunStatus === "VALIDATED"
-          ? "Process"
-          : "Validate";
-  return lstWorkflowStepNames.map((strStep) => ({
-    strStep,
-    blnActive: strStep === strCurrentStep,
-  }));
-}
-
-function canProcessPayrollRun(objRun: PayrollRunDetailRecord, blnCanProcess: boolean) {
-  if (!blnCanProcess) {
-    return false;
-  }
-  if (objRun.strRunStatus === "VALIDATED") {
-    return true;
-  }
-  // A processed run can be reprocessed from this step until it is locked.
-  if (objRun.strRunStatus === "PROCESSED" && objRun.blnHasPayrollResults) {
-    return !objRun.blnIsLocked;
-  }
-  return (
-    objRun.strRunStatus === "PROCESSED" &&
-    (objRun.intProcessedEmployeeCount || objRun.dicSummary.intProcessedCount || 0) <= 0 &&
-    (objRun.intFailedEmployeeCount || 0) > 0
-  );
-}
-
-/** The Process step is called Reprocess once the run has results; it is the only Reprocess button. */
-function isReprocessStep(objRun: PayrollRunDetailRecord) {
-  return objRun.blnHasPayrollResults && (["DRAFT", "VALIDATED", "PROCESSED"].includes(objRun.strRunStatus) || (objRun.intReprocessCount ?? 0) > 0);
-}
-
-function isWorkflowStepEnabled(
-  strStep: string,
-  objRun: PayrollRunDetailRecord,
-  blnSaving: boolean,
-  blnPayslipLoading: boolean,
-  blnCanValidate: boolean,
-  blnCanProcess: boolean,
-  blnCanFinalize: boolean,
-  blnCanLock: boolean,
-) {
-  if (blnSaving || objRun.strRunStatus === "CANCELLED") {
-    return false;
-  }
-  switch (strStep) {
-    case "Draft":
-      return false;
-    case "Validate":
-      return blnCanValidate && objRun.strRunStatus === "DRAFT";
-    case "Process":
-      return canProcessPayrollRun(objRun, blnCanProcess);
-    case "Lock":
-      // A Finalized run stays locked (Reopen unlocks it).
-      return blnCanLock && objRun.strRunStatus === "PROCESSED";
-    case "Finalize":
-      return blnCanFinalize && !blnPayslipLoading && objRun.strRunStatus === "PROCESSED";
-    default:
-      return false;
-  }
-}
 
 function getToneStyles(strTone: Tone) {
   const dicTone = {
@@ -241,74 +167,6 @@ function getToneStyles(strTone: Tone) {
     slate: { soft: "#f8fafc", text: "#475569", border: "#e2e8f0" },
   } as const;
   return dicTone[strTone];
-}
-
-function StatusPill({ strStatus }: { strStatus: string }) {
-  const objTone = ["VALIDATED", "PROCESSED"].includes(strStatus)
-    ? getToneStyles("green")
-    : strStatus === "CANCELLED"
-      ? getToneStyles("red")
-      : strStatus === "FINALIZED"
-        ? getToneStyles("slate")
-        : getToneStyles("blue");
-
-  return (
-    <Chip
-      label={getPayrollRunStatusLabel(strStatus)}
-      size="small"
-      sx={{
-        background: objTone.soft,
-        border: `1px solid ${objTone.border}`,
-        color: objTone.text,
-        fontWeight: 800,
-        height: 24,
-        minWidth: 78,
-      }}
-    />
-  );
-}
-
-function KpiTile({ objIcon, strLabel, strValue, strTone }: { objIcon: ReactNode; strLabel: string; strValue: string; strTone: Tone }) {
-  const objTone = getToneStyles(strTone);
-  return (
-    <Box sx={{ alignItems: "center", display: "flex", gap: 1, minHeight: 58, minWidth: 0 }}>
-      <Box
-        sx={{
-          alignItems: "center",
-          background: objTone.soft,
-          borderRadius: "10px",
-          color: objTone.text,
-          display: "flex",
-          flex: "0 0 auto",
-          height: 40,
-          justifyContent: "center",
-          width: 40,
-        }}
-      >
-        {objIcon}
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ color: "#475569", fontSize: "0.75rem", fontWeight: 700, lineHeight: 1.15, overflow: "hidden", textOverflow: "ellipsis" }}>
-          {strLabel}
-        </Typography>
-        <Typography
-          title={strValue}
-          sx={{
-            color: "#0f172a",
-            fontSize: "clamp(0.82rem, 0.78rem + 0.12vw, 0.94rem)",
-            fontWeight: 900,
-            lineHeight: 1.2,
-            mt: 0.35,
-            overflow: "hidden",
-            overflowWrap: "anywhere",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {strValue}
-        </Typography>
-      </Box>
-    </Box>
-  );
 }
 
 function MetricTile({ objIcon, strLabel, strValue, strTone, onClick, controlId }: { objIcon: ReactNode; strLabel: string; strValue: string | number; strTone: Tone; onClick?: () => void; controlId?: string }) {
@@ -353,109 +211,34 @@ function MetricTile({ objIcon, strLabel, strValue, strTone, onClick, controlId }
   );
 }
 
-function getWorkflowStepIcon(strStep: string) {
-  if (strStep === "Draft") {
-    return <TaskAltRoundedIcon sx={{ fontSize: 18 }} />;
-  }
-  if (strStep === "Validate") {
-    return <ShieldOutlinedIcon sx={{ fontSize: 18 }} />;
-  }
-  if (strStep === "Process") {
-    return <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />;
-  }
-  if (strStep === "Lock") {
-    return <LockRoundedIcon sx={{ fontSize: 18 }} />;
-  }
-  return <TaskAltRoundedIcon sx={{ fontSize: 18 }} />;
-}
-
-function getWorkflowButtonSx(strVariant: "complete" | "current" | "available" | "disabled") {
-  const objBase = {
-    borderRadius: "8px",
-    boxShadow: "none",
-    fontSize: "0.84rem",
-    fontWeight: 800,
-    height: 38,
-    minWidth: 0,
-    px: 1.35,
-    whiteSpace: "nowrap",
-  } as const;
-
-  if (strVariant === "current") {
-    return {
-      ...objBase,
-      background: "#0B5ED7",
-      border: "1px solid #0B5ED7",
-      color: "#fff",
-      "&:hover": { background: "#084298", borderColor: "#084298" },
-      "&.Mui-disabled": { background: "#F1F3F6", borderColor: "#DCE4EF", color: "#9AA5B5" },
-    };
-  }
-  if (strVariant === "complete") {
-    return {
-      ...objBase,
-      background: "#F2FBF6",
-      border: "1px solid #9BE1B8",
-      color: "#159455",
-      "&:hover": { background: "#E8F8EF" },
-      "&.Mui-disabled": { background: "#F2FBF6", borderColor: "#9BE1B8", color: "#159455" },
-    };
-  }
-  if (strVariant === "available") {
-    return {
-      ...objBase,
-      background: "#fff",
-      border: "1px solid #8FB8F9",
-      color: "#0B5ED7",
-      "&:hover": { background: "#EEF5FF", borderColor: "#0B5ED7" },
-      "&.Mui-disabled": { background: "#F1F3F6", borderColor: "#DCE4EF", color: "#9AA5B5" },
-    };
-  }
-  return {
-    ...objBase,
-    background: "#F1F3F6",
-    border: "1px solid #DCE4EF",
-    color: "#9AA5B5",
-  };
-}
-
-function getWorkflowButtonVariant(strStep: string, objRun: PayrollRunDetailRecord, blnActive: boolean, blnEnabled: boolean) {
-  if (objRun.strRunStatus === "CANCELLED") {
-    return "disabled";
-  }
-  if (strStep === "Draft") {
-    return "complete";
-  }
-  if (strStep === "Validate") {
-    if (["VALIDATED", "PROCESSED", "FINALIZED"].includes(objRun.strRunStatus)) {
-      return "complete";
-    }
-    return blnEnabled || blnActive ? "current" : "disabled";
-  }
-  if (strStep === "Process") {
-    if (["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus)) {
-      // Still clickable (Reprocess) until the run is locked; Lock stays the highlighted next step.
-      return blnEnabled ? "available" : "complete";
-    }
-    return blnEnabled || blnActive ? "current" : "disabled";
-  }
-  if (strStep === "Lock") {
-    if (objRun.strRunStatus === "FINALIZED" || (objRun.strRunStatus === "PROCESSED" && objRun.blnIsLocked)) {
-      return "complete";
-    }
-    return blnEnabled || blnActive ? "current" : "disabled";
-  }
-  if (strStep === "Finalize") {
-    if (objRun.strRunStatus === "FINALIZED") {
-      return "complete";
-    }
-    if (blnActive) {
-      return "current";
-    }
-    // Not locked yet: Lock is the current step, so Finalize is not highlighted (a click explains it).
-    return blnEnabled ? "available" : "disabled";
-  }
-  return blnEnabled ? "available" : "disabled";
+/** Search box of the Review Results / Payslips cards: filters the loaded rows as you type. */
+function RunTableSearch({ strValue, onChange, strPlaceholder, strClearLabel, strControlId }: { strValue: string; onChange: (strValue: string) => void; strPlaceholder: string; strClearLabel: string; strControlId: string }) {
+  return (
+    <TextField
+      className="app-mui-text-field"
+      value={strValue}
+      onChange={(objEvent) => onChange(objEvent.target.value)}
+      placeholder={strPlaceholder}
+      size="small"
+      sx={{ width: { xs: "100%", sm: 320 } }}
+      inputProps={{ "aria-label": strPlaceholder }}
+      InputProps={{
+        startAdornment: (
+          <InputAdornment position="start">
+            <SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 20 }} />
+          </InputAdornment>
+        ),
+        endAdornment: strValue ? (
+          <InputAdornment position="end">
+            <IconButton size="small" aria-label={strClearLabel} onClick={() => onChange("")} controlId={`${strControlId}.clear.icon-button`}>
+              <CloseRoundedIcon fontSize="small" />
+            </IconButton>
+          </InputAdornment>
+        ) : undefined,
+      }}
+      controlId={strControlId}
+    />
+  );
 }
 
 export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDetailDashboardPageProps) {
@@ -471,14 +254,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [strError, setStrError] = useState("");
   const [strSuccess, setStrSuccess] = useState("");
   const [blnRightsErrorDismissed, setBlnRightsErrorDismissed] = useState(false);
-  const [blnReviewHintDismissed, setBlnReviewHintDismissed] = useState(false);
   const [blnIsLocked, setBlnIsLocked] = useState(false);
   const [objValidationSummary, setObjValidationSummary] = useState<PayrollValidationSummary | null>(null);
   // Validation warnings/blockings are only meaningful until the run is processed (processing
   // already passed them). Once Processed/Finalized they are hidden, unless the user just ran
   // Validate again on this page.
   const [blnValidationJustRun, setBlnValidationJustRun] = useState(false);
-  const [blnShowAllValidations, setBlnShowAllValidations] = useState(false);
+  // Issues table filter; null = Errors when there are any, otherwise All.
+  const [strIssueFilter, setStrIssueFilter] = useState<"errors" | "warnings" | "all" | null>(null);
   const [objProcessSummary, setObjProcessSummary] = useState<PayrollProcessSummary | null>(null);
   const [lstPayslips, setLstPayslips] = useState<PayslipRunListRecord[]>([]);
   // Tab filters: the controls edit the *Draft values; the grids use the applied values set on Search.
@@ -508,6 +291,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnReopenDialogOpen, setBlnReopenDialogOpen] = useState(false);
   const [strReopenReason, setStrReopenReason] = useState("");
   const [blnCancelDialogOpen, setBlnCancelDialogOpen] = useState(false);
+  // Validate on a Draft whose data readiness is not confirmed asks for the confirmation first.
+  const [blnReadinessDialogOpen, setBlnReadinessDialogOpen] = useState(false);
+  // Set by a successful Reopen: the Draft shows "Payroll reopened successfully..." until validated.
+  const [blnJustReopened, setBlnJustReopened] = useState(false);
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
   const [objAttendanceValidationResult, setObjAttendanceValidationResult] = useState<AttendanceValidateRunResult | null>(null);
   const [blnAttendanceBlockedFilterActive, setBlnAttendanceBlockedFilterActive] = useState(false);
@@ -524,7 +311,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   // no payslip and are left out of the salary register and bank file until released.
   const [objPaymentHoldSummary, setObjPaymentHoldSummary] = useState<PayrollRunPaymentHoldSummary | null>(null);
   const [strPaymentHoldFilter, setStrPaymentHoldFilter] = usePersistedListState<PaymentHoldFilter>(`${strListStateKey}.paymentHoldFilterApplied`, "all");
-  const [strPaymentHoldFilterDraft, setStrPaymentHoldFilterDraft] = usePersistedListState<PaymentHoldFilter>(`${strListStateKey}.paymentHoldFilterDraft`, "all");
   const [setSelectedHoldEmployeeIDs, setSetSelectedHoldEmployeeIDs] = useState<Set<number>>(new Set());
   const [objHoldDialog, setObjHoldDialog] = useState<{ strMode: "hold" | "release"; lstEmployeeIDs: number[] } | null>(null);
   const [strHoldDialogText, setStrHoldDialogText] = useState("");
@@ -618,16 +404,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     ) {
       setStrActiveTab("run");
     }
-    // The Validation Summary tab is hidden once a run is processed (see blnHideValidationIssues).
-    if (
-      strActiveTab === "valid" &&
-      objRun &&
-      ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus) &&
-      !blnValidationJustRun
-    ) {
-      setStrActiveTab("run");
-    }
-  }, [strActiveTab, objRun, blnValidationJustRun, setStrActiveTab]);
+  }, [strActiveTab, objRun, setStrActiveTab]);
 
   async function saveLockState(blnNextLocked: boolean) {
     if (!(blnNextLocked ? blnCanLock : blnCanUnlock) || !objRun) {
@@ -643,10 +420,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
       if (!dicRun.blnIsLocked) {
-        // Unlock moved the run to Draft: the earlier validation/process figures no longer apply.
-        setObjValidationSummary(null);
-        setObjProcessSummary(null);
-        setBlnValidationJustRun(false);
+        // Unlock keeps the run Processed (editable): reload so the inputs and results are current.
         await loadRun(false);
       }
       setObjJobResult({
@@ -655,8 +429,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           ? t("lock_success_title", "Payroll Locked Successfully")
           : t("unlock_success_title", "Payroll Unlocked Successfully"),
         strMessage: dicRun.blnIsLocked
-          ? t("lock_success_message", "Payroll has been locked successfully.\n\nYou can now proceed with payroll finalization.")
-          : t("unlock_success_message", "Payroll has been unlocked successfully.\n\nYou can now make the necessary corrections, validate and reprocess the payroll."),
+          ? t("lock_success_message_v13", "Payroll locked successfully. You can now finalize the payroll.")
+          : t("unlock_success_message_v13", "Payroll unlocked successfully. You can make corrections and reprocess if required."),
         objActionLabels: { strConfirm: t("lock_state_success_ok", "OK") },
         lstDetails: [],
         intMoreCount: 0,
@@ -692,11 +466,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       const dicRun = await payrollRunService.reopenPayrollRun(strRunID, strReason);
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
+      // The Draft's green strip says it was reopened; the readiness / inputs are shown again.
+      setBlnJustReopened(true);
+      setStrActiveTab("run");
+      await loadRun(false);
       // Arrear automation: arrears for this month already paid in later runs.
       const lstArrearWarnings = dicRun.lstArrearWarnings ?? [];
-      setStrSuccess(
-        [t("reopen_complete", "Payroll run reopened successfully."), ...lstArrearWarnings].join(" ")
-      );
+      if (lstArrearWarnings.length) {
+        setStrSuccess(lstArrearWarnings.join(" "));
+      }
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to reopen payroll run.");
     } finally {
@@ -734,10 +512,44 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     }
   }
 
+  // Validate (workflow notes v1.3): a Draft needs the data readiness confirmation first, asked in a
+  // dialog; the confirmation is recorded, then validation starts.
+  function requestValidate() {
+    if (!blnCanValidate || !objRun) {
+      return;
+    }
+    if (needsReadinessBeforeValidate(objRun)) {
+      setStrError("");
+      setBlnReadinessDialogOpen(true);
+      return;
+    }
+    void validateRun();
+  }
+
+  async function confirmReadinessAndValidate() {
+    setBlnSaving(true);
+    setStrActionLoaderLabel(t("confirming_readiness", "Confirming data readiness..."));
+    setStrError("");
+    setStrSuccess("");
+    try {
+      await payrollRunService.confirmDataReadiness(strRunID);
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to confirm data readiness.");
+      setBlnSaving(false);
+      setStrActionLoaderLabel("");
+      return;
+    }
+    setBlnReadinessDialogOpen(false);
+    setStrActionLoaderLabel("");
+    await loadRun(false);
+    await validateRun();
+  }
+
   async function validateRun() {
     if (!blnCanValidate) {
       return;
     }
+    setBlnJustReopened(false);
     setObjProcessSummary(null);
     await runPayrollJob("validate", () => payrollRunService.startValidatePayrollRun(strRunID));
   }
@@ -883,9 +695,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setStrError(t("job_status_unavailable", "The progress of this payroll job is no longer available. Refresh the page to see the current state of the run."));
     } else if (strKind === "payslips") {
       const dicGenerated = dicFinal.dicSummary as PayslipGenerateAllSummary;
-      setStrSuccess(t("finalize_payslips_saved", `Payroll run finalized. ${dicGenerated.intGeneratedCount} payslips saved as the official copy.`));
+      setStrSuccess(t("finalize_payslips_saved_v13", `Payroll finalized successfully. You can now view the final results and generate applicable reports. ${dicGenerated.intGeneratedCount} payslips saved as the official copy.`));
     } else if (strKind === "validate") {
       setBlnValidationJustRun(true);
+      setStrIssueFilter(null);
       const dicValidation = dicFinal.dicSummary as PayrollValidationSummary;
       setObjValidationSummary(dicValidation);
       setObjAttendanceValidationResult(dicValidation.dicAttendanceSync ?? null);
@@ -897,8 +710,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           strSeverity: "error",
           strTitle: t("validation_failed_title", "Payroll Validation Failed"),
           strMessage: t(
-            "validation_failed_message",
-            "Some issues need to be resolved before payroll can be processed.\n\nPlease review the Validation Summary, make the necessary corrections and validate again.",
+            "validation_failed_message_v13",
+            "Payroll validation found issues. Please review and correct them before processing.",
           ),
           objActionLabels: {
             strDismiss: t("validation_failed_close", "Close"),
@@ -932,13 +745,15 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     // The run (status, totals, results, payslips) is reloaded so the screen shows the fresh payroll.
     const dicReloadedRun = await loadRun(false);
     if (blnValidationPassed) {
+      // A passed validation lands on the Validation Summary tab (mockup: Validated).
+      setStrActiveTab("valid");
       const blnHasPayrollResults = (dicReloadedRun ?? objRun)?.blnHasPayrollResults;
       setObjJobResult({
         strSeverity: "success",
         strTitle: t("validation_success_title", "Payroll Validation Successful"),
         strMessage: blnHasPayrollResults
-          ? t("validation_success_reprocess_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll reprocessing.")
-          : t("validation_success_process_message", "Payroll validation has been completed successfully.\n\nYou can now proceed with payroll processing."),
+          ? t("validation_success_reprocess_message_v13", "Validation completed successfully. You can now proceed to Reprocess Payroll.")
+          : t("validation_success_process_message_v13", "Validation completed successfully. You can now proceed to Process Payroll."),
         objActionLabels: { strConfirm: t("validation_success_ok", "OK") },
         lstDetails: [],
         intMoreCount: 0,
@@ -1021,7 +836,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (blnIsLocked) {
       showRunLockedWarning(
         t("reprocess_locked_title", "Payroll run is locked"),
-        t("reprocess_locked_message", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first; it moves back to Draft so you can validate and reprocess it."),
+        t("reprocess_locked_message_v13", "Reprocess is not allowed while the payroll run is locked. Unlock the payroll run first, make the corrections and reprocess."),
       );
       return;
     }
@@ -1054,7 +869,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (!blnIsLocked) {
       showRunLockedWarning(
         t("finalize_lock_required_title", "Lock the payroll run first"),
-        t("finalize_lock_required_message", "A payroll run must be locked before it can be finalized. Check the results, click Lock, then Finalize."),
+        t("finalize_lock_required_message_v13", "A payroll run must be locked before it can be finalized. Review the results, click Lock Payroll, then Finalize Payroll."),
       );
       return;
     }
@@ -1081,7 +896,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setObjJobProgress({ ...dicRun.dicPayslipJob, strKind: "payslips" });
         await finishRunJob(await followRunJob(), "payslips");
       } else {
-        setStrSuccess(t("finalize_complete", "Payroll run finalized."));
+        setStrSuccess(t("finalize_complete_v13", "Payroll finalized successfully. You can now view the final results and generate applicable reports."));
         await loadRun(false);
       }
     } catch (objError) {
@@ -1171,6 +986,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   function goToPayrollInputs() {
     handleCloseActions();
     objRouter.push(`/payroll/inputs?runId=${objRun?.intID ?? ""}`);
+  }
+
+  function goToLoanRecovery() {
+    handleCloseActions();
+    objRouter.push(`/payroll/loan-finalization?runId=${encodeURIComponent(objRun?.strRecordUUID ?? strRunID)}`);
   }
 
   function goToProcessingHistory() {
@@ -1271,46 +1091,73 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     ...(objRun.strRunTypeCode === "VARIABLE_PAY" ? lstVariablePayValidationIssues : []),
   ]).filter((dicIssue) => !setHiddenValidationCodes.has(dicIssue.strValidationCode));
   const setAttendanceBlockingCodes = new Set(["PAY_ATT_MISSING_DAY", "PAY_ATT_NO_POLICY", "PAY_ATT_BLOCKING_EXCEPTION"]);
-  // Warnings that can change what an employee is paid (or how it is paid) - everything else
-  // (payslip-section gaps, override/proration notices, info rows, ...) is hidden by default.
-  const setImportantWarningCodes = new Set([
-    "MISSING_STATUTORY_PROFILE",
-    "STATUTORY_APPLICABLE_BUT_RULE_DISABLED",
-    "MISSING_TAX_PROFILE",
-    "MISSING_BANK_ACCOUNT",
-    "FLEXI_ALLOCATION_MISSING",
-    "REIMBURSEMENT_PENDING_PUSH",
-    "PAY_ATT_PENDING_REG",
-    "PAY_ARREAR_PENDING",
-    "PAY_DAYS_NEGATIVE",
-    "PAY_DAYS_EXCEED_PERIOD",
-    "PAY_DAYS_EXCEED_JOINING",
-  ]);
-  const fnIsKeyIssue = (dicIssue: PayrollValidationResultRecord) =>
-    dicIssue.blnIsBlocking || (dicIssue.strSeverity !== "INFO" && setImportantWarningCodes.has(dicIssue.strValidationCode));
   const lstScopedValidationRows = blnAttendanceBlockedFilterActive
     ? lstAllValidationRows.filter(
         (dicIssue) => dicIssue.blnIsBlocking && setAttendanceBlockingCodes.has(dicIssue.strValidationCode),
       )
     : lstAllValidationRows;
-  const lstValidationRows = blnShowAllValidations ? lstScopedValidationRows : lstScopedValidationRows.filter(fnIsKeyIssue);
-  const intHiddenValidationCount = lstScopedValidationRows.length - lstScopedValidationRows.filter(fnIsKeyIssue).length;
-  const intBlockingCount = lstValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking).length;
-  const intWarningCount = lstValidationRows.filter((dicIssue) => !dicIssue.blnIsBlocking).length;
+  // Errors first, then warnings; the filter opens on Errors whenever there are errors.
+  const lstErrorRows = lstScopedValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking);
+  const lstWarningRows = lstScopedValidationRows.filter((dicIssue) => !dicIssue.blnIsBlocking);
+  const strEffectiveIssueFilter = strIssueFilter ?? (lstErrorRows.length ? "errors" : "all");
+  const lstValidationRows = strEffectiveIssueFilter === "errors"
+    ? lstErrorRows
+    : strEffectiveIssueFilter === "warnings"
+      ? lstWarningRows
+      : [...lstErrorRows, ...lstWarningRows];
   const strScopeLabel = objRun.strScopeType === "SelectedEmployee"
     ? (objRun.strScopedEmployeeName
         ? `${objRun.strScopedEmployeeName}${objRun.strScopedEmployeeCode ? ` (${objRun.strScopedEmployeeCode})` : ""}`
         : `${t("scope_selected_employee", "Selected Employees")} #${objRun.intScopedEmployeeID ?? "-"}`)
     : objRun.strScopeType === "AllocationEntity"
-      ? `${t("scope_entity", "Entity")} (${objRun.strScopedAllocationEntityName ?? `#${objRun.intScopedAllocationEntityID ?? "-"}`})`
-      : (objRun.strPayrollGroupName ?? t("scope_payroll_group", "Payroll Group"));
-  // Imports into this run (Payable Days, TDS, Loans, Arrears) under Run Summary, each by its own right.
-  const blnShowRunImports = hasAnyRunImportPermission(dicPermissions, blnCanReprocess, objRun.strRunTypeCode);
-  const lstWorkflowSteps = getWorkflowSteps(objRun.strRunStatus, blnIsLocked);
+      ? (objRun.strScopedAllocationEntityName ?? `${t("scope_entity", "Entity")} #${objRun.intScopedAllocationEntityID ?? "-"}`)
+      : (objRun.strPayrollGroupName ?? t("scope_all_employees", "All Employees"));
+  // Header: the state's buttons in screen order, each by its right (workflow notes v1.3).
+  const objRunState = { ...objRun, blnIsLocked };
+  const lstHeaderActions = getRunHeaderActions(objRunState, dicPermissions);
+  const dicHeaderActionHandlers: Record<RunActionKey, () => void> = {
+    validate: requestValidate,
+    process: () => void processRun(),
+    reprocess: openReprocessDialog,
+    lock: () => setBlnLockTarget(true),
+    unlock: () => setBlnLockTarget(false),
+    finalize: openFinalizeDialog,
+  };
+  const strRunTypeLabel =
+    objRun.strRunTypeCode === "VARIABLE_PAY"
+      ? t("run_type_variable_pay", "Variable Pay")
+      : !objRun.strRunTypeCode || objRun.strRunTypeCode === "REGULAR"
+        ? t("run_type_regular_payroll", "Regular Payroll")
+        : objRun.strRunTypeCode.charAt(0) + objRun.strRunTypeCode.slice(1).toLowerCase().replaceAll("_", " ");
+  const strLongMonth = (() => {
+    const objDate = new Date(`${String(objRun.dtPayrollMonth || "").slice(0, 10)}T00:00:00`);
+    return Number.isNaN(objDate.getTime()) ? formatMonth(objRun.dtPayrollMonth) : new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(objDate);
+  })();
+  const strRunSubtitle = [objRun.strRunCode, strLongMonth, strRunTypeLabel, strScopeLabel].filter(Boolean).join(" · ");
+  const blnRunLocked = objRun.strRunStatus === "PROCESSED" && blnIsLocked;
+  // Locked shows only Back / Unlock / Finalize (mockup 20); every other state has the ⋮ menu.
+  const blnShowMoreActions = !blnRunLocked;
+  // Draft / Validated: the run is still being prepared (readiness + inputs).
+  const blnPreparing = ["DRAFT", "VALIDATED"].includes(objRun.strRunStatus);
   const blnShowReviewResults = ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus);
   // Arrears get their own step between Run Summary and Review Results (salary runs only).
   const blnShowArrearsTab = shouldShowArrearsTab(objRun.strRunStatus, objRun.strRunTypeCode);
   const blnShowPayslipsTab = blnShowReviewResults && objRun.strRunTypeCode !== "VARIABLE_PAY";
+
+  // Validation Summary card: banner + Employees validated / Errors / Warnings.
+  const intAllBlockingCount = lstAllValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking).length;
+  const intAllWarningCount = lstAllValidationRows.filter((dicIssue) => !dicIssue.blnIsBlocking).length;
+  const intBlockedEmployeeCount = new Set(
+    lstAllValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking && dicIssue.intEmployeeID != null).map((dicIssue) => dicIssue.intEmployeeID),
+  ).size;
+  const intEmployeesValidated = objValidationSummary?.intEmployeesChecked ?? objRun.intEmployeeCount ?? 0;
+  const strValidationState: "not_run" | "passed" | "issues" | "processed" = blnHideValidationIssues
+    ? "processed"
+    : intAllBlockingCount > 0 || objRun.strValidationStatus === "Failed" || (objValidationSummary !== null && objValidationSummary.strStatus !== "Passed")
+      ? "issues"
+      : objRun.strRunStatus === "VALIDATED" || objRun.strValidationStatus === "Passed" || objValidationSummary?.strStatus === "Passed"
+        ? "passed"
+        : "not_run";
 
   const objCardSx = {
     background: "#fff",
@@ -1319,37 +1166,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     boxShadow: "0 8px 24px rgba(15, 23, 42, 0.04)",
   };
 
-  const lstRunDetailItems = [
-    { strLabel: t("payroll_month", "Payroll Month"), strValue: formatMonth(objRun.dtPayrollMonth), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "blue" as Tone },
-    {
-      strLabel: objRun.strScopeType === "AllocationEntity" ? t("run_scope_payroll", "Payroll Scope") : t("run_scope", "Payroll Group / Scope"),
-      strValue: strScopeLabel, objIcon: <GroupRoundedIcon sx={{ fontSize: 16 }} />, strTone: "blue" as Tone },
-    { strLabel: t("employees_in_run", "Employees in Run"), strValue: String(objRun.intEmployeeCount || objRun.dicSummary.intInputCount), objIcon: <TaskAltRoundedIcon sx={{ fontSize: 16 }} />, strTone: "green" as Tone },
-    { strLabel: t("total_lwp", "Total LWP Days"), strValue: String(objRun.dicSummary.decTotalLwpDays ?? 0), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "amber" as Tone },
-    { strLabel: t("total_lop", "Total LOP Days"), strValue: String(objRun.dicSummary.decTotalLopDays ?? 0), objIcon: <CalendarMonthRoundedIcon sx={{ fontSize: 16 }} />, strTone: "amber" as Tone },
-  ];
-  const lstPayrollTotalTiles = [
-    { strLabel: t("gross_pay", "Gross Pay"), strValue: formatCurrency(objRun.decGrossPayTotal), objIcon: <PaidRoundedIcon sx={{ fontSize: 18 }} />, strTone: "blue" as Tone },
-    { strLabel: t("deduction_total", "Employee Deductions"), strValue: formatCurrency(objRun.decDeductionTotal), objIcon: <WalletRoundedIcon sx={{ fontSize: 18 }} />, strTone: "red" as Tone },
-    { strLabel: t("tax_total", "Tax"), strValue: formatCurrency(objRun.decTaxTotal), objIcon: <SummarizeRoundedIcon sx={{ fontSize: 18 }} />, strTone: "amber" as Tone },
-    { strLabel: t("employer_contribution_total", "Employer Contributions"), strValue: formatCurrency(objRun.decEmployerContributionTotal), objIcon: <WalletRoundedIcon sx={{ fontSize: 18 }} />, strTone: "slate" as Tone },
-  ];
-  // Before Finalize every payslip is current by construction (built when opened); after it, the
-  // count is how many official copies are saved.
   const blnRunFinalized = objRun.strRunStatus === "FINALIZED";
-  const intGeneratedPayslipCount = blnRunFinalized
-    ? lstPayslips.filter((dicPayslip) => dicPayslip.blnGenerated).length
-    : lstPayslips.length;
-  const intPayslipProgressPercent = lstPayslips.length ? Math.round((intGeneratedPayslipCount / lstPayslips.length) * 100) : 0;
-  const objSummaryPanelSx = { border: "1px solid #DCE4EF", borderRadius: "10px", minWidth: 0, p: 1.25 };
-  const objSummaryPanelTitleSx = { color: "#64748b", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.04em", mb: 0.5, textTransform: "uppercase" };
 
-  function applyPayslipSearch() {
-    setStrPayslipSearch(strPayslipSearchDraft);
-  }
-  function clearPayslipSearch() {
-    setStrPayslipSearchDraft("");
-    setStrPayslipSearch("");
+  // Payslips / Review Results search filter the loaded rows as you type (mockups 16-17).
+  function changePayslipSearch(strValue: string) {
+    setStrPayslipSearchDraft(strValue);
+    setStrPayslipSearch(strValue);
   }
   const strPayslipSearchNormalized = strPayslipSearch.trim().toLowerCase();
   const lstFilteredPayslips = strPayslipSearchNormalized
@@ -1395,10 +1217,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           void openPayslipFromRow(dicPayslip);
         }}
         sx={{
-          color: "#334155", cursor: "pointer", fontSize: "inherit", fontWeight: 500,
-          textAlign: "left", textUnderlineOffset: "3px", userSelect: "text", WebkitUserSelect: "text",
-          "&:hover": { color: "#0066df", textDecoration: "underline" },
-          "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 3 },
+          ...objRunLinkSx, cursor: "pointer", fontSize: "inherit",
+          textUnderlineOffset: "3px", userSelect: "text", WebkitUserSelect: "text",
+          "&:hover": { textDecoration: "underline" },
+          "&:focus-visible": { outline: `2px solid ${STR_RUN_BLUE}`, outlineOffset: 3 },
         }}
       >
         {dicPayslip.strEmployeeName}
@@ -1406,122 +1228,127 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     ),
     strEmployeeNameSortValue: dicPayslip.strEmployeeName,
     strEmployeeCode: dicPayslip.strEmployeeCode,
-    strPayslipNumber: dicPayslip.strPayslipNumber || "-",
+    strPayslipNumber: dicPayslip.strPayslipNumber || "—",
     decNetPay: formatCurrency(dicPayslip.decNetPay),
     decNetPaySortValue: Number(dicPayslip.decNetPay ?? 0),
-    strPayslipStatus: (
-      <Chip
-        label={dicPayslip.strPayslipStatus}
-        size="small"
-        sx={dicPayslip.blnGenerated
-          ? { background: "#ecfdf5", border: "1px solid #bbf7d0", color: "#15803d", fontWeight: 800, height: 22 }
-          : { background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#475569", fontWeight: 800, height: 22 }}
-      />
-    ),
+    // A plain chip span so the Excel export reads the text.
+    strPayslipStatus: <WorkspaceChip strLabel={dicPayslip.strPayslipStatus} strTone={dicPayslip.blnGenerated || !blnRunFinalized ? "green" : "slate"} />,
     strPayslipStatusSortValue: dicPayslip.strPayslipStatus,
     dtGeneratedOn: formatDateTime(dicPayslip.dtGeneratedOn),
     dtGeneratedOnSortValue: dicPayslip.dtGeneratedOn ? new Date(dicPayslip.dtGeneratedOn).getTime() : 0,
+    strView: (
+      <Link
+        component="button"
+        type="button"
+        underline="hover"
+        onClick={(objEvent) => {
+          objEvent.stopPropagation();
+          void openPayslipFromRow(dicPayslip);
+        }}
+        sx={objRunLinkSx}
+        data-controlid="payroll.run-detail.payslips.row.view.link"
+        data-row-key={`${dicPayslip.intPayrollRunID}-${dicPayslip.intEmployeeID}`}
+      >
+        {t("view_payslip", "View Payslip")}
+      </Link>
+    ),
   }));
 
   const lstPayslipColumns: CommonTableColumn<(typeof lstPayslipRows)[number]>[] = [
-    { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 220, sortAccessor: (dicRow) => dicRow.strEmployeeNameSortValue },
-    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 130 },
-    { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 240 },
-    { field: "decNetPay", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPaySortValue },
-    { field: "strPayslipStatus", headerName: t("status", "Status"), width: 120, sortAccessor: (dicRow) => dicRow.strPayslipStatusSortValue },
-    { field: "dtGeneratedOn", headerName: t("generated_on", "Generated On"), width: 170, sortAccessor: (dicRow) => dicRow.dtGeneratedOnSortValue },
+    { field: "strEmployeeName", headerName: t("employee", "Employee"), width: 240, sortAccessor: (dicRow) => dicRow.strEmployeeNameSortValue },
+    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 150 },
+    { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 220 },
+    { field: "decNetPay", headerName: t("net_pay", "Net Pay"), align: "right", width: 150, sortAccessor: (dicRow) => dicRow.decNetPaySortValue },
+    { field: "strPayslipStatus", headerName: t("status", "Status"), width: 130, sortAccessor: (dicRow) => dicRow.strPayslipStatusSortValue, exportAccessor: (dicRow) => dicRow.strPayslipStatusSortValue },
+    ...(blnRunFinalized
+      ? [{ field: "dtGeneratedOn", headerName: t("generated_on", "Generated On"), width: 170, sortAccessor: (dicRow: (typeof lstPayslipRows)[number]) => dicRow.dtGeneratedOnSortValue } as CommonTableColumn<(typeof lstPayslipRows)[number]>]
+      : []),
+    { field: "strView", headerName: "", width: 130, sortable: false, exportable: false },
   ];
 
+  // Issues table: Type (Error blocks processing / Warning does not), who, the area, the issue, and
+  // a link to the page where it is corrected (the issue's own target first, else by its area).
+  const strReturnToRun = encodeURIComponent(`/payroll/runs/${objRun.strRecordUUID || strRunID}`);
+  function getIssueFix(dicIssue: PayrollValidationResultRecord): { strLabel: string; fnOpen?: () => void } | null {
+    const strEntity = dicIssue.objNavigationTarget?.strEntityName;
+    const strCode = dicIssue.strValidationCode || "";
+    const strCategory = dicIssue.strCategory || "";
+    const strEmployeeUUID = dicIssue.strEmployeeRecordUUID || "";
+    const objInputs = {
+      strLabel: t("view_payroll_inputs", "View Payroll Inputs"),
+      fnOpen: () => objRouter.push(`/payroll/inputs?runId=${objRun?.intID ?? ""}${dicIssue.intEmployeeID ? `&employeeId=${dicIssue.intEmployeeID}` : ""}`),
+    };
+    const objMonthlyTax = {
+      strLabel: t("view_monthly_tax", "View Monthly Tax"),
+      fnOpen: () =>
+        objRouter.push(
+          `/payroll/employee-monthly-tax?${dicIssue.intEmployeeID ? `employeeId=${dicIssue.intEmployeeID}&` : ""}financialYearCode=${objValidationSummary?.strFinancialYearCode ?? ""}`,
+        ),
+    };
+    const objEmployee = strEmployeeUUID
+      ? { strLabel: t("view_employee", "View Employee"), fnOpen: () => objRouter.push(`/employees/view/${strEmployeeUUID}`) }
+      : null;
+    const objSalary = strEmployeeUUID
+      ? { strLabel: t("open_employee_salary", "Open Employee Salary"), fnOpen: () => objRouter.push(`/employee-salary/${strEmployeeUUID}?returnTo=${strReturnToRun}`) }
+      : null;
+    if (strEntity === "tblemployee_payroll_input") return objInputs;
+    if (strEntity === "tblemployee_tax_ytd") return objMonthlyTax;
+    if (strEntity === "variable_pay_tab") return { strLabel: t("open_variable_pay", "Open Variable Pay"), fnOpen: () => setStrActiveTab("variablePay") };
+    if (strCode.startsWith("PAY_ATT_")) return { strLabel: t("attendance_inputs", "Attendance Inputs"), fnOpen: goToAttendanceLeaveInputs };
+    if (strCategory === "Attendance & Leave Inputs" || strCategory === "Payroll Adjustments") return objInputs;
+    if (strCategory === "Tax") return dicIssue.intEmployeeID ? objMonthlyTax : { strLabel: t("fix_in_tax_settings", "Tax settings (admin)") };
+    if (strCategory === "Statutory" || strCode === "MISSING_BANK_ACCOUNT") return objEmployee;
+    if (strCategory === "Employee & Salary Setup") return dicIssue.intEmployeeID ? objSalary : { strLabel: t("fix_in_salary_setup", "Salary structure setup (admin)") };
+    return dicIssue.intEmployeeID ? objInputs : { strLabel: t("fix_in_payroll_settings", "Payroll settings (admin)") };
+  }
+
   const lstValidationTableRows = lstValidationRows.map((dicIssue, intIndex) => {
-    const strSeverity = dicIssue.strSeverity ?? (dicIssue.blnIsBlocking ? "BLOCKING" : "WARNING");
-    const dicSeverityTone =
-      strSeverity === "BLOCKING"
-        ? { background: "#fef2f2", border: "#fecaca", color: "#dc2626", label: t("blocking", "Blocking") }
-        : strSeverity === "INFO"
-          ? { background: "#eff6ff", border: "#bfdbfe", color: "#1d4ed8", label: t("info", "Info") }
-          : { background: "#fff7ed", border: "#fed7aa", color: "#ea580c", label: t("warning", "Warning") };
+    const strRowKey = `${dicIssue.strValidationCode}-${dicIssue.intEmployeeID ?? "run"}-${intIndex}`;
+    const objFix = getIssueFix(dicIssue);
+    const strType = dicIssue.blnIsBlocking ? t("issue_type_error", "Error") : dicIssue.strSeverity === "INFO" ? t("issue_type_info", "Info") : t("issue_type_warning", "Warning");
     return {
-      id: `${dicIssue.strValidationCode}-${dicIssue.intEmployeeID ?? "run"}-${intIndex}`,
-      strLevel: (
-        <Chip
-          label={dicSeverityTone.label}
-          size="small"
-          sx={{ background: dicSeverityTone.background, border: `1px solid ${dicSeverityTone.border}`, color: dicSeverityTone.color, fontWeight: 800, height: 22 }}
-        />
-      ),
-      strLevelSortValue: strSeverity,
-      strCategory: (
-        <Tooltip title={dicIssue.strValidationCode} arrow>
-          <span>{dicIssue.strCategory ?? t("category_general", "General")}</span>
-        </Tooltip>
-      ),
-      strEmployee:
-        dicIssue.strEmployeeName || dicIssue.strEmployeeCode
-          ? `${dicIssue.strEmployeeName || dicIssue.strEmployeeCode}${dicIssue.strEmployeeCode ? ` (${dicIssue.strEmployeeCode})` : ""}`
-          : dicIssue.intEmployeeID ?? "-",
+      id: strRowKey,
+      strType: <WorkspaceChip strLabel={strType} strTone={dicIssue.blnIsBlocking ? "red" : dicIssue.strSeverity === "INFO" ? "slate" : "amber"} />,
+      strTypeText: strType,
+      strTypeSortValue: dicIssue.blnIsBlocking ? 0 : dicIssue.strSeverity === "INFO" ? 2 : 1,
+      strEmployeeCode: dicIssue.strEmployeeCode ? (
+        <Typography component="span" sx={{ ...objRunLinkSx, fontSize: "inherit" }}>{dicIssue.strEmployeeCode}</Typography>
+      ) : "—",
+      strEmployeeCodeSortValue: dicIssue.strEmployeeCode ?? "",
+      strEmployee: dicIssue.strEmployeeName || (dicIssue.intEmployeeID ? `#${dicIssue.intEmployeeID}` : t("whole_run", "Whole run")),
+      strArea: dicIssue.strCategory || "—",
       strMessage: (
-        <Tooltip title={dicIssue.strValidationMessage} arrow>
+        <Tooltip title={dicIssue.strValidationCode} arrow placement="top-start">
           <span>{dicIssue.strValidationMessage}</span>
         </Tooltip>
       ),
-      strFix:
-        dicIssue.objNavigationTarget?.strEntityName === "tblemployee_payroll_input" ? (
-          <Button
-            size="small"
-            onClick={() => objRouter.push(`/payroll/inputs?runId=${objRun?.intID ?? ""}${dicIssue.intEmployeeID ? `&employeeId=${dicIssue.intEmployeeID}` : ""}`)}
-            controlId="payroll.run-detail.validation.fix-link.button"
-            data-row-key={`${dicIssue.strValidationCode}-${dicIssue.intEmployeeID ?? "run"}-${intIndex}`}
-            sx={{ minWidth: 0, fontSize: "0.76rem", fontWeight: 800 }}
-          >
-            {t("fix", "Fix")}
-          </Button>
-        ) : dicIssue.objNavigationTarget?.strEntityName === "tblemployee_tax_ytd" ? (
-          <Button
-            size="small"
-            onClick={() =>
-              objRouter.push(
-                `/payroll/employee-monthly-tax?${dicIssue.intEmployeeID ? `employeeId=${dicIssue.intEmployeeID}&` : ""}financialYearCode=${objValidationSummary?.strFinancialYearCode ?? ""}`,
-              )
-            }
-            controlId="payroll.run-detail.validation.fix-link.button"
-            data-row-key={`${dicIssue.strValidationCode}-${dicIssue.intEmployeeID ?? "run"}-${intIndex}`}
-            sx={{ minWidth: 0, fontSize: "0.76rem", fontWeight: 800 }}
-          >
-            {t("fix", "Fix")}
-          </Button>
-        ) : dicIssue.objNavigationTarget?.strEntityName === "variable_pay_tab" ? (
-          <Button
-            size="small"
-            onClick={() => setStrActiveTab("variablePay")}
-            controlId="payroll.run-detail.validation.fix-link.button"
-            data-row-key={`${dicIssue.strValidationCode}-${dicIssue.intEmployeeID ?? "run"}-${intIndex}`}
-            sx={{ minWidth: 0, fontSize: "0.76rem", fontWeight: 800 }}
-          >
-            {t("fix", "Fix")}
-          </Button>
-        ) : (
-          "-"
-        ),
+      strFixText: objFix?.strLabel ?? "",
+      strFix: objFix?.fnOpen ? (
+        <Link component="button" type="button" underline="hover" onClick={objFix.fnOpen} sx={objRunLinkSx}
+          data-controlid="payroll.run-detail.validation.fix-link.button" data-row-key={strRowKey}>
+          {objFix.strLabel} →
+        </Link>
+      ) : objFix ? (
+        <Typography component="span" sx={{ color: STR_RUN_MUTED, fontSize: "0.88rem" }}>{objFix.strLabel}</Typography>
+      ) : "",
     };
   });
 
   const lstValidationTableColumns: CommonTableColumn<(typeof lstValidationTableRows)[number]>[] = [
+    { field: "strType", headerName: t("issue_type", "Type"), width: 100, sortAccessor: (dicRow) => dicRow.strTypeSortValue, exportAccessor: (dicRow) => dicRow.strTypeText },
+    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140, sortAccessor: (dicRow) => dicRow.strEmployeeCodeSortValue },
     { field: "strEmployee", headerName: t("employee", "Employee"), width: 200 },
-    { field: "strLevel", headerName: t("level", "Level"), width: 110, sortAccessor: (dicRow) => dicRow.strLevelSortValue },
-    { field: "strCategory", headerName: t("category", "Category"), width: 190 },
-    { field: "strMessage", headerName: t("message", "Message"), width: 420, sortable: false },
-    { field: "strFix", headerName: t("actions", "Actions"), width: 96, sortable: false, exportable: false },
+    { field: "strArea", headerName: t("issue_area", "Area"), width: 170 },
+    { field: "strMessage", headerName: t("issue", "Issue"), width: 420, sortable: false },
+    { field: "strFix", headerName: t("where_to_fix", "Where to fix"), width: 200, sortable: false, exportAccessor: (dicRow) => dicRow.strFixText },
   ];
 
-  function applyReviewResultSearch() {
-    setStrReviewResultSearch(strReviewResultSearchDraft);
-    setStrPaymentHoldFilter(strPaymentHoldFilterDraft);
+  function changeReviewResultSearch(strValue: string) {
+    setStrReviewResultSearchDraft(strValue);
+    setStrReviewResultSearch(strValue);
   }
-  function clearReviewResultSearch() {
-    setStrReviewResultSearchDraft("");
-    setStrReviewResultSearch("");
-    setStrPaymentHoldFilterDraft("all");
-    setStrPaymentHoldFilter("all");
+  function changePaymentHoldFilter(strValue: PaymentHoldFilter) {
+    setStrPaymentHoldFilter(strValue);
   }
   const strReviewResultSearchNormalized = strReviewResultSearch.trim().toLowerCase();
   const lstSearchedReviewResults = strReviewResultSearchNormalized
@@ -1578,27 +1405,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       const blnHeld = isPaymentHeld(dicRow);
       const strTooltip = describePaymentHold(dicRow, (strValue) => formatDateTime(strValue ?? null));
       const objBadge = (
-        <Box
-          component="span"
-          sx={{
-            background: blnHeld ? "#fff7ed" : "#ecfdf5",
-            border: `1px solid ${blnHeld ? "#fed7aa" : "#bbf7d0"}`,
-            borderRadius: "999px",
-            color: blnHeld ? "#c2410c" : "#15803d",
-            display: "inline-block",
-            fontSize: "0.74rem",
-            fontWeight: 800,
-            lineHeight: "20px",
-            px: 1,
-            whiteSpace: "nowrap",
-          }}
-        >
-          {blnHeld
-            ? t("payment_on_hold", "On Hold")
+        <WorkspaceChip
+          strTone={blnHeld ? "amber" : "green"}
+          strLabel={blnHeld
+            ? t("payment_on_hold", "On hold")
             : dicRow.strPaymentHoldStatus === "RELEASED"
               ? t("payment_released", "Released")
               : t("payment_payable", "Payable")}
-        </Box>
+        />
       );
       return strTooltip ? (
         <Tooltip title={strTooltip} arrow>
@@ -1607,6 +1421,11 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       ) : objBadge;
     })(),
     strPaymentStatusSortValue: isPaymentHeld(dicRow) ? "1-held" : dicRow.strPaymentHoldStatus === "RELEASED" ? "2-released" : "3-payable",
+    strPaymentStatusText: isPaymentHeld(dicRow)
+      ? t("payment_on_hold", "On hold")
+      : dicRow.strPaymentHoldStatus === "RELEASED"
+        ? t("payment_released", "Released")
+        : t("payment_payable", "Payable"),
     strEmployeeNameSortValue: dicRow.strEmployeeName,
     strEmployeeName: (
       <Link
@@ -1621,19 +1440,32 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           openResultLinesDialog(dicRow.strRecordUUID);
         }}
         sx={{
-          color: "#334155", cursor: "pointer", fontSize: "inherit", fontWeight: 500,
-          textAlign: "left", textUnderlineOffset: "3px", userSelect: "text", WebkitUserSelect: "text",
-          "&:hover": { color: "#0066df", textDecoration: "underline" },
-          "&:focus-visible": { outline: "2px solid #0066df", outlineOffset: 3 },
+          ...objRunLinkSx, cursor: "pointer", fontSize: "inherit",
+          textUnderlineOffset: "3px", userSelect: "text", WebkitUserSelect: "text",
+          "&:hover": { textDecoration: "underline" },
+          "&:focus-visible": { outline: `2px solid ${STR_RUN_BLUE}`, outlineOffset: 3 },
         }}
       >
         {dicRow.strEmployeeName}
       </Link>
     ),
     strEmployeeCode: dicRow.strEmployeeCode,
-    strRunName: dicRow.strRunName,
-    dtPayrollMonth: dicRow.dtPayrollMonth ? formatMonth(dicRow.dtPayrollMonth) : "-",
-    dtPayrollMonthSortValue: dicRow.dtPayrollMonth ? new Date(dicRow.dtPayrollMonth).getTime() : 0,
+    strView: (
+      <Link
+        component="button"
+        type="button"
+        underline="hover"
+        onClick={(objEvent) => {
+          objEvent.stopPropagation();
+          openResultLinesDialog(dicRow.strRecordUUID);
+        }}
+        sx={objRunLinkSx}
+        data-controlid="payroll.run-detail.review-results.row.view.link"
+        data-row-key={dicRow.intID}
+      >
+        {t("view", "View")}
+      </Link>
+    ),
     decGrossEarningsAmount: formatCurrency(dicRow.decGrossEarningsAmount),
     decGrossEarningsAmountSortValue: Number(dicRow.decGrossEarningsAmount ?? 0),
     decEmployeeDeductionTotal: formatCurrency(dicRow.decEmployeeDeductionTotal),
@@ -1645,15 +1477,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }));
 
   const lstReviewResultColumns: CommonTableColumn<(typeof lstReviewResultRows)[number]>[] = [
-    { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), width: 200, sortAccessor: (dicRow) => dicRow.strEmployeeNameSortValue },
-    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 120 },
-    { field: "strRunName", headerName: t("payroll_run", "Payroll Run"), width: 180 },
-    { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), width: 120, sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
+    { field: "strEmployeeName", headerName: t("employee", "Employee"), width: 220, sortAccessor: (dicRow) => dicRow.strEmployeeNameSortValue },
+    { field: "strEmployeeCode", headerName: t("code", "Code"), width: 110 },
     { field: "decGrossEarningsAmount", headerName: t("gross_earnings", "Gross Earnings"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decGrossEarningsAmountSortValue },
-    { field: "decEmployeeDeductionTotal", headerName: t("deduction_total", "Employee Deductions"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decEmployeeDeductionTotalSortValue },
-    { field: "decTaxTotal", headerName: t("tax_total", "Tax"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decTaxTotalSortValue },
+    { field: "decEmployeeDeductionTotal", headerName: t("deductions", "Deductions"), align: "right", width: 130, sortAccessor: (dicRow) => dicRow.decEmployeeDeductionTotalSortValue },
+    { field: "decTaxTotal", headerName: t("tax_total", "Tax"), align: "right", width: 120, sortAccessor: (dicRow) => dicRow.decTaxTotalSortValue },
     { field: "decNetPayAmount", headerName: t("net_pay", "Net Pay"), align: "right", width: 140, sortAccessor: (dicRow) => dicRow.decNetPayAmountSortValue },
-    { field: "strPaymentStatus", headerName: t("payment_status", "Payment"), width: 130, sortAccessor: (dicRow) => dicRow.strPaymentStatusSortValue },
+    { field: "strPaymentStatus", headerName: t("payment_status", "Payment"), width: 120, sortAccessor: (dicRow) => dicRow.strPaymentStatusSortValue, exportAccessor: (dicRow) => dicRow.strPaymentStatusText },
+    { field: "strView", headerName: "", width: 80, sortable: false, exportable: false },
   ];
   if (blnShowHoldSelection) {
     lstReviewResultColumns.unshift({
@@ -1693,77 +1524,51 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         "& > *": { flexShrink: 0 },
       }}
     >
-      <DetailPageHeader
-        strSection={t("breadcrumb_section", "Payroll")}
-        strListTitle={t("breadcrumb_title", "Payroll Runs")}
-        strListHref="/payroll/runs"
-        strCurrent={objRun.strRunName}
-        objCurrentAdornment={<StatusPill strStatus={objRun.strRunStatus} />}
+      <RunWorkspaceHeader
+        strTitle={objRun.strRunName || objRun.strRunCode}
+        objStatus={<RunStatusPill strStatus={objRun.strRunStatus} blnIsLocked={blnIsLocked} t={t} />}
+        strSubtitle={strRunSubtitle}
+        t={t}
         lstNotices={[
           strRightsError && !blnRightsErrorDismissed ? { strKey: "rights", strSeverity: "warning", objMessage: strRightsError, fnDismiss: () => setBlnRightsErrorDismissed(true) } : null,
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
-          objRun.strRunStatus === "PROCESSED" && objRun.strRunTypeCode !== "VARIABLE_PAY" && !blnReviewHintDismissed
-            ? { strKey: "review-hint", strSeverity: "info", objMessage: t("payroll_results_help", "Review processed payroll calculations before generating payslips."), fnDismiss: () => setBlnReviewHintDismissed(true) }
-            : null,
         ]}
       >
-          <Box sx={{ alignItems: "center", display: "flex", flex: "0 1 auto", gap: 0.75, minWidth: 0, overflowX: "auto", pb: 0.25 }}>
-            {lstWorkflowSteps.map((dicStep, intIndex) => {
-              const blnReprocessStep = dicStep.strStep === "Process" && isReprocessStep(objRun);
-              // The Lock step turns into Unlock while a processed run is locked.
-              const blnUnlockStep = dicStep.strStep === "Lock" && blnIsLocked && objRun.strRunStatus === "PROCESSED";
-              // Processing a run that already has results needs the Reprocess right, as on the server.
-              const blnCanRunProcessStep = objRun.blnHasPayrollResults ? blnCanReprocess : blnCanProcess;
-              const blnEnabled = isWorkflowStepEnabled(dicStep.strStep, objRun, blnSaving, blnPayslipLoading, blnCanValidate, blnCanRunProcessStep, blnCanFinalize, blnUnlockStep ? blnCanUnlock : blnCanLock);
-              const fnOnClick =
-                dicStep.strStep === "Validate"
-                  ? validateRun
-                  : dicStep.strStep === "Process"
-                    ? (blnReprocessStep ? openReprocessDialog : processRun)
-                    : dicStep.strStep === "Lock"
-                      ? () => setBlnLockTarget(!blnIsLocked)
-                      : dicStep.strStep === "Finalize"
-                        ? openFinalizeDialog
-                        : undefined;
-              const strVariant = getWorkflowButtonVariant(dicStep.strStep, objRun, dicStep.blnActive, blnEnabled);
-              return (
-                <Box key={dicStep.strStep} sx={{ alignItems: "center", display: "flex", gap: 0.75 }}>
-                  {intIndex > 0 ? <ChevronRightRoundedIcon sx={{ color: "#0B5ED7", fontSize: 18, flex: "0 0 auto" }} /> : null}
-                  <Button
-                    startIcon={blnUnlockStep ? <LockOpenRoundedIcon sx={{ fontSize: 18 }} /> : getWorkflowStepIcon(dicStep.strStep)}
-                    onClick={fnOnClick}
-                    disabled={!fnOnClick || !blnEnabled}
-                    sx={getWorkflowButtonSx(strVariant)}
-                    controlId={dicStep.strStep === "Lock" ? "payroll.run-detail.locked.button" : `payroll.run-detail.workflow.${dicStep.strStep.toLowerCase().replaceAll(" ", "-")}.button`}
-                  >
-                    {blnReprocessStep ? t("workflow_reprocess", "Reprocess") : blnUnlockStep ? t("unlock", "Unlock") : t(`workflow_${dicStep.strStep.toLowerCase().replaceAll(" ", "_")}`, dicStep.strStep)}
-                  </Button>
-                </Box>
-              );
-            })}
-          </Box>
-
-          <Box sx={{ alignItems: "center", display: "flex", flex: "0 0 auto", gap: 0.75 }}>
-            <Button
-              className={styles.secondaryButton}
-              startIcon={<ArrowBackRoundedIcon />}
-              onClick={() => objRouter.push("/payroll/runs")}
-              sx={{ flex: "0 0 auto", height: 38, minHeight: 38 }}
-              controlId="payroll.run-detail.back-to-list.button"
-            >
-              {t("back_to_list", "Back to List")}
-            </Button>
-            <IconButton
-              onClick={handleOpenActions}
-              sx={{ border: "1px solid #8FB8F9", borderRadius: "8px", color: "#0B5ED7", flex: "0 0 auto", height: 38, width: 38 }}
-              controlId="payroll.run-detail.actions.menu.button"
-              aria-label={t("more_actions", "More actions")}
-            >
-              <MoreVertRoundedIcon />
-            </IconButton>
-          </Box>
-
+        <Button sx={objWorkspaceButtonSx.outline} onClick={() => objRouter.push("/payroll/runs")} data-testid="payroll.run-detail.back-to-list.button">
+          {t("back", "Back")}
+        </Button>
+        {canShowEditRun(objRunState, blnCanEdit) ? (
+          <Button
+            sx={objWorkspaceButtonSx.outline}
+            onClick={() => objRouter.push(`/payroll/runs/${objRun.strRecordUUID || strRunID}/edit`)}
+            disabled={blnSaving}
+            data-testid="payroll.run-detail.edit-run.button"
+          >
+            {t("edit_run", "Edit Run")}
+          </Button>
+        ) : null}
+        {lstHeaderActions.map((objAction) => (
+          <Button
+            key={objAction.strKey}
+            sx={objAction.blnPrimary ? objWorkspaceButtonSx.primary : objWorkspaceButtonSx.outline}
+            onClick={dicHeaderActionHandlers[objAction.strKey]}
+            disabled={blnSaving || blnPayslipLoading}
+            data-testid={`payroll.run-detail.action.${objAction.strKey}.button`}
+          >
+            {t(`workflow_action_${objAction.strKey}`, objAction.strLabel)}
+          </Button>
+        ))}
+        {blnShowMoreActions ? (
+          <IconButton
+            onClick={handleOpenActions}
+            sx={objWorkspaceButtonSx.icon}
+            controlId="payroll.run-detail.actions.menu.button"
+            aria-label={t("more_actions", "More actions")}
+          >
+            <MoreVertRoundedIcon />
+          </IconButton>
+        ) : null}
         <Menu anchorEl={objActionsAnchor} open={Boolean(objActionsAnchor)} onClose={handleCloseActions}>
           <MenuItem onClick={goToPayrollInputs} data-controlid="payroll.run-detail.actions.payroll-inputs.menu-item">
             {t("view_payroll_inputs", "View Payroll Inputs")}
@@ -1772,408 +1577,170 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             {t("view_processing_history", "View Processing History")}
           </MenuItem>
           {objRun.strRunStatus === "FINALIZED" && blnCanReopen ? (
-            <MenuItem onClick={() => { handleCloseActions(); openReopenDialog(); }} data-controlid="payroll.run-detail.actions.reopen.menu-item">
+            <MenuItem onClick={() => { handleCloseActions(); openReopenDialog(); }} sx={{ color: "#b42318", fontWeight: 700 }} data-controlid="payroll.run-detail.actions.reopen.menu-item">
               {t("reopen_run", "Reopen Payroll")}
             </MenuItem>
           ) : null}
+          {objRun.strRunStatus === "DRAFT" && blnCanCancel && !objRun.blnHasPayrollResults ? (
+            <MenuItem onClick={() => { handleCloseActions(); openCancelDialog(); }} data-controlid="payroll.run-detail.actions.cancel.menu-item">
+              {t("cancel_run", "Cancel Payroll Run")}
+            </MenuItem>
+          ) : null}
         </Menu>
-      </DetailPageHeader>
+      </RunWorkspaceHeader>
 
-      <Box sx={{ ...objCardSx, borderColor: "#DCE4EF", overflow: "hidden", p: 0 }}>
+      {objRun.strRunStatus !== "CANCELLED" ? <RunStepIndicator objRun={objRunState} t={t} /> : null}
+
+      <Box>
         <Tabs
           value={
             (strActiveTab === "review" && !blnShowReviewResults) ||
             (strActiveTab === "arrears" && !blnShowArrearsTab) ||
-            (strActiveTab === "payslips" && !blnShowPayslipsTab) ||
-            (strActiveTab === "valid" && blnHideValidationIssues)
+            (strActiveTab === "payslips" && !blnShowPayslipsTab)
               ? "run"
               : strActiveTab
           }
           onChange={(_objEvent, strValue) => setStrActiveTab(strValue)}
           variant="scrollable"
           scrollButtons="auto"
-          className="app-employee-tabs"
-          sx={{ borderBottom: "1px solid #DCE4EF", px: { xs: 1, md: 1.5 } }}
+          sx={{
+            borderBottom: "1px solid #dce4ef",
+            minHeight: 44,
+            "& .MuiTab-root": { color: "#5b6b82", fontSize: "0.95rem", fontWeight: 800, minHeight: 44, px: 1.5, textTransform: "none" },
+            "& .MuiTab-root.Mui-selected": { color: "#1f5fa8" },
+            "& .MuiTabs-indicator": { backgroundColor: "#1f5fa8", height: 3 },
+          }}
           data-controlid="payroll.run-detail.tabs"
         >
+          <Tab value="run" label={t("summary_title", "Run Summary")} data-controlid="payroll.run-detail.tab.run.button" />
+          <Tab value="valid" label={t("validation_summary", "Validation Summary")} data-controlid="payroll.run-detail.tab.valid.button" />
           {objRun.strRunTypeCode === "VARIABLE_PAY" ? (
-            <Tab
-              value="declaration"
-              label={<span className="app-employee-tab-label">{t("declaration_tab", "Declaration")}</span>}
-              icon={<EditNoteRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
-              data-controlid="payroll.run-detail.tab.declaration.button"
-            />
+            <Tab value="declaration" label={t("declaration_tab", "Declaration")} data-controlid="payroll.run-detail.tab.declaration.button" />
           ) : null}
           {objRun.strRunTypeCode === "VARIABLE_PAY" ? (
-            <Tab
-              value="variablePay"
-              label={<span className="app-employee-tab-label">{t("variable_pay_tab", "Variable Pay")}</span>}
-              icon={<PaidRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
-              data-controlid="payroll.run-detail.tab.variable-pay.button"
-            />
+            <Tab value="variablePay" label={t("variable_pay_tab", "Variable Pay")} data-controlid="payroll.run-detail.tab.variable-pay.button" />
           ) : null}
-          <Tab
-            value="run"
-            label={<span className="app-employee-tab-label">{t("summary_title", "Run Summary")}</span>}
-            icon={<TaskAltRoundedIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            data-controlid="payroll.run-detail.tab.run.button"
-          />
           {blnShowArrearsTab ? (
             <Tab
               value="arrears"
-              label={
-                <Box component="span" className="app-employee-tab-label" sx={{ gap: 0.6 }}>
-                  <span>{t("workflow_review_arrears", "Review Arrears")}</span>
-                  {dicArrearSummary.intEmployeeCount ? (
-                    <Box
-                      component="span"
-                      title={dicArrearSummary.blnReviewPending ? t("arrears_review_pending", "Arrears not yet marked reviewed") : undefined}
-                      sx={{
-                        background: dicArrearSummary.blnReviewPending ? "#fff7ed" : "#eff6ff",
-                        borderRadius: "999px",
-                        color: dicArrearSummary.blnReviewPending ? "#c2410c" : "#1d4ed8",
-                        fontSize: "0.68rem",
-                        fontWeight: 800,
-                        px: 0.9,
-                        py: 0.15,
-                      }}
-                    >
-                      {dicArrearSummary.intEmployeeCount}
-                    </Box>
-                  ) : null}
-                </Box>
-              }
-              icon={<CurrencyRupeeRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
+              label={`${t("workflow_review_arrears", "Review Arrears")} (${dicArrearSummary.intEmployeeCount})`}
               data-controlid="payroll.run-detail.tab.arrears.button"
             />
           ) : null}
           {blnShowReviewResults ? (
             <Tab
               value="review"
-              label={
-                <Box component="span" className="app-employee-tab-label" sx={{ gap: 0.6 }}>
-                  <span>{t("workflow_review_results", "Review Results")}</span>
-                  {lstRunResults.length ? (
-                    <Box
-                      component="span"
-                      sx={{ background: "#eff6ff", borderRadius: "999px", color: "#1d4ed8", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
-                    >
-                      {lstRunResults.length}
-                    </Box>
-                  ) : null}
-                  {dicPaymentHoldTotals.intHeldCount ? (
-                    <Box
-                      component="span"
-                      title={t("payment_on_hold_badge", "Salary payments on hold")}
-                      sx={{ background: "#fff7ed", borderRadius: "999px", color: "#c2410c", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
-                    >
-                      {t("payment_on_hold", "On Hold")} {dicPaymentHoldTotals.intHeldCount}
-                    </Box>
-                  ) : null}
-                </Box>
-              }
-              icon={<ReceiptLongRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
+              label={`${t("workflow_review_results", "Review Results")} (${lstRunResults.length})`}
               data-controlid="payroll.run-detail.tab.review.button"
             />
           ) : null}
           {blnShowPayslipsTab ? (
             <Tab
               value="payslips"
-              label={
-                <Box component="span" className="app-employee-tab-label" sx={{ gap: 0.6 }}>
-                  <span>{t("payslip_panel", "Payslips")}</span>
-                  {lstPayslips.length ? (
-                    <Box
-                      component="span"
-                      sx={{ background: "#ecfdf5", borderRadius: "999px", color: "#15803d", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
-                    >
-                      {intGeneratedPayslipCount}/{lstPayslips.length}
-                    </Box>
-                  ) : null}
-                </Box>
-              }
-              icon={<DescriptionRoundedIcon sx={{ fontSize: 18 }} />}
-              iconPosition="start"
+              label={`${t("payslip_panel", "Payslips")} (${lstPayslips.length})`}
               data-controlid="payroll.run-detail.tab.payslips.button"
             />
           ) : null}
-          {!blnHideValidationIssues ? (
-          <Tab
-            value="valid"
-            label={
-              <Box component="span" className="app-employee-tab-label" sx={{ gap: 0.6 }}>
-                <span>{t("validation_summary", "Validation Summary")}</span>
-                {lstAllValidationRows.filter(fnIsKeyIssue).length ? (
-                  <Box
-                    component="span"
-                    sx={{ background: "#fef2f2", borderRadius: "999px", color: "#dc2626", fontSize: "0.68rem", fontWeight: 800, px: 0.9, py: 0.15 }}
-                  >
-                    {lstAllValidationRows.filter(fnIsKeyIssue).length}
-                  </Box>
-                ) : null}
-              </Box>
-            }
-            icon={<SummarizeRoundedIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            data-controlid="payroll.run-detail.tab.valid.button"
-          />
-          ) : null}
         </Tabs>
 
-        <Box sx={{ p: { xs: 1.1, md: 1.35 } }}>
+        <Box sx={{ pt: 1.5 }}>
         {strActiveTab === "run" ? (
-        <>
-        <Box id="payroll-run-summary" sx={{ ...objCardSx, scrollMarginTop: 88, minWidth: 0, p: 1.25 }}>
-          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", mb: 1.25 }}>
-            <Typography sx={{ alignItems: "center", display: "flex", fontSize: "1rem", fontWeight: 900, gap: 0.75 }}>
-              <TaskAltRoundedIcon sx={{ color: "#2563eb", fontSize: 20 }} />
-              {t("summary_title", "Run Summary")}
-            </Typography>
-            <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-              {objRun.strRunTypeCode !== "VARIABLE_PAY" ? (
-                <>
-                  <Button
-                    className={styles.secondaryButton}
-                    onClick={goToAttendanceLeaveInputs}
-                    startIcon={<ShieldOutlinedIcon sx={{ fontSize: 16 }} />}
-                    sx={{ height: 32, minHeight: 32 }}
-                    controlId="payroll.run-detail.open-attendance-leave-inputs.button"
-                  >
-                    {tAttendance("ATTENDANCE_OPEN_SCREEN_BUTTON_SHORT", "Attendance Inputs")}
-                  </Button>
-                  {blnCanEdit ? (
-                    <Tooltip title={t("fetch_attendance_tooltip", "Pull approved attendance & leave data into this payroll run's inputs. Skip this if you want to process payroll from manual inputs only.")}>
-                      <span>
-                        <Button
-                          className={styles.secondaryButton}
-                          onClick={fetchAttendanceInPayroll}
-                          startIcon={<RestartAltRoundedIcon sx={{ fontSize: 16 }} />}
-                          disabled={blnSaving}
-                          sx={{ height: 32, minHeight: 32 }}
-                          controlId="payroll.run-detail.fetch-in-payroll.button"
-                        >
-                          {tAttendance("ATTENDANCE_FETCH_IN_PAYROLL_BUTTON", "Fetch in Payroll")}
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  ) : null}
-                </>
-              ) : null}
-              {objRun.strRunTypeCode === "VARIABLE_PAY" ? (
-                <>
-                  <Button
-                    className={styles.secondaryButton}
-                    onClick={() => setStrActiveTab("variablePay")}
-                    startIcon={<PaidRoundedIcon sx={{ fontSize: 16 }} />}
-                    sx={{ height: 32, minHeight: 32 }}
-                    controlId="payroll.run-detail.open-variable-pay-inputs.button"
-                  >
-                    {t("variable_pay_inputs_button", "Variable Pay Inputs")}
-                  </Button>
-                  {blnCanEdit ? (
-                    <Tooltip title={t("fetch_variable_pay_tooltip", "Pull APPROVED Variable Pay transactions into this payroll run's inputs. Idempotent - safe to run again.")}>
-                      <span>
-                        <Button
-                          className={styles.secondaryButton}
-                          onClick={fetchVariablePayInPayroll}
-                          startIcon={<RestartAltRoundedIcon sx={{ fontSize: 16 }} />}
-                          disabled={blnSaving}
-                          sx={{ height: 32, minHeight: 32 }}
-                          controlId="payroll.run-detail.fetch-variable-pay.button"
-                        >
-                          {t("fetch_variable_pay_button", "Fetch Variable Pay")}
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  ) : null}
-                </>
-              ) : null}
-            </Box>
-          </Box>
-          <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) minmax(0, 2fr)" } }}>
-            <Box sx={objSummaryPanelSx} data-controlid="payroll.run-detail.summary.details">
-              <Typography sx={objSummaryPanelTitleSx}>{t("run_details", "Run Details")}</Typography>
-              {lstRunDetailItems.map((dicItem) => {
-                const objTone = getToneStyles(dicItem.strTone);
-                return (
-                  <Box key={dicItem.strLabel} sx={{ alignItems: "center", borderBottom: "1px solid #EEF2F7", display: "flex", gap: 1, py: 0.75 }}>
-                    <Box sx={{ alignItems: "center", background: objTone.soft, borderRadius: "8px", color: objTone.text, display: "flex", flex: "0 0 auto", height: 28, justifyContent: "center", width: 28 }}>
-                      {dicItem.objIcon}
-                    </Box>
-                    <Typography sx={{ color: "#475569", flex: 1, fontSize: "0.8rem", fontWeight: 700, minWidth: 0 }}>{dicItem.strLabel}</Typography>
-                    <Typography title={dicItem.strValue} sx={{ color: "#0f172a", fontSize: "0.86rem", fontWeight: 900, overflow: "hidden", textAlign: "right", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {dicItem.strValue}
-                    </Typography>
-                  </Box>
-                );
-              })}
-              {blnShowPayslipsTab ? (
-                <Box sx={{ pt: 1 }} data-controlid="payroll.run-detail.summary.payslip-progress">
-                  <Box sx={{ alignItems: "center", display: "flex", justifyContent: "space-between", mb: 0.5 }}>
-                    <Link component="button" type="button" underline="hover" onClick={() => setStrActiveTab("payslips")} sx={{ color: "#475569", fontSize: "0.8rem", fontWeight: 700 }}>
-                      {blnRunFinalized
-                        ? t("payslips_saved", "Payslips Saved (official copy)")
-                        : t("payslips_latest", "Payslips (always latest until Finalize)")}
-                    </Link>
-                    <Typography sx={{ color: "#0f172a", fontSize: "0.86rem", fontWeight: 900 }}>
-                      {intGeneratedPayslipCount} / {lstPayslips.length}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ background: "#EEF2F7", borderRadius: "999px", height: 6, overflow: "hidden" }}>
-                    <Box sx={{ background: intPayslipProgressPercent === 100 ? "#16a34a" : "#2563eb", height: "100%", transition: "width 200ms ease", width: `${intPayslipProgressPercent}%` }} />
-                  </Box>
-                </Box>
-              ) : null}
-            </Box>
-
-            <Box sx={{ ...objSummaryPanelSx, display: "flex", flexDirection: "column", gap: 1 }} data-controlid="payroll.run-detail.summary.totals">
-              <Typography sx={{ ...objSummaryPanelTitleSx, mb: 0 }}>{t("payroll_totals", "Payroll Totals")}</Typography>
-              <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" } }}>
-                {lstPayrollTotalTiles.map((dicTile) => (
-                  <MetricTile key={dicTile.strLabel} objIcon={dicTile.objIcon} strLabel={dicTile.strLabel} strValue={dicTile.strValue} strTone={dicTile.strTone} />
-                ))}
-              </Box>
-              <Box
-                sx={{
-                  alignItems: "center",
-                  background: "#f0fdf4",
-                  border: "1px solid #bbf7d0",
-                  borderRadius: "10px",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 1.5,
-                  justifyContent: "space-between",
-                  mt: "auto",
-                  px: 1.5,
-                  py: 1.1,
-                }}
-                data-controlid="payroll.run-detail.summary.net-pay"
-              >
-                <Box sx={{ alignItems: "center", display: "flex", gap: 1, minWidth: 0 }}>
-                  <Box sx={{ alignItems: "center", background: "#dcfce7", borderRadius: "10px", color: "#15803d", display: "flex", height: 38, justifyContent: "center", width: 38 }}>
-                    <PaidRoundedIcon sx={{ fontSize: 20 }} />
-                  </Box>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ color: "#0f172a", fontSize: "0.9rem", fontWeight: 900 }}>{t("net_total", "Net Pay")}</Typography>
-                    <Typography sx={{ color: "#64748b", fontSize: "0.76rem" }}>
-                      {t("net_pay_formula", "Gross Pay − Employee Deductions − Tax")}
-                    </Typography>
-                  </Box>
-                </Box>
-                <Typography sx={{ color: "#15803d", fontSize: "1.35rem", fontWeight: 900, whiteSpace: "nowrap" }}>
-                  {formatCurrency(objRun.decNetPayTotal)}
-                </Typography>
-              </Box>
-            </Box>
-          </Box>
-          {!blnHideValidationIssues && objRun.strRunTypeCode !== "VARIABLE_PAY" && objAttendanceValidationResult && objAttendanceValidationResult.intBlockedCount > 0 ? (
-            <Box sx={{ mt: 1 }}>
-              <Chip
-                label={tAttendance(
-                  "ATTENDANCE_BLOCKED_SUMMARY_CHIP",
-                  `${objAttendanceValidationResult.intBlockedCount} attendance issue(s) blocking - view in Validation Summary`,
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }} id="payroll-run-summary">
+            {blnPreparing ? (
+              <>
+                {objRun.strRunStatus === "VALIDATED" ? (
+                  <RunHintStrip strTone="green" strText={t("validated_hint", "Validation completed successfully. You can now proceed to process payroll.")} />
+                ) : blnJustReopened ? (
+                  <RunHintStrip strTone="green" strText={t("reopened_hint", "Payroll reopened successfully. Review payroll inputs before processing.")} />
+                ) : (
+                  <RunHintStrip strText={t("prepare_hint_v13", "Complete the applicable employee updates and payroll inputs before validation.")} />
                 )}
-                size="small"
-                onClick={viewBlockedAttendanceEmployees}
-                icon={<ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} />}
-                sx={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#dc2626", cursor: "pointer", fontWeight: 800, height: 26 }}
-                controlId="payroll.run-detail.attendance-blocked-summary.chip"
-              />
-            </Box>
-          ) : null}
-        </Box>
-
-        {blnShowRunImports ? (
-          <Box sx={{ ...objCardSx, minWidth: 0, mt: 1.25, p: 1.25 }}>
-            <PayrollRunImportActionsPanel
-              strRunID={strRunID}
-              objRun={objRun}
-              dicPermissions={dicPermissions}
-              blnCanReprocess={blnCanReprocess}
-              t={t}
-              onReprocessEmployees={async (lstEmployeeIDs, strReason) => {
-                // Arrears change a processed run's pay at once; a draft run picks them up at Process.
-                if (objRun.strRunStatus === "PROCESSED" && lstEmployeeIDs.length) {
-                  await payrollRunService.reprocessPayrollRun(strRunID, strReason, lstEmployeeIDs);
-                }
-                await loadRun(false);
-              }}
-              onImported={(strMessage) => {
-                setStrSuccess(strMessage);
-                loadRun(false).catch(() => undefined);
-              }}
-              onError={setStrError}
-            />
+                <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) minmax(0, 1fr)" } }}>
+                  <RunReadinessCard objRun={objRun} t={t} />
+                  <RunInputsCard
+                    objRun={objRun}
+                    dicPermissions={dicPermissions}
+                    blnCanEdit={blnCanEdit}
+                    blnBusy={blnSaving}
+                    onFetchAttendance={() => void fetchAttendanceInPayroll()}
+                    onOpenAttendanceInputs={goToAttendanceLeaveInputs}
+                    onViewPayrollInputs={goToPayrollInputs}
+                    onOpenLoanRecovery={goToLoanRecovery}
+                    onOpenVariablePay={() => setStrActiveTab("variablePay")}
+                    onFetchVariablePay={() => void fetchVariablePayInPayroll()}
+                    onImported={(strMessage) => {
+                      setStrSuccess(strMessage);
+                      loadRun(false).catch(() => undefined);
+                    }}
+                    onError={setStrError}
+                    t={t}
+                  />
+                </Box>
+              </>
+            ) : null}
+            {["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus) ? (
+              <>
+                <RunTotalsCard objRun={objRun} t={t} />
+                <RunReportsCard
+                  objRun={objRun}
+                  onViewPayrollInputs={objRun.strRunStatus === "PROCESSED" && !blnRunLocked ? goToPayrollInputs : undefined}
+                  t={t}
+                />
+                {blnRunFinalized ? (
+                  <RunHintStrip strTone="green" strText={t("finalized_hint", "Payroll finalized successfully.")} />
+                ) : blnRunLocked ? (
+                  <RunHintStrip strTone="green" strText={t("locked_hint_v13", "Payroll locked successfully. You can now finalize payroll.")} />
+                ) : (
+                  <RunHintStrip strTone="green" strText={t("processed_hint", "Payroll processed successfully. Review arrears, results and payslips before locking.")} />
+                )}
+              </>
+            ) : null}
+            {objRun.strRunStatus === "CANCELLED" ? (
+              <RunHintStrip strText={t("cancelled_hint", "This payroll run was cancelled.")} />
+            ) : null}
+            {!blnHideValidationIssues && objRun.strRunTypeCode !== "VARIABLE_PAY" && objAttendanceValidationResult && objAttendanceValidationResult.intBlockedCount > 0 ? (
+              <Box>
+                <Chip
+                  label={tAttendance(
+                    "ATTENDANCE_BLOCKED_SUMMARY_CHIP",
+                    `${objAttendanceValidationResult.intBlockedCount} attendance issue(s) blocking - view in Validation Summary`,
+                  )}
+                  size="small"
+                  onClick={viewBlockedAttendanceEmployees}
+                  icon={<ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} />}
+                  sx={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#dc2626", cursor: "pointer", fontWeight: 800, height: 26 }}
+                  controlId="payroll.run-detail.attendance-blocked-summary.chip"
+                />
+              </Box>
+            ) : null}
           </Box>
-        ) : null}
-
-        </>
         ) : null}
 
         {strActiveTab === "payslips" && blnShowPayslipsTab ? (
-        <Box className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.25, mb: 1, mt: 0.75 }} onKeyDown={onSearchEnter(applyPayslipSearch)}>
-            <TextField
-              className="app-mui-text-field"
-              label={t("review_results_search_label", "Employee name or code")}
-              value={strPayslipSearchDraft}
-              onChange={(objEvent) => setStrPayslipSearchDraft(objEvent.target.value)}
-              placeholder={t("payslip_search_placeholder", "Search by employee name or code")}
-              size="small"
-              sx={{ width: { xs: "100%", sm: 340 } }}
-              inputProps={{ "aria-label": t("payslip_search_placeholder", "Search by employee name or code") }}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 20 }} />
-                  </InputAdornment>
-                ),
-                endAdornment: strPayslipSearchDraft ? (
-                  <InputAdornment position="end">
-                    <IconButton
-                      size="small"
-                      aria-label={t("clear_search", "Clear search")}
-                      onClick={() => setStrPayslipSearchDraft("")}
-                      controlId="payroll.run-detail.payslips.search.clear.icon-button"
-                    >
-                      <CloseRoundedIcon fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ) : undefined,
-              }}
-              controlId="payroll.run-detail.payslips.search.input"
-            />
-            <Box className={masterStyles.searchActions}>
-              <Button className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applyPayslipSearch} controlId="payroll.run-detail.payslips.search.button">
-                {t("search", "Search")}
-              </Button>
-            </Box>
-            <Box className={masterStyles.searchActions}>
-              <Button className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearPayslipSearch} controlId="payroll.run-detail.payslips.clear.button">
-                {t("clear", "Clear")}
-              </Button>
-            </Box>
-            <Typography sx={{ alignItems: "center", color: "#64748b", display: "flex", fontSize: "0.78rem", gap: 0.5 }}>
-              <InfoOutlinedIcon sx={{ fontSize: 16 }} />
-              {t("payslip_row_click_hint", "Click a row to open the payslip in a new tab.")}
-            </Typography>
-          </Box>
+        <Box sx={{ ...objWorkspaceCardSx, display: "flex", flexDirection: "column", minWidth: 0 }} data-testid="payroll.run-detail.payslips.card">
+          <Typography sx={objCardTitleSx}>{t("payslip_panel", "Payslips")}</Typography>
           <CommonTable
             key={strPayslipSearchNormalized}
             columns={lstPayslipColumns}
             rows={lstPayslipRows}
             rowIdField="id"
+            withPaper={false}
             minTableWidth={980}
             defaultPageSize={50}
             showPaginationSummary
             hideRowClickHint
             showExportOptions={blnCanExport}
+            exportFormats={["excel"]}
             exportFileName={`payslips-${objRun.strRunCode || objRun.intID}`}
+            toolbarLeft={
+              <RunTableSearch
+                strValue={strPayslipSearchDraft}
+                onChange={changePayslipSearch}
+                strPlaceholder={t("search_employee_name_or_code", "Search employee name or code")}
+                strClearLabel={t("clear_search", "Clear search")}
+                strControlId="payroll.run-detail.payslips.search.input"
+              />
+            }
             onRowClick={(dicRow) => {
               const dicPayslip = dicPayslipByRowID.get(String(dicRow.id));
               if (dicPayslip) void openPayslipFromRow(dicPayslip);
@@ -2182,7 +1749,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
               backgroundColor: "#fff",
               cursor: "pointer",
               "&.MuiTableRow-hover:hover": { backgroundColor: "#f8fbff" },
-              "&.MuiTableRow-hover:hover td:first-of-type .MuiLink-root": { textDecoration: "underline" },
             })}
             sx={{ p: 0, boxShadow: "none", background: "transparent" }}
             emptyMessage={strPayslipSearchNormalized
@@ -2193,65 +1759,75 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         </Box>
         ) : null}
 
-        {strActiveTab === "valid" && !blnHideValidationIssues ? (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-        <Box id="payroll-run-validation-summary" tabIndex={-1} sx={{ ...objCardSx, outline: "none", display: "flex", flexDirection: "column", scrollMarginTop: 88, minHeight: 0, minWidth: 0, p: 1.25 }}>
-          <Box sx={{ alignItems: "flex-start", display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", mb: 1 }}>
-            <Typography sx={{ alignItems: "center", display: "flex", fontSize: "1rem", fontWeight: 900, gap: 0.75 }}>
-              <SummarizeRoundedIcon sx={{ color: "#2563eb", fontSize: 20 }} />
-              {t("validation_summary", "Validation Summary")}
-            </Typography>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, justifyContent: "flex-end" }}>
-              {blnAttendanceBlockedFilterActive ? (
-                <Chip
-                  label={tAttendance("ATTENDANCE_BLOCKED_FILTER_CLEAR", "Showing blocked employees only ✕")}
-                  size="small"
-                  onClick={() => setBlnAttendanceBlockedFilterActive(false)}
-                  sx={{ background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1d4ed8", cursor: "pointer", fontWeight: 800 }}
-                  controlId="payroll.run-detail.clear-blocked-filter.chip"
+        {strActiveTab === "valid" ? (
+        <Box id="payroll-run-validation-summary" tabIndex={-1} sx={{ outline: "none", scrollMarginTop: 88 }}>
+          <RunValidationSummaryCard
+            strState={strValidationState}
+            intEmployeesValidated={strValidationState === "processed" ? objRun.intEmployeeCount || objRun.intProcessedEmployeeCount : intEmployeesValidated}
+            intErrors={strValidationState === "processed" ? objRun.dicSummary?.intValidationErrorCount ?? 0 : intAllBlockingCount}
+            intWarnings={strValidationState === "processed" ? objRun.dicSummary?.intValidationWarningCount ?? 0 : intAllWarningCount}
+            intBlockedEmployees={intBlockedEmployeeCount}
+            t={t}
+          >
+            {!blnHideValidationIssues && lstAllValidationRows.length > 0 ? (
+              <>
+                <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 2.5, justifyContent: "space-between", mb: 0.5 }}>
+                  <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 2.5 }} role="group" aria-label={t("issue_filter", "Issue filter")}>
+                    {([
+                      ["errors", t("issue_filter_errors", "Errors"), lstErrorRows.length],
+                      ["warnings", t("issue_filter_warnings", "Warnings"), lstWarningRows.length],
+                      ["all", t("issue_filter_all", "All"), lstScopedValidationRows.length],
+                    ] as Array<["errors" | "warnings" | "all", string, number]>).map(([strValue, strLabel, intCount]) => (
+                      <Link
+                        key={strValue}
+                        component="button"
+                        type="button"
+                        underline={strEffectiveIssueFilter === strValue ? "always" : "hover"}
+                        onClick={() => setStrIssueFilter(strValue)}
+                        aria-pressed={strEffectiveIssueFilter === strValue}
+                        sx={{ ...objRunLinkSx, color: strEffectiveIssueFilter === strValue ? (strValue === "errors" ? "#b42318" : STR_RUN_BLUE) : STR_RUN_MUTED, textUnderlineOffset: "5px" }}
+                        data-controlid={`payroll.run-detail.validation.filter.${strValue}`}
+                      >
+                        {strLabel} ({intCount})
+                      </Link>
+                    ))}
+                  </Box>
+                  {blnAttendanceBlockedFilterActive ? (
+                    <Link component="button" type="button" underline="hover" onClick={() => setBlnAttendanceBlockedFilterActive(false)} sx={objRunLinkSx}
+                      data-controlid="payroll.run-detail.clear-blocked-filter.chip">
+                      {tAttendance("ATTENDANCE_BLOCKED_FILTER_CLEAR", "Showing blocked employees only ✕")}
+                    </Link>
+                  ) : null}
+                </Box>
+                <CommonTable
+                  key={strEffectiveIssueFilter}
+                  columns={lstValidationTableColumns}
+                  rows={lstValidationTableRows}
+                  rowIdField="id"
+                  withPaper={false}
+                  minTableWidth={1100}
+                  defaultPageSize={50}
+                  pageSizeOptions={[10, 20, 50]}
+                  showPaginationSummary
+                  hideRowClickHint
+                  showExportOptions={blnCanExport}
+                  exportFormats={["excel"]}
+                  exportFileName={`validation-issues-${objRun.strRunCode || objRun.intID}`}
+                  emptyMessage={strEffectiveIssueFilter === "errors"
+                    ? t("validation_no_errors", "No errors - nothing blocks processing.")
+                    : t("validation_empty", "No recent validations to show.")}
+                  testIdPrefix="payroll.run-detail.validation"
                 />
-              ) : null}
-              <Chip label={`${intBlockingCount} ${t("blocking", "Blocking")}`} size="small" sx={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#dc2626", fontWeight: 800 }} />
-              <Chip label={`${intWarningCount} ${t("warning", "Warning")}`} size="small" sx={{ background: "#fff7ed", border: "1px solid #fed7aa", color: "#ea580c", fontWeight: 800 }} />
-              {intHiddenValidationCount > 0 || blnShowAllValidations ? (
-                <Chip
-                  label={
-                    blnShowAllValidations
-                      ? t("validation_show_key_only", "Show key issues only")
-                      : `${t("validation_show_all", "Show all")} (+${intHiddenValidationCount})`
-                  }
-                  size="small"
-                  onClick={() => setBlnShowAllValidations((blnPrev) => !blnPrev)}
-                  sx={{ background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#334155", cursor: "pointer", fontWeight: 800 }}
-                  controlId="payroll.run-detail.validation.toggle-all.chip"
-                />
-              ) : null}
-            </Box>
-          </Box>
-          <CommonTable
-            columns={lstValidationTableColumns}
-            rows={lstValidationTableRows}
-            rowIdField="id"
-            withPaper={false}
-            minTableWidth={720}
-            defaultPageSize={50}
-            pageSizeOptions={[10, 20, 50]}
-            showPaginationSummary
-            hideRowClickHint
-            emptyMessage={t("validation_empty", "No recent validations to show.")}
-            testIdPrefix="payroll.run-detail.validation"
-          />
-        </Box>
+              </>
+            ) : null}
+          </RunValidationSummaryCard>
         </Box>
         ) : null}
 
         {blnShowArrearsTab ? (
-        // Kept mounted (hidden) while the run is processed so the tab badge shows the arrear
-        // count and a pending "Mark arrears reviewed" without opening the tab first.
-        <Box
-          className={masterStyles.controlsCard}
-          sx={{ display: strActiveTab === "arrears" ? "flex" : "none", flexDirection: "column", minWidth: 0, p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}
-        >
+        // Kept mounted (hidden) while the run is processed so the tab shows the arrear count
+        // without opening the tab first. The panel draws its own card.
+        <Box sx={{ display: strActiveTab === "arrears" ? "block" : "none", minWidth: 0 }}>
           <PayrollRunArrearsPanel
             key={`${objRun.intID}-${objRun.dtLastModifiedOn ?? ""}`}
             strRunID={strRunID}
@@ -2270,126 +1846,93 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         ) : null}
 
         {strActiveTab === "review" ? (
-        <Box id="payroll-run-review-results" tabIndex={-1} className={masterStyles.controlsCard} sx={{ display: "flex", flexDirection: "column", minWidth: 0, outline: "none", p: "12px !important", borderRadius: "10px !important", boxShadow: "none", scrollMarginTop: 88 }}>
-          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, mb: 1, mt: 0.75 }} onKeyDown={onSearchEnter(applyReviewResultSearch)}>
-          <TextField
-            className="app-mui-text-field"
-            label={t("review_results_search_label", "Employee name or code")}
-            value={strReviewResultSearchDraft}
-            onChange={(objEvent) => setStrReviewResultSearchDraft(objEvent.target.value)}
-            placeholder={t("review_results_search_placeholder", "Search by employee name or code")}
-            size="small"
-            sx={{ width: { xs: "100%", sm: 300 } }}
-            inputProps={{ "aria-label": t("review_results_search_placeholder", "Search by employee name or code") }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 20 }} />
-                </InputAdornment>
-              ),
-              endAdornment: strReviewResultSearchDraft ? (
-                <InputAdornment position="end">
-                  <IconButton
-                    size="small"
-                    aria-label={t("clear_search", "Clear search")}
-                    onClick={() => setStrReviewResultSearchDraft("")}
-                    controlId="payroll.run-detail.review-results.search.clear.icon-button"
-                  >
-                    <CloseRoundedIcon fontSize="small" />
-                  </IconButton>
-                </InputAdornment>
-              ) : undefined,
-            }}
-            controlId="payroll.run-detail.review-results.search.input"
-          />
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={strPaymentHoldFilterDraft}
-            onChange={(_objEvent, strValue: PaymentHoldFilter | null) => {
-              if (strValue) setStrPaymentHoldFilterDraft(strValue);
-            }}
-            aria-label={t("payment_hold_filter", "Payment hold filter")}
-            data-controlid="payroll.run-detail.review-results.payment-hold-filter"
-            sx={{ "& .MuiToggleButton-root": { fontSize: "0.76rem", fontWeight: 800, height: 36, px: 1.25, textTransform: "none" } }}
-          >
-            <ToggleButton value="all" data-controlid="payroll.run-detail.review-results.payment-hold-filter.all">
-              {t("payment_filter_all", "All")} ({lstRunResults.length})
-            </ToggleButton>
-            <ToggleButton value="held" data-controlid="payroll.run-detail.review-results.payment-hold-filter.held">
-              {t("payment_filter_held", "On Hold")} ({dicPaymentHoldTotals.intHeldCount})
-            </ToggleButton>
-            <ToggleButton value="not_held" data-controlid="payroll.run-detail.review-results.payment-hold-filter.not-held">
-              {t("payment_filter_payable", "Payable")} ({dicPaymentHoldTotals.intPayableCount})
-            </ToggleButton>
-          </ToggleButtonGroup>
-          <Box className={masterStyles.searchActions}>
-            <Button className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applyReviewResultSearch} controlId="payroll.run-detail.review-results.search.button">
-              {t("search", "Search")}
-            </Button>
-          </Box>
-          <Box className={masterStyles.searchActions}>
-            <Button className={masterStyles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearReviewResultSearch} controlId="payroll.run-detail.review-results.clear.button">
-              {t("clear", "Clear")}
-            </Button>
-          </Box>
-          {dicPaymentHoldTotals.intHeldCount ? (
-            <Tooltip title={t("payment_hold_summary_tip", "Held salaries stay calculated in this run but get no payslip and are left out of the salary register and bank file until released.")} arrow>
-              <Typography component="span" sx={{ color: "#c2410c", fontSize: "0.8rem", fontWeight: 800 }}>
-                {t("payment_held_net", "Net pay on hold")}: {formatCurrency(dicPaymentHoldTotals.decHeldNetPay)}
-              </Typography>
-            </Tooltip>
-          ) : null}
-          {blnShowHoldSelection ? (
-            <Box sx={{ alignItems: "center", display: "flex", gap: 0.75, ml: { sm: "auto" } }}>
-              {setSelectedHoldEmployeeIDs.size ? (
-                <Typography component="span" sx={{ color: "#64748b", fontSize: "0.8rem", fontWeight: 700 }}>
-                  {setSelectedHoldEmployeeIDs.size} {t("selected_lower", "selected")}
-                </Typography>
-              ) : null}
-              {blnCanHoldPayment ? (
-                <Button
-                  className={styles.secondaryButton}
-                  startIcon={<PauseCircleOutlineRoundedIcon sx={{ fontSize: 17 }} />}
-                  onClick={() => openHoldDialog("hold", lstSelectedToHold)}
-                  disabled={blnSaving || lstSelectedToHold.length === 0}
-                  sx={{ height: 34, minHeight: 34 }}
-                  controlId="payroll.run-detail.review-results.hold-payment.button"
+        <Box id="payroll-run-review-results" tabIndex={-1} sx={{ ...objWorkspaceCardSx, display: "flex", flexDirection: "column", minWidth: 0, outline: "none", scrollMarginTop: 88 }} data-testid="payroll.run-detail.review-results.card">
+          <Typography sx={objCardTitleSx}>{t("workflow_review_results", "Review Results")}</Typography>
+          <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "space-between", mt: 1 }}>
+            <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 2.5 }} role="group" aria-label={t("payment_hold_filter", "Payment hold filter")}
+              data-controlid="payroll.run-detail.review-results.payment-hold-filter">
+              {([
+                ["all", t("payment_filter_all", "All"), lstRunResults.length],
+                ["held", t("payment_filter_held", "On Hold"), dicPaymentHoldTotals.intHeldCount],
+                ["not_held", t("payment_filter_payable", "Payable"), dicPaymentHoldTotals.intPayableCount],
+              ] as Array<[PaymentHoldFilter, string, number]>).map(([strValue, strLabel, intCount]) => (
+                <Link
+                  key={strValue}
+                  component="button"
+                  type="button"
+                  underline={strPaymentHoldFilter === strValue ? "always" : "hover"}
+                  onClick={() => changePaymentHoldFilter(strValue)}
+                  aria-pressed={strPaymentHoldFilter === strValue}
+                  sx={{ ...objRunLinkSx, color: strPaymentHoldFilter === strValue ? STR_RUN_BLUE : STR_RUN_MUTED, textUnderlineOffset: "5px" }}
+                  data-controlid={`payroll.run-detail.review-results.payment-hold-filter.${strValue.replace("_", "-")}`}
                 >
-                  {t("hold_payment", "Hold Payment")}{lstSelectedToHold.length ? ` (${lstSelectedToHold.length})` : ""}
-                </Button>
-              ) : null}
-              {blnCanReleasePayment ? (
-                <Button
-                  className={styles.secondaryButton}
-                  startIcon={<PlayCircleOutlineRoundedIcon sx={{ fontSize: 17 }} />}
-                  onClick={() => openHoldDialog("release", lstSelectedToRelease)}
-                  disabled={blnSaving || lstSelectedToRelease.length === 0}
-                  sx={{ height: 34, minHeight: 34 }}
-                  controlId="payroll.run-detail.review-results.release-payment.button"
-                >
-                  {t("release_payment", "Release Payment")}{lstSelectedToRelease.length ? ` (${lstSelectedToRelease.length})` : ""}
-                </Button>
+                  {strLabel} ({intCount})
+                </Link>
+              ))}
+              {dicPaymentHoldTotals.intHeldCount ? (
+                <Tooltip title={t("payment_hold_summary_tip", "Held salaries stay calculated in this run but get no payslip and are left out of the salary register and bank file until released.")} arrow>
+                  <Typography component="span" sx={{ color: "#94600b", fontSize: "0.85rem", fontWeight: 700 }}>
+                    {t("payment_held_net", "Net pay on hold")}: {formatCurrency(dicPaymentHoldTotals.decHeldNetPay)}
+                  </Typography>
+                </Tooltip>
               ) : null}
             </Box>
-          ) : null}
+            {blnShowHoldSelection ? (
+              <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
+                {setSelectedHoldEmployeeIDs.size ? (
+                  <Typography component="span" sx={{ color: STR_RUN_MUTED, fontSize: "0.85rem", fontWeight: 700 }}>
+                    {setSelectedHoldEmployeeIDs.size} {t("selected_lower", "selected")}
+                  </Typography>
+                ) : null}
+                {blnCanHoldPayment ? (
+                  <Button
+                    sx={objWorkspaceButtonSx.outline}
+                    onClick={() => openHoldDialog("hold", lstSelectedToHold)}
+                    disabled={blnSaving || lstSelectedToHold.length === 0}
+                    controlId="payroll.run-detail.review-results.hold-payment.button"
+                  >
+                    {t("hold_payment", "Hold Payment")}{lstSelectedToHold.length ? ` (${lstSelectedToHold.length})` : ""}
+                  </Button>
+                ) : null}
+                {blnCanReleasePayment ? (
+                  <Button
+                    sx={objWorkspaceButtonSx.outline}
+                    onClick={() => openHoldDialog("release", lstSelectedToRelease)}
+                    disabled={blnSaving || lstSelectedToRelease.length === 0}
+                    controlId="payroll.run-detail.review-results.release-payment.button"
+                  >
+                    {t("release_payment", "Release Payment")}{lstSelectedToRelease.length ? ` (${lstSelectedToRelease.length})` : ""}
+                  </Button>
+                ) : null}
+              </Box>
+            ) : null}
           </Box>
           <CommonTable
             key={`${strReviewResultSearchNormalized}-${strPaymentHoldFilter}`}
             columns={lstReviewResultColumns}
             rows={lstReviewResultRows}
             rowIdField="id"
+            withPaper={false}
             minTableWidth={980}
             defaultPageSize={50}
             showPaginationSummary
             hideRowClickHint
             showExportOptions={blnCanExport}
+            exportFormats={["excel"]}
             exportFileName={`payroll-results-${objRun.strRunCode || objRun.intID}`}
+            toolbarLeft={
+              <RunTableSearch
+                strValue={strReviewResultSearchDraft}
+                onChange={changeReviewResultSearch}
+                strPlaceholder={t("search_employee_name_or_code", "Search employee name or code")}
+                strClearLabel={t("clear_search", "Clear search")}
+                strControlId="payroll.run-detail.review-results.search.input"
+              />
+            }
             onRowClick={(dicRow) => openResultLinesDialog(String(dicRow.strRecordUUID))}
             getRowSx={(dicRow) => ({
               backgroundColor: setSelectedHoldEmployeeIDs.has(dicRow.intEmployeeID) ? "rgba(37, 99, 235, 0.06)" : "#fff",
               "&.MuiTableRow-hover:hover": { backgroundColor: "#f8fbff" },
-              "&.MuiTableRow-hover:hover td .MuiLink-root": { textDecoration: "underline" },
             })}
             sx={{ p: 0, boxShadow: "none", background: "transparent" }}
             emptyMessage={strReviewResultSearchNormalized
@@ -2662,8 +2205,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         fullWidth
         controlId="payroll.run-detail.reopen.dialog"
       >
-        <DialogTitle>{t("reopen_reason", "Reason for reopening this payroll run")}</DialogTitle>
+        <DialogTitle>{t("reopen_confirm_title_v13", "Reopen Payroll?")}</DialogTitle>
         <DialogContent>
+          <Typography sx={{ color: "#334155", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+            {t(
+              "reopen_confirm_message_v13",
+              "Reopening will return this payroll to Draft. You will need to reconfirm data readiness, validate, process, lock and finalize it again. Do you want to reopen this payroll?",
+            )}
+          </Typography>
+          <Typography sx={{ color: "#5B6B82", fontSize: "0.82rem", mt: 1 }}>
+            {t("reopen_reason", "Reason for reopening this payroll run")}
+          </Typography>
           <TextField
             autoFocus
             fullWidth
@@ -2746,7 +2298,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <Typography sx={{ whiteSpace: "pre-line", mb: 2 }}>
             {blnLockTarget
               ? t("lock_confirm_message", "Locking the payroll will prevent further changes and reprocessing.\n\nOnce locked, you can proceed with payroll finalization.")
-              : t("unlock_confirm_message", "Unlocking the payroll will allow you to make corrections to payroll inputs.\n\nYou will need to validate and reprocess the payroll before locking it again.")}
+              : t("unlock_confirm_message_v13", "Unlocking returns the payroll to Processed so you can make corrections.\n\nReprocess if required, then lock it again.")}
           </Typography>
           <Typography sx={{ fontWeight: 700 }}>
             {blnLockTarget
@@ -2772,6 +2324,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
+      <ReadinessConfirmDialog
+        blnOpen={blnReadinessDialogOpen}
+        blnBusy={blnSaving}
+        onCancel={() => setBlnReadinessDialogOpen(false)}
+        onConfirm={() => void confirmReadinessAndValidate()}
+        t={t}
+      />
       <PayrollJobResultDialog
         objResult={objJobResult}
         onClose={objJobResult?.objActionLabels ? () => setObjJobResult(null) : closeJobResult}
@@ -2786,12 +2345,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         objJob={objJobProgress}
         strTitle={
           objJobProgress?.strKind === "reprocess"
-            ? t("reprocessing_run", "Reprocessing payroll run...")
+            ? t("reprocessing_payroll", "Reprocessing payroll...")
             : objJobProgress?.strKind === "validate"
-              ? t("validating_run", "Validating payroll run...")
+              ? t("validating_payroll", "Validating payroll...")
               : objJobProgress?.strKind === "payslips"
                 ? t("saving_finalized_payslips", "Finalizing - saving payslips...")
-                : t("processing_run", "Processing payroll run...")
+                : t("processing_payroll", "Processing payroll...")
         }
         strFallbackPhaseLabel={t("job_starting", "Starting")}
         strEmployeesLabel={t("job_employees", "employees")}

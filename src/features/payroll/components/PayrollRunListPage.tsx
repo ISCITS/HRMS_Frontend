@@ -4,10 +4,8 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
-  Alert,
   Box,
   Button,
-  InputAdornment,
   Link,
   TextField,
   Typography,
@@ -17,75 +15,70 @@ import { useRouter } from "next/navigation";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
+import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import { usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
-import styles from "@/features/payroll/components/PayrollScreen.module.css";
+import { RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { PayrollRunListRecord } from "@/features/payroll/types";
+import { canShowEditRun } from "@/features/payroll/utils/payrollRunWorkflow";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
+type RunStatusFilter = "All" | "DRAFT" | "VALIDATED" | "PROCESSED" | "LOCKED" | "FINALIZED" | "CANCELLED";
+
 type SearchForm = {
   strSearch: string;
+  /** "MMM-YYYY" (e.g. "Dec-2026"), "" = any month. */
   strSearchMonth: string;
-  strSearchGroup: string;
-  strStatus: "All" | "DRAFT" | "VALIDATED" | "PROCESSED" | "FINALIZED" | "CANCELLED";
-  strRunType: string;
+  /** Scope label as shown in the Scope column, "All" = all scopes. */
+  strScope?: string;
+  strStatus: RunStatusFilter;
 };
 
 const dicEmptySearch: SearchForm = {
   strSearch: "",
   strSearchMonth: "",
-  strSearchGroup: "",
+  strScope: "All",
   strStatus: "All",
-  strRunType: "All",
 };
 
-// REGULAR/VARIABLE_PAY are the two run types the user actually creates via the New Payroll Run
-// form ("Regular Payroll" / "Seprate Payroll"); anything else is labeled generically so a future
-// run type (e.g. off-cycle, final settlement) still shows up as a usable filter option.
-function getRunTypeFilterLabel(strRunTypeCode: string): string {
-  const dicLabels: Record<string, string> = {
-    REGULAR: "Regular Payroll",
-    VARIABLE_PAY: "Separate Payroll",
-  };
-  return (
-    dicLabels[strRunTypeCode] ??
-    strRunTypeCode
-      .toLowerCase()
-      .split("_")
-      .map((strWord) => strWord.charAt(0).toUpperCase() + strWord.slice(1))
-      .join(" ")
-  );
-}
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
 
-function formatMonth(strDate: string) {
-  return formatPayrollMonth(strDate);
+/** "Dec 2026" for the grid. */
+function formatGridMonth(strDate: string) {
+  return formatPayrollMonth(strDate).replace("-", " ");
 }
 
-function getStatusPillSx(strStatus: string) {
-  const dicToneByStatus: Record<string, { background: string; color: string }> = {
-    DRAFT: { background: "#2563eb", color: "#fff" },
-    VALIDATED: { background: "#16a34a", color: "#fff" },
-    PROCESSED: { background: "#0f766e", color: "#fff" },
-    FINALIZED: { background: "#475569", color: "#fff" },
-    CANCELLED: { background: "#dc2626", color: "#fff" },
-  };
-  return dicToneByStatus[strStatus] ?? { background: "#2563eb", color: "#fff" };
+/** Payroll Month filter: the last 24 months and the next 2, newest first; value "MMM-YYYY". */
+function buildMonthOptions(strAll: string) {
+  const objToday = new Date();
+  const lstOptions: Array<{ intID: string; strLabel: string }> = [{ intID: "", strLabel: strAll }];
+  for (let intOffset = 2; intOffset >= -24; intOffset -= 1) {
+    const objMonth = new Date(objToday.getFullYear(), objToday.getMonth() + intOffset, 1);
+    const strIso = `${objMonth.getFullYear()}-${String(objMonth.getMonth() + 1).padStart(2, "0")}-01`;
+    lstOptions.push({
+      intID: formatPayrollMonth(strIso),
+      strLabel: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(objMonth),
+    });
+  }
+  return lstOptions;
 }
 
-function getPayrollRunStatusLabel(strStatus: string) {
-  const dicLabels: Record<string, string> = {
-    DRAFT: "Draft",
-    VALIDATED: "Validated",
-    PROCESSED: "Processed",
-    FINALIZED: "Finalized",
-    CANCELLED: "Cancelled",
-  };
-  return dicLabels[strStatus] ?? strStatus;
+/** Scope column: the entity for an Entity run, "Selected Employees", or the payroll group ("All Employees" when none). */
+function getRunScopeLabel(dicRow: PayrollRunListRecord, t: (strKey: string, strFallback: string) => string) {
+  if (dicRow.strScopeType === "AllocationEntity") {
+    return dicRow.strScopedAllocationEntityName || t("scope_entity", "Entity");
+  }
+  if (dicRow.strScopeType === "SelectedEmployee") {
+    return dicRow.strScopedEmployeeName || t("scope_selected_employee", "Selected Employees");
+  }
+  return dicRow.strPayrollGroupName || t("scope_all_employees", "All Employees");
+}
+
+function getRunStatusKey(dicRow: PayrollRunListRecord): RunStatusFilter {
+  return dicRow.strRunStatus === "PROCESSED" && dicRow.blnIsLocked ? "LOCKED" : (dicRow.strRunStatus as RunStatusFilter);
 }
 
 export default function PayrollRunListPage() {
@@ -104,23 +97,27 @@ export default function PayrollRunListPage() {
   const blnCanView = canViewAny() || canDoAny("list");
   const blnCanAdd = canDoAny("add");
   const blnCanExport = canDoAny("export");
+  const blnCanEdit = canDoAny("edit");
+  const lstMonthOptions = useMemo(() => buildMonthOptions(t("month_all", "All months")), [t]);
   const lstStatusOptions = useMemo(() => ([
     { intID: "All", strLabel: t("status_all", "All") },
     { intID: "DRAFT", strLabel: t("status_draft", "Draft") },
     { intID: "VALIDATED", strLabel: t("status_validated", "Validated") },
     { intID: "PROCESSED", strLabel: t("status_processed", "Processed") },
+    { intID: "LOCKED", strLabel: t("status_locked", "Locked") },
     { intID: "FINALIZED", strLabel: t("status_finalized", "Finalized") },
     { intID: "CANCELLED", strLabel: t("status_cancelled", "Cancelled") },
   ]), [t]);
-  const lstRunTypeOptions = useMemo(() => {
-    const setRunTypeCodes = new Set(lstRuns.map((dicRun) => dicRun.strRunTypeCode).filter(Boolean));
+  // Scopes come from the runs loaded by the last search (the list is search-first).
+  const lstScopeOptions = useMemo(() => {
+    const setScopes = new Set(lstRuns.map((dicRun) => getRunScopeLabel(dicRun, t)));
+    const strDraftScope = dicSearchDraft.strScope ?? "All";
+    if (strDraftScope !== "All") setScopes.add(strDraftScope);
     return [
-      { intID: "All", strLabel: t("run_type_all", "All") },
-      ...Array.from(setRunTypeCodes)
-        .sort()
-        .map((strRunTypeCode) => ({ intID: strRunTypeCode, strLabel: getRunTypeFilterLabel(strRunTypeCode) })),
+      { intID: "All", strLabel: t("scope_all", "All scopes") },
+      ...Array.from(setScopes).sort().map((strScope) => ({ intID: strScope, strLabel: strScope })),
     ];
-  }, [lstRuns, t]);
+  }, [lstRuns, t, dicSearchDraft.strScope]);
 
   async function loadRuns(objFilters: SearchForm = dicSearchApplied) {
     if (!blnCanView) {
@@ -133,7 +130,11 @@ export default function PayrollRunListPage() {
     setStrError("");
     setBlnHasSearched(true);
     try {
-      setLstRuns(await payrollRunService.getPayrollRuns(objFilters));
+      // "Locked" is a Processed run with the lock on: ask the server for Processed, split below.
+      setLstRuns(await payrollRunService.getPayrollRuns({
+        strSearch: objFilters.strSearch,
+        strStatus: objFilters.strStatus === "LOCKED" ? "PROCESSED" : objFilters.strStatus,
+      }));
     } catch (objError) {
       setStrError(
         objError instanceof Error
@@ -157,28 +158,16 @@ export default function PayrollRunListPage() {
 
   const lstFilteredRows = useMemo(() => {
     const strSearch = dicSearchApplied.strSearch.trim().toLowerCase();
-    const strMonthSearch = dicSearchApplied.strSearchMonth.trim().toLowerCase();
-    const strGroupSearch = dicSearchApplied.strSearchGroup.trim().toLowerCase();
+    const strMonth = dicSearchApplied.strSearchMonth.trim().toLowerCase();
+    const strScope = dicSearchApplied.strScope ?? "All";
     return lstRuns.filter((dicRow) => {
-      const blnSearchMatch =
-        !strSearch ||
-        dicRow.strRunName.toLowerCase().includes(strSearch);
-      const blnMonthMatch =
-        !strMonthSearch ||
-        formatMonth(dicRow.dtPayrollMonth).toLowerCase().includes(strMonthSearch);
-      const blnGroupMatch =
-        !strGroupSearch ||
-        (dicRow.strPayrollGroupName ?? "").toLowerCase().includes(strGroupSearch) ||
-        (dicRow.strPayrollScheduleName ?? "").toLowerCase().includes(strGroupSearch);
-      const blnStatusMatch =
-        dicSearchApplied.strStatus === "All" ||
-        dicRow.strRunStatus === dicSearchApplied.strStatus;
-      const blnRunTypeMatch =
-        dicSearchApplied.strRunType === "All" ||
-        dicRow.strRunTypeCode === dicSearchApplied.strRunType;
-      return blnSearchMatch && blnMonthMatch && blnGroupMatch && blnStatusMatch && blnRunTypeMatch;
+      const blnSearchMatch = !strSearch || dicRow.strRunName.toLowerCase().includes(strSearch);
+      const blnMonthMatch = !strMonth || formatPayrollMonth(dicRow.dtPayrollMonth).toLowerCase() === strMonth;
+      const blnScopeMatch = strScope === "All" || getRunScopeLabel(dicRow, t) === strScope;
+      const blnStatusMatch = dicSearchApplied.strStatus === "All" || getRunStatusKey(dicRow) === dicSearchApplied.strStatus;
+      return blnSearchMatch && blnMonthMatch && blnScopeMatch && blnStatusMatch;
     });
-  }, [dicSearchApplied, lstRuns]);
+  }, [dicSearchApplied, lstRuns, t]);
 
   function openRun(strRecordUUID: string) {
     objRouter.push(`/payroll/runs/${strRecordUUID}`);
@@ -186,53 +175,69 @@ export default function PayrollRunListPage() {
 
   const lstTableRows = useMemo(
     () =>
-      lstFilteredRows.map((dicRow) => ({
-        id: dicRow.intID,
-        strRecordUUID: dicRow.strRecordUUID,
-        strRunNameSort: dicRow.strRunName,
-        strRunName: (
-          <Link
-            className="app-master-first-column-link"
-            component="button"
-            type="button"
-            underline="none"
-            data-controlid="payroll-runs.list.row.name.link"
-            data-row-key={String(dicRow.intID)}
-            onClick={(objEvent) => { objEvent.stopPropagation(); openRun(dicRow.strRecordUUID); }}
-          >
-            {dicRow.strRunName}
-          </Link>
-        ),
-        dtPayrollMonth: formatMonth(dicRow.dtPayrollMonth),
-        intPayrollMonthSort: payrollMonthSortValue(dicRow.dtPayrollMonth),
-        strPayrollSchedule: dicRow.strPayrollGroupName ?? dicRow.strPayrollScheduleName ?? "-",
-        intInputCount: dicRow.dicSummary.intInputCount,
-        strRunStatus: (
-          <span className={styles.statusPill} style={getStatusPillSx(dicRow.strRunStatus)}>
-            {getPayrollRunStatusLabel(dicRow.strRunStatus)}
-          </span>
-        ),
-        dtLastProcessedOn: dicRow.dtLastExecutedOn
-          ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(dicRow.dtLastExecutedOn))
-          : "-",
-      })),
-    [lstFilteredRows, objRouter, t]
+      lstFilteredRows.map((dicRow) => {
+        // A Draft has not counted its employees yet: a dash, not 0.
+        const intEmployees = dicRow.strRunStatus === "DRAFT" ? 0 : dicRow.intEmployeeCount || dicRow.dicSummary.intInputCount || 0;
+        return {
+          id: dicRow.intID,
+          strRecordUUID: dicRow.strRecordUUID,
+          strRunNameSort: dicRow.strRunName,
+          strRunNameExport: dicRow.strRunName,
+          strRunName: (
+            <Link
+              className="app-master-first-column-link"
+              component="button"
+              type="button"
+              underline="none"
+              data-controlid="payroll-runs.list.row.name.link"
+              data-row-key={String(dicRow.intID)}
+              onClick={(objEvent) => { objEvent.stopPropagation(); openRun(dicRow.strRecordUUID); }}
+            >
+              {dicRow.strRunName}
+            </Link>
+          ),
+          dtPayrollMonth: formatGridMonth(dicRow.dtPayrollMonth),
+          intPayrollMonthSort: payrollMonthSortValue(dicRow.dtPayrollMonth),
+          strScope: getRunScopeLabel(dicRow, t),
+          intEmployees: intEmployees || "—",
+          intEmployeesSort: intEmployees,
+          strStatusExport: getRunStatusKey(dicRow),
+          strRunStatus: <RunStatusPill strStatus={dicRow.strRunStatus} blnIsLocked={dicRow.blnIsLocked} t={t} />,
+          dtLastProcessedOn: dicRow.dtLastExecutedOn
+            ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(dicRow.dtLastExecutedOn))
+            : "—",
+          objActions: canShowEditRun(dicRow, blnCanEdit) ? (
+            <Link
+              component="button"
+              type="button"
+              underline="hover"
+              data-controlid="payroll-runs.list.row.edit.link"
+              data-row-key={String(dicRow.intID)}
+              onClick={(objEvent) => { objEvent.stopPropagation(); objRouter.push(`/payroll/runs/${dicRow.strRecordUUID}/edit`); }}
+            >
+              {t("edit", "Edit")}
+            </Link>
+          ) : "",
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lstFilteredRows, objRouter, t, blnCanEdit]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
     () => [
-      { field: "strRunName", headerName: t("run_name", "Payroll Run"), sortAccessor: (dicRow) => dicRow.strRunNameSort },
+      { field: "strRunName", headerName: t("run_name_column", "Run Name"), sortAccessor: (dicRow) => dicRow.strRunNameSort, exportAccessor: (dicRow) => dicRow.strRunNameExport },
       { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.intPayrollMonthSort },
-      { field: "strPayrollSchedule", headerName: t("payroll_group", "Payroll Schedule / Group") },
-      { field: "intInputCount", headerName: t("inputs", "Employees"), align: "right" },
-      { field: "strRunStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
-      { field: "dtLastProcessedOn", headerName: t("last_processed_on", "Last Processed On") },
+      { field: "strScope", headerName: t("scope", "Scope") },
+      { field: "intEmployees", headerName: t("employees", "Employees"), sortAccessor: (dicRow) => dicRow.intEmployeesSort },
+      { field: "strRunStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140, exportAccessor: (dicRow) => dicRow.strStatusExport },
+      { field: "dtLastProcessedOn", headerName: t("last_processed", "Last Processed") },
+      ...(blnCanEdit ? [{ field: "objActions" as const, headerName: t("actions", "Actions"), sortable: false, filterable: false, exportable: false, width: 90 }] : []),
     ],
-    [t]
+    [t, blnCanEdit]
   );
 
   const blnBusy = blnLoading || blnRightsLoading;
-  const intActiveMoreFilters = (dicSearchDraft.strSearchGroup.trim() ? 1 : 0) + (dicSearchDraft.strRunType !== "All" ? 1 : 0);
 
   function applySearch() {
     if (blnBusy) return;
@@ -251,6 +256,22 @@ export default function PayrollRunListPage() {
         ]}
       />
 
+      <Box sx={{ alignItems: { sm: "center" }, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5, justifyContent: "space-between" }}>
+        <Typography component="h1" sx={{ color: "#0f2747", fontSize: { xs: "1.35rem", md: "1.6rem" }, fontWeight: 800, lineHeight: 1.2 }}>
+          {t("page_title", "Payroll Runs")}
+        </Typography>
+        {blnCanAdd ? (
+          <Button
+            controlId="payroll-runs.list.add.button"
+            className={masterStyles.primaryButton}
+            startIcon={<AddRoundedIcon />}
+            onClick={() => objRouter.push("/payroll/runs/new")}
+          >
+            {t("add_button", "Add Payroll Run")}
+          </Button>
+        ) : null}
+      </Box>
+
       <Box className={masterStyles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           className={masterStyles.searchRow}
@@ -258,29 +279,29 @@ export default function PayrollRunListPage() {
           onKeyDown={onSearchEnter(applySearch)}
           sx={{
             alignItems: "center",
-            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(200px, 1.3fr) minmax(160px, 1fr) minmax(160px, 1fr) max-content max-content max-content" } },
+            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(170px, 1fr) minmax(180px, 1.1fr) minmax(140px, 0.8fr) minmax(200px, 1.2fr) max-content max-content" } },
             "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
-          <TextField
+          <CommonSearchableSelect
             className="app-mui-text-field"
+            controlId="payroll-runs.list.search-month.select"
+            label={t("payroll_month", "Payroll Month")}
+            value={dicSearchDraft.strSearchMonth}
+            options={lstMonthOptions}
+            onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchMonth: String(value || "") }))}
             size="small"
-            controlId="payroll-runs.list.search.input"
-            label={t("run_name", "Payroll Run")}
-            value={dicSearchDraft.strSearch}
-            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearch: objEvent.target.value }))}
-            placeholder={t("search_placeholder", "Search by run name")}
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
             disabled={blnBusy}
             fullWidth
           />
-          <TextField
+          <CommonSearchableSelect
             className="app-mui-text-field"
+            controlId="payroll-runs.list.search-scope.select"
+            label={t("scope_entity_filter", "Scope / Entity")}
+            value={dicSearchDraft.strScope ?? "All"}
+            options={lstScopeOptions}
+            onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strScope: String(value || "All") }))}
             size="small"
-            label={t("payroll_month", "Payroll Month")}
-            value={dicSearchDraft.strSearchMonth}
-            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchMonth: objEvent.target.value }))}
-            placeholder={t("month_placeholder", "e.g. Nov-2026")}
             disabled={blnBusy}
             fullWidth
           />
@@ -290,40 +311,22 @@ export default function PayrollRunListPage() {
             label={t("status", "Status")}
             value={dicSearchDraft.strStatus}
             options={lstStatusOptions}
-            onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: (value || "All") as SearchForm["strStatus"] }))}
+            onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: (value || "All") as RunStatusFilter }))}
             size="small"
             disabled={blnBusy}
             fullWidth
           />
-          <MasterMoreFilters
-            strControlPrefix="payroll-runs.list"
-            intActiveCount={intActiveMoreFilters}
-            blnDisabled={blnBusy}
-            onApply={applySearch}
-            onClearAll={() => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchGroup: "", strRunType: "All" }))}
-            onCancel={() => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchGroup: dicSearchApplied.strSearchGroup, strRunType: dicSearchApplied.strRunType }))}
-          >
-            <TextField
-              className="app-mui-text-field"
-              size="small"
-              controlId="payroll-runs.list.search-group.input"
-              label={t("payroll_group", "Payroll Group")}
-              value={dicSearchDraft.strSearchGroup}
-              onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchGroup: objEvent.target.value }))}
-              placeholder={t("group_placeholder", "Search payroll group")}
-              fullWidth
-            />
-            <CommonSearchableSelect
-              className="app-mui-text-field"
-              controlId="payroll-runs.list.search-run-type.select"
-              label={t("run_type", "Run Type")}
-              value={dicSearchDraft.strRunType}
-              options={lstRunTypeOptions}
-              onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strRunType: value || "All" }))}
-              size="small"
-              fullWidth
-            />
-          </MasterMoreFilters>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            controlId="payroll-runs.list.search.input"
+            label={t("run_name_column", "Run Name")}
+            value={dicSearchDraft.strSearch}
+            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearch: objEvent.target.value }))}
+            placeholder={t("search_placeholder", "Search by run name")}
+            disabled={blnBusy}
+            fullWidth
+          />
           <Box className={masterStyles.searchActions}>
             <Button controlId="payroll-runs.list.search.button" className={masterStyles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>
               {t("search", "Search")}
@@ -350,8 +353,18 @@ export default function PayrollRunListPage() {
       </Box>
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {blnCanView && !blnBusy ? (
+          <Box sx={{ alignItems: "baseline", display: "flex", justifyContent: "space-between", px: 2.25, pt: 1.75 }} data-testid="payroll-runs.list.table-header">
+            <Typography sx={{ color: "#1b2f4b", fontSize: "1.15rem", fontWeight: 800 }}>{t("table_title", "Payroll runs")}</Typography>
+            {blnHasSearched ? (
+              <Typography sx={{ color: "#5b6b82", fontSize: "0.92rem" }}>
+                {lstTableRows.length} {lstTableRows.length === 1 ? t("record", "record") : t("records", "records")}
+              </Typography>
+            ) : null}
+          </Box>
+        ) : null}
         {blnBusy ? (
-          <MasterGridSkeleton strControlId="payroll-runs.list.skeleton" intColumns={6} />
+          <MasterGridSkeleton strControlId="payroll-runs.list.skeleton" intColumns={7} />
         ) : !blnCanView ? (
           <Box className={masterStyles.emptyState}>
             <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{t("access_denied", "Payroll run access is not available for your user group.")}</Typography>
@@ -368,16 +381,6 @@ export default function PayrollRunListPage() {
             emptyMessage={t("empty_message", "No payroll runs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : "Select filters and click Search to view payroll runs."}
             testIdPrefix="payroll-runs.list"
-            toolbarLeft={blnCanAdd ? (
-              <Button
-                controlId="payroll-runs.list.add.button"
-                className={masterStyles.primaryButton}
-                startIcon={<AddRoundedIcon />}
-                onClick={() => objRouter.push("/payroll/runs/new")}
-              >
-                {t("add_button", "Add Payroll Run")}
-              </Button>
-            ) : undefined}
             onRowClick={(dicRow) => openRun(dicRow.strRecordUUID)}
             minTableWidth={900}
             hideRowClickHint

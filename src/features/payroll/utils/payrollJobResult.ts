@@ -112,10 +112,10 @@ export function buildPayrollJobResult(
     objSuccess: {
       strEmployeeCount: strEmployeeCount.replaceAll("{count}", String(intProcessed)),
       strReviewMessage: t(
-        `${strLabelPrefix}_review_message`,
+        `${strLabelPrefix}_review_message_v13`,
         blnReprocess
-          ? "Please review and verify the updated payroll results before locking and finalizing the payroll."
-          : "Please review and verify the payroll results before locking and finalizing the payroll.",
+          ? "Please review the updated results before locking the payroll."
+          : "Please review the results before locking the payroll.",
       ),
       strReviewButton: t("job_success_review_results", "Review Results"),
     },
