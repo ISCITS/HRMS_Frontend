@@ -125,12 +125,15 @@ export function FetchAttendanceResultDialog({
                     strTestId="payroll.run-detail.fetch-result.blocked"
                     strState="blocked"
                     strLabel={`${t("fetch_result_blocked", "Blocked by attendance issues")} (${objDetails.intBlockedCount})`}
-                    strDetail={t("fetch_result_blocked_hint", "No days were loaded for them. Fix the attendance, then fetch again.")}
+                    strDetail={t(
+                      "fetch_result_blocked_hint",
+                      "No days were loaded for them. Mark the missing attendance (or import payable days for them), then fetch again.",
+                    )}
                   >
                     <CheckEmployeeList
                       lstLines={objDetails.lstBlocked.map((objItem) => ({
                         strKey: `b-${objItem.intEmployeeID}`,
-                        strText: `${employeeLabel(objItem)} – ${objItem.strDetail || ""}${objItem.intIssueCount > 1 ? ` (+${objItem.intIssueCount - 1})` : ""}`,
+                        strText: `${employeeLabel(objItem)} – ${objItem.strDetail || ""}`,
                       }))}
                       intTotal={objDetails.intBlockedCount}
                       strTestId="payroll.run-detail.fetch-result.blocked.list"

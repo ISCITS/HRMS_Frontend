@@ -449,6 +449,10 @@ export function PreValidateCheckDialog({
   const intUnsettledListed = (objChecks?.lstBlockingExceptions.length ?? 0) + (objChecks?.lstPendingLeave.length ?? 0) + (objChecks?.lstPendingRegularizations.length ?? 0);
   // "Changed since the fetch" only means something once some employees' days came from a fetch.
   const blnSomethingFetched = (objChecks?.intFetchedEmployeeCount ?? 0) > 0 || (objChecks?.intChangedSinceFetchCount ?? 0) > 0;
+  // Employees Fetch from Attendance cannot load (missing marks, no policy / roster, blocking exceptions).
+  const intAttendanceIncomplete = objChecks?.intAttendanceIncompleteCount ?? 0;
+  const intAttendanceChecked = objChecks?.intAttendanceCheckedCount ?? 0;
+  const lstAttendanceIncomplete = objChecks?.lstAttendanceIncomplete ?? [];
   const lstChanged = objChecks?.lstChangedSinceFetch ?? [];
   const lstChangedIDs = lstChanged.map((objItem) => objItem.intEmployeeID).filter((intID): intID is number => typeof intID === "number");
   const lstJoinersLeavers = objChecks?.lstJoinersLeavers ?? [];
@@ -486,7 +490,9 @@ export function PreValidateCheckDialog({
                     : intMissing <= 0
                       ? `${intWithDays} ${t("of", "of")} ${intScope} ${t("pre_validate_days_loaded", "employees have payable days.")}`
                       : intWithDays <= 0
-                        ? t("pre_validate_days_none", "Not fetched or imported yet. Fetch from Attendance or import payable days first.")
+                        ? intAttendanceIncomplete > 0
+                          ? `${t("pre_validate_days_none_attendance", "None loaded. Fetch from Attendance cannot load")} ${intAttendanceIncomplete} ${t("of", "of")} ${intScope} ${t("pre_validate_days_none_attendance_tail", "employees because their attendance is incomplete (see below). Mark the attendance, or import payable days instead.")}`
+                          : t("pre_validate_days_none", "Not fetched or imported yet. Fetch from Attendance or import payable days first.")
                         : `${intMissing} ${t("of", "of")} ${intScope} ${t("pre_validate_days_missing", "employees have no payable days. Enter them (0 if not paid), fetch or import before validating.")}`
                 }
               >
@@ -507,13 +513,38 @@ export function PreValidateCheckDialog({
             ) : null}
             {blnShowChecks && objChecks ? (
               <>
+                {intAttendanceChecked > 0 ? (
+                  <PreCheckRow
+                    strTestId="payroll.run-detail.pre-validate.attendance-marked"
+                    strState={intAttendanceIncomplete > 0 ? "blocked" : "ok"}
+                    strLabel={t("pre_validate_attendance_marked", "Attendance marked for the month")}
+                    strDetail={
+                      intAttendanceIncomplete <= 0
+                        ? `${t("pre_validate_attendance_marked_ok", "Every working day is marked for the")} ${intAttendanceChecked} ${t("pre_validate_attendance_marked_ok_tail", "employee(s) whose days come from attendance.")}`
+                        : `${intAttendanceIncomplete} ${t("of", "of")} ${intAttendanceChecked} ${t(
+                            "pre_validate_attendance_marked_missing",
+                            "employee(s) have working days with no attendance, leave, holiday or weekly off, so their payable days cannot be fetched.",
+                          )}`
+                    }
+                  >
+                    <CheckEmployeeList
+                      lstLines={lstAttendanceIncomplete.map((objItem) => ({
+                        strKey: `inc-${objItem.intEmployeeID}`,
+                        strText: `${employeeLabel(objItem)} – ${objItem.strDetail}`,
+                      }))}
+                      intTotal={intAttendanceIncomplete}
+                      strTestId="payroll.run-detail.pre-validate.attendance-marked.list"
+                      t={t}
+                    />
+                  </PreCheckRow>
+                ) : null}
                 <PreCheckRow
                   strTestId="payroll.run-detail.pre-validate.attendance-settled"
                   strState={intUnsettled > 0 ? "warning" : "ok"}
-                  strLabel={t("pre_validate_attendance_settled", "Attendance settled for the month")}
+                  strLabel={t("pre_validate_attendance_settled", "Pending approvals")}
                   strDetail={
                     intUnsettled <= 0
-                      ? t("pre_validate_attendance_settled_ok", "No pending leave, regularisation or blocking exception this month.")
+                      ? t("pre_validate_attendance_settled_ok", "No leave or regularisation waiting for approval, no open blocking exception.")
                       : [
                           objChecks.intPendingLeaveCount ? `${objChecks.intPendingLeaveCount} ${t("pre_validate_pending_leave_count", "leave application(s) pending")}` : "",
                           objChecks.intPendingRegularizationCount ? `${objChecks.intPendingRegularizationCount} ${t("pre_validate_pending_reg_count", "regularisation(s) pending")}` : "",

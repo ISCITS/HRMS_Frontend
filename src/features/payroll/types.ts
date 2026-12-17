@@ -1208,6 +1208,10 @@ export type PayrollRunPreValidateChecks = {
   lstPendingRegularizations: (PayrollCheckEmployeeRef & { dtDate: string })[];
   intBlockingExceptionCount: number;
   lstBlockingExceptions: (PayrollCheckEmployeeRef & { dtDate: string })[];
+  /** Employees whose days would come from attendance but cannot be worked out (missing marks...). */
+  intAttendanceIncompleteCount?: number;
+  intAttendanceCheckedCount?: number;
+  lstAttendanceIncomplete?: (PayrollCheckEmployeeRef & { intMissingDays: number; strDetail: string })[];
   /** Employees whose days came from Fetch from Attendance (0 = nothing fetched yet). */
   intFetchedEmployeeCount?: number;
   intChangedSinceFetchCount: number;
