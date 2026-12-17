@@ -1211,6 +1211,8 @@ export type PayrollRunPreValidateChecks = {
   /** Employees whose days would come from attendance but cannot be worked out (missing marks...). */
   intAttendanceIncompleteCount?: number;
   intAttendanceCheckedCount?: number;
+  /** Employees whose payable days came from the payable-days import. */
+  intImportedEmployeeCount?: number;
   lstAttendanceIncomplete?: (PayrollCheckEmployeeRef & { intMissingDays: number; strDetail: string })[];
   /** Employees whose days came from Fetch from Attendance (0 = nothing fetched yet). */
   intFetchedEmployeeCount?: number;

@@ -942,9 +942,9 @@ export default function EmployeePayrollInputEditorPage({
             </Typography>
             <Typography sx={{ color: "#5b6b86", mt: 0.35, fontSize: "0.82rem" }}>
               {blnAttendanceOverrideActive
-                ? t("attendance_override_active", "Editing values imported from Attendance & Leave Inputs. Saving will record this as a manual override.")
+                ? t("attendance_override_active", "Editing values fetched from attendance. Saving will record this as a manual override.")
                 : blnAttendanceSystemSourced
-                ? t("attendance_sourced_readonly", "These values were imported from Attendance & Leave Inputs and are read-only. Use Override to edit them manually.")
+                ? t("attendance_sourced_readonly", "These values were fetched from attendance and are read-only. Use Override to edit them manually.")
                 : t("attendance_manual_help", "Enter attendance, LWP and LOP days for this payroll period.")}
             </Typography>
           </Box>
@@ -963,7 +963,7 @@ export default function EmployeePayrollInputEditorPage({
               <Tooltip
                 title={t(
                   "attendance_sourced_readonly",
-                  "These values were imported from Attendance & Leave Inputs and are read-only. Use Override to edit them manually."
+                  "These values were fetched from attendance and are read-only. Use Override to edit them manually."
                 )}
               >
                 <InfoOutlinedIcon sx={{ color: "#94a3b8", fontSize: 18 }} />
@@ -1016,7 +1016,7 @@ export default function EmployeePayrollInputEditorPage({
           <DialogContentText sx={{ mb: 1.5, fontSize: "0.85rem" }}>
             {t(
               "override_attendance_help",
-              "This will let you manually edit values imported from Attendance & Leave Inputs. Enter a reason for the override."
+              "This will let you manually edit values fetched from attendance. Enter a reason for the override."
             )}
           </DialogContentText>
           <TextField

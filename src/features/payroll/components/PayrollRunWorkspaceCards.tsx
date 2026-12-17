@@ -9,9 +9,10 @@
  */
 
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import { Box, Breadcrumbs, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, Typography } from "@mui/material";
 import NextLink from "next/link";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import PageNotices, { type PageNoticeInput } from "@/Common/components/PageNotices";
 import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
@@ -27,6 +28,7 @@ import {
   summarizeLoanRecovery,
   type LoanRecoveryStatus,
 } from "@/features/payroll/utils/payrollRunWorkflow";
+import { buildPreValidateWarnings, type PreValidateInputs, type PreValidateWarning } from "@/features/payroll/utils/payrollValidateChecks";
 
 type Translate = (strKey: string, strFallback: string) => string;
 
@@ -329,377 +331,150 @@ function shortDate(strDate: string | null | undefined) {
 }
 
 /**
- * "Before you validate" (workflow notes section 3 + pre-validate check), opened by Validate on a Draft /
- * Validated run. Checks what has to be loaded before validation:
- * - Payable Days for every employee in scope (fetched from Attendance, imported or entered) - holds
- *   Validate while any are missing (the server refuses too: the engine would pay them the full month);
- * - TDS (Manual mode): imported entries - a warning only;
- * - Loan instalments due but not posted - a warning only;
- * and, while it is pending, the data readiness confirmation (recorded on Validate).
- * A Variable Pay run checks only the confirmation.
+ * Validate, in two steps:
+ * 1. "Are you sure?" (on a Draft whose data readiness is still pending, saying Yes also records it);
+ * 2. Draft / Validated salary runs only: the inputs still missing, one line each (payable days,
+ *    attendance approvals / changes, joiners and leavers, manual TDS, loan instalments), with
+ *    Validate Anyway. Nothing missing: validation starts straight away. What is skipped shows again
+ *    in the Validation Summary, where missing payable days block processing.
  */
-export function PreValidateCheckDialog({
+export function ValidateRunDialog({
   objRun,
   blnOpen,
   blnBusy,
+  blnCheckInputs,
   onCancel,
-  onConfirm,
+  onValidate,
   onViewPayrollInputs,
-  onOpenLoanRecovery,
-  onRefetchEmployees,
   t,
 }: {
   objRun: PayrollRunDetailRecord;
   blnOpen: boolean;
   blnBusy: boolean;
+  /** Look for missing inputs after the confirmation (Draft / Validated salary runs). */
+  blnCheckInputs: boolean;
   onCancel: () => void;
   /** blnConfirmReadiness: record the readiness confirmation before validating. */
-  onConfirm: (blnConfirmReadiness: boolean) => void;
+  onValidate: (blnConfirmReadiness: boolean) => void;
   onViewPayrollInputs: () => void;
-  onOpenLoanRecovery: () => void;
-  /** Fetch from Attendance again for these employees only (absent without the right). */
-  onRefetchEmployees?: (lstEmployeeIDs: number[]) => Promise<void>;
   t: Translate;
 }) {
-  const blnVariablePay = objRun.strRunTypeCode === "VARIABLE_PAY";
   const blnReadinessPending = objRun.strRunStatus === "DRAFT" && !objRun.dtDataReadinessConfirmedOn;
-  const [blnAcknowledged, setBlnAcknowledged] = useState(false);
-  const [blnLoading, setBlnLoading] = useState(false);
-  const [objPayableDays, setObjPayableDays] = useState<PayableDaysImportStatus | null>(null);
-  const [strPayableDaysError, setStrPayableDaysError] = useState("");
-  const [objTds, setObjTds] = useState<TdsImportStatus | null>(null);
-  const [objLoans, setObjLoans] = useState<LoanRecoveryStatus | null>(null);
-  const [objChecks, setObjChecks] = useState<PayrollRunPreValidateChecks | null>(null);
-  const [intReloadKey, setIntReloadKey] = useState(0);
-  const [blnRefetching, setBlnRefetching] = useState(false);
-  const [strRefetchError, setStrRefetchError] = useState("");
+  const [strStep, setStrStep] = useState<"confirm" | "checking" | "warnings">("confirm");
+  const [lstWarnings, setLstWarnings] = useState<PreValidateWarning[]>([]);
+  // A check still loading when the dialog is closed must not start validation afterwards.
+  const objCheckToken = useRef(0);
 
-  async function refetchChangedEmployees(lstEmployeeIDs: number[]) {
-    if (!onRefetchEmployees || !lstEmployeeIDs.length) return;
-    setBlnRefetching(true);
-    setStrRefetchError("");
-    try {
-      await onRefetchEmployees(lstEmployeeIDs);
-      setIntReloadKey((intKey) => intKey + 1);
-    } catch (objError) {
-      setStrRefetchError(objError instanceof Error ? objError.message : String(objError));
-    } finally {
-      setBlnRefetching(false);
-    }
+  function close() {
+    objCheckToken.current += 1;
+    onCancel();
   }
 
-  useEffect(() => {
-    if (!blnOpen || blnVariablePay) return;
-    let blnCurrent = true;
-    setBlnLoading(true);
-    setStrPayableDaysError("");
-    Promise.all([
-      payableDaysImportService.getImportStatus(objRun.intID).then(
-        (objStatus) => blnCurrent && setObjPayableDays(objStatus),
-        (objError: unknown) => {
-          if (!blnCurrent) return;
-          setObjPayableDays(null);
-          setStrPayableDaysError(objError instanceof Error ? objError.message : String(objError));
-        },
-      ),
-      tdsService.getImportStatus(objRun.intID).then((objStatus) => blnCurrent && setObjTds(objStatus), () => blnCurrent && setObjTds(null)),
-      loanRecoveryService
-        .listEligible(objRun.strRecordUUID)
-        .then((objResult) => blnCurrent && setObjLoans(summarizeLoanRecovery(objResult.lstRows ?? [])), () => blnCurrent && setObjLoans(null)),
-      // Read-only extra checks; a failure only hides their rows.
-      attendancePayrollService
-        .getPreValidateChecks(objRun.intID)
-        .then((objResult) => blnCurrent && setObjChecks(objResult), () => blnCurrent && setObjChecks(null)),
-    ]).finally(() => blnCurrent && setBlnLoading(false));
-    return () => {
-      blnCurrent = false;
-    };
-  }, [blnOpen, blnVariablePay, objRun.intID, objRun.strRecordUUID, intReloadKey]);
+  async function confirmValidate() {
+    if (!blnCheckInputs) {
+      onValidate(blnReadinessPending);
+      return;
+    }
+    const intToken = ++objCheckToken.current;
+    setStrStep("checking");
+    const lstFound = buildPreValidateWarnings(await loadPreValidateInputs(objRun), t);
+    if (intToken !== objCheckToken.current) return;
+    if (!lstFound.length) {
+      onValidate(blnReadinessPending);
+      return;
+    }
+    setLstWarnings(lstFound);
+    setStrStep("warnings");
+  }
 
-  const intScope = objPayableDays?.intScopeEmployeeCount ?? 0;
-  const intMissing = objPayableDays?.intEmployeesMissingPayableDays ?? 0;
-  const intWithDays = objPayableDays?.intEmployeesWithPayableDays ?? 0;
-  const blnDaysRequired = !blnVariablePay && objPayableDays?.blnPayableDaysRequired !== false;
-  // Unknown (status failed to load) also holds Validate: the server makes the same check.
-  const blnDaysBlocked = blnDaysRequired && (strPayableDaysError !== "" || (objPayableDays !== null && intMissing > 0));
-  const blnManualTds = objTds?.strTdsMode === "CLIENT_PROVIDED";
-  const intManualTds = objTds?.intEmployeesWithClientTds ?? 0;
-  const blnLoansPending = objLoans?.strState === "pending";
-  const lstMissing = objPayableDays?.lstEmployeesMissingPayableDays ?? [];
-  const blnCanValidate = !blnLoading && !blnRefetching && !blnDaysBlocked && (!blnReadinessPending || blnAcknowledged);
-  const blnShowChecks = Boolean(objChecks?.blnApplicable);
-  const intUnsettled = (objChecks?.intPendingLeaveCount ?? 0) + (objChecks?.intPendingRegularizationCount ?? 0) + (objChecks?.intBlockingExceptionCount ?? 0);
-  const lstUnsettledLines = objChecks
-    ? [
-        ...objChecks.lstBlockingExceptions.map((objItem) => ({
-          strKey: `exc-${objItem.intEmployeeID}-${objItem.dtDate}`,
-          strText: `${employeeLabel(objItem)} – ${t("pre_validate_blocking_exception", "blocking exception")} ${shortDate(objItem.dtDate)}`,
-          blnStrong: true,
-        })),
-        ...objChecks.lstPendingLeave.map((objItem) => ({
-          strKey: `leave-${objItem.intEmployeeID}-${objItem.dtFromDate}`,
-          strText: `${employeeLabel(objItem)} – ${objItem.strLeaveType || t("leave", "Leave")} ${shortDate(objItem.dtFromDate)}${objItem.dtToDate !== objItem.dtFromDate ? ` to ${shortDate(objItem.dtToDate)}` : ""} (${objItem.strStatus === "withdrawal_pending" ? t("pre_validate_withdrawal_pending", "withdrawal pending") : t("pre_validate_pending_approval", "pending approval")})`,
-        })),
-        ...objChecks.lstPendingRegularizations.map((objItem) => ({
-          strKey: `reg-${objItem.intEmployeeID}-${objItem.dtDate}`,
-          strText: `${employeeLabel(objItem)} – ${t("pre_validate_pending_regularisation", "regularisation pending")} ${shortDate(objItem.dtDate)}`,
-        })),
-      ]
-    : [];
-  const intUnsettledListed = (objChecks?.lstBlockingExceptions.length ?? 0) + (objChecks?.lstPendingLeave.length ?? 0) + (objChecks?.lstPendingRegularizations.length ?? 0);
-  // "Changed since the fetch" only means something once some employees' days came from a fetch.
-  const blnSomethingFetched = (objChecks?.intFetchedEmployeeCount ?? 0) > 0 || (objChecks?.intChangedSinceFetchCount ?? 0) > 0;
-  // Employees Fetch from Attendance cannot load (missing marks, no policy / roster, blocking exceptions).
-  const intAttendanceIncomplete = objChecks?.intAttendanceIncompleteCount ?? 0;
-  const intAttendanceChecked = objChecks?.intAttendanceCheckedCount ?? 0;
-  const lstAttendanceIncomplete = objChecks?.lstAttendanceIncomplete ?? [];
-  const lstChanged = objChecks?.lstChangedSinceFetch ?? [];
-  const lstChangedIDs = lstChanged.map((objItem) => objItem.intEmployeeID).filter((intID): intID is number => typeof intID === "number");
-  const lstJoinersLeavers = objChecks?.lstJoinersLeavers ?? [];
-  const intOverpaid = objChecks?.intOverpaidJoinerLeaverCount ?? 0;
-
+  const strRunLabel = objRun.strRunName || objRun.strRunCode || "";
   return (
     <Dialog
       open={blnOpen}
-      onClose={onCancel}
+      onClose={() => !blnBusy && close()}
       maxWidth="sm"
       fullWidth
       data-testid="payroll.run-detail.readiness.dialog"
-      TransitionProps={{ onEnter: () => setBlnAcknowledged(false) }}
+      TransitionProps={{ onEnter: () => { setStrStep("confirm"); setLstWarnings([]); } }}
     >
-      <DialogTitle sx={{ color: STR_RUN_INK, fontWeight: 800 }}>{t("pre_validate_title", "Before you validate")}</DialogTitle>
+      <DialogTitle sx={{ color: STR_RUN_INK, fontWeight: 800 }}>
+        {strStep === "warnings" ? t("validate_missing_title", "Some inputs are missing") : t("validate_confirm_title", "Validate Payroll?")}
+      </DialogTitle>
       <DialogContent>
-        <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", mb: 1 }}>
-          {t("pre_validate_help", "These inputs must be loaded for this payroll month before validation can start.")}
-        </Typography>
-
-        {blnVariablePay ? null : blnLoading ? (
-          <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", py: 2 }} data-testid="payroll.run-detail.pre-validate.loading">
-            {t("pre_validate_loading", "Checking payroll inputs...")}
-          </Typography>
+        {strStep === "warnings" ? (
+          <>
+            <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }} data-testid="payroll.run-detail.validate.missing-list">
+              {lstWarnings.map((objWarning) => (
+                <Box component="li" key={objWarning.strKey} sx={{ alignItems: "flex-start", color: STR_RUN_INK, display: "flex", fontSize: "0.92rem", gap: 1, py: 0.6 }}>
+                  <WarningAmberRoundedIcon sx={{ color: "#b54708", fontSize: 18, mt: "2px" }} />
+                  <span>{objWarning.strText}</span>
+                </Box>
+              ))}
+            </Box>
+            <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", mt: 1.5 }}>
+              {t("validate_missing_question", "Do you still want to validate? Anything that blocks processing is listed in the Validation Summary.")}
+            </Typography>
+          </>
         ) : (
-          <Box data-testid="payroll.run-detail.pre-validate.checks">
-            {blnDaysRequired ? (
-              <PreCheckRow
-                strTestId="payroll.run-detail.pre-validate.payable-days"
-                strState={blnDaysBlocked ? "blocked" : "ok"}
-                strLabel={t("input_payable_days", "Payable Days")}
-                strDetail={
-                  strPayableDaysError
-                    ? `${t("pre_validate_days_unknown", "Could not check payable days:")} ${strPayableDaysError}`
-                    : intMissing <= 0
-                      ? `${intWithDays} ${t("of", "of")} ${intScope} ${t("pre_validate_days_loaded", "employees have payable days.")}`
-                      : intWithDays <= 0
-                        ? intAttendanceIncomplete > 0
-                          ? `${t("pre_validate_days_none_attendance", "None loaded. Fetch from Attendance cannot load")} ${intAttendanceIncomplete} ${t("of", "of")} ${intScope} ${t("pre_validate_days_none_attendance_tail", "employees because their attendance is incomplete (see below). Mark the attendance, or import payable days instead.")}`
-                          : t("pre_validate_days_none", "Not fetched or imported yet. Fetch from Attendance or import payable days first.")
-                        : `${intMissing} ${t("of", "of")} ${intScope} ${t("pre_validate_days_missing", "employees have no payable days. Enter them (0 if not paid), fetch or import before validating.")}`
-                }
-              >
-                {blnDaysBlocked && lstMissing.length && intWithDays > 0 ? (
-                  <Box sx={{ background: "#f7f9fc", border: `1px solid ${STR_BORDER}`, borderRadius: "8px", color: STR_RUN_INK, fontSize: "0.86rem", maxHeight: 140, mt: 1, overflowY: "auto", px: 1.25, py: 0.75 }} data-testid="payroll.run-detail.pre-validate.missing-list">
-                    {lstMissing.map((objItem) => (
-                      <Box key={objItem.strEmployeeCode}>{objItem.strEmployeeCode} – {objItem.strEmployeeName || "—"}</Box>
-                    ))}
-                    {intMissing > lstMissing.length ? <Box sx={{ color: STR_RUN_MUTED }}>+{intMissing - lstMissing.length} {t("more", "more")}</Box> : null}
-                  </Box>
-                ) : null}
-                {blnDaysBlocked ? (
-                  <Link component="button" type="button" underline="hover" onClick={onViewPayrollInputs} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
-                    {t("view_payroll_inputs_arrow", "View Payroll Inputs →")}
-                  </Link>
-                ) : null}
-              </PreCheckRow>
+          <>
+            <Typography sx={{ color: STR_RUN_INK, fontSize: "0.95rem" }}>
+              {t("validate_confirm_message", "Are you sure you want to validate this payroll run?")}{strRunLabel ? ` (${strRunLabel})` : ""}
+            </Typography>
+            {blnReadinessPending ? (
+              <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.9rem", mt: 1 }}>
+                {t("validate_confirm_readiness", "By validating, you confirm that all employee, salary and loan master updates for this payroll month and scope are complete.")}
+              </Typography>
             ) : null}
-            {blnShowChecks && objChecks ? (
-              <>
-                {intAttendanceChecked > 0 ? (
-                  <PreCheckRow
-                    strTestId="payroll.run-detail.pre-validate.attendance-marked"
-                    strState={intAttendanceIncomplete > 0 ? "blocked" : "ok"}
-                    strLabel={t("pre_validate_attendance_marked", "Attendance marked for the month")}
-                    strDetail={
-                      intAttendanceIncomplete <= 0
-                        ? `${t("pre_validate_attendance_marked_ok", "Every working day is marked for the")} ${intAttendanceChecked} ${t("pre_validate_attendance_marked_ok_tail", "employee(s) whose days come from attendance.")}`
-                        : `${intAttendanceIncomplete} ${t("of", "of")} ${intAttendanceChecked} ${t(
-                            "pre_validate_attendance_marked_missing",
-                            "employee(s) have working days with no attendance, leave, holiday or weekly off, so their payable days cannot be fetched.",
-                          )}`
-                    }
-                  >
-                    <CheckEmployeeList
-                      lstLines={lstAttendanceIncomplete.map((objItem) => ({
-                        strKey: `inc-${objItem.intEmployeeID}`,
-                        strText: `${employeeLabel(objItem)} – ${objItem.strDetail}`,
-                      }))}
-                      intTotal={intAttendanceIncomplete}
-                      strTestId="payroll.run-detail.pre-validate.attendance-marked.list"
-                      t={t}
-                    />
-                  </PreCheckRow>
-                ) : null}
-                <PreCheckRow
-                  strTestId="payroll.run-detail.pre-validate.attendance-settled"
-                  strState={intUnsettled > 0 ? "warning" : "ok"}
-                  strLabel={t("pre_validate_attendance_settled", "Pending approvals")}
-                  strDetail={
-                    intUnsettled <= 0
-                      ? t("pre_validate_attendance_settled_ok", "No leave or regularisation waiting for approval, no open blocking exception.")
-                      : [
-                          objChecks.intPendingLeaveCount ? `${objChecks.intPendingLeaveCount} ${t("pre_validate_pending_leave_count", "leave application(s) pending")}` : "",
-                          objChecks.intPendingRegularizationCount ? `${objChecks.intPendingRegularizationCount} ${t("pre_validate_pending_reg_count", "regularisation(s) pending")}` : "",
-                          objChecks.intBlockingExceptionCount ? `${objChecks.intBlockingExceptionCount} ${t("pre_validate_exception_count", "blocking exception(s) open")}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(", ") +
-                        `. ${
-                          blnSomethingFetched
-                            ? t("pre_validate_attendance_settled_hint", "Approve or reject them first, then fetch attendance again; otherwise the days are paid as they stand now.")
-                            : t("pre_validate_attendance_settled_hint_before_fetch", "Approve or reject them before you fetch attendance, so the fetched days are final.")
-                        }`
-                  }
-                >
-                  <CheckEmployeeList lstLines={lstUnsettledLines} intTotal={Math.max(intUnsettled, intUnsettledListed)} strTestId="payroll.run-detail.pre-validate.attendance-settled.list" t={t} />
-                </PreCheckRow>
-                {blnSomethingFetched ? (
-                <PreCheckRow
-                  strTestId="payroll.run-detail.pre-validate.changed-since-fetch"
-                  strState={objChecks.intChangedSinceFetchCount > 0 ? "warning" : "ok"}
-                  strLabel={t("pre_validate_changed_since_fetch", "Attendance changed since the fetch")}
-                  strDetail={
-                    objChecks.intChangedSinceFetchCount <= 0
-                      ? t("pre_validate_changed_none", "Fetched days still match attendance and leave.")
-                      : `${objChecks.intChangedSinceFetchCount} ${t(
-                          "pre_validate_changed_count",
-                          "employee(s) have attendance or leave that changed after it was fetched. Their payroll still uses the old days.",
-                        )}`
-                  }
-                >
-                  <CheckEmployeeList
-                    lstLines={lstChanged.map((objItem) => ({
-                      strKey: `chg-${objItem.intEmployeeID}`,
-                      strText: `${employeeLabel(objItem)} – ${objItem.strDetail || ""}`,
-                      blnStrong: objItem.blnNowBlocked,
-                    }))}
-                    intTotal={objChecks.intChangedSinceFetchCount}
-                    strTestId="payroll.run-detail.pre-validate.changed-since-fetch.list"
-                    t={t}
-                  />
-                  {objChecks.intChangedSinceFetchCount > 0 && onRefetchEmployees && !objChecks.blnAttendanceFinalized ? (
-                    <Button
-                      sx={{ ...objOutlineButtonSx, mt: 1 }}
-                      disabled={blnRefetching || blnBusy || !lstChangedIDs.length}
-                      onClick={() => void refetchChangedEmployees(lstChangedIDs)}
-                      data-testid="payroll.run-detail.pre-validate.refetch.button"
-                    >
-                      {blnRefetching
-                        ? t("pre_validate_refetching", "Fetching...")
-                        : `${t("pre_validate_refetch", "Fetch again for these")} ${lstChangedIDs.length}`}
-                    </Button>
-                  ) : null}
-                  {objChecks.intChangedSinceFetchCount > 0 && objChecks.blnAttendanceFinalized ? (
-                    <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.86rem", mt: 1 }}>
-                      {t("pre_validate_refetch_finalized", "Attendance inputs are finalized for this run; an authorized override is needed to fetch again.")}
-                    </Typography>
-                  ) : null}
-                  {strRefetchError ? (
-                    <Typography sx={{ color: "#b42318", fontSize: "0.86rem", mt: 1 }}>{strRefetchError}</Typography>
-                  ) : null}
-                </PreCheckRow>
-                ) : null}
-                {lstJoinersLeavers.length ? (
-                  <PreCheckRow
-                    strTestId="payroll.run-detail.pre-validate.joiners-leavers"
-                    strState={intOverpaid > 0 ? "warning" : "ok"}
-                    strLabel={t("pre_validate_joiners_leavers", "Joiners and leavers")}
-                    strDetail={
-                      `${objChecks.intJoinerCount} ${t("pre_validate_joiners", "joiner(s)")}, ${objChecks.intLeaverCount} ${t("pre_validate_leavers", "leaver(s)")} ${t("pre_validate_this_month", "this month")}.` +
-                      (intOverpaid > 0
-                        ? ` ${intOverpaid} ${t("pre_validate_overpaid", "have more paid days than days employed - check their payable days.")}`
-                        : "")
-                    }
-                  >
-                    <CheckEmployeeList
-                      lstLines={lstJoinersLeavers.map((objItem) => ({
-                        strKey: `jl-${objItem.intEmployeeID}`,
-                        strText: `${employeeLabel(objItem)} – ${
-                          objItem.blnJoiner ? `${t("pre_validate_joined", "joined")} ${shortDate(objItem.dtDateOfJoining)}` : ""
-                        }${objItem.blnJoiner && objItem.blnLeaver ? ", " : ""}${
-                          objItem.blnLeaver ? `${t("pre_validate_left", "left")} ${shortDate(objItem.dtExitDate)}` : ""
-                        } · ${t("pre_validate_employed_days", "employed")} ${objItem.decServiceDays ?? "—"} · ${t("pre_validate_paid_days", "paid")} ${objItem.decPaidDays ?? "—"}`,
-                        blnStrong: objItem.blnPaidMoreThanService,
-                      }))}
-                      intTotal={lstJoinersLeavers.length >= 100 ? objChecks.intJoinerCount + objChecks.intLeaverCount : lstJoinersLeavers.length}
-                      strTestId="payroll.run-detail.pre-validate.joiners-leavers.list"
-                      t={t}
-                    />
-                  </PreCheckRow>
-                ) : null}
-              </>
+            {strStep === "checking" ? (
+              <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.9rem", mt: 1.5 }} data-testid="payroll.run-detail.pre-validate.loading">
+                {t("pre_validate_loading", "Checking payroll inputs...")}
+              </Typography>
             ) : null}
-            {objTds ? (
-              <PreCheckRow
-                strTestId="payroll.run-detail.pre-validate.tds"
-                strState={blnManualTds && intManualTds <= 0 ? "warning" : "ok"}
-                strLabel={t("input_tds", "TDS")}
-                strDetail={
-                  !blnManualTds
-                    ? t("tds_calculated_by_hrms", "Calculated by HRMS")
-                    : intManualTds > 0
-                      ? `${t("tds_mode_manual_chip", "Manual TDS")}: ${intManualTds} ${t("manual_tds_entries", "manual TDS entries")}`
-                      : t("pre_validate_tds_none", "Manual TDS: nothing imported. Employees without an entry get no TDS.")
-                }
-              />
-            ) : null}
-            {objLoans ? (
-              <PreCheckRow
-                strTestId="payroll.run-detail.pre-validate.loans"
-                strState={blnLoansPending ? "warning" : "ok"}
-                strLabel={t("input_loan_recovery", "Loan Instalment Recovery")}
-                strDetail={
-                  objLoans.strState === "none"
-                    ? t("loan_recovery_none_chip", "No instalments due")
-                    : objLoans.strState === "posted"
-                      ? t("loan_recovery_posted_chip", "Posted")
-                      : t("pre_validate_loans_pending", "Instalments are due but not posted; they will not be deducted.")
-                }
-              >
-                {blnLoansPending ? (
-                  <Link component="button" type="button" underline="hover" onClick={onOpenLoanRecovery} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
-                    {t("post_loan_recovery", "Post Loan Recovery →")}
-                  </Link>
-                ) : null}
-              </PreCheckRow>
-            ) : null}
-          </Box>
+          </>
         )}
-
-        {blnReadinessPending ? (
-          <Box sx={{ borderTop: blnVariablePay ? "none" : `1px solid ${STR_BORDER}`, pt: 1.5 }}>
-            <FormControlLabel
-              control={<Checkbox checked={blnAcknowledged} onChange={(objEvent) => setBlnAcknowledged(objEvent.target.checked)} />}
-              label={t(
-                "readiness_confirm_statement",
-                "I confirm that all applicable employee, salary and loan master updates for this payroll month and scope have been completed.",
-              )}
-              sx={{ alignItems: "flex-start", "& .MuiCheckbox-root": { pt: 0.25 } }}
-            />
-          </Box>
-        ) : null}
-        {blnDaysBlocked && !blnLoading ? (
-          <Typography sx={{ color: "#b42318", fontSize: "0.88rem", fontWeight: 700, mt: 1 }} data-testid="payroll.run-detail.pre-validate.held">
-            {t("pre_validate_held", "Validate is on hold until payable days are loaded for every employee.")}
-          </Typography>
-        ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button sx={objOutlineButtonSx} onClick={onCancel}>{t("cancel", "Cancel")}</Button>
-        <Button sx={objPrimaryButtonSx} disabled={!blnCanValidate || blnBusy} onClick={() => onConfirm(blnReadinessPending)} data-testid="payroll.run-detail.readiness.dialog.confirm.button">
-          {blnReadinessPending ? t("readiness_confirm_and_validate", "Confirm & Validate") : t("workflow_action_validate", "Validate")}
+        <Button sx={objOutlineButtonSx} onClick={close} disabled={blnBusy} data-testid="payroll.run-detail.validate.cancel.button">
+          {strStep === "warnings" ? t("cancel", "Cancel") : t("no", "No")}
         </Button>
+        {strStep === "warnings" ? (
+          <>
+            <Button sx={objOutlineButtonSx} onClick={onViewPayrollInputs} disabled={blnBusy} data-testid="payroll.run-detail.validate.view-inputs.button">
+              {t("view_payroll_inputs", "View Payroll Inputs")}
+            </Button>
+            <Button sx={objPrimaryButtonSx} onClick={() => onValidate(blnReadinessPending)} disabled={blnBusy} data-testid="payroll.run-detail.validate.anyway.button">
+              {t("validate_anyway", "Validate Anyway")}
+            </Button>
+          </>
+        ) : (
+          <Button sx={objPrimaryButtonSx} onClick={() => void confirmValidate()} disabled={blnBusy || strStep === "checking"} data-testid="payroll.run-detail.readiness.dialog.confirm.button">
+            {t("validate_confirm_yes", "Yes, Validate")}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
+}
+
+/** The inputs the missing-inputs step looks at; a source that fails to load is left out (the
+ * payable-days check reports its error, validation checks the same on the server). */
+async function loadPreValidateInputs(objRun: PayrollRunDetailRecord): Promise<PreValidateInputs> {
+  const [dicPayableDays, objTds, lstLoanRows, objChecks] = await Promise.all([
+    payableDaysImportService.getImportStatus(objRun.intID).then(
+      (objStatus) => ({ objStatus, strError: "" }),
+      (objError: unknown) => ({ objStatus: null, strError: objError instanceof Error ? objError.message : String(objError) }),
+    ),
+    tdsService.getImportStatus(objRun.intID).catch(() => null),
+    loanRecoveryService.listEligible(objRun.strRecordUUID).then((objResult) => objResult.lstRows ?? [], () => null),
+    attendancePayrollService.getPreValidateChecks(objRun.intID).catch(() => null),
+  ]);
+  return {
+    objPayableDays: dicPayableDays.objStatus,
+    strPayableDaysError: dicPayableDays.strError,
+    objTds,
+    objLoans: lstLoanRows ? summarizeLoanRecovery(lstLoanRows) : null,
+    objChecks,
+  };
 }
 
 function InputRow({
@@ -752,7 +527,6 @@ export function RunInputsCard({
   blnCanEdit,
   blnBusy,
   onFetchAttendance,
-  onOpenAttendanceInputs,
   onViewPayrollInputs,
   onOpenLoanRecovery,
   onOpenVariablePay,
@@ -766,7 +540,6 @@ export function RunInputsCard({
   blnCanEdit: boolean;
   blnBusy: boolean;
   onFetchAttendance: () => void;
-  onOpenAttendanceInputs: () => void;
   onViewPayrollInputs: () => void;
   onOpenLoanRecovery: () => void;
   onOpenVariablePay: () => void;
@@ -890,9 +663,6 @@ export function RunInputsCard({
                 {t("payable_days_import_button", "Import Payable Days")}
               </Button>
             ) : null}
-            <Link component="button" type="button" underline="hover" onClick={onOpenAttendanceInputs} sx={{ ...objRunLinkSx, px: 1 }} data-testid="payroll.run-detail.inputs.attendance-inputs.link">
-              {t("attendance_inputs_arrow", "Attendance Inputs →")}
-            </Link>
           </InputRow>
 
           <InputRow

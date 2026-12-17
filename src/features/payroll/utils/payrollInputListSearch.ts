@@ -4,25 +4,26 @@
 export type PayrollInputListSearch = {
   strSearchEmployee: string;
   intPayrollRunID: number | null;
-  strStatus: "All" | "Draft" | "Submitted" | "Locked";
-  /** Where the days came from (Fetch from Attendance, payable-days import, typed in, none yet). */
-  strSource?: PayrollInputSourceFilter;
 };
 
-export type PayrollInputSourceFilter = "All" | "SYSTEM_ATTENDANCE" | "CLIENT_PAYABLE_DAYS_IMPORT" | "MANUAL" | "NONE";
-
-const lstSources: PayrollInputSourceFilter[] = ["All", "SYSTEM_ATTENDANCE", "CLIENT_PAYABLE_DAYS_IMPORT", "MANUAL", "NONE"];
-
-/** Which Source filter value a row's manual_lwp_source falls under. */
-export function payrollInputSourceGroup(strManualLwpSource: string | null | undefined): Exclude<PayrollInputSourceFilter, "All"> {
-  if (strManualLwpSource === "SYSTEM_ATTENDANCE" || strManualLwpSource === "CLIENT_PAYABLE_DAYS_IMPORT") {
-    return strManualLwpSource;
-  }
-  return strManualLwpSource ? "MANUAL" : "NONE";
-}
-
 const STORAGE_KEY = "hrms.payroll-input-list.search";
-const lstStatuses: PayrollInputListSearch["strStatus"][] = ["All", "Draft", "Submitted", "Locked"];
+
+const DIC_RUN_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Draft",
+  VALIDATED: "Validated",
+  PROCESSED: "Processed",
+  FINALIZED: "Finalized",
+  CANCELLED: "Cancelled",
+};
+
+/** Status of the payroll run picked in the filter, as the Status field shows it ("Processed - Locked"). */
+export function formatPayrollRunStatus(strStatus: string | null | undefined, blnIsLocked: boolean): string {
+  const strCode = String(strStatus ?? "").trim().toUpperCase();
+  if (!strCode) return "";
+  const strLabel = DIC_RUN_STATUS_LABELS[strCode] ?? strCode.charAt(0) + strCode.slice(1).toLowerCase();
+  // A finalized run is always locked, so only an open run says so.
+  return blnIsLocked && strCode !== "FINALIZED" ? `${strLabel} - Locked` : strLabel;
+}
 
 function getStorage(): Storage | null {
   try {
@@ -42,12 +43,6 @@ export function readPayrollInputListSearch(): PayrollInputListSearch | null {
     return {
       strSearchEmployee: typeof objValue.strSearchEmployee === "string" ? objValue.strSearchEmployee : "",
       intPayrollRunID: Number.isSafeInteger(intRunID) && intRunID > 0 ? intRunID : null,
-      strStatus: lstStatuses.includes(objValue.strStatus as PayrollInputListSearch["strStatus"])
-        ? (objValue.strStatus as PayrollInputListSearch["strStatus"])
-        : "All",
-      strSource: lstSources.includes(objValue.strSource as PayrollInputSourceFilter)
-        ? (objValue.strSource as PayrollInputSourceFilter)
-        : "All",
     };
   } catch {
     return null;
@@ -79,6 +74,6 @@ export function rememberPayrollInputListSearch({ intPayrollRunID }: { intPayroll
     return;
   }
   if (intPayrollRunID) {
-    savePayrollInputListSearch({ strSearchEmployee: "", intPayrollRunID, strStatus: "All" });
+    savePayrollInputListSearch({ strSearchEmployee: "", intPayrollRunID });
   }
 }

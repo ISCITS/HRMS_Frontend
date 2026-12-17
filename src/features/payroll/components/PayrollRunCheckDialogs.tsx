@@ -45,8 +45,9 @@ export function FetchAttendanceResultDialog({
 }: {
   objResult: AttendanceValidateRunResult | null;
   onClose: () => void;
-  onViewBlocked: () => void;
-  onViewPayrollInputs: () => void;
+  /** Omitted where the screen itself is the place to look (Payroll Input). */
+  onViewBlocked?: () => void;
+  onViewPayrollInputs?: () => void;
   t: Translate;
 }) {
   const objDetails = objResult?.dicFetchDetails;
@@ -139,9 +140,11 @@ export function FetchAttendanceResultDialog({
                       strTestId="payroll.run-detail.fetch-result.blocked.list"
                       t={t}
                     />
-                    <Link component="button" type="button" underline="hover" onClick={onViewBlocked} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
-                      {t("fetch_result_view_blocked", "View in Validation Summary →")}
-                    </Link>
+                    {onViewBlocked ? (
+                      <Link component="button" type="button" underline="hover" onClick={onViewBlocked} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
+                        {t("fetch_result_view_blocked", "View in Validation Summary →")}
+                      </Link>
+                    ) : null}
                   </PreCheckRow>
                 ) : null}
                 {objDetails.intLockedCount > 0 ? (
@@ -173,7 +176,9 @@ export function FetchAttendanceResultDialog({
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button sx={objOutlineButtonSx} onClick={onViewPayrollInputs}>{t("view_payroll_inputs", "View Payroll Inputs")}</Button>
+        {onViewPayrollInputs ? (
+          <Button sx={objOutlineButtonSx} onClick={onViewPayrollInputs}>{t("view_payroll_inputs", "View Payroll Inputs")}</Button>
+        ) : null}
         <Button sx={objOutlineButtonSx} onClick={onClose} data-testid="payroll.run-detail.fetch-result.close.button">{t("close", "Close")}</Button>
       </DialogActions>
     </Dialog>

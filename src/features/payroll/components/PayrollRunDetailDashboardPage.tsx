@@ -57,7 +57,7 @@ import {
   objRunLinkSx,
   objWorkspaceButtonSx,
   objWorkspaceCardSx,
-  PreValidateCheckDialog,
+  ValidateRunDialog,
   RunHintStrip,
   RunInputsCard,
   RunReadinessCard,
@@ -75,7 +75,6 @@ import {
   canShowBackToPrepare,
   canShowEditRun,
   getRunHeaderActions,
-  needsReadinessBeforeValidate,
   type RunActionKey,
 } from "@/features/payroll/utils/payrollRunWorkflow";
 import PayslipHtmlPreview from "@/features/payroll/components/PayslipHtmlPreview";
@@ -86,6 +85,7 @@ import { payrollResultService } from "@/features/payroll/services/payrollResultS
 import { payslipService, type PayslipDocumentView, type PayslipView } from "@/features/payroll/services/payslipService";
 import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payroll/utils/payslipViewChoice";
 import { shouldShowArrearsTab } from "@/features/payroll/utils/runArrearsTab";
+import { summarizeValidationIssues } from "@/features/payroll/utils/payrollValidateChecks";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import { variablePayService } from "@/features/variable-pay/services/variablePayService";
@@ -518,20 +518,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     }
   }
 
-  // Validate (workflow notes v1.3): a Draft needs the data readiness confirmation first, asked in a
-  // dialog; the confirmation is recorded, then validation starts.
+  // Validate: "Are you sure?" first, then (Draft / Validated salary runs) the inputs still missing,
+  // which can be skipped (ValidateRunDialog). Saying Yes on a pending Draft records the readiness.
   function requestValidate() {
     if (!blnCanValidate || !objRun) {
       return;
     }
-    // Draft / Validated: "Before you validate" checks the loaded inputs (payable days, TDS, loans) and
-    // asks for the readiness confirmation while pending. A Processed run re-validates directly.
-    if (needsReadinessBeforeValidate(objRun) || objRun.strRunStatus === "DRAFT" || objRun.strRunStatus === "VALIDATED") {
-      setStrError("");
-      setBlnReadinessDialogOpen(true);
-      return;
-    }
-    void validateRun();
+    setStrError("");
+    setBlnReadinessDialogOpen(true);
   }
 
   async function returnRunToDraft() {
@@ -606,7 +600,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         setStrError(
           t(
             "fetch_attendance_blocked",
-            `${dicAttendanceResult.intBlockedCount} employee(s) have blocking attendance issues - open View Attendance & Leave Inputs to resolve them.`,
+            `${dicAttendanceResult.intBlockedCount} employee(s) have blocking attendance issues - see the Attendance Issue column on Payroll Input.`,
           ),
         );
       } else {
@@ -643,13 +637,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setBlnSaving(false);
       setStrActionLoaderLabel("");
     }
-  }
-
-  /** "Fetch again for these" in Before you validate: refetch only the employees whose attendance changed. */
-  async function refetchAttendanceForEmployees(lstEmployeeIDs: number[]) {
-    const dicAttendanceResult = await attendancePayrollService.validateRunAttendance(strRunID, lstEmployeeIDs);
-    setObjAttendanceValidationResult(dicAttendanceResult);
-    await loadRun(false);
   }
 
   function viewBlockedAttendanceEmployees() {
@@ -1021,11 +1008,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     setObjActionsAnchor(null);
   }
 
-  function goToAttendanceLeaveInputs() {
-    handleCloseActions();
-    objRouter.push(`/payroll/attendance-leave-inputs?runId=${strRunID}`);
-  }
-
   function goToPayrollInputs() {
     handleCloseActions();
     objRouter.push(`/payroll/inputs?runId=${objRun?.intID ?? ""}`);
@@ -1124,15 +1106,14 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     );
   }
 
-  // Prior-month tax history gaps are expected (the engine estimates them) - never listed here, even
-  // when older saved validation rows still carry them.
-  const setHiddenValidationCodes = new Set(["TAX_YTD_INCOMPLETE_FOR_JOINING_DATE"]);
+  // Only what needs action: one row per employee and issue, warnings that need nothing left out
+  // (summarizeValidationIssues).
   const blnHideValidationIssues =
     ["PROCESSED", "FINALIZED"].includes(objRun.strRunStatus) && !blnValidationJustRun;
-  const lstAllValidationRows = (blnHideValidationIssues ? [] : [
+  const lstAllValidationRows = summarizeValidationIssues(blnHideValidationIssues ? [] : [
     ...(objValidationSummary?.lstIssues ?? objRun.lstValidationResults),
     ...(objRun.strRunTypeCode === "VARIABLE_PAY" ? lstVariablePayValidationIssues : []),
-  ]).filter((dicIssue) => !setHiddenValidationCodes.has(dicIssue.strValidationCode));
+  ], t);
   const setAttendanceBlockingCodes = new Set(["PAY_ATT_MISSING_DAY", "PAY_ATT_NO_POLICY", "PAY_ATT_BLOCKING_EXCEPTION"]);
   const lstScopedValidationRows = blnAttendanceBlockedFilterActive
     ? lstAllValidationRows.filter(
@@ -1337,7 +1318,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (strEntity === "tblemployee_payroll_input") return objInputs;
     if (strEntity === "tblemployee_tax_ytd") return objMonthlyTax;
     if (strEntity === "variable_pay_tab") return { strLabel: t("open_variable_pay", "Open Variable Pay"), fnOpen: () => setStrActiveTab("variablePay") };
-    if (strCode.startsWith("PAY_ATT_")) return { strLabel: t("attendance_inputs", "Attendance Inputs"), fnOpen: goToAttendanceLeaveInputs };
+    if (strCode.startsWith("PAY_ATT_")) return objInputs;
     if (strCategory === "Attendance & Leave Inputs" || strCategory === "Payroll Adjustments") return objInputs;
     if (strCategory === "Tax") return dicIssue.intEmployeeID ? objMonthlyTax : { strLabel: t("fix_in_tax_settings", "Tax settings (admin)") };
     if (strCategory === "Statutory" || strCode === "MISSING_BANK_ACCOUNT") return objEmployee;
@@ -1716,7 +1697,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                     blnCanEdit={blnCanEdit}
                     blnBusy={blnSaving}
                     onFetchAttendance={() => void fetchAttendanceInPayroll()}
-                    onOpenAttendanceInputs={goToAttendanceLeaveInputs}
                     onViewPayrollInputs={goToPayrollInputs}
                     onOpenLoanRecovery={goToLoanRecovery}
                     onOpenVariablePay={() => setStrActiveTab("variablePay")}
@@ -2405,21 +2385,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         </DialogActions>
       </Dialog>
       {objRun ? (
-        <PreValidateCheckDialog
+        <ValidateRunDialog
           objRun={objRun}
           blnOpen={blnReadinessDialogOpen}
           blnBusy={blnSaving}
+          blnCheckInputs={["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) && objRun.strRunTypeCode !== "VARIABLE_PAY"}
           onCancel={() => setBlnReadinessDialogOpen(false)}
-          onConfirm={(blnConfirmReadiness) => void confirmReadinessAndValidate(blnConfirmReadiness)}
+          onValidate={(blnConfirmReadiness) => void confirmReadinessAndValidate(blnConfirmReadiness)}
           onViewPayrollInputs={() => {
             setBlnReadinessDialogOpen(false);
             goToPayrollInputs();
           }}
-          onOpenLoanRecovery={() => {
-            setBlnReadinessDialogOpen(false);
-            goToLoanRecovery();
-          }}
-          onRefetchEmployees={blnCanEdit ? refetchAttendanceForEmployees : undefined}
           t={t}
         />
       ) : null}

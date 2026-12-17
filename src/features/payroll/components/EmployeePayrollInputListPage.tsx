@@ -2,16 +2,25 @@
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded";
+import LockRoundedIcon from "@mui/icons-material/LockRounded";
+import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   InputAdornment,
   Link,
   MenuItem,
   TextField,
+  Tooltip,
   Typography
 } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
@@ -24,19 +33,28 @@ import styles from "@/components/master/MasterScreen.module.css";
 import { withBasePath } from "@/lib/basePath";
 import EmployeeFilterSelect, { type EmployeeFilterOption } from "@/components/shared/EmployeeFilterSelect";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
+import BlockingLoader from "@/components/shared/BlockingLoader";
+import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
+import PayrollInputTdsImportDialog from "@/features/payroll/components/PayrollInputTdsImportDialog";
+import { FetchAttendanceResultDialog } from "@/features/payroll/components/PayrollRunCheckDialogs";
+import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import { employeePayrollInputService } from "@/features/payroll/services/employeePayrollInputService";
+import { payableDaysImportService, type PayableDaysImportStatus } from "@/features/payroll/services/payableDaysImportService";
+import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import { tdsService, type TdsImportStatus } from "@/features/payroll/services/tdsService";
 import type {
+  AttendanceIntegrationStatusRecord,
+  AttendanceValidateRunResult,
   EmployeePayrollInputListRecord,
   PayrollRunOption,
+  PayrollRunPermissions,
 } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import {
+  formatPayrollRunStatus,
   readPayrollInputListSearch,
-  payrollInputSourceGroup,
   savePayrollInputListSearch,
   type PayrollInputListSearch,
-  type PayrollInputSourceFilter,
 } from "@/features/payroll/utils/payrollInputListSearch";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
@@ -51,8 +69,6 @@ type ToastState = {
 const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
   intPayrollRunID: null,
-  strStatus: "All",
-  strSource: "All",
 };
 const strInputCriteriaMessage = "Select a payroll run and/or an employee, then click Search.";
 
@@ -61,6 +77,18 @@ function hasInputSearchCriteria(objFilters: SearchForm) {
 }
 
 const lstEmployeePayrollInputModuleCodes =["EMPLOYEE_PAYROLL_INPUT", "EMPLOYEE_PAYROLL_INPUTS", "PAYROLL_INPUT", "PAYROLL_INPUTS"];
+// Fetch / Finalize / Reopen attendance (formerly the separate "Attendance & Leave Inputs" screen):
+// the same rights the backend checks for /attendance/validate and /attendance/finalize.
+const lstAttendanceInputModuleCodes = [
+  "PAYROLL_ATTENDANCE_INTEGRATION",
+  "PAYROLL_ATTENDANCE",
+  "ATTENDANCE_PAYROLL_INTEGRATION",
+  "ATTENDANCE_LEAVE_INPUTS",
+  "ATTENDANCE_LEAVE_INPUT",
+  "PAYROLL_RUN",
+  "PAYROLL_RUNS",
+];
+const STR_ATTENDANCE_ISSUE_PREFIX = "PAY_";
 
 function formatNumber(decValue: number | null) {
   if (decValue === null) {
@@ -117,25 +145,43 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   const blnCanAdd = canDoAny("add");
   const blnCanExport = canDoAny("export");
   const intSelectedRunID = dicSearchApplied.intPayrollRunID;
-  // Only for the TDS mode chip; Import TDS itself is on the payroll run's Actions tab.
+  const {
+    blnLoading: blnAttendanceRightsLoading,
+    canDoAny: canDoAttendanceAction,
+  } = useModuleActionAccess(lstAttendanceInputModuleCodes);
+  const blnCanFetchAttendance = !blnAttendanceRightsLoading && (canDoAttendanceAction("manage") || canDoAttendanceAction("edit"));
+  const blnCanReopenAttendance = !blnAttendanceRightsLoading && canDoAttendanceAction("override");
+  const [objIntegrationStatus, setObjIntegrationStatus] = useState<AttendanceIntegrationStatusRecord | null>(null);
+  // Attendance issue per employee (PAY_* validation rows of the run, then the last fetch's blocked list).
+  const [dicAttendanceIssues, setDicAttendanceIssues] = useState<Map<number, string>>(() => new Map());
+  const [objFetchResult, setObjFetchResult] = useState<AttendanceValidateRunResult | null>(null);
+  const [strAttendanceActionLabel, setStrAttendanceActionLabel] = useState("");
+  const [blnReopenDialogOpen, setBlnReopenDialogOpen] = useState(false);
+  const [strReopenReason, setStrReopenReason] = useState("");
+  // Import TDS / Import Payable Days for the searched run: the same windows and rights as the
+  // payroll run screen (dicPermissions comes with the run, see loadAttendanceContext).
   const [objTdsStatus, setObjTdsStatus] = useState<TdsImportStatus | null>(null);
+  const [objPayableDaysStatus, setObjPayableDaysStatus] = useState<PayableDaysImportStatus | null>(null);
+  const [dicRunPermissions, setDicRunPermissions] = useState<PayrollRunPermissions | null>(null);
+  const [blnVariablePayRun, setBlnVariablePayRun] = useState(false);
+  const [strOpenImport, setStrOpenImport] = useState<"payableDays" | "tds" | null>(null);
 
-  const loadTdsStatus = useCallback(async (intRunID: number | null) => {
+  const loadImportStatuses = useCallback(async (intRunID: number | null) => {
     if (!intRunID || !blnCanView) {
       setObjTdsStatus(null);
+      setObjPayableDaysStatus(null);
       return;
     }
-    try {
-      setObjTdsStatus(await tdsService.getImportStatus(intRunID));
-    } catch {
-      setObjTdsStatus(null);
-    }
+    await Promise.all([
+      tdsService.getImportStatus(intRunID).then(setObjTdsStatus, () => setObjTdsStatus(null)),
+      payableDaysImportService.getImportStatus(intRunID).then(setObjPayableDaysStatus, () => setObjPayableDaysStatus(null)),
+    ]);
   }, [blnCanView]);
 
   useEffect(() => {
     if (blnRightsLoading) return;
-    loadTdsStatus(intSelectedRunID).catch(() => undefined);
-  }, [blnRightsLoading, intSelectedRunID, loadTdsStatus]);
+    loadImportStatuses(intSelectedRunID).catch(() => undefined);
+  }, [blnRightsLoading, intSelectedRunID, loadImportStatuses]);
 
   const objSelectedRun = useMemo(
     () => lstPayrollRuns.find((dicRun) => dicRun.intID === intSelectedRunID) ?? null,
@@ -143,6 +189,47 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   );
   // A locked payroll run takes no payroll input until it is unlocked on the payroll run screen.
   const blnSelectedRunLocked = Boolean(objSelectedRun?.blnIsLocked);
+  const strSelectedRunStatus = String(objSelectedRun?.strStatus ?? "").toUpperCase();
+  const strIntegrationStatus = objIntegrationStatus?.strIntegrationStatus ?? "NOT_STARTED";
+  const blnAttendanceFinalized = strIntegrationStatus === "FINALIZED";
+  // Same rule as the payroll run screen: attendance is fetched while the run is in Draft.
+  const blnRunTakesAttendance = Boolean(objSelectedRun) && !blnSelectedRunLocked && strSelectedRunStatus === "DRAFT";
+  const blnShowFetchAttendance = blnCanFetchAttendance && blnRunTakesAttendance && !blnAttendanceFinalized;
+  const blnShowFinalizeAttendance =
+    blnCanFetchAttendance && Boolean(objSelectedRun) && !blnSelectedRunLocked && (strIntegrationStatus === "IMPORTED" || strIntegrationStatus === "REOPENED");
+  const blnShowReopenAttendance = blnCanReopenAttendance && blnRunTakesAttendance && blnAttendanceFinalized;
+
+  const loadAttendanceContext = useCallback(async (intRunID: number | null) => {
+    if (!intRunID || !blnCanView) {
+      setObjIntegrationStatus(null);
+      setDicAttendanceIssues(new Map());
+      setDicRunPermissions(null);
+      setBlnVariablePayRun(false);
+      return;
+    }
+    const strRunKey = String(intRunID);
+    const [objStatus, objRunDetail] = await Promise.all([
+      attendancePayrollService.getIntegrationStatus(strRunKey).catch(() => null),
+      payrollRunService.getPayrollRunById(strRunKey).catch(() => null),
+    ]);
+    setObjIntegrationStatus(objStatus);
+    setDicRunPermissions(objRunDetail?.dicPermissions ?? null);
+    setBlnVariablePayRun(objRunDetail?.strRunTypeCode === "VARIABLE_PAY");
+    const dicIssues = new Map<number, string>();
+    for (const dicIssue of objRunDetail?.lstValidationResults ?? []) {
+      if (dicIssue.intEmployeeID == null || !dicIssue.strValidationCode.startsWith(STR_ATTENDANCE_ISSUE_PREFIX)) continue;
+      // Blocking issues first: they are the ones that stop payroll.
+      if (!dicIssues.has(dicIssue.intEmployeeID) || dicIssue.blnIsBlocking) {
+        dicIssues.set(dicIssue.intEmployeeID, dicIssue.strValidationMessage ?? "");
+      }
+    }
+    setDicAttendanceIssues(dicIssues);
+  }, [blnCanView]);
+
+  useEffect(() => {
+    if (blnRightsLoading) return;
+    loadAttendanceContext(intSelectedRunID).catch(() => undefined);
+  }, [blnRightsLoading, intSelectedRunID, loadAttendanceContext]);
   const strRunLockedWarning = t(
     "payroll_run_locked_warning",
     "This payroll run is locked. Payroll input is allowed only after the payroll run is unlocked.",
@@ -222,12 +309,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       const blnRunMatch =
         !dicSearchApplied.intPayrollRunID ||
         dicRow.intPayrollRunID === dicSearchApplied.intPayrollRunID;
-      const blnStatusMatch =
-        dicSearchApplied.strStatus === "All" ||
-        dicRow.strStatus.toLowerCase() === dicSearchApplied.strStatus.toLowerCase();
-      const strSource = dicSearchApplied.strSource ?? "All";
-      const blnSourceMatch = strSource === "All" || payrollInputSourceGroup(dicRow.strManualLwpSource) === strSource;
-      return blnEmployeeMatch && blnRunMatch && blnStatusMatch && blnSourceMatch;
+      return blnEmployeeMatch && blnRunMatch;
     });
   }, [dicSearchApplied, lstInputs]);
 
@@ -273,7 +355,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           dicRow.strManualLwpSource === "CLIENT_PAYABLE_DAYS_IMPORT"
             ? t("source_client_import", "Client Payable Days Import")
             : dicRow.strManualLwpSource === "SYSTEM_ATTENDANCE"
-            ? t("source_attendance", "Attendance & Leave Inputs")
+            ? t("source_attendance", "Fetched from Attendance")
             : dicRow.strManualLwpSource
               ? t("source_manual", "Manual")
               : t("source_not_set", "Not Set"),
@@ -286,9 +368,10 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
         decLopDays: formatNumber(dicRow.decLopDays),
         decLopDaysSortValue: Number(dicRow.decLopDays ?? 0),
         intAdjustmentLineCount: dicRow.intAdjustmentLineCount ?? 0,
+        strAttendanceIssue: dicAttendanceIssues.get(dicRow.intEmployeeID) ?? "",
         strStatus: <MasterStatusPill blnActive={dicRow.strStatus !== "Locked"} strActiveLabel={dicRow.strStatus} strInactiveLabel={dicRow.strStatus} />,
       })),
-    [lstFilteredRows, t, openInput]
+    [lstFilteredRows, t, openInput, dicAttendanceIssues]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
@@ -304,11 +387,28 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       { field: "decLopDays", headerName: t("lop_days", "LOP"), align: "right", sortAccessor: (dicRow) => dicRow.decLopDaysSortValue },
       { field: "intAdjustmentLineCount", headerName: t("adjustments", "Adjustments"), align: "right" },
       { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 130 },
+      // Only when the run has attendance issues (was the separate Attendance & Leave Inputs screen).
+      ...(dicAttendanceIssues.size
+        ? [{ field: "strAttendanceIssue" as const, headerName: t("attendance_issue", "Attendance Issue"), minWidth: 260 }]
+        : []),
     ],
-    [t]
+    [t, dicAttendanceIssues.size]
   );
 
   const blnBusy = blnLoading || blnRightsLoading;
+  // Status of the run picked in the Payroll Run filter (before Search too), read-only.
+  const objDraftRun = lstPayrollRuns.find((dicRun) => dicRun.intID === dicSearchDraft.intPayrollRunID) ?? null;
+  const strDraftRunStatus = objDraftRun ? formatPayrollRunStatus(objDraftRun.strStatus, objDraftRun.blnIsLocked) : "";
+  const blnShowPayableDaysImport = Boolean(objSelectedRun && dicRunPermissions?.import_payable_days && !blnVariablePayRun && objPayableDaysStatus);
+  const blnShowTdsImport = Boolean(
+    objSelectedRun && dicRunPermissions?.import_tds && !blnVariablePayRun && objTdsStatus?.strTdsMode === "CLIENT_PROVIDED",
+  );
+
+  function finishImport(strMessage: string) {
+    setStrOpenImport(null);
+    showToast(strMessage);
+    Promise.all([loadInputs(dicSearchApplied), loadImportStatuses(intSelectedRunID)]).catch(() => undefined);
+  }
 
   function applySearch() {
     if (blnBusy) return;
@@ -327,6 +427,72 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       return;
     }
     navigateToFullScreen("/payroll/employee-payroll-inputs/new");
+  }
+
+  /** Reloads the grid, the integration status and the issue column after an attendance action. */
+  async function reloadAfterAttendanceAction() {
+    await Promise.all([loadInputs(dicSearchApplied), loadAttendanceContext(intSelectedRunID)]);
+  }
+
+  async function runAttendanceAction(strLabel: string, fnAction: () => Promise<void>) {
+    if (!intSelectedRunID || strAttendanceActionLabel) return;
+    setStrAttendanceActionLabel(strLabel);
+    setStrError("");
+    try {
+      await fnAction();
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to update attendance inputs.");
+    } finally {
+      setStrAttendanceActionLabel("");
+    }
+  }
+
+  function applyFetchResult(objResult: AttendanceValidateRunResult) {
+    // Blocked employees have no days to show, so their reason goes in the issue column too.
+    const lstBlocked = objResult.dicFetchDetails?.lstBlocked ?? [];
+    if (lstBlocked.length) {
+      setDicAttendanceIssues((dicPrevious) => {
+        const dicNext = new Map(dicPrevious);
+        for (const objItem of lstBlocked) {
+          if (objItem.intEmployeeID != null && objItem.strDetail) dicNext.set(objItem.intEmployeeID, objItem.strDetail);
+        }
+        return dicNext;
+      });
+    }
+    if (objResult.dicFetchDetails) {
+      setObjFetchResult(objResult);
+    } else if (objResult.intTotalEmployees === 0) {
+      setStrError(t("fetch_no_employees", "No employees are in scope for this payroll run."));
+    } else {
+      showToast(t("fetch_attendance_success", "Attendance & leave data fetched into this payroll run."));
+    }
+  }
+
+  function fetchAttendance() {
+    runAttendanceAction(t("fetching_attendance", "Fetching attendance & leave data..."), async () => {
+      const objResult = await attendancePayrollService.validateRunAttendance(String(intSelectedRunID));
+      await reloadAfterAttendanceAction();
+      applyFetchResult(objResult);
+    }).catch(() => undefined);
+  }
+
+  function finalizeAttendance() {
+    runAttendanceAction(t("finalizing_attendance", "Finalizing attendance inputs..."), async () => {
+      await attendancePayrollService.finalizeAttendanceIntegration(String(intSelectedRunID));
+      await reloadAfterAttendanceAction();
+      showToast(t("finalize_attendance_success", "Attendance inputs finalized. Fetch is closed until they are reopened."));
+    }).catch(() => undefined);
+  }
+
+  function reopenAttendance() {
+    const strReason = strReopenReason.trim();
+    if (!strReason) return;
+    setBlnReopenDialogOpen(false);
+    runAttendanceAction(t("reopening_attendance", "Reopening and fetching again..."), async () => {
+      const objResult = await attendancePayrollService.validateRunAttendance(String(intSelectedRunID), undefined, true, strReason);
+      await reloadAfterAttendanceAction();
+      applyFetchResult(objResult);
+    }).catch(() => undefined);
   }
 
   return (
@@ -373,26 +539,10 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           onKeyDown={onSearchEnter(applySearch)}
           sx={{
             alignItems: "center",
-            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(220px, 1fr) minmax(280px, 1.5fr) minmax(150px, 0.8fr) minmax(190px, 0.9fr) max-content max-content" } },
+            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(280px, 1.5fr) minmax(220px, 1fr) minmax(170px, 0.8fr) max-content max-content" } },
             "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
-          <EmployeeFilterSelect
-            lstOptions={lstEmployeeFilterOptions}
-            strValue={dicSearchDraft.strSearchEmployee}
-            fnOnChange={(strValue) =>
-              setDicSearchDraft((dicPrevious) => ({
-                ...dicPrevious,
-                strSearchEmployee: strValue,
-              }))
-            }
-            strLabel={t("employee", "Employee")}
-            strPlaceholder={t("employee_search_placeholder", "Search by employee code or name")}
-            strControlId="employee-payroll-input.list.employee-search.input"
-            blnDisabled={blnBusy}
-            blnLoading={blnRunsLoading}
-            intMinWidth={0}
-          />
           <TextField
             className="app-mui-text-field"
             size="small"
@@ -421,48 +571,34 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
               </MenuItem>
             ))}
           </TextField>
+          <EmployeeFilterSelect
+            lstOptions={lstEmployeeFilterOptions}
+            strValue={dicSearchDraft.strSearchEmployee}
+            fnOnChange={(strValue) =>
+              setDicSearchDraft((dicPrevious) => ({
+                ...dicPrevious,
+                strSearchEmployee: strValue,
+              }))
+            }
+            strLabel={t("employee", "Employee")}
+            strPlaceholder={t("employee_search_placeholder", "Search by employee code or name")}
+            strControlId="employee-payroll-input.list.employee-search.input"
+            blnDisabled={blnBusy}
+            blnLoading={blnRunsLoading}
+            intMinWidth={0}
+          />
+          {/* Status of the payroll run chosen above (read-only). */}
           <TextField
             className="app-mui-text-field"
             size="small"
-            select
-            label={t("status", "Status")}
-            value={dicSearchDraft.strStatus}
-            onChange={(objEvent) =>
-              setDicSearchDraft((dicPrevious) => ({
-                ...dicPrevious,
-                strStatus: objEvent.target.value as SearchForm["strStatus"],
-              }))
-            }
-            disabled={blnBusy}
+            label={t("run_status", "Status")}
+            value={strDraftRunStatus}
+            placeholder={t("run_status_placeholder", "Select a payroll run")}
+            InputLabelProps={{ shrink: true }}
+            InputProps={{ readOnly: true }}
+            controlId="employee-payroll-input.list.run-status.input"
             fullWidth
-          >
-            <MenuItem value="All">{t("status_all", "All statuses")}</MenuItem>
-            <MenuItem value="Draft">{t("status_draft", "Draft")}</MenuItem>
-            <MenuItem value="Submitted">{t("status_submitted", "Submitted")}</MenuItem>
-            <MenuItem value="Locked">{t("status_locked", "Locked")}</MenuItem>
-          </TextField>
-          <TextField
-            className="app-mui-text-field"
-            size="small"
-            select
-            label={t("attendance_source", "Attendance Source")}
-            value={dicSearchDraft.strSource ?? "All"}
-            onChange={(objEvent) =>
-              setDicSearchDraft((dicPrevious) => ({
-                ...dicPrevious,
-                strSource: objEvent.target.value as PayrollInputSourceFilter,
-              }))
-            }
-            disabled={blnBusy}
-            fullWidth
-            data-controlid="employee-payroll-input.list.source.select"
-          >
-            <MenuItem value="All">{t("source_all", "All sources")}</MenuItem>
-            <MenuItem value="SYSTEM_ATTENDANCE">{t("source_attendance", "Attendance & Leave Inputs")}</MenuItem>
-            <MenuItem value="CLIENT_PAYABLE_DAYS_IMPORT">{t("source_client_import", "Client Payable Days Import")}</MenuItem>
-            <MenuItem value="MANUAL">{t("source_manual", "Manual")}</MenuItem>
-            <MenuItem value="NONE">{t("source_not_set", "Not Set")}</MenuItem>
-          </TextField>
+          />
           <Box className={styles.searchActions}>
             <Button
               controlId="employee-payroll-input.list.search.button"
@@ -513,7 +649,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             emptyMessage={t("empty_message", "No payroll inputs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : t("select_criteria_message", strInputCriteriaMessage)}
             testIdPrefix="employee-payroll-input.list"
-            toolbarLeft={blnCanAdd || objTdsStatus ? (
+            toolbarLeft={blnCanAdd || objTdsStatus || blnShowPayableDaysImport || blnShowFetchAttendance || blnShowFinalizeAttendance || blnShowReopenAttendance || objIntegrationStatus ? (
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                 {blnCanAdd ? (
                   <Button
@@ -525,7 +661,86 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                     {t("employee_payroll_input_add_button", "Add Payroll Input")}
                   </Button>
                 ) : null}
-                {/* Imports (Payable Days, TDS, Loans, Arrears) are on the payroll run's Actions tab. */}
+                {blnShowFetchAttendance ? (
+                  <Button
+                    controlId="employee-payroll-input.list.fetch-attendance.button"
+                    className={styles.secondaryButton}
+                    startIcon={<EventAvailableRoundedIcon />}
+                    onClick={fetchAttendance}
+                    disabled={Boolean(strAttendanceActionLabel)}
+                  >
+                    {t("fetch_from_attendance", "Fetch from Attendance")}
+                  </Button>
+                ) : null}
+                {blnShowFinalizeAttendance ? (
+                  <Button
+                    controlId="employee-payroll-input.list.finalize-attendance.button"
+                    className={styles.secondaryButton}
+                    startIcon={<LockRoundedIcon />}
+                    onClick={finalizeAttendance}
+                    disabled={Boolean(strAttendanceActionLabel)}
+                  >
+                    {t("finalize_attendance", "Finalize Attendance")}
+                  </Button>
+                ) : null}
+                {blnShowReopenAttendance ? (
+                  <Button
+                    controlId="employee-payroll-input.list.reopen-attendance.button"
+                    className={styles.secondaryButton}
+                    startIcon={<RestartAltRoundedIcon />}
+                    onClick={() => {
+                      setStrReopenReason("");
+                      setBlnReopenDialogOpen(true);
+                    }}
+                    disabled={Boolean(strAttendanceActionLabel)}
+                  >
+                    {t("reopen_attendance", "Reopen & Fetch Again")}
+                  </Button>
+                ) : null}
+                {objIntegrationStatus && strIntegrationStatus !== "NOT_STARTED" ? (
+                  <Chip
+                    size="small"
+                    data-controlid="employee-payroll-input.list.attendance-status.chip"
+                    color={blnAttendanceFinalized ? "success" : "default"}
+                    label={`${t("attendance_status", "Attendance")}: ${
+                      blnAttendanceFinalized
+                        ? t("attendance_status_finalized", "Finalized")
+                        : strIntegrationStatus === "REOPENED"
+                          ? t("attendance_status_reopened", "Reopened")
+                          : t("attendance_status_fetched", "Fetched")
+                    }${objIntegrationStatus.intVersionNumber != null ? ` (v${objIntegrationStatus.intVersionNumber})` : ""}`}
+                  />
+                ) : null}
+                {blnShowPayableDaysImport ? (
+                  <Tooltip title={objPayableDaysStatus?.blnImportEnabled === false ? objPayableDaysStatus.strImportDisabledReason ?? "" : ""}>
+                    <span>
+                      <Button
+                        controlId="employee-payroll-input.list.import-payable-days.button"
+                        className={styles.secondaryButton}
+                        startIcon={<UploadFileRoundedIcon />}
+                        onClick={() => setStrOpenImport("payableDays")}
+                        disabled={objPayableDaysStatus?.blnImportEnabled === false}
+                      >
+                        {t("payable_days_import_button", "Import Payable Days")}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                ) : null}
+                {blnShowTdsImport ? (
+                  <Tooltip title={objTdsStatus?.blnImportEnabled === false ? objTdsStatus.strImportDisabledReason ?? "" : ""}>
+                    <span>
+                      <Button
+                        controlId="employee-payroll-input.list.import-tds.button"
+                        className={styles.secondaryButton}
+                        startIcon={<UploadFileRoundedIcon />}
+                        onClick={() => setStrOpenImport("tds")}
+                        disabled={objTdsStatus?.blnImportEnabled === false}
+                      >
+                        {t("tds_import_button", "Import TDS")}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                ) : null}
                 {objTdsStatus ? (
                   <Chip
                     size="small"
@@ -548,6 +763,55 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           />
         )}
       </Box>
+
+      {objSelectedRun && blnShowPayableDaysImport && strOpenImport === "payableDays" ? (
+        <PayrollInputPayableDaysImportDialog blnOpen intPayrollRunID={objSelectedRun.intID} strRunLabel={objSelectedRun.strLabel} objStatus={objPayableDaysStatus} t={t}
+          onClose={() => setStrOpenImport(null)} onImported={finishImport} />
+      ) : null}
+      {objSelectedRun && blnShowTdsImport && strOpenImport === "tds" ? (
+        <PayrollInputTdsImportDialog blnOpen intPayrollRunID={objSelectedRun.intID} strRunLabel={objSelectedRun.strLabel} objStatus={objTdsStatus} t={t}
+          onClose={() => setStrOpenImport(null)} onImported={finishImport} />
+      ) : null}
+
+      <FetchAttendanceResultDialog objResult={objFetchResult} onClose={() => setObjFetchResult(null)} t={t} />
+
+      <Dialog
+        open={blnReopenDialogOpen}
+        onClose={() => setBlnReopenDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        data-controlid="employee-payroll-input.list.reopen-attendance.dialog"
+      >
+        <DialogTitle>{t("reopen_attendance_title", "Reopen finalized attendance inputs")}</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ color: "#5b6b82", fontSize: "0.9rem", mb: 1 }}>
+            {t(
+              "reopen_attendance_hint",
+              "Attendance will be fetched again for this run. Days imported or typed in are kept. Enter the reason for reopening.",
+            )}
+          </Typography>
+          <TextField
+            autoFocus
+            fullWidth
+            multiline
+            minRows={3}
+            value={strReopenReason}
+            onChange={(objEvent) => setStrReopenReason(objEvent.target.value)}
+            placeholder={t("reopen_attendance_reason", "Reason for reopening")}
+            controlId="employee-payroll-input.list.reopen-attendance.reason.textarea"
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button className={styles.secondaryButton} onClick={() => setBlnReopenDialogOpen(false)}>
+            {t("cancel", "Cancel")}
+          </Button>
+          <Button className={styles.primaryButton} onClick={reopenAttendance} disabled={!strReopenReason.trim()}>
+            {t("reopen_attendance", "Reopen & Fetch Again")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <BlockingLoader blnOpen={Boolean(strAttendanceActionLabel)} strLabel={strAttendanceActionLabel} />
 
       <Snackbar
         open={objToast.blnOpen}
