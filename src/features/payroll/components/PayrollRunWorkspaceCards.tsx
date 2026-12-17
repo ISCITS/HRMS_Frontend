@@ -614,10 +614,11 @@ export function RunInputsCard({
   const intWithInputs = Number(objRun.dicSummary?.intInputCount || 0);
   const intImportedDays = objPayableDays?.intEmployeesWithImportedDays ?? 0;
   const blnAllUpdated = intEmployees > 0 && intWithInputs >= intEmployees;
-  // The run takes an Excel import of payable days unless the tenant sends them from Attendance & Leave.
-  const blnImportMode = Boolean(objPayableDays?.blnImportEnabled) || intImportedDays > 0;
+  // Payable days come from either source: Fetch from Attendance (attendance and approved leave in
+  // HRMS) or Import Payable Days (client sheet); both buttons are offered while the run is open.
+  const blnImportMode = intImportedDays > 0;
   const strPayableDetail = intWithInputs <= 0
-    ? (blnImportMode ? t("payable_days_import_or_manual", "Import or enter days manually") : t("payable_days_fetch_hint", "Fetch approved attendance and leave"))
+    ? t("payable_days_fetch_or_import", "Fetch from Attendance, import a sheet or enter days manually")
     : intImportedDays > 0
       ? t("payable_days_source_import", "Source: Excel Import")
       : t("payable_days_source_attendance", "Source: Attendance & Leave");
@@ -653,34 +654,35 @@ export function RunInputsCard({
             objChip={
               intWithInputs > 0
                 ? <WorkspaceChip strLabel={`${intWithInputs} ${t("of", "of")} ${intEmployees || intWithInputs} ${t("updated", "updated")}`} strTone={blnAllUpdated ? "green" : "amber"} />
-                : <WorkspaceChip strLabel={blnImportMode ? t("payable_days_not_imported", "Not imported") : t("payable_days_not_fetched", "Not fetched")} strTone="amber" />
+                : <WorkspaceChip strLabel={t("payable_days_not_loaded", "Not loaded")} strTone="amber" />
             }
             objDetail={strPayableDetail}
           >
-            {blnImportMode ? (
-              blnPayableDaysRight ? (
-                <Button
-                  sx={objRowButtonSx}
-                  disabled={blnBusy || !objPayableDays || objPayableDays.blnImportEnabled === false}
-                  title={objPayableDays?.blnImportEnabled === false ? objPayableDays.strImportDisabledReason ?? "" : ""}
-                  onClick={() => setStrOpenImport("payableDays")}
-                  data-testid="payroll.run-detail.inputs.import-payable-days.button"
-                >
-                  {t("payable_days_import_button", "Import Payable Days")}
-                </Button>
-              ) : null
-            ) : (
-              <>
-                {blnCanEdit ? (
-                  <Button sx={objRowButtonSx} disabled={blnBusy} onClick={onFetchAttendance} data-testid="payroll.run-detail.inputs.fetch-attendance.button">
-                    {t("fetch_from_attendance", "Fetch from Attendance")}
-                  </Button>
-                ) : null}
-                <Link component="button" type="button" underline="hover" onClick={onOpenAttendanceInputs} sx={{ ...objRunLinkSx, px: 1 }} data-testid="payroll.run-detail.inputs.attendance-inputs.link">
-                  {t("attendance_inputs_arrow", "Attendance Inputs →")}
-                </Link>
-              </>
-            )}
+            {blnCanEdit ? (
+              <Button
+                sx={objRowButtonSx}
+                disabled={blnBusy}
+                title={blnImportMode ? t("fetch_skips_imported", "Employees whose days were imported keep the imported days.") : ""}
+                onClick={onFetchAttendance}
+                data-testid="payroll.run-detail.inputs.fetch-attendance.button"
+              >
+                {t("fetch_from_attendance", "Fetch from Attendance")}
+              </Button>
+            ) : null}
+            {blnPayableDaysRight ? (
+              <Button
+                sx={objRowButtonSx}
+                disabled={blnBusy || !objPayableDays || objPayableDays.blnImportEnabled === false}
+                title={objPayableDays?.blnImportEnabled === false ? objPayableDays.strImportDisabledReason ?? "" : ""}
+                onClick={() => setStrOpenImport("payableDays")}
+                data-testid="payroll.run-detail.inputs.import-payable-days.button"
+              >
+                {t("payable_days_import_button", "Import Payable Days")}
+              </Button>
+            ) : null}
+            <Link component="button" type="button" underline="hover" onClick={onOpenAttendanceInputs} sx={{ ...objRunLinkSx, px: 1 }} data-testid="payroll.run-detail.inputs.attendance-inputs.link">
+              {t("attendance_inputs_arrow", "Attendance Inputs →")}
+            </Link>
           </InputRow>
 
           <InputRow
