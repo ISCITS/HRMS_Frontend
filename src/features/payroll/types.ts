@@ -1208,6 +1208,8 @@ export type PayrollRunPreValidateChecks = {
   lstPendingRegularizations: (PayrollCheckEmployeeRef & { dtDate: string })[];
   intBlockingExceptionCount: number;
   lstBlockingExceptions: (PayrollCheckEmployeeRef & { dtDate: string })[];
+  /** Employees whose days came from Fetch from Attendance (0 = nothing fetched yet). */
+  intFetchedEmployeeCount?: number;
   intChangedSinceFetchCount: number;
   lstChangedSinceFetch: (PayrollCheckEmployeeRef & { blnNowBlocked: boolean; strDetail: string | null })[];
   intJoinerCount: number;

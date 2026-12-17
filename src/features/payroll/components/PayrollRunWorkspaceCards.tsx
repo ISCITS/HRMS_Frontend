@@ -447,6 +447,8 @@ export function PreValidateCheckDialog({
       ]
     : [];
   const intUnsettledListed = (objChecks?.lstBlockingExceptions.length ?? 0) + (objChecks?.lstPendingLeave.length ?? 0) + (objChecks?.lstPendingRegularizations.length ?? 0);
+  // "Changed since the fetch" only means something once some employees' days came from a fetch.
+  const blnSomethingFetched = (objChecks?.intFetchedEmployeeCount ?? 0) > 0 || (objChecks?.intChangedSinceFetchCount ?? 0) > 0;
   const lstChanged = objChecks?.lstChangedSinceFetch ?? [];
   const lstChangedIDs = lstChanged.map((objItem) => objItem.intEmployeeID).filter((intID): intID is number => typeof intID === "number");
   const lstJoinersLeavers = objChecks?.lstJoinersLeavers ?? [];
@@ -518,11 +520,17 @@ export function PreValidateCheckDialog({
                           objChecks.intBlockingExceptionCount ? `${objChecks.intBlockingExceptionCount} ${t("pre_validate_exception_count", "blocking exception(s) open")}` : "",
                         ]
                           .filter(Boolean)
-                          .join(", ") + `. ${t("pre_validate_attendance_settled_hint", "Approve or reject them first, then fetch attendance again; otherwise the days are paid as they stand now.")}`
+                          .join(", ") +
+                        `. ${
+                          blnSomethingFetched
+                            ? t("pre_validate_attendance_settled_hint", "Approve or reject them first, then fetch attendance again; otherwise the days are paid as they stand now.")
+                            : t("pre_validate_attendance_settled_hint_before_fetch", "Approve or reject them before you fetch attendance, so the fetched days are final.")
+                        }`
                   }
                 >
                   <CheckEmployeeList lstLines={lstUnsettledLines} intTotal={Math.max(intUnsettled, intUnsettledListed)} strTestId="payroll.run-detail.pre-validate.attendance-settled.list" t={t} />
                 </PreCheckRow>
+                {blnSomethingFetched ? (
                 <PreCheckRow
                   strTestId="payroll.run-detail.pre-validate.changed-since-fetch"
                   strState={objChecks.intChangedSinceFetchCount > 0 ? "warning" : "ok"}
@@ -567,6 +575,7 @@ export function PreValidateCheckDialog({
                     <Typography sx={{ color: "#b42318", fontSize: "0.86rem", mt: 1 }}>{strRefetchError}</Typography>
                   ) : null}
                 </PreCheckRow>
+                ) : null}
                 {lstJoinersLeavers.length ? (
                   <PreCheckRow
                     strTestId="payroll.run-detail.pre-validate.joiners-leavers"
