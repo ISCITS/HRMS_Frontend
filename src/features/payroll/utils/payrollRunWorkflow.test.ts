@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRunReportLinks,
   canConfirmDataReadiness,
+  canShowBackToPrepare,
   canShowEditRun,
   getEffectiveRunStatusLabel,
   getRunHeaderActions,
@@ -81,7 +82,12 @@ describe("payroll run step indicator", () => {
 describe("edit run and readiness", () => {
   it("only on an unlocked draft with the edit right", () => {
     expect(canShowEditRun(run("DRAFT"), true)).toBe(true);
-    expect(canShowEditRun(run("VALIDATED"), true)).toBe(true);
+    // Edit Run is Draft-only; a Validated run offers Back to Prepare Inputs instead.
+    expect(canShowEditRun(run("VALIDATED"), true)).toBe(false);
+    expect(canShowBackToPrepare(run("VALIDATED"), true)).toBe(true);
+    expect(canShowBackToPrepare(run("VALIDATED"), false)).toBe(false);
+    expect(canShowBackToPrepare(run("DRAFT"), true)).toBe(false);
+    expect(canShowBackToPrepare(run("PROCESSED"), true)).toBe(false);
     expect(canShowEditRun(run("DRAFT"), false)).toBe(false);
     expect(canShowEditRun(run("PROCESSED"), true)).toBe(false);
     expect(canConfirmDataReadiness(run("FINALIZED", true), true)).toBe(false);

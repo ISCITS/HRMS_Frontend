@@ -71,6 +71,7 @@ import {
   WorkspaceChip,
 } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import {
+  canShowBackToPrepare,
   canShowEditRun,
   getRunHeaderActions,
   needsReadinessBeforeValidate,
@@ -293,6 +294,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnCancelDialogOpen, setBlnCancelDialogOpen] = useState(false);
   // Validate on a Draft whose data readiness is not confirmed asks for the confirmation first.
   const [blnReadinessDialogOpen, setBlnReadinessDialogOpen] = useState(false);
+  // Validated -> Draft ("Back to Prepare Inputs"), confirmed in a small dialog.
+  const [blnBackToDraftOpen, setBlnBackToDraftOpen] = useState(false);
   // Set by a successful Reopen: the Draft shows "Payroll reopened successfully..." until validated.
   const [blnJustReopened, setBlnJustReopened] = useState(false);
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
@@ -526,6 +529,26 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       return;
     }
     void validateRun();
+  }
+
+  async function returnRunToDraft() {
+    setBlnSaving(true);
+    setStrActionLoaderLabel(t("back_to_prepare_loading", "Returning to Prepare Inputs..."));
+    setStrError("");
+    setStrSuccess("");
+    try {
+      await payrollRunService.returnToDraft(strRunID);
+      setBlnBackToDraftOpen(false);
+      setStrIssueFilter(null);
+      setStrActiveTab("run");
+      await loadRun(false);
+      setStrSuccess(t("back_to_prepare_done", "Payroll run is back in Draft. Update the inputs or run details, then validate again."));
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : "Unable to return the payroll run to Draft.");
+    } finally {
+      setBlnSaving(false);
+      setStrActionLoaderLabel("");
+    }
   }
 
   async function confirmReadinessAndValidate(blnConfirmReadiness: boolean) {
@@ -1555,6 +1578,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             {t("edit_run", "Edit Run")}
           </Button>
         ) : null}
+        {canShowBackToPrepare(objRunState, blnCanEdit) ? (
+          <Button
+            sx={objWorkspaceButtonSx.outline}
+            onClick={() => setBlnBackToDraftOpen(true)}
+            disabled={blnSaving}
+            data-testid="payroll.run-detail.back-to-prepare.button"
+          >
+            {t("back_to_prepare", "← Back to Prepare Inputs")}
+          </Button>
+        ) : null}
         {lstHeaderActions.map((objAction) => (
           <Button
             key={objAction.strKey}
@@ -2286,6 +2319,32 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             controlId="payroll.run-detail.cancel-confirm.submit.button"
           >
             {t("cancel_run_confirm_submit", "Yes, Cancel Run")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={blnBackToDraftOpen}
+        onClose={() => setBlnBackToDraftOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="payroll-back-to-prepare-title"
+        controlId="payroll.run-detail.back-to-prepare.dialog"
+      >
+        <DialogTitle id="payroll-back-to-prepare-title">{t("back_to_prepare_title", "Back to Prepare Inputs?")}</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ whiteSpace: "pre-line", mb: 2 }}>
+            {t(
+              "back_to_prepare_message",
+              "The payroll run will return to Draft so you can change its inputs or run details.\n\nNothing is recalculated or deleted. You will need to validate it again before processing.",
+            )}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button className={styles.secondaryButton} onClick={() => setBlnBackToDraftOpen(false)} controlId="payroll.run-detail.back-to-prepare.cancel.button">
+            {tCommon("cancel", "Cancel")}
+          </Button>
+          <Button className={styles.primaryButton} onClick={() => void returnRunToDraft()} disabled={blnSaving} controlId="payroll.run-detail.back-to-prepare.submit.button">
+            {t("back_to_prepare_submit", "Yes, Back to Draft")}
           </Button>
         </DialogActions>
       </Dialog>

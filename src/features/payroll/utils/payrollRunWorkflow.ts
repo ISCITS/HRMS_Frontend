@@ -132,14 +132,19 @@ export function needsReadinessBeforeValidate(objRun: Pick<RunLike, "strRunStatus
   return objRun.strRunStatus === "DRAFT" && !objRun.dtDataReadinessConfirmedOn;
 }
 
-/** Edit Run is offered on an unlocked Draft (or Validated) run with the edit right. */
+/** Edit Run is offered only on an unlocked Draft run with the edit right. */
 export function canShowEditRun(objRun: Pick<RunLike, "strRunStatus" | "blnIsLocked">, blnCanEdit: boolean): boolean {
-  return blnCanEdit && ["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) && !objRun.blnIsLocked;
+  return blnCanEdit && objRun.strRunStatus === "DRAFT" && !objRun.blnIsLocked;
+}
+
+/** A Validated run offers "Back to Prepare Inputs" (back to Draft) instead of Edit Run. */
+export function canShowBackToPrepare(objRun: Pick<RunLike, "strRunStatus" | "blnIsLocked">, blnCanEdit: boolean): boolean {
+  return blnCanEdit && objRun.strRunStatus === "VALIDATED" && !objRun.blnIsLocked;
 }
 
 /** Data readiness can be confirmed while the run is still being prepared. */
 export function canConfirmDataReadiness(objRun: Pick<RunLike, "strRunStatus" | "blnIsLocked">, blnCanEdit: boolean): boolean {
-  return canShowEditRun(objRun, blnCanEdit);
+  return blnCanEdit && ["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) && !objRun.blnIsLocked;
 }
 
 export type LoanRecoveryStatus = {

@@ -205,6 +205,16 @@ export const payrollRunService = {
     return objResult.Data;
   },
 
+  /** Back to Prepare Inputs: a Validated run returns to Draft (nothing recalculated or deleted). */
+  async returnToDraft(strRunID: string): Promise<PayrollRunDetailRecord> {
+    const objResult = await requestApi<PayrollRunDetailRecord>({
+      strPath: `/payroll/runs/${strRunID}/back-to-draft`,
+      strMethod: "POST",
+      strMenuAction: "PAYROLL_RUN_EDIT",
+    });
+    return objResult.Data;
+  },
+
   async updatePayrollRunStatus(
     strRunID: string,
     strRunStatus: PayrollRunStatus,
