@@ -100,6 +100,43 @@ function formatNumber(decValue: number | null) {
   }).format(decValue);
 }
 
+/**
+ * "Payable days: 48 of 49 loaded" after an import or a fetch: green when everyone in the run has
+ * payable days, amber otherwise. The tooltip says where the days came from and who is missing.
+ */
+function PayableDaysLoadedChip({ objStatus, t }: { objStatus: PayableDaysImportStatus; t: (strKey: string, strFallback: string) => string }) {
+  const intScope = objStatus.intScopeEmployeeCount ?? 0;
+  const intLoaded = objStatus.intEmployeesWithPayableDays ?? 0;
+  const intMissing = objStatus.intEmployeesMissingPayableDays ?? 0;
+  const dicSources = objStatus.dicPayableDaysSources;
+  const lstMissing = objStatus.lstEmployeesMissingPayableDays ?? [];
+  const objTooltip = (
+    <Box sx={{ fontSize: "0.8rem" }}>
+      {dicSources ? (
+        <Box>
+          {t("payable_days_source_imported", "Imported")}: {dicSources.intImported} · {t("payable_days_source_fetched", "Fetched from attendance")}: {dicSources.intFetched} · {t("payable_days_source_entered", "Entered")}: {dicSources.intEntered}
+        </Box>
+      ) : null}
+      {intMissing > 0 ? (
+        <Box sx={{ mt: 0.5 }}>
+          {t("payable_days_missing_for", "Missing")}: {lstMissing.map((objItem) => objItem.strEmployeeCode).join(", ")}
+          {intMissing > lstMissing.length ? ` +${intMissing - lstMissing.length} ${t("more", "more")}` : ""}
+        </Box>
+      ) : null}
+    </Box>
+  );
+  return (
+    <Tooltip title={objTooltip} arrow>
+      <Chip
+        size="small"
+        data-controlid="employee-payroll-input.list.payable-days-loaded.chip"
+        color={intMissing > 0 ? "warning" : "success"}
+        label={`${t("payable_days_loaded_label", "Payable days")}: ${intLoaded} ${t("of", "of")} ${intScope} ${t("payable_days_loaded_tail", "loaded")}`}
+      />
+    </Tooltip>
+  );
+}
+
 export default function EmployeePayrollInputListPage() {
   return (
     <Suspense fallback={<MasterGridSkeleton strControlId="employee-payroll-input.list.skeleton" intColumns={11} />}>
@@ -431,7 +468,8 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
 
   /** Reloads the grid, the integration status and the issue column after an attendance action. */
   async function reloadAfterAttendanceAction() {
-    await Promise.all([loadInputs(dicSearchApplied), loadAttendanceContext(intSelectedRunID)]);
+    // The payable-days count next to the buttons changes with every fetch.
+    await Promise.all([loadInputs(dicSearchApplied), loadAttendanceContext(intSelectedRunID), loadImportStatuses(intSelectedRunID)]);
   }
 
   async function runAttendanceAction(strLabel: string, fnAction: () => Promise<void>) {
@@ -710,6 +748,9 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                           : t("attendance_status_fetched", "Fetched")
                     }${objIntegrationStatus.intVersionNumber != null ? ` (v${objIntegrationStatus.intVersionNumber})` : ""}`}
                   />
+                ) : null}
+                {objPayableDaysStatus?.blnPayableDaysRequired && (objPayableDaysStatus.intScopeEmployeeCount ?? 0) > 0 ? (
+                  <PayableDaysLoadedChip objStatus={objPayableDaysStatus} t={t} />
                 ) : null}
                 {blnShowPayableDaysImport ? (
                   <Tooltip title={objPayableDaysStatus?.blnImportEnabled === false ? objPayableDaysStatus.strImportDisabledReason ?? "" : ""}>

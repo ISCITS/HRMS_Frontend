@@ -16,6 +16,8 @@ export type PayableDaysImportStatus = {
   intEmployeesWithPayableDays?: number;
   intEmployeesMissingPayableDays?: number;
   lstEmployeesMissingPayableDays?: Array<{ strEmployeeCode: string; strEmployeeName: string | null }>;
+  /** Employees in scope with payable days, by where the days came from. */
+  dicPayableDaysSources?: { intImported: number; intFetched: number; intEntered: number };
 };
 
 export type PayableDaysImportPreviewRow = {
