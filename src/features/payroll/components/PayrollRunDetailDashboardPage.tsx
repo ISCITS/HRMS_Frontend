@@ -56,7 +56,7 @@ import {
   objRunLinkSx,
   objWorkspaceButtonSx,
   objWorkspaceCardSx,
-  ReadinessConfirmDialog,
+  PreValidateCheckDialog,
   RunHintStrip,
   RunInputsCard,
   RunReadinessCard,
@@ -518,7 +518,9 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (!blnCanValidate || !objRun) {
       return;
     }
-    if (needsReadinessBeforeValidate(objRun)) {
+    // Draft / Validated: "Before you validate" checks the loaded inputs (payable days, TDS, loans) and
+    // asks for the readiness confirmation while pending. A Processed run re-validates directly.
+    if (needsReadinessBeforeValidate(objRun) || objRun.strRunStatus === "DRAFT" || objRun.strRunStatus === "VALIDATED") {
       setStrError("");
       setBlnReadinessDialogOpen(true);
       return;
@@ -526,7 +528,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     void validateRun();
   }
 
-  async function confirmReadinessAndValidate() {
+  async function confirmReadinessAndValidate(blnConfirmReadiness: boolean) {
+    if (!blnConfirmReadiness) {
+      setBlnReadinessDialogOpen(false);
+      await validateRun();
+      return;
+    }
     setBlnSaving(true);
     setStrActionLoaderLabel(t("confirming_readiness", "Confirming data readiness..."));
     setStrError("");
@@ -2324,13 +2331,24 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
-      <ReadinessConfirmDialog
-        blnOpen={blnReadinessDialogOpen}
-        blnBusy={blnSaving}
-        onCancel={() => setBlnReadinessDialogOpen(false)}
-        onConfirm={() => void confirmReadinessAndValidate()}
-        t={t}
-      />
+      {objRun ? (
+        <PreValidateCheckDialog
+          objRun={objRun}
+          blnOpen={blnReadinessDialogOpen}
+          blnBusy={blnSaving}
+          onCancel={() => setBlnReadinessDialogOpen(false)}
+          onConfirm={(blnConfirmReadiness) => void confirmReadinessAndValidate(blnConfirmReadiness)}
+          onViewPayrollInputs={() => {
+            setBlnReadinessDialogOpen(false);
+            goToPayrollInputs();
+          }}
+          onOpenLoanRecovery={() => {
+            setBlnReadinessDialogOpen(false);
+            goToLoanRecovery();
+          }}
+          t={t}
+        />
+      ) : null}
       <PayrollJobResultDialog
         objResult={objJobResult}
         onClose={objJobResult?.objActionLabels ? () => setObjJobResult(null) : closeJobResult}

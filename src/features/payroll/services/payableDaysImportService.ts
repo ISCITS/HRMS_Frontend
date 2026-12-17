@@ -10,6 +10,12 @@ export type PayableDaysImportStatus = {
   strImportDisabledReason: string | null;
   intEmployeesWithImportedDays: number;
   dtLastImportedOn: string | null;
+  /** Pre-validate check: employees validation checks (run scope) and their payable days. */
+  blnPayableDaysRequired?: boolean;
+  intScopeEmployeeCount?: number;
+  intEmployeesWithPayableDays?: number;
+  intEmployeesMissingPayableDays?: number;
+  lstEmployeesMissingPayableDays?: Array<{ strEmployeeCode: string; strEmployeeName: string | null }>;
 };
 
 export type PayableDaysImportPreviewRow = {

@@ -279,24 +279,103 @@ export function RunReadinessCard({ objRun, t }: { objRun: PayrollRunDetailRecord
   );
 }
 
+type CheckState = "ok" | "blocked" | "warning";
+
+function PreCheckRow({ strState, strLabel, strDetail, children, strTestId }: { strState: CheckState; strLabel: string; strDetail: ReactNode; children?: ReactNode; strTestId: string }) {
+  const dicIcon = {
+    ok: { bg: "#e6f4ea", fg: STR_GREEN, text: "✓" },
+    blocked: { bg: "#fde8e8", fg: "#b42318", text: "✕" },
+    warning: { bg: "#fdf1dc", fg: "#94600b", text: "!" },
+  }[strState];
+  return (
+    <Box sx={{ borderTop: `1px solid ${STR_BORDER}`, display: "flex", gap: 1.5, py: 1.5 }} data-testid={strTestId} data-state={strState}>
+      <Box sx={{ alignItems: "center", background: dicIcon.bg, borderRadius: "50%", color: dicIcon.fg, display: "flex", flex: "0 0 auto", fontSize: "0.85rem", fontWeight: 800, height: 26, justifyContent: "center", width: 26 }}>
+        {dicIcon.text}
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography sx={{ color: STR_RUN_INK, fontSize: "1rem", fontWeight: 800 }}>{strLabel}</Typography>
+        <Box sx={{ color: strState === "blocked" ? "#b42318" : STR_RUN_MUTED, fontSize: "0.9rem", mt: 0.4 }}>{strDetail}</Box>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 /**
- * The data readiness confirmation (workflow notes section 3): one acknowledgement, shown when Validate
- * is clicked on a Draft whose readiness is still pending. Confirm stores who / when and then validates.
+ * "Before you validate" (workflow notes section 3 + pre-validate check), opened by Validate on a Draft /
+ * Validated run. Checks what has to be loaded before validation:
+ * - Payable Days for every employee in scope (fetched from Attendance, imported or entered) - holds
+ *   Validate while any are missing (the server refuses too: the engine would pay them the full month);
+ * - TDS (Manual mode): imported entries - a warning only;
+ * - Loan instalments due but not posted - a warning only;
+ * and, while it is pending, the data readiness confirmation (recorded on Validate).
+ * A Variable Pay run checks only the confirmation.
  */
-export function ReadinessConfirmDialog({
+export function PreValidateCheckDialog({
+  objRun,
   blnOpen,
   blnBusy,
   onCancel,
   onConfirm,
+  onViewPayrollInputs,
+  onOpenLoanRecovery,
   t,
 }: {
+  objRun: PayrollRunDetailRecord;
   blnOpen: boolean;
   blnBusy: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** blnConfirmReadiness: record the readiness confirmation before validating. */
+  onConfirm: (blnConfirmReadiness: boolean) => void;
+  onViewPayrollInputs: () => void;
+  onOpenLoanRecovery: () => void;
   t: Translate;
 }) {
+  const blnVariablePay = objRun.strRunTypeCode === "VARIABLE_PAY";
+  const blnReadinessPending = objRun.strRunStatus === "DRAFT" && !objRun.dtDataReadinessConfirmedOn;
   const [blnAcknowledged, setBlnAcknowledged] = useState(false);
+  const [blnLoading, setBlnLoading] = useState(false);
+  const [objPayableDays, setObjPayableDays] = useState<PayableDaysImportStatus | null>(null);
+  const [strPayableDaysError, setStrPayableDaysError] = useState("");
+  const [objTds, setObjTds] = useState<TdsImportStatus | null>(null);
+  const [objLoans, setObjLoans] = useState<LoanRecoveryStatus | null>(null);
+
+  useEffect(() => {
+    if (!blnOpen || blnVariablePay) return;
+    let blnCurrent = true;
+    setBlnLoading(true);
+    setStrPayableDaysError("");
+    Promise.all([
+      payableDaysImportService.getImportStatus(objRun.intID).then(
+        (objStatus) => blnCurrent && setObjPayableDays(objStatus),
+        (objError: unknown) => {
+          if (!blnCurrent) return;
+          setObjPayableDays(null);
+          setStrPayableDaysError(objError instanceof Error ? objError.message : String(objError));
+        },
+      ),
+      tdsService.getImportStatus(objRun.intID).then((objStatus) => blnCurrent && setObjTds(objStatus), () => blnCurrent && setObjTds(null)),
+      loanRecoveryService
+        .listEligible(objRun.strRecordUUID)
+        .then((objResult) => blnCurrent && setObjLoans(summarizeLoanRecovery(objResult.lstRows ?? [])), () => blnCurrent && setObjLoans(null)),
+    ]).finally(() => blnCurrent && setBlnLoading(false));
+    return () => {
+      blnCurrent = false;
+    };
+  }, [blnOpen, blnVariablePay, objRun.intID, objRun.strRecordUUID]);
+
+  const intScope = objPayableDays?.intScopeEmployeeCount ?? 0;
+  const intMissing = objPayableDays?.intEmployeesMissingPayableDays ?? 0;
+  const intWithDays = objPayableDays?.intEmployeesWithPayableDays ?? 0;
+  const blnDaysRequired = !blnVariablePay && objPayableDays?.blnPayableDaysRequired !== false;
+  // Unknown (status failed to load) also holds Validate: the server makes the same check.
+  const blnDaysBlocked = blnDaysRequired && (strPayableDaysError !== "" || (objPayableDays !== null && intMissing > 0));
+  const blnManualTds = objTds?.strTdsMode === "CLIENT_PROVIDED";
+  const intManualTds = objTds?.intEmployeesWithClientTds ?? 0;
+  const blnLoansPending = objLoans?.strState === "pending";
+  const lstMissing = objPayableDays?.lstEmployeesMissingPayableDays ?? [];
+  const blnCanValidate = !blnLoading && !blnDaysBlocked && (!blnReadinessPending || blnAcknowledged);
+
   return (
     <Dialog
       open={blnOpen}
@@ -306,24 +385,107 @@ export function ReadinessConfirmDialog({
       data-testid="payroll.run-detail.readiness.dialog"
       TransitionProps={{ onEnter: () => setBlnAcknowledged(false) }}
     >
-      <DialogTitle sx={{ color: STR_RUN_INK, fontWeight: 800 }}>{t("readiness_confirm", "Confirm Data Readiness")}</DialogTitle>
+      <DialogTitle sx={{ color: STR_RUN_INK, fontWeight: 800 }}>{t("pre_validate_title", "Before you validate")}</DialogTitle>
       <DialogContent>
-        <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", mb: 1.5 }}>
-          {t("readiness_dialog_help", "Validation starts after the monthly updates for this payroll month and scope are confirmed.")}
+        <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", mb: 1 }}>
+          {t("pre_validate_help", "These inputs must be loaded for this payroll month before validation can start.")}
         </Typography>
-        <FormControlLabel
-          control={<Checkbox checked={blnAcknowledged} onChange={(objEvent) => setBlnAcknowledged(objEvent.target.checked)} />}
-          label={t(
-            "readiness_confirm_statement",
-            "I confirm that all applicable employee, salary and loan master updates for this payroll month and scope have been completed.",
-          )}
-          sx={{ alignItems: "flex-start", "& .MuiCheckbox-root": { pt: 0.25 } }}
-        />
+
+        {blnVariablePay ? null : blnLoading ? (
+          <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", py: 2 }} data-testid="payroll.run-detail.pre-validate.loading">
+            {t("pre_validate_loading", "Checking payroll inputs...")}
+          </Typography>
+        ) : (
+          <Box data-testid="payroll.run-detail.pre-validate.checks">
+            {blnDaysRequired ? (
+              <PreCheckRow
+                strTestId="payroll.run-detail.pre-validate.payable-days"
+                strState={blnDaysBlocked ? "blocked" : "ok"}
+                strLabel={t("input_payable_days", "Payable Days")}
+                strDetail={
+                  strPayableDaysError
+                    ? `${t("pre_validate_days_unknown", "Could not check payable days:")} ${strPayableDaysError}`
+                    : intMissing <= 0
+                      ? `${intWithDays} ${t("of", "of")} ${intScope} ${t("pre_validate_days_loaded", "employees have payable days.")}`
+                      : intWithDays <= 0
+                        ? t("pre_validate_days_none", "Not fetched or imported yet. Fetch from Attendance or import payable days first.")
+                        : `${intMissing} ${t("of", "of")} ${intScope} ${t("pre_validate_days_missing", "employees have no payable days. Enter them (0 if not paid), fetch or import before validating.")}`
+                }
+              >
+                {blnDaysBlocked && lstMissing.length && intWithDays > 0 ? (
+                  <Box sx={{ background: "#f7f9fc", border: `1px solid ${STR_BORDER}`, borderRadius: "8px", color: STR_RUN_INK, fontSize: "0.86rem", maxHeight: 140, mt: 1, overflowY: "auto", px: 1.25, py: 0.75 }} data-testid="payroll.run-detail.pre-validate.missing-list">
+                    {lstMissing.map((objItem) => (
+                      <Box key={objItem.strEmployeeCode}>{objItem.strEmployeeCode} – {objItem.strEmployeeName || "—"}</Box>
+                    ))}
+                    {intMissing > lstMissing.length ? <Box sx={{ color: STR_RUN_MUTED }}>+{intMissing - lstMissing.length} {t("more", "more")}</Box> : null}
+                  </Box>
+                ) : null}
+                {blnDaysBlocked ? (
+                  <Link component="button" type="button" underline="hover" onClick={onViewPayrollInputs} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
+                    {t("view_payroll_inputs_arrow", "View Payroll Inputs →")}
+                  </Link>
+                ) : null}
+              </PreCheckRow>
+            ) : null}
+            {objTds ? (
+              <PreCheckRow
+                strTestId="payroll.run-detail.pre-validate.tds"
+                strState={blnManualTds && intManualTds <= 0 ? "warning" : "ok"}
+                strLabel={t("input_tds", "TDS")}
+                strDetail={
+                  !blnManualTds
+                    ? t("tds_calculated_by_hrms", "Calculated by HRMS")
+                    : intManualTds > 0
+                      ? `${t("tds_mode_manual_chip", "Manual TDS")}: ${intManualTds} ${t("manual_tds_entries", "manual TDS entries")}`
+                      : t("pre_validate_tds_none", "Manual TDS: nothing imported. Employees without an entry get no TDS.")
+                }
+              />
+            ) : null}
+            {objLoans ? (
+              <PreCheckRow
+                strTestId="payroll.run-detail.pre-validate.loans"
+                strState={blnLoansPending ? "warning" : "ok"}
+                strLabel={t("input_loan_recovery", "Loan Instalment Recovery")}
+                strDetail={
+                  objLoans.strState === "none"
+                    ? t("loan_recovery_none_chip", "No instalments due")
+                    : objLoans.strState === "posted"
+                      ? t("loan_recovery_posted_chip", "Posted")
+                      : t("pre_validate_loans_pending", "Instalments are due but not posted; they will not be deducted.")
+                }
+              >
+                {blnLoansPending ? (
+                  <Link component="button" type="button" underline="hover" onClick={onOpenLoanRecovery} sx={{ ...objRunLinkSx, display: "inline-block", mt: 1 }}>
+                    {t("post_loan_recovery", "Post Loan Recovery →")}
+                  </Link>
+                ) : null}
+              </PreCheckRow>
+            ) : null}
+          </Box>
+        )}
+
+        {blnReadinessPending ? (
+          <Box sx={{ borderTop: blnVariablePay ? "none" : `1px solid ${STR_BORDER}`, pt: 1.5 }}>
+            <FormControlLabel
+              control={<Checkbox checked={blnAcknowledged} onChange={(objEvent) => setBlnAcknowledged(objEvent.target.checked)} />}
+              label={t(
+                "readiness_confirm_statement",
+                "I confirm that all applicable employee, salary and loan master updates for this payroll month and scope have been completed.",
+              )}
+              sx={{ alignItems: "flex-start", "& .MuiCheckbox-root": { pt: 0.25 } }}
+            />
+          </Box>
+        ) : null}
+        {blnDaysBlocked && !blnLoading ? (
+          <Typography sx={{ color: "#b42318", fontSize: "0.88rem", fontWeight: 700, mt: 1 }} data-testid="payroll.run-detail.pre-validate.held">
+            {t("pre_validate_held", "Validate is on hold until payable days are loaded for every employee.")}
+          </Typography>
+        ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button sx={objOutlineButtonSx} onClick={onCancel}>{t("cancel", "Cancel")}</Button>
-        <Button sx={objPrimaryButtonSx} disabled={!blnAcknowledged || blnBusy} onClick={onConfirm} data-testid="payroll.run-detail.readiness.dialog.confirm.button">
-          {t("readiness_confirm_and_validate", "Confirm & Validate")}
+        <Button sx={objPrimaryButtonSx} disabled={!blnCanValidate || blnBusy} onClick={() => onConfirm(blnReadinessPending)} data-testid="payroll.run-detail.readiness.dialog.confirm.button">
+          {blnReadinessPending ? t("readiness_confirm_and_validate", "Confirm & Validate") : t("workflow_action_validate", "Validate")}
         </Button>
       </DialogActions>
     </Dialog>
