@@ -6,6 +6,8 @@ import type {
   AttendanceTraceRecord,
   AttendanceValidateRunResult,
   EmployeeAttendancePreview,
+  PayrollRunPreLockReview,
+  PayrollRunPreValidateChecks,
 } from "@/features/payroll/types";
 
 async function requestApi<TData>(objOptions: {
@@ -43,6 +45,37 @@ export const attendancePayrollService = {
       strMethod: "POST",
       objBody: Object.keys(objBody).length ? objBody : undefined,
       strMenuAction: "PAYROLL_ATTENDANCE_VALIDATE",
+    });
+    return objResult.Data;
+  },
+
+  /** Payroll Input: replace one employee's typed-in / imported days with the attendance figures. */
+  async useSystemAttendance(strRunID: string | number, intEmployeeID: number): Promise<AttendanceValidateRunResult> {
+    const objResult = await requestApi<AttendanceValidateRunResult>({
+      strPath: `/payroll/runs/${strRunID}/employees/${intEmployeeID}/attendance/use-system`,
+      strMethod: "POST",
+      strMenuAction: "PAYROLL_ATTENDANCE_VALIDATE",
+    });
+    return objResult.Data;
+  },
+
+  /** Read-only: attendance not settled, changed since the fetch, joiners / leavers (Before you validate). */
+  async getPreValidateChecks(strRunID: string | number): Promise<PayrollRunPreValidateChecks> {
+    const objResult = await requestApi<PayrollRunPreValidateChecks>({
+      strPath: `/payroll/runs/${strRunID}/checks/pre-validate`,
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_RUN_VIEW",
+    });
+    return objResult.Data;
+  },
+
+  /** Read-only: net pay against the previous run, new / missing employees, payment blockers (Lock). */
+  async getPreLockReview(strRunID: string | number, decChangePercent?: number): Promise<PayrollRunPreLockReview> {
+    const strQuery = decChangePercent && decChangePercent > 0 ? `?decChangePercent=${encodeURIComponent(String(decChangePercent))}` : "";
+    const objResult = await requestApi<PayrollRunPreLockReview>({
+      strPath: `/payroll/runs/${strRunID}/checks/pre-lock${strQuery}`,
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_RUN_VIEW",
     });
     return objResult.Data;
   },

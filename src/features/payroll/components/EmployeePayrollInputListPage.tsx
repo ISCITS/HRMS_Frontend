@@ -33,8 +33,10 @@ import type {
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import {
   readPayrollInputListSearch,
+  payrollInputSourceGroup,
   savePayrollInputListSearch,
   type PayrollInputListSearch,
+  type PayrollInputSourceFilter,
 } from "@/features/payroll/utils/payrollInputListSearch";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
@@ -50,6 +52,7 @@ const dicEmptySearch: SearchForm = {
   strSearchEmployee: "",
   intPayrollRunID: null,
   strStatus: "All",
+  strSource: "All",
 };
 const strInputCriteriaMessage = "Select a payroll run and/or an employee, then click Search.";
 
@@ -222,7 +225,9 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       const blnStatusMatch =
         dicSearchApplied.strStatus === "All" ||
         dicRow.strStatus.toLowerCase() === dicSearchApplied.strStatus.toLowerCase();
-      return blnEmployeeMatch && blnRunMatch && blnStatusMatch;
+      const strSource = dicSearchApplied.strSource ?? "All";
+      const blnSourceMatch = strSource === "All" || payrollInputSourceGroup(dicRow.strManualLwpSource) === strSource;
+      return blnEmployeeMatch && blnRunMatch && blnStatusMatch && blnSourceMatch;
     });
   }, [dicSearchApplied, lstInputs]);
 
@@ -368,7 +373,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           onKeyDown={onSearchEnter(applySearch)}
           sx={{
             alignItems: "center",
-            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(220px, 1fr) minmax(280px, 1.5fr) minmax(150px, 0.8fr) max-content max-content" } },
+            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(220px, 1fr) minmax(280px, 1.5fr) minmax(150px, 0.8fr) minmax(190px, 0.9fr) max-content max-content" } },
             "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
@@ -435,6 +440,28 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             <MenuItem value="Draft">{t("status_draft", "Draft")}</MenuItem>
             <MenuItem value="Submitted">{t("status_submitted", "Submitted")}</MenuItem>
             <MenuItem value="Locked">{t("status_locked", "Locked")}</MenuItem>
+          </TextField>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            select
+            label={t("attendance_source", "Attendance Source")}
+            value={dicSearchDraft.strSource ?? "All"}
+            onChange={(objEvent) =>
+              setDicSearchDraft((dicPrevious) => ({
+                ...dicPrevious,
+                strSource: objEvent.target.value as PayrollInputSourceFilter,
+              }))
+            }
+            disabled={blnBusy}
+            fullWidth
+            data-controlid="employee-payroll-input.list.source.select"
+          >
+            <MenuItem value="All">{t("source_all", "All sources")}</MenuItem>
+            <MenuItem value="SYSTEM_ATTENDANCE">{t("source_attendance", "Attendance & Leave Inputs")}</MenuItem>
+            <MenuItem value="CLIENT_PAYABLE_DAYS_IMPORT">{t("source_client_import", "Client Payable Days Import")}</MenuItem>
+            <MenuItem value="MANUAL">{t("source_manual", "Manual")}</MenuItem>
+            <MenuItem value="NONE">{t("source_not_set", "Not Set")}</MenuItem>
           </TextField>
           <Box className={styles.searchActions}>
             <Button

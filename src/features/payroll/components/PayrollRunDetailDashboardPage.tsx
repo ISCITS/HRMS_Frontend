@@ -51,6 +51,7 @@ import {
 } from "@/features/payroll/utils/payrollJobResult";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 import PayrollRunArrearsPanel from "@/features/payroll/components/PayrollRunArrearsPanel";
+import { FetchAttendanceResultDialog, PreLockReview } from "@/features/payroll/components/PayrollRunCheckDialogs";
 import {
   objCardTitleSx,
   objRunLinkSx,
@@ -284,6 +285,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnPayslipDialogOpen, setBlnPayslipDialogOpen] = useState(false);
   const [blnFinalizeDialogOpen, setBlnFinalizeDialogOpen] = useState(false);
   const [blnLockTarget, setBlnLockTarget] = useState<boolean | null>(null);
+  // Fetch from Attendance outcome by employee (FetchAttendanceResultDialog).
+  const [objFetchResult, setObjFetchResult] = useState<Awaited<ReturnType<typeof attendancePayrollService.validateRunAttendance>> | null>(null);
   const [strPayslipView, setStrPayslipView] = useState<PayslipDocumentView>("monthly");
   const { choosePayslipView, blnCanSwitchView: blnCanSwitchPayslipView, objPayslipViewChooser } = usePayslipViewChooser();
   const [objPreviewPayslipRow, setObjPreviewPayslipRow] = useState<PayslipRunListRecord | null>(null);
@@ -596,7 +599,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       const dicAttendanceResult = await attendancePayrollService.validateRunAttendance(strRunID);
       setObjAttendanceValidationResult(dicAttendanceResult);
       await loadRun(false);
-      if (dicAttendanceResult.intAppliedCount === 0 && dicAttendanceResult.intBlockedCount > 0) {
+      if (dicAttendanceResult.dicFetchDetails) {
+        // The result dialog names who changed, was kept, or is blocked; no banner on top.
+        setObjFetchResult(dicAttendanceResult);
+      } else if (dicAttendanceResult.intAppliedCount === 0 && dicAttendanceResult.intBlockedCount > 0) {
         setStrError(
           t(
             "fetch_attendance_blocked",
@@ -637,6 +643,13 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setBlnSaving(false);
       setStrActionLoaderLabel("");
     }
+  }
+
+  /** "Fetch again for these" in Before you validate: refetch only the employees whose attendance changed. */
+  async function refetchAttendanceForEmployees(lstEmployeeIDs: number[]) {
+    const dicAttendanceResult = await attendancePayrollService.validateRunAttendance(strRunID, lstEmployeeIDs);
+    setObjAttendanceValidationResult(dicAttendanceResult);
+    await loadRun(false);
   }
 
   function viewBlockedAttendanceEmployees() {
@@ -2366,6 +2379,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
               ? t("lock_confirm_message", "Locking the payroll will prevent further changes and reprocessing.\n\nOnce locked, you can proceed with payroll finalization.")
               : t("unlock_confirm_message_v13", "Unlocking returns the payroll to Processed so you can make corrections.\n\nReprocess if required, then lock it again.")}
           </Typography>
+          {blnLockTarget ? <PreLockReview strRunID={strRunID} blnOpen={blnLockTarget === true} t={t} /> : null}
           <Typography sx={{ fontWeight: 700 }}>
             {blnLockTarget
               ? t("lock_confirm_question", "Are you sure you want to lock this payroll?")
@@ -2405,9 +2419,23 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
             setBlnReadinessDialogOpen(false);
             goToLoanRecovery();
           }}
+          onRefetchEmployees={blnCanEdit ? refetchAttendanceForEmployees : undefined}
           t={t}
         />
       ) : null}
+      <FetchAttendanceResultDialog
+        objResult={objFetchResult}
+        onClose={() => setObjFetchResult(null)}
+        onViewBlocked={() => {
+          setObjFetchResult(null);
+          viewBlockedAttendanceEmployees();
+        }}
+        onViewPayrollInputs={() => {
+          setObjFetchResult(null);
+          goToPayrollInputs();
+        }}
+        t={t}
+      />
       <PayrollJobResultDialog
         objResult={objJobResult}
         onClose={objJobResult?.objActionLabels ? () => setObjJobResult(null) : closeJobResult}

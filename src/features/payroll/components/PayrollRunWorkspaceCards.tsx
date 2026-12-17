@@ -16,10 +16,11 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import PageNotices, { type PageNoticeInput } from "@/Common/components/PageNotices";
 import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
 import PayrollInputTdsImportDialog from "@/features/payroll/components/PayrollInputTdsImportDialog";
+import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import { loanRecoveryService } from "@/features/payroll/services/loanRecoveryService";
 import { payableDaysImportService, type PayableDaysImportStatus } from "@/features/payroll/services/payableDaysImportService";
 import { tdsService, type TdsImportStatus } from "@/features/payroll/services/tdsService";
-import type { PayrollRunDetailRecord, PayrollRunPermissions } from "@/features/payroll/types";
+import type { PayrollRunDetailRecord, PayrollRunPermissions, PayrollRunPreValidateChecks } from "@/features/payroll/types";
 import {
   buildRunReportLinks,
   getRunWorkflowSteps,
@@ -45,42 +46,45 @@ export const objWorkspaceCardSx = {
 
 export const objCardTitleSx = { color: STR_RUN_INK, fontSize: "1.15rem", fontWeight: 800, lineHeight: 1.3 };
 
-const objOutlineButtonSx = {
-  background: "#fff",
-  border: "1px solid #b9c7da",
-  borderRadius: "8px",
-  color: STR_RUN_BLUE,
-  fontSize: "0.95rem",
-  fontWeight: 800,
-  height: 36,
-  minHeight: 36,
-  px: 1.75,
+// Buttons use the app-wide button tokens (common.css --app-button-*), the same values as the
+// primaryButton / secondaryButton classes of the other screens.
+export const objOutlineButtonSx = {
+  background: "var(--app-button-secondary-background)",
+  border: "1px solid var(--app-button-secondary-border)",
+  borderRadius: "var(--app-button-radius)",
+  color: "var(--app-button-secondary-text)",
+  fontSize: "var(--app-button-font-size)",
+  fontWeight: "var(--app-button-font-weight)",
+  minHeight: "var(--app-button-height)",
+  px: "var(--app-button-horizontal-padding)",
+  py: 0,
   textTransform: "none",
   whiteSpace: "nowrap",
-  "&:hover": { background: "#f3f7fc", borderColor: STR_RUN_BLUE },
-  "&.Mui-disabled": { color: "#8a98ab", borderColor: "#d5dde8" },
+  "&:hover": { background: "var(--app-grid-row-hover-background)" },
+  "&.Mui-disabled": { color: "rgba(0, 0, 0, 0.26)" },
 };
 const objPrimaryButtonSx = {
-  background: STR_RUN_BLUE,
-  borderRadius: "8px",
-  color: "#fff",
-  fontSize: "0.95rem",
-  fontWeight: 800,
-  height: 36,
-  minHeight: 36,
-  px: 2,
+  background: "var(--app-button-primary-background)",
+  borderRadius: "var(--app-button-radius)",
+  boxShadow: "var(--app-button-primary-shadow)",
+  color: "var(--app-button-primary-text)",
+  fontSize: "var(--app-button-font-size)",
+  fontWeight: "var(--app-button-font-weight)",
+  minHeight: "var(--app-button-height)",
+  px: "var(--app-button-horizontal-padding)",
+  py: 0,
   textTransform: "none",
   whiteSpace: "nowrap",
-  "&:hover": { background: "#154a80" },
-  "&.Mui-disabled": { background: "#e6ebf1", color: "#7b8aa0" },
+  "&:hover": { background: "var(--app-button-primary-hover)" },
+  "&.Mui-disabled": { background: "rgba(0, 0, 0, 0.12)", boxShadow: "none", color: "rgba(0, 0, 0, 0.26)" },
 };
 const objIconButtonSx = {
-  background: "#fff",
-  border: "1px solid #b9c7da",
-  borderRadius: "8px",
-  color: STR_RUN_BLUE,
-  height: 36,
-  width: 38,
+  background: "var(--app-button-secondary-background)",
+  border: "1px solid var(--app-button-secondary-border)",
+  borderRadius: "var(--app-button-radius)",
+  color: "var(--app-button-secondary-text)",
+  height: "var(--app-button-height)",
+  width: "var(--app-button-height)",
 };
 /** Wide row button of the Payroll Inputs card (text on the left, as in the mockups). */
 const objRowButtonSx = { ...objOutlineButtonSx, justifyContent: "flex-start", px: 1.5, width: "100%" };
@@ -182,7 +186,7 @@ export function RunWorkspaceHeader({
       <Box sx={{ alignItems: { md: "flex-start" }, display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 1.5, justifyContent: "space-between", mt: 1 }}>
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.5 }}>
-            <Typography component="h1" sx={{ color: STR_RUN_INK, fontSize: { xs: "1.5rem", md: "1.85rem" }, fontWeight: 800, lineHeight: 1.2, minWidth: 0, overflowWrap: "anywhere" }}>
+            <Typography component="h1" sx={{ color: STR_RUN_INK, fontSize: { xs: "1.35rem", md: "1.6rem" }, fontWeight: 800, lineHeight: 1.2, minWidth: 0, overflowWrap: "anywhere" }}>
               {strTitle}
             </Typography>
             {objStatus}
@@ -281,7 +285,7 @@ export function RunReadinessCard({ objRun, t }: { objRun: PayrollRunDetailRecord
 
 type CheckState = "ok" | "blocked" | "warning";
 
-function PreCheckRow({ strState, strLabel, strDetail, children, strTestId }: { strState: CheckState; strLabel: string; strDetail: ReactNode; children?: ReactNode; strTestId: string }) {
+export function PreCheckRow({ strState, strLabel, strDetail, children, strTestId }: { strState: CheckState; strLabel: string; strDetail: ReactNode; children?: ReactNode; strTestId: string }) {
   const dicIcon = {
     ok: { bg: "#e6f4ea", fg: STR_GREEN, text: "✓" },
     blocked: { bg: "#fde8e8", fg: "#b42318", text: "✕" },
@@ -299,6 +303,29 @@ function PreCheckRow({ strState, strLabel, strDetail, children, strTestId }: { s
       </Box>
     </Box>
   );
+}
+
+/** A short scrollable list of "CODE – Name – detail" lines under a check row, with "+N more". */
+export function CheckEmployeeList({ lstLines, intTotal, strTestId, t }: { lstLines: { strKey: string; strText: string; blnStrong?: boolean }[]; intTotal: number; strTestId: string; t: Translate }) {
+  if (!lstLines.length) return null;
+  return (
+    <Box sx={{ background: "#f7f9fc", border: `1px solid ${STR_BORDER}`, borderRadius: "8px", color: STR_RUN_INK, fontSize: "0.86rem", maxHeight: 150, mt: 1, overflowY: "auto", px: 1.25, py: 0.75 }} data-testid={strTestId}>
+      {lstLines.map((objLine) => (
+        <Box key={objLine.strKey} sx={{ fontWeight: objLine.blnStrong ? 700 : 400 }}>{objLine.strText}</Box>
+      ))}
+      {intTotal > lstLines.length ? <Box sx={{ color: STR_RUN_MUTED }}>+{intTotal - lstLines.length} {t("more", "more")}</Box> : null}
+    </Box>
+  );
+}
+
+function employeeLabel(objItem: { strEmployeeCode: string | null; strEmployeeName: string | null }) {
+  return `${objItem.strEmployeeCode || "—"} – ${objItem.strEmployeeName || "—"}`;
+}
+
+function shortDate(strDate: string | null | undefined) {
+  if (!strDate) return "—";
+  const objDate = new Date(`${strDate.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(objDate.getTime()) ? strDate : objDate.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
 /**
@@ -319,6 +346,7 @@ export function PreValidateCheckDialog({
   onConfirm,
   onViewPayrollInputs,
   onOpenLoanRecovery,
+  onRefetchEmployees,
   t,
 }: {
   objRun: PayrollRunDetailRecord;
@@ -329,6 +357,8 @@ export function PreValidateCheckDialog({
   onConfirm: (blnConfirmReadiness: boolean) => void;
   onViewPayrollInputs: () => void;
   onOpenLoanRecovery: () => void;
+  /** Fetch from Attendance again for these employees only (absent without the right). */
+  onRefetchEmployees?: (lstEmployeeIDs: number[]) => Promise<void>;
   t: Translate;
 }) {
   const blnVariablePay = objRun.strRunTypeCode === "VARIABLE_PAY";
@@ -339,6 +369,24 @@ export function PreValidateCheckDialog({
   const [strPayableDaysError, setStrPayableDaysError] = useState("");
   const [objTds, setObjTds] = useState<TdsImportStatus | null>(null);
   const [objLoans, setObjLoans] = useState<LoanRecoveryStatus | null>(null);
+  const [objChecks, setObjChecks] = useState<PayrollRunPreValidateChecks | null>(null);
+  const [intReloadKey, setIntReloadKey] = useState(0);
+  const [blnRefetching, setBlnRefetching] = useState(false);
+  const [strRefetchError, setStrRefetchError] = useState("");
+
+  async function refetchChangedEmployees(lstEmployeeIDs: number[]) {
+    if (!onRefetchEmployees || !lstEmployeeIDs.length) return;
+    setBlnRefetching(true);
+    setStrRefetchError("");
+    try {
+      await onRefetchEmployees(lstEmployeeIDs);
+      setIntReloadKey((intKey) => intKey + 1);
+    } catch (objError) {
+      setStrRefetchError(objError instanceof Error ? objError.message : String(objError));
+    } finally {
+      setBlnRefetching(false);
+    }
+  }
 
   useEffect(() => {
     if (!blnOpen || blnVariablePay) return;
@@ -358,11 +406,15 @@ export function PreValidateCheckDialog({
       loanRecoveryService
         .listEligible(objRun.strRecordUUID)
         .then((objResult) => blnCurrent && setObjLoans(summarizeLoanRecovery(objResult.lstRows ?? [])), () => blnCurrent && setObjLoans(null)),
+      // Read-only extra checks; a failure only hides their rows.
+      attendancePayrollService
+        .getPreValidateChecks(objRun.intID)
+        .then((objResult) => blnCurrent && setObjChecks(objResult), () => blnCurrent && setObjChecks(null)),
     ]).finally(() => blnCurrent && setBlnLoading(false));
     return () => {
       blnCurrent = false;
     };
-  }, [blnOpen, blnVariablePay, objRun.intID, objRun.strRecordUUID]);
+  }, [blnOpen, blnVariablePay, objRun.intID, objRun.strRecordUUID, intReloadKey]);
 
   const intScope = objPayableDays?.intScopeEmployeeCount ?? 0;
   const intMissing = objPayableDays?.intEmployeesMissingPayableDays ?? 0;
@@ -374,7 +426,31 @@ export function PreValidateCheckDialog({
   const intManualTds = objTds?.intEmployeesWithClientTds ?? 0;
   const blnLoansPending = objLoans?.strState === "pending";
   const lstMissing = objPayableDays?.lstEmployeesMissingPayableDays ?? [];
-  const blnCanValidate = !blnLoading && !blnDaysBlocked && (!blnReadinessPending || blnAcknowledged);
+  const blnCanValidate = !blnLoading && !blnRefetching && !blnDaysBlocked && (!blnReadinessPending || blnAcknowledged);
+  const blnShowChecks = Boolean(objChecks?.blnApplicable);
+  const intUnsettled = (objChecks?.intPendingLeaveCount ?? 0) + (objChecks?.intPendingRegularizationCount ?? 0) + (objChecks?.intBlockingExceptionCount ?? 0);
+  const lstUnsettledLines = objChecks
+    ? [
+        ...objChecks.lstBlockingExceptions.map((objItem) => ({
+          strKey: `exc-${objItem.intEmployeeID}-${objItem.dtDate}`,
+          strText: `${employeeLabel(objItem)} – ${t("pre_validate_blocking_exception", "blocking exception")} ${shortDate(objItem.dtDate)}`,
+          blnStrong: true,
+        })),
+        ...objChecks.lstPendingLeave.map((objItem) => ({
+          strKey: `leave-${objItem.intEmployeeID}-${objItem.dtFromDate}`,
+          strText: `${employeeLabel(objItem)} – ${objItem.strLeaveType || t("leave", "Leave")} ${shortDate(objItem.dtFromDate)}${objItem.dtToDate !== objItem.dtFromDate ? ` to ${shortDate(objItem.dtToDate)}` : ""} (${objItem.strStatus === "withdrawal_pending" ? t("pre_validate_withdrawal_pending", "withdrawal pending") : t("pre_validate_pending_approval", "pending approval")})`,
+        })),
+        ...objChecks.lstPendingRegularizations.map((objItem) => ({
+          strKey: `reg-${objItem.intEmployeeID}-${objItem.dtDate}`,
+          strText: `${employeeLabel(objItem)} – ${t("pre_validate_pending_regularisation", "regularisation pending")} ${shortDate(objItem.dtDate)}`,
+        })),
+      ]
+    : [];
+  const intUnsettledListed = (objChecks?.lstBlockingExceptions.length ?? 0) + (objChecks?.lstPendingLeave.length ?? 0) + (objChecks?.lstPendingRegularizations.length ?? 0);
+  const lstChanged = objChecks?.lstChangedSinceFetch ?? [];
+  const lstChangedIDs = lstChanged.map((objItem) => objItem.intEmployeeID).filter((intID): intID is number => typeof intID === "number");
+  const lstJoinersLeavers = objChecks?.lstJoinersLeavers ?? [];
+  const intOverpaid = objChecks?.intOverpaidJoinerLeaverCount ?? 0;
 
   return (
     <Dialog
@@ -426,6 +502,100 @@ export function PreValidateCheckDialog({
                   </Link>
                 ) : null}
               </PreCheckRow>
+            ) : null}
+            {blnShowChecks && objChecks ? (
+              <>
+                <PreCheckRow
+                  strTestId="payroll.run-detail.pre-validate.attendance-settled"
+                  strState={intUnsettled > 0 ? "warning" : "ok"}
+                  strLabel={t("pre_validate_attendance_settled", "Attendance settled for the month")}
+                  strDetail={
+                    intUnsettled <= 0
+                      ? t("pre_validate_attendance_settled_ok", "No pending leave, regularisation or blocking exception this month.")
+                      : [
+                          objChecks.intPendingLeaveCount ? `${objChecks.intPendingLeaveCount} ${t("pre_validate_pending_leave_count", "leave application(s) pending")}` : "",
+                          objChecks.intPendingRegularizationCount ? `${objChecks.intPendingRegularizationCount} ${t("pre_validate_pending_reg_count", "regularisation(s) pending")}` : "",
+                          objChecks.intBlockingExceptionCount ? `${objChecks.intBlockingExceptionCount} ${t("pre_validate_exception_count", "blocking exception(s) open")}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(", ") + `. ${t("pre_validate_attendance_settled_hint", "Approve or reject them first, then fetch attendance again; otherwise the days are paid as they stand now.")}`
+                  }
+                >
+                  <CheckEmployeeList lstLines={lstUnsettledLines} intTotal={Math.max(intUnsettled, intUnsettledListed)} strTestId="payroll.run-detail.pre-validate.attendance-settled.list" t={t} />
+                </PreCheckRow>
+                <PreCheckRow
+                  strTestId="payroll.run-detail.pre-validate.changed-since-fetch"
+                  strState={objChecks.intChangedSinceFetchCount > 0 ? "warning" : "ok"}
+                  strLabel={t("pre_validate_changed_since_fetch", "Attendance changed since the fetch")}
+                  strDetail={
+                    objChecks.intChangedSinceFetchCount <= 0
+                      ? t("pre_validate_changed_none", "Fetched days still match attendance and leave.")
+                      : `${objChecks.intChangedSinceFetchCount} ${t(
+                          "pre_validate_changed_count",
+                          "employee(s) have attendance or leave that changed after it was fetched. Their payroll still uses the old days.",
+                        )}`
+                  }
+                >
+                  <CheckEmployeeList
+                    lstLines={lstChanged.map((objItem) => ({
+                      strKey: `chg-${objItem.intEmployeeID}`,
+                      strText: `${employeeLabel(objItem)} – ${objItem.strDetail || ""}`,
+                      blnStrong: objItem.blnNowBlocked,
+                    }))}
+                    intTotal={objChecks.intChangedSinceFetchCount}
+                    strTestId="payroll.run-detail.pre-validate.changed-since-fetch.list"
+                    t={t}
+                  />
+                  {objChecks.intChangedSinceFetchCount > 0 && onRefetchEmployees && !objChecks.blnAttendanceFinalized ? (
+                    <Button
+                      sx={{ ...objOutlineButtonSx, mt: 1 }}
+                      disabled={blnRefetching || blnBusy || !lstChangedIDs.length}
+                      onClick={() => void refetchChangedEmployees(lstChangedIDs)}
+                      data-testid="payroll.run-detail.pre-validate.refetch.button"
+                    >
+                      {blnRefetching
+                        ? t("pre_validate_refetching", "Fetching...")
+                        : `${t("pre_validate_refetch", "Fetch again for these")} ${lstChangedIDs.length}`}
+                    </Button>
+                  ) : null}
+                  {objChecks.intChangedSinceFetchCount > 0 && objChecks.blnAttendanceFinalized ? (
+                    <Typography sx={{ color: STR_RUN_MUTED, fontSize: "0.86rem", mt: 1 }}>
+                      {t("pre_validate_refetch_finalized", "Attendance inputs are finalized for this run; an authorized override is needed to fetch again.")}
+                    </Typography>
+                  ) : null}
+                  {strRefetchError ? (
+                    <Typography sx={{ color: "#b42318", fontSize: "0.86rem", mt: 1 }}>{strRefetchError}</Typography>
+                  ) : null}
+                </PreCheckRow>
+                {lstJoinersLeavers.length ? (
+                  <PreCheckRow
+                    strTestId="payroll.run-detail.pre-validate.joiners-leavers"
+                    strState={intOverpaid > 0 ? "warning" : "ok"}
+                    strLabel={t("pre_validate_joiners_leavers", "Joiners and leavers")}
+                    strDetail={
+                      `${objChecks.intJoinerCount} ${t("pre_validate_joiners", "joiner(s)")}, ${objChecks.intLeaverCount} ${t("pre_validate_leavers", "leaver(s)")} ${t("pre_validate_this_month", "this month")}.` +
+                      (intOverpaid > 0
+                        ? ` ${intOverpaid} ${t("pre_validate_overpaid", "have more paid days than days employed - check their payable days.")}`
+                        : "")
+                    }
+                  >
+                    <CheckEmployeeList
+                      lstLines={lstJoinersLeavers.map((objItem) => ({
+                        strKey: `jl-${objItem.intEmployeeID}`,
+                        strText: `${employeeLabel(objItem)} – ${
+                          objItem.blnJoiner ? `${t("pre_validate_joined", "joined")} ${shortDate(objItem.dtDateOfJoining)}` : ""
+                        }${objItem.blnJoiner && objItem.blnLeaver ? ", " : ""}${
+                          objItem.blnLeaver ? `${t("pre_validate_left", "left")} ${shortDate(objItem.dtExitDate)}` : ""
+                        } · ${t("pre_validate_employed_days", "employed")} ${objItem.decServiceDays ?? "—"} · ${t("pre_validate_paid_days", "paid")} ${objItem.decPaidDays ?? "—"}`,
+                        blnStrong: objItem.blnPaidMoreThanService,
+                      }))}
+                      intTotal={lstJoinersLeavers.length >= 100 ? objChecks.intJoinerCount + objChecks.intLeaverCount : lstJoinersLeavers.length}
+                      strTestId="payroll.run-detail.pre-validate.joiners-leavers.list"
+                      t={t}
+                    />
+                  </PreCheckRow>
+                ) : null}
+              </>
             ) : null}
             {objTds ? (
               <PreCheckRow

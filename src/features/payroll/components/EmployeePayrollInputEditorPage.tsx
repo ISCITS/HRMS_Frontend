@@ -49,6 +49,7 @@ import {
   getFilledEmployeePayrollInputLines,
   toEmployeePayrollInputFormValues,
 } from "@/features/payroll/services/employeePayrollInputService";
+import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import { getJoinerExcessDays } from "@/features/payroll/utils/joinerPayableDays";
 import { rememberPayrollInputListSearch } from "@/features/payroll/utils/payrollInputListSearch";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
@@ -346,6 +347,29 @@ export default function EmployeePayrollInputEditorPage({
     setDicForm((dicPrevious) => ({ ...dicPrevious, [strField]: objValue }));
     if (strField === "intEmployeeID" || strField === "intPayrollRunID" || strField === "strManualLwpReason") {
       setDicFieldErrors((dicPrevious) => ({ ...dicPrevious, [strField]: "" }));
+    }
+  }
+
+  // Typed-in / imported days -> back to the days worked out from attendance and leave (lines stay).
+  async function applyAttendanceFigures() {
+    if (strMode !== "edit" || !strInputID || !dicForm.intPayrollRunID || !dicForm.intEmployeeID) {
+      return;
+    }
+    setBlnSaving(true);
+    setStrError("");
+    setStrSuccess("");
+    try {
+      const dicResult = await attendancePayrollService.useSystemAttendance(dicForm.intPayrollRunID, Number(dicForm.intEmployeeID));
+      setDicForm(toEmployeePayrollInputFormValues(await employeePayrollInputService.getEmployeePayrollInputById(strInputID)));
+      if (dicResult.intAppliedCount > 0) {
+        setStrSuccess(t("use_attendance_success", "Attendance figures applied for this employee."));
+      } else {
+        setStrError(t("use_attendance_not_applied", "Attendance figures were not applied. Check Attendance Inputs for this employee."));
+      }
+    } catch (objError) {
+      setStrError(objError instanceof Error ? objError.message : t("use_attendance_error", "Unable to apply attendance figures."));
+    } finally {
+      setBlnSaving(false);
     }
   }
 
@@ -945,6 +969,24 @@ export default function EmployeePayrollInputEditorPage({
                 <InfoOutlinedIcon sx={{ color: "#94a3b8", fontSize: 18 }} />
               </Tooltip>
             </Stack>
+          ) : strMode === "edit" && !blnFormLocked ? (
+            <Tooltip
+              title={t(
+                "use_attendance_help",
+                "Replace these days with the days worked out from attendance and approved leave, following the employee's attendance and leave policies. Adjustment lines are kept.",
+              )}
+            >
+              <span>
+                <Button
+                  className={styles.secondaryButton}
+                  onClick={() => void applyAttendanceFigures()}
+                  disabled={blnSaving}
+                  controlId="employee-payroll-input.editor.use-attendance.button"
+                >
+                  {t("use_attendance_button", "Use Attendance Figures")}
+                </Button>
+              </span>
+            </Tooltip>
           ) : null}
         </Box>
 

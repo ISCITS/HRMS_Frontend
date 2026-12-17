@@ -5,7 +5,21 @@ export type PayrollInputListSearch = {
   strSearchEmployee: string;
   intPayrollRunID: number | null;
   strStatus: "All" | "Draft" | "Submitted" | "Locked";
+  /** Where the days came from (Fetch from Attendance, payable-days import, typed in, none yet). */
+  strSource?: PayrollInputSourceFilter;
 };
+
+export type PayrollInputSourceFilter = "All" | "SYSTEM_ATTENDANCE" | "CLIENT_PAYABLE_DAYS_IMPORT" | "MANUAL" | "NONE";
+
+const lstSources: PayrollInputSourceFilter[] = ["All", "SYSTEM_ATTENDANCE", "CLIENT_PAYABLE_DAYS_IMPORT", "MANUAL", "NONE"];
+
+/** Which Source filter value a row's manual_lwp_source falls under. */
+export function payrollInputSourceGroup(strManualLwpSource: string | null | undefined): Exclude<PayrollInputSourceFilter, "All"> {
+  if (strManualLwpSource === "SYSTEM_ATTENDANCE" || strManualLwpSource === "CLIENT_PAYABLE_DAYS_IMPORT") {
+    return strManualLwpSource;
+  }
+  return strManualLwpSource ? "MANUAL" : "NONE";
+}
 
 const STORAGE_KEY = "hrms.payroll-input-list.search";
 const lstStatuses: PayrollInputListSearch["strStatus"][] = ["All", "Draft", "Submitted", "Locked"];
@@ -30,6 +44,9 @@ export function readPayrollInputListSearch(): PayrollInputListSearch | null {
       intPayrollRunID: Number.isSafeInteger(intRunID) && intRunID > 0 ? intRunID : null,
       strStatus: lstStatuses.includes(objValue.strStatus as PayrollInputListSearch["strStatus"])
         ? (objValue.strStatus as PayrollInputListSearch["strStatus"])
+        : "All",
+      strSource: lstSources.includes(objValue.strSource as PayrollInputSourceFilter)
+        ? (objValue.strSource as PayrollInputSourceFilter)
         : "All",
     };
   } catch {

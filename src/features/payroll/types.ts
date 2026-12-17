@@ -1175,6 +1175,84 @@ export type AttendanceValidateRunResult = {
   intSkippedCount: number;
   intInputLockedCount: number;
   dicIntegrationStatus?: AttendanceIntegrationStatusRecord;
+  /** Who is behind each number (fetch result dialog). */
+  dicFetchDetails?: AttendanceFetchDetails;
+};
+
+export type PayrollCheckEmployeeRef = {
+  intEmployeeID: number | null;
+  strEmployeeCode: string | null;
+  strEmployeeName: string | null;
+};
+
+export type AttendanceFetchDetails = {
+  intChangedCount: number;
+  lstChanged: (PayrollCheckEmployeeRef & { decOldPaidDays: string | null; decPaidDays: string | null })[];
+  intFirstFillCount: number;
+  lstFirstFill: (PayrollCheckEmployeeRef & { decPaidDays: string | null })[];
+  intKeptCount: number;
+  lstKept: PayrollCheckEmployeeRef[];
+  intBlockedCount: number;
+  lstBlocked: (PayrollCheckEmployeeRef & { strDetail: string | null; intIssueCount: number })[];
+  intLockedCount: number;
+  lstLocked: (PayrollCheckEmployeeRef & { strDetail: string | null })[];
+};
+
+/** GET /payroll/runs/{id}/checks/pre-validate */
+export type PayrollRunPreValidateChecks = {
+  blnApplicable: boolean;
+  blnAttendanceFinalized: boolean;
+  intPendingLeaveCount: number;
+  lstPendingLeave: (PayrollCheckEmployeeRef & { dtFromDate: string; dtToDate: string; strLeaveType: string | null; strStatus: string })[];
+  intPendingRegularizationCount: number;
+  lstPendingRegularizations: (PayrollCheckEmployeeRef & { dtDate: string })[];
+  intBlockingExceptionCount: number;
+  lstBlockingExceptions: (PayrollCheckEmployeeRef & { dtDate: string })[];
+  intChangedSinceFetchCount: number;
+  lstChangedSinceFetch: (PayrollCheckEmployeeRef & { blnNowBlocked: boolean; strDetail: string | null })[];
+  intJoinerCount: number;
+  intLeaverCount: number;
+  lstJoinersLeavers: (PayrollCheckEmployeeRef & {
+    blnJoiner: boolean;
+    blnLeaver: boolean;
+    dtDateOfJoining: string | null;
+    dtExitDate: string | null;
+    decServiceDays: string | null;
+    decPaidDays: string | null;
+    strSource: string | null;
+    blnPaidMoreThanService: boolean;
+  })[];
+  intOverpaidJoinerLeaverCount: number;
+};
+
+/** GET /payroll/runs/{id}/checks/pre-lock */
+export type PayrollRunPreLockReview = {
+  intEmployeeCount: number;
+  decNetPayTotal: string | null;
+  objPreviousRun: {
+    intPayrollRunID: number;
+    strRunCode: string;
+    strRunName: string;
+    dtPayrollMonth: string | null;
+    intEmployeeCount: number;
+    decNetPayTotal: string | null;
+  } | null;
+  decChangePercentThreshold: string | null;
+  intNetPayChangeCount: number;
+  lstNetPayChanges: (PayrollCheckEmployeeRef & {
+    decPreviousNetPay: string | null;
+    decNetPay: string | null;
+    decDifference: string | null;
+    decChangePercent: string | null;
+    decPreviousPaidDays: string | null;
+    decPaidDays: string | null;
+  })[];
+  intNewEmployeeCount: number;
+  lstNewEmployees: (PayrollCheckEmployeeRef & { decNetPay: string | null })[];
+  intMissingEmployeeCount: number;
+  lstMissingEmployees: (PayrollCheckEmployeeRef & { decPreviousNetPay: string | null; dtExitDate: string | null })[];
+  intPaymentBlockerCount: number;
+  lstPaymentBlockers: (PayrollCheckEmployeeRef & { decNetPay: string | null; lstReasons: string[]; strReason: string })[];
 };
 
 export type AttendanceReasonEntry = {
