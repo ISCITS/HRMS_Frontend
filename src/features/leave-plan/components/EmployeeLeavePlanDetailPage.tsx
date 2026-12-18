@@ -40,6 +40,7 @@ import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import CommonEditModeBanner from "@/Common/components/CommonEditModeBanner";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import styles from "@/components/master/MasterScreen.module.css";
+import LeaveEncashmentSection from "@/features/leave-plan/components/LeaveEncashmentSection";
 import { useEmployeeLeavePlan } from "@/features/leave-plan/hooks/useEmployeeLeavePlan";
 import type { EmployeeLeaveBalance, EmployeePlanAssignRequest, LeavePlan, ReplacementImpact } from "@/features/leave-plan/types/LeavePlanTypes";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -112,6 +113,7 @@ const lstBalanceColumns: Array<{ key: string; label: string }> = [
   { key: "debit", label: "Manual Debit" },
   { key: "utilized", label: "Utilized" },
   { key: "hold", label: "On Hold" },
+  { key: "encashed", label: "Encashed" },
   { key: "available", label: "Available" },
   { key: "locked", label: "Status/Lock" },
   { key: "actions", label: "Actions" },
@@ -162,7 +164,7 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
   const [strSuccess, setStrSuccess] = useState("");
   const {
     objEmployee, objOverview, objCurrentPlan, lstPlans, lstLeaveTypes, blnLoading, blnRefreshing, blnSaving, strError,
-    fetchPlan, previewReplacement, assignPlan, initializeBalances, setOpeningBalance, adjustBalance,
+    fetchPlan, previewReplacement, assignPlan, initializeBalances, setOpeningBalance, adjustBalance, loadData,
   } = useEmployeeLeavePlan(strEmployeeID, intLeaveYear);
   // The Employee Leave Assignment menu grants the generic action set (view/edit/add/...);
   // older ESS-style setups use the compound LEAVE_VIEW/LEAVE_MANAGE codes, so accept either.
@@ -335,8 +337,11 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
         {blnCanManage && objCurrent ? <Button startIcon={<AddRoundedIcon />} onClick={() => void executeAction(initializeBalances)} disabled={blnSaving} data-control-id="employee-leave-plan.balance.initialize.button">{t("initialize_balances", "Initialize Balances")}</Button> : null}
       </Box>
     }>
-      <TableContainer><Table size="small" sx={{ minWidth: 1150 }}><TableHead><TableRow>{lstBalanceColumns.map((objCol) => <TableCell key={objCol.key} sx={{ fontWeight: 800 }}>{t(`balance_${objCol.key}`, objCol.label)}</TableCell>)}</TableRow></TableHead><TableBody>{!(objOverview?.lstBalances.length) ? <TableRow><TableCell colSpan={11} align="center">{blnRefreshing ? t("loading_balances", "Loading balances...") : t("no_balances", "No balances found for this year.")}</TableCell></TableRow> : objOverview.lstBalances.map((objBalance) => { const blnOpeningAllowed = objCurrentPlan?.lstItems?.find((objItem) => objItem.intLeaveTypeID === objBalance.intLeaveTypeID)?.blnOpeningBalanceAllowed ?? false; return <TableRow key={objBalance.intID}><TableCell>{dicTypeNames[objBalance.intLeaveTypeID] ?? `#${objBalance.intLeaveTypeID}`}</TableCell><TableCell>{objBalance.decOpeningBalance}</TableCell><TableCell>{objBalance.decEntitledBalance}</TableCell><TableCell>{objBalance.decAccruedBalance}</TableCell><TableCell>{objBalance.decAdjustmentCredit}</TableCell><TableCell>{objBalance.decAdjustmentDebit}</TableCell><TableCell>{objBalance.decUtilizedBalance}</TableCell><TableCell>{objBalance.decHoldBalance}</TableCell><TableCell sx={{ fontWeight: 800, color: "#0f766e" }}>{objBalance.decAvailableBalance}</TableCell><TableCell>{objBalance.blnIsLocked ? <Chip size="small" color="warning" label={t("locked", "Locked")} /> : <Chip size="small" color="success" variant="outlined" label={t("open", "Open")} />}</TableCell><TableCell>{blnCanManage ? <Box sx={{ display: "flex", gap: .5 }}><Button size="small" disabled={objBalance.blnIsLocked || !blnOpeningAllowed} onClick={() => openMovement("opening", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.opening.button`}>{t("opening", "Opening")}</Button><Button size="small" disabled={objBalance.blnIsLocked} onClick={() => openMovement("credit", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.credit.button`}>{t("credit", "Credit")}</Button><Button size="small" color="warning" disabled={objBalance.blnIsLocked} onClick={() => openMovement("debit", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.debit.button`}>{t("debit", "Debit")}</Button></Box> : "—"}</TableCell></TableRow>; })}</TableBody></Table></TableContainer>
+      <TableContainer><Table size="small" sx={{ minWidth: 1230 }}><TableHead><TableRow>{lstBalanceColumns.map((objCol) => <TableCell key={objCol.key} sx={{ fontWeight: 800 }}>{t(`balance_${objCol.key}`, objCol.label)}</TableCell>)}</TableRow></TableHead><TableBody>{!(objOverview?.lstBalances.length) ? <TableRow><TableCell colSpan={12} align="center">{blnRefreshing ? t("loading_balances", "Loading balances...") : t("no_balances", "No balances found for this year.")}</TableCell></TableRow> : objOverview.lstBalances.map((objBalance) => { const blnOpeningAllowed = objCurrentPlan?.lstItems?.find((objItem) => objItem.intLeaveTypeID === objBalance.intLeaveTypeID)?.blnOpeningBalanceAllowed ?? false; return <TableRow key={objBalance.intID}><TableCell>{dicTypeNames[objBalance.intLeaveTypeID] ?? `#${objBalance.intLeaveTypeID}`}</TableCell><TableCell>{objBalance.decOpeningBalance}</TableCell><TableCell>{objBalance.decEntitledBalance}</TableCell><TableCell>{objBalance.decAccruedBalance}</TableCell><TableCell>{objBalance.decAdjustmentCredit}</TableCell><TableCell>{objBalance.decAdjustmentDebit}</TableCell><TableCell>{objBalance.decUtilizedBalance}</TableCell><TableCell>{objBalance.decHoldBalance}</TableCell><TableCell>{objBalance.decEncashedBalance ?? 0}</TableCell><TableCell sx={{ fontWeight: 800, color: "#0f766e" }}>{objBalance.decAvailableBalance}</TableCell><TableCell>{objBalance.blnIsLocked ? <Chip size="small" color="warning" label={t("locked", "Locked")} /> : <Chip size="small" color="success" variant="outlined" label={t("open", "Open")} />}</TableCell><TableCell>{blnCanManage ? <Box sx={{ display: "flex", gap: .5 }}><Button size="small" disabled={objBalance.blnIsLocked || !blnOpeningAllowed} onClick={() => openMovement("opening", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.opening.button`}>{t("opening", "Opening")}</Button><Button size="small" disabled={objBalance.blnIsLocked} onClick={() => openMovement("credit", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.credit.button`}>{t("credit", "Credit")}</Button><Button size="small" color="warning" disabled={objBalance.blnIsLocked} onClick={() => openMovement("debit", objBalance)} data-control-id={`employee-leave-plan.balance.${objBalance.intID}.debit.button`}>{t("debit", "Debit")}</Button></Box> : "—"}</TableCell></TableRow>; })}</TableBody></Table></TableContainer>
     </SectionCard>
+
+    {/* LEAVEPOL02: HR leave encashment during service. */}
+    <LeaveEncashmentSection strEmployeeID={strEmployeeID} intLeaveYear={intLeaveYear} blnCanManage={blnCanManage} fnOnChanged={loadData} />
 
     {/* 3. Replace Leave Plan — collapsed by default. */}
     {blnCanManage ? <CollapsibleCard strTitle={objCurrent ? t("section_replace_plan", "Replace Leave Plan") : t("section_assign_plan", "Assign Leave Plan")} blnOpen={blnReplaceOpen} fnOnOpenChange={setBlnReplaceOpen} blnKeepMounted>

@@ -61,10 +61,30 @@ const objFullCellSx = { gridColumn: "1 / -1" } as const;
 // Shared section-card styling (matches the Salary Component editor's always-open cards).
 const objSectionSx = { borderRadius: "24px", p: 2.5, border: "1px solid rgba(148,163,184,0.18)" } as const;
 
+// Only the attributes the leave evaluation can check (backend tplSupportedApplicabilityTypes); any
+// other type would refuse every leave request. A legacy stored type is still shown via optsWithCurrent.
 const lstApplicabilityTypes = [
-  "COMPANY", "LOCATION", "STATE", "DEPARTMENT", "DESIGNATION", "GRADE",
-  "EMPLOYMENT_TYPE", "GENDER", "WORKER", "PROBATION", "TENURE",
+  { code: "EMPLOYEE_CATEGORY", label: "Employee Category" },
+  { code: "EMPLOYMENT_TYPE", label: "Employment Type" },
+  { code: "ESIC_COVERED", label: "ESIC Covered" },
+  { code: "GENDER", label: "Gender" },
+  { code: "COMPANY", label: "Company" },
+  { code: "LOCATION", label: "Location" },
+  { code: "DEPARTMENT", label: "Department" },
+  { code: "GRADE", label: "Grade" },
 ];
+// LEAVEPOL01: how a row is used. "Earn only" = matching employees keep the balance but cannot apply
+// (paid at Full & Final); it is not an include/exclude filter.
+type ApplicabilityMode = "INCLUDE" | "EXCLUDE" | "EARN_ONLY";
+const lstApplicabilityModes: { code: ApplicabilityMode; label: string }[] = [
+  { code: "INCLUDE", label: "Include" },
+  { code: "EXCLUDE", label: "Exclude" },
+  { code: "EARN_ONLY", label: "Earn only (paid at F&F)" },
+];
+function applicabilityMode(objRow: LeaveApplicabilityRow): ApplicabilityMode {
+  if (objRow.blnEarnOnly) return "EARN_ONLY";
+  return objRow.blnIncludeFlag ? "INCLUDE" : "EXCLUDE";
+}
 const lstAttendanceStatuses = ["ON_LEAVE", "LWP", "ON_DUTY", "PRESENT", "HALF_DAY"];
 const lstCombinationRuleCodes = ["NOT_ALLOWED", "ALLOWED", "ALLOWED_WITH_GAP"];
 const lstRuleOperators = ["EQUALS", "NOT_EQUALS", "GREATER_THAN", "LESS_THAN", "GREATER_OR_EQUAL", "LESS_OR_EQUAL", "BETWEEN", "NOT_BETWEEN", "IN", "NOT_IN"];
@@ -572,7 +592,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   }
 
   function addApplicability() {
-    setMaster("lstApplicability", [...objForm.lstApplicability, { strApplicabilityTypeCode: "GRADE", intApplicabilityEntityID: null, strApplicabilityValueCode: "", blnIncludeFlag: true, intPriority: 100 }]);
+    setMaster("lstApplicability", [...objForm.lstApplicability, { strApplicabilityTypeCode: "EMPLOYEE_CATEGORY", intApplicabilityEntityID: null, strApplicabilityValueCode: "", blnIncludeFlag: true, blnEarnOnly: false, intPriority: 100 }]);
   }
   function updateApplicability(intIndex: number, objPatch: Partial<LeaveApplicabilityRow>) {
     setMaster("lstApplicability", objForm.lstApplicability.map((r, i) => (i === intIndex ? { ...r, ...objPatch } : r)));
@@ -628,6 +648,55 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   }
 
   const objInputProps = { disabled: blnReadOnly } as const;
+
+  // LEAVEPOL01: the value control follows the "Applies To" type. Category / Employment Type pick a
+  // record (stored as its id), ESIC is Yes / No, Gender is a code, the rest keep the raw id field.
+  function renderApplicabilityValue(objRow: LeaveApplicabilityRow, intIndex: number) {
+    const strType = objRow.strApplicabilityTypeCode;
+    if (strType === "EMPLOYEE_CATEGORY" || strType === "EMPLOYMENT_TYPE") {
+      const lstOptions = (objLookups[strType] ?? []).map((objOption) => ({
+        intID: objOption.intID,
+        strLabel: objOption.blnIsActive ? objOption.strDisplayName : `${objOption.strDisplayName} (inactive)`,
+      }));
+      return (
+        <CommonSearchableSelect
+          label={strType === "EMPLOYEE_CATEGORY" ? "Employee Category" : "Employment Type"}
+          value={objRow.intApplicabilityEntityID ?? ""}
+          options={lstOptions}
+          onChange={(v) => updateApplicability(intIndex, { intApplicabilityEntityID: v === "" ? null : Number(v), strApplicabilityValueCode: null })}
+          placeholder="- Select -"
+          error={!objRow.intApplicabilityEntityID}
+          disabled={blnReadOnly}
+          sx={{ width: 240 }}
+        />
+      );
+    }
+    if (strType === "ESIC_COVERED" || strType === "GENDER") {
+      const lstOptions = strType === "ESIC_COVERED"
+        ? [{ code: "YES", label: "Yes" }, { code: "NO", label: "No" }]
+        : [{ code: "MALE", label: "Male" }, { code: "FEMALE", label: "Female" }, { code: "OTHER", label: "Other" }];
+      return (
+        <TextField
+          label={strType === "ESIC_COVERED" ? "ESIC Covered" : "Gender"}
+          select
+          size="small"
+          value={objRow.strApplicabilityValueCode ?? ""}
+          onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value, intApplicabilityEntityID: null })}
+          error={!objRow.strApplicabilityValueCode}
+          sx={{ width: 240 }}
+          {...objInputProps}
+        >
+          {optsWithCurrent(lstOptions, objRow.strApplicabilityValueCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
+        </TextField>
+      );
+    }
+    return (
+      <>
+        <TextField label="Entity ID" type="number" size="small" value={objRow.intApplicabilityEntityID ?? ""} onChange={(e) => updateApplicability(intIndex, { intApplicabilityEntityID: toNum(e.target.value) })} sx={{ width: 120 }} {...objInputProps} />
+        <TextField label="Value code" size="small" value={objRow.strApplicabilityValueCode ?? ""} onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value.toUpperCase() })} sx={{ width: 112 }} {...objInputProps} />
+      </>
+    );
+  }
 
   // Stack spacing / fieldset gap are 12px so every card sits the same distance apart as the app
   // header does from the toolbar below it.
@@ -903,6 +972,9 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                       {...objInputProps}
                     />
                   ) : null}
+                  {/* LEAVEPOL01 route by number of days: blank = no limit on that side. */}
+                  <TextField label="When Days Above" type="number" size="small" value={objStep.decApplyAboveDays ?? ""} onChange={(e) => updateStep(intIndex, { decApplyAboveDays: toNum(e.target.value) })} placeholder="Any" inputProps={{ min: 0, step: 0.5 }} sx={{ width: 140 }} {...objInputProps} />
+                  <TextField label="Up To Days" type="number" size="small" value={objStep.decApplyUpToDays ?? ""} onChange={(e) => updateStep(intIndex, { decApplyUpToDays: toNum(e.target.value) })} placeholder="Any" inputProps={{ min: 0.5, step: 0.5 }} sx={{ width: 120 }} {...objInputProps} />
                   <TextField label="Action Due Within (Days)" type="number" size="small" value={objStep.intNoActionAfterDays ?? ""} onChange={(e) => updateStep(intIndex, { intNoActionAfterDays: toNum(e.target.value) })} sx={{ width: 170 }} {...objInputProps} />
                   <TextField label="If No Action" select size="small" value={objStep.strNoActionRuleCode} onChange={(e) => updateStep(intIndex, { strNoActionRuleCode: e.target.value })} sx={{ width: 200 }} {...objInputProps}>
                     {optsWithCurrent(lstPocNoActionRules, objStep.strNoActionRuleCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
@@ -912,6 +984,11 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                 </Stack>
               </Box>
             ))}
+            <Box sx={objFullCellSx}>
+              <Typography sx={{ color: "#64748b", fontSize: "0.78rem" }}>
+                Leave both day fields blank for a step that always applies. Example: Step 1 HOD (blank), Step 2 Director with &quot;When Days Above&quot; = 2, so leave of more than 2 days also needs the Director.
+              </Typography>
+            </Box>
             {/* POC caps standard routing at 2 steps. */}
             {!blnReadOnly ? <Box sx={objFullCellSx}><Button size="small" startIcon={<AddRoundedIcon />} onClick={addStep} disabled={objForm.lstApprovalSteps.length >= 2}>Add step</Button></Box> : null}
           </Box>
@@ -956,22 +1033,40 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
           <Stack spacing={1}>
             {objForm.lstApplicability.map((objRow, intIndex) => (
               <Stack key={intIndex} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                <CommonSearchableSelect
-                  label="Type"
+                <TextField
+                  label="Applies To"
+                  select
+                  size="small"
                   value={objRow.strApplicabilityTypeCode}
-                  options={lstApplicabilityTypes.map((c) => ({ intID: c, strLabel: c.replace(/_/g, " ") }))}
-                  onChange={(v) => updateApplicability(intIndex, { strApplicabilityTypeCode: v === "" ? "" : String(v) })}
-                  disabled={blnReadOnly}
-                  sx={{ width: 180 }}
-                />
-                <TextField label="Entity ID" type="number" size="small" value={objRow.intApplicabilityEntityID ?? ""} onChange={(e) => updateApplicability(intIndex, { intApplicabilityEntityID: toNum(e.target.value) })} sx={{ width: 120 }} {...objInputProps} />
-                <TextField label="Value code" size="small" value={objRow.strApplicabilityValueCode ?? ""} onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value.toUpperCase() })} sx={{ width: 150 }} {...objInputProps} />
-                <TextField label="Priority" type="number" size="small" value={objRow.intPriority} onChange={(e) => updateApplicability(intIndex, { intPriority: Number(e.target.value) || 100 })} sx={{ width: 100 }} {...objInputProps} />
-                <FormControlLabel control={<Switch size="small" checked={objRow.blnIncludeFlag} disabled={blnReadOnly} onChange={(e) => updateApplicability(intIndex, { blnIncludeFlag: e.target.checked })} />} label={objRow.blnIncludeFlag ? "Include" : "Exclude"} />
+                  // A new type means a new kind of value: clear the old one so it is never saved against the wrong type.
+                  onChange={(e) => updateApplicability(intIndex, { strApplicabilityTypeCode: e.target.value, intApplicabilityEntityID: null, strApplicabilityValueCode: "" })}
+                  sx={{ width: 190 }}
+                  {...objInputProps}
+                >
+                  {optsWithCurrent(lstApplicabilityTypes, objRow.strApplicabilityTypeCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
+                </TextField>
+                {renderApplicabilityValue(objRow, intIndex)}
+                <TextField
+                  label="Rule"
+                  select
+                  size="small"
+                  value={applicabilityMode(objRow)}
+                  onChange={(e) => {
+                    const strMode = e.target.value as ApplicabilityMode;
+                    updateApplicability(intIndex, { blnIncludeFlag: strMode !== "EXCLUDE", blnEarnOnly: strMode === "EARN_ONLY" });
+                  }}
+                  sx={{ width: 200 }}
+                  {...objInputProps}
+                >
+                  {lstApplicabilityModes.map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
+                </TextField>
                 {!blnReadOnly ? <IconButton size="small" color="error" onClick={() => removeApplicability(intIndex)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton> : null}
               </Stack>
             ))}
             {objForm.lstApplicability.length === 0 ? <Typography sx={{ color: "#64748b", fontSize: "0.85rem" }}>Applies to everyone (no restriction).</Typography> : null}
+            <Typography sx={{ color: "#64748b", fontSize: "0.78rem" }}>
+              Include: only matching employees can use this leave. Exclude: matching employees cannot use it. Earn only: matching employees keep the balance but cannot apply; it is paid at Full &amp; Final.
+            </Typography>
             {!blnReadOnly ? <Box><Button size="small" startIcon={<AddRoundedIcon />} onClick={addApplicability}>Add rule</Button></Box> : null}
           </Stack>
         </Box>

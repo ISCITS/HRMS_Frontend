@@ -105,6 +105,11 @@ function mapLedgerActivity(objRow: LeaveLedgerDto): LedgerActivity {
       return { strLabel: "Opening Balance", strColor: "default", blnHidden: false };
     case "COMPOFF_CREDIT":
       return { strLabel: "Comp-Off Credit", strColor: "default", blnHidden: false };
+    // LEAVEPOL02: HR leave encashment during service and its cancellation.
+    case "ENCASHMENT":
+      return { strLabel: "Leave Encashed", strColor: "default", blnHidden: false };
+    case "ENCASHMENT_REVERSAL":
+      return { strLabel: "Encashment Cancelled", strColor: "default", blnHidden: false };
     default:
       return { strLabel: prettify(strType), strColor: "default", blnHidden: false };
   }

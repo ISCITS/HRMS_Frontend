@@ -159,6 +159,8 @@ export type LeaveApplicabilityRow = {
   intApplicabilityEntityID?: number | null;
   strApplicabilityValueCode?: string | null;
   blnIncludeFlag: boolean;
+  // LEAVEPOL01: matching employees earn the leave but cannot apply for it (paid at Full & Final).
+  blnEarnOnly?: boolean;
   intPriority: number;
 };
 
@@ -172,6 +174,9 @@ export type LeaveApprovalStepRow = {
   intNoActionAfterDays?: number | null;
   strNoActionRuleCode: string;
   intEscalationStepNo?: number | null;
+  // LEAVEPOL01 route by number of days: step applies when days > above and days <= up to.
+  decApplyAboveDays?: number | null;
+  decApplyUpToDays?: number | null;
 };
 
 export type LeaveCombinationRow = {
