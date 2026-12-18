@@ -1171,10 +1171,12 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   // Validation Summary card: banner + Employees validated / Errors / Warnings.
   const intAllBlockingCount = lstAllValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking).length;
   const intAllWarningCount = lstAllValidationRows.filter((dicIssue) => !dicIssue.blnIsBlocking).length;
-  const intBlockedEmployeeCount = new Set(
+  const intEmployeesValidated = objValidationSummary?.intEmployeesChecked ?? objRun.intEmployeeCount ?? 0;
+  // Payable days not loaded for anyone is one run-level line, but every employee is affected.
+  const blnNoPayableDaysLoaded = lstAllValidationRows.some((dicIssue) => dicIssue.blnIsBlocking && dicIssue.strValidationCode === "PAYABLE_DAYS_NOT_LOADED");
+  const intBlockedEmployeeCount = blnNoPayableDaysLoaded ? intEmployeesValidated : new Set(
     lstAllValidationRows.filter((dicIssue) => dicIssue.blnIsBlocking && dicIssue.intEmployeeID != null).map((dicIssue) => dicIssue.intEmployeeID),
   ).size;
-  const intEmployeesValidated = objValidationSummary?.intEmployeesChecked ?? objRun.intEmployeeCount ?? 0;
   const strValidationState: "not_run" | "passed" | "issues" | "processed" = blnHideValidationIssues
     ? "processed"
     : intAllBlockingCount > 0 || objRun.strValidationStatus === "Failed" || (objValidationSummary !== null && objValidationSummary.strStatus !== "Passed")
@@ -1319,7 +1321,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
     if (strEntity === "tblemployee_tax_ytd") return objMonthlyTax;
     if (strEntity === "variable_pay_tab") return { strLabel: t("open_variable_pay", "Open Variable Pay"), fnOpen: () => setStrActiveTab("variablePay") };
     if (strCode.startsWith("PAY_ATT_")) return objInputs;
-    if (strCategory === "Attendance & Leave Inputs" || strCategory === "Payroll Adjustments") return objInputs;
+    // "Attendance & Leave Inputs" is the old name of the Attendance area (kept for saved rows).
+    if (["Payable Days", "Attendance", "Attendance & Leave Inputs", "Payroll Adjustments"].includes(strCategory ?? "")) return objInputs;
     if (strCategory === "Tax") return dicIssue.intEmployeeID ? objMonthlyTax : { strLabel: t("fix_in_tax_settings", "Tax settings (admin)") };
     if (strCategory === "Statutory" || strCode === "MISSING_BANK_ACCOUNT") return objEmployee;
     if (strCategory === "Employee & Salary Setup") return dicIssue.intEmployeeID ? objSalary : { strLabel: t("fix_in_salary_setup", "Salary structure setup (admin)") };
