@@ -10,6 +10,9 @@ import type {
   LeaveApplyRequest,
   LeaveApplicationAttachmentDto,
   LeaveBalanceDto,
+  LeaveImportCommitItem,
+  LeaveImportCommitResult,
+  LeaveImportPreviewResult,
   LeaveLedgerDto,
   LedgerEmployeeDto,
   LeaveDecisionRequest,
@@ -33,6 +36,36 @@ import type {
   LeaveWorkflowExceptionDto,
   TeamCalendarDto,
 } from "@/features/leave/types";
+
+// LEAVEAPPLY02: OWN = employee applies in ESS; ON_BEHALF = only HR applies (optionally auto-approved).
+export type LeaveApplyMode = "OWN" | "ON_BEHALF";
+export type LeaveAvailabilityDto = {
+  blnCanAvailLeave: boolean;
+  strLeaveApplyMode?: LeaveApplyMode;
+  blnLeaveAutoApprove?: boolean;
+  // false when the employee may not apply in ESS (Can avail = No, or Applied By = On Behalf).
+  blnCanApplySelf?: boolean;
+  strMessage: string | null;
+};
+export type LeaveOnBehalfEmployeeDto = {
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  dtDateOfJoining: string | null;
+  strDepartmentName: string | null;
+  strDesignationName: string | null;
+  strEmploymentTypeName: string | null;
+  blnCanAvailLeave: boolean;
+  strLeaveApplyMode?: LeaveApplyMode;
+  // Employment Type "Approve on Submit?" (stored as leave_auto_approve).
+  blnLeaveAutoApprove?: boolean;
+  // Whether this user is offered "Submit & Approve" for this employee (flag + approve right + not own).
+  blnCanApproveOnSubmit?: boolean;
+};
+// Shown when the employee's Employment Type has "Can avail leave?" = No (server sends the same text).
+export const CANNOT_AVAIL_LEAVE_MESSAGE = "Cannot avail leave, contact HR.";
+// Shown in ESS when the Employment Type has "Leave Applied By" = On Behalf (server sends the same text).
+export const LEAVE_APPLIED_BY_HR_MESSAGE = "Your leave is applied by HR, contact HR.";
 
 const LEAVE_VIEW = "LEAVE_VIEW";
 const LEAVE_MANAGE = "LEAVE_MANAGE";
@@ -237,6 +270,16 @@ export const leaveService = {
     return objResult.Data ?? [];
   },
 
+  // ---- ESS: can the caller avail leave at all (Employment Type "Can avail leave?") ----
+  async getMyLeaveAvailability(): Promise<LeaveAvailabilityDto> {
+    const objResult = await requestApi<LeaveAvailabilityDto>({
+      strPath: "/ess/leave/availability",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: LEAVE_VIEW,
+    });
+    return objResult.Data ?? { blnCanAvailLeave: true, strMessage: null };
+  },
+
   // ---- ESS: my balance ----
   async getMyBalances(): Promise<LeaveBalanceDto[]> {
     const objResult = await requestApi<LeaveBalanceDto[]>({
@@ -258,6 +301,69 @@ export const leaveService = {
   },
 
   // HR: view any employee's ledger (gated by the Leave view right on the backend).
+  // ---- HR: leave-taken file import ----
+  async downloadLeaveImportTemplate(): Promise<void> {
+    try {
+      const objResponse = await axiosInstance.request<Blob>({
+        method: ApiRequestMethod.Get,
+        url: `${ApiRoutePrefix.ApiV1}/leave/plan-assignments/import/template`,
+        responseType: "blob",
+        csrfMenuAction: LEAVE_VIEW,
+      } as ApiRequestConfig);
+      const strObjectUrl = URL.createObjectURL(objResponse.data);
+      const objAnchor = document.createElement("a");
+      objAnchor.href = strObjectUrl;
+      objAnchor.download = "leave_taken_import_template.xlsx";
+      document.body.appendChild(objAnchor);
+      objAnchor.click();
+      document.body.removeChild(objAnchor);
+      URL.revokeObjectURL(strObjectUrl);
+    } catch (objError) {
+      throw await createApiRequestError<void>(objError);
+    }
+  },
+
+  // FormData bodies skip JSON payload-encryption (see axiosInstance.ts), so this calls axiosInstance directly.
+  async previewLeaveImport(
+    objFile: File,
+    objPeriod?: { intMonth: number; intYear: number; intLeaveYear?: number },
+  ): Promise<LeaveImportPreviewResult> {
+    const objFormData = new FormData();
+    objFormData.append("objFile", objFile);
+    if (objPeriod) {
+      objFormData.append("intMonth", String(objPeriod.intMonth));
+      objFormData.append("intYear", String(objPeriod.intYear));
+      if (objPeriod.intLeaveYear) objFormData.append("intLeaveYear", String(objPeriod.intLeaveYear));
+    }
+    try {
+      const objResponse = await axiosInstance.request<{ Data: LeaveImportPreviewResult }>({
+        method: ApiRequestMethod.Post,
+        url: `${ApiRoutePrefix.ApiV1}/leave/plan-assignments/import/preview`,
+        data: objFormData,
+        csrfMenuAction: LEAVE_MANAGE,
+      } as ApiRequestConfig);
+      return objResponse.data.Data;
+    } catch (objError) {
+      throw await createApiRequestError<LeaveImportPreviewResult>(objError);
+    }
+  },
+
+  async commitLeaveImport(objBody: {
+    lstItems: LeaveImportCommitItem[];
+    intMonth: number;
+    intYear: number;
+    intLeaveYear: number;
+    strFileName: string;
+  }): Promise<LeaveImportCommitResult> {
+    const objResult = await requestApi<LeaveImportCommitResult>({
+      strPath: "/leave/plan-assignments/import/commit",
+      strMethod: ApiRequestMethod.Post,
+      objBody,
+      strMenuAction: LEAVE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
   async getHrLedger(intLeaveYear: number, intEmployeeID: number): Promise<LeaveLedgerDto[]> {
     const objResult = await requestApi<LeaveLedgerDto[]>({
       strPath: `/leave/ledger?leave_year=${intLeaveYear}&employee_id=${intEmployeeID}`,
@@ -284,6 +390,65 @@ export const leaveService = {
       strMethod: ApiRequestMethod.Post,
       objBody: objPayload,
       strMenuAction: LEAVE_MANAGE,
+    });
+    return objResult.Data;
+  },
+
+  // ---- HR: apply leave on behalf of an employee (requires the Leave override right) ----
+  // LEAVEAPPLY01: active employees for the HR Apply Leave screen (with "Can avail leave?").
+  async listOnBehalfEmployees(): Promise<LeaveOnBehalfEmployeeDto[]> {
+    const objResult = await requestApi<LeaveOnBehalfEmployeeDto[]>({
+      strPath: "/leave/on-behalf/employees",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async getOnBehalfLeaveAvailability(intEmployeeID: number): Promise<LeaveAvailabilityDto> {
+    const objResult = await requestApi<LeaveAvailabilityDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/availability`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? { blnCanAvailLeave: true, strMessage: null };
+  },
+
+  async getOnBehalfLeaveTypes(intEmployeeID: number, strEffectiveOn?: string): Promise<LeaveTypeDto[]> {
+    const strQuery = strEffectiveOn ? `?effective_on=${encodeURIComponent(strEffectiveOn)}` : "";
+    const objResult = await requestApi<LeaveTypeDto[]>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/types${strQuery}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async getOnBehalfLeaveBalances(intEmployeeID: number, intLeaveYear: number): Promise<LeaveBalanceDto[]> {
+    const objResult = await requestApi<LeaveBalanceDto[]>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/balances?leave_year=${intLeaveYear}`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  async previewOnBehalfLeave(intEmployeeID: number, objPayload: LeaveApplyRequest): Promise<LeavePreviewDto> {
+    const objResult = await requestApi<LeavePreviewDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/preview`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data;
+  },
+
+  async applyLeaveOnBehalf(intEmployeeID: number, objPayload: LeaveApplyRequest, blnApproveOnSubmit = false): Promise<LeaveApplicationDto> {
+    const objResult = await requestApi<LeaveApplicationDto>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/apply${blnApproveOnSubmit ? "?approve_on_submit=true" : ""}`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: "LEAVE_OVERRIDE",
     });
     return objResult.Data;
   },

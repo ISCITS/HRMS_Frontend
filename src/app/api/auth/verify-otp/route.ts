@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       intTenantID: objBody.intTenantID ?? objBody.tenantId,
       strPreAuthToken: objBody.strPreAuthToken ?? objBody.preAuthToken ?? objBody.pre_auth_token,
       strOtp: objBody.strOtp ?? objBody.otp,
-    });
+    }, request.headers);
     const objResponse = NextResponse.json(objResult, { status: 200 });
 
     if (isAuthSuccessData(objResult.Data)) {

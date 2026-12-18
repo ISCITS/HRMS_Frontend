@@ -10,23 +10,26 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Collapse,
   Divider,
   FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Switch,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DetailPageHeader } from "@/components/master/MasterListUi";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
 
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
+import { toNameCase } from "@/Common/utils/textCase";
 import styles from "@/components/master/MasterScreen.module.css";
 import { employeeService } from "@/features/employee/services/employeeService";
 import type { EmployeeListRecord } from "@/features/employee/types";
@@ -58,10 +61,30 @@ const objFullCellSx = { gridColumn: "1 / -1" } as const;
 // Shared section-card styling (matches the Salary Component editor's always-open cards).
 const objSectionSx = { borderRadius: "24px", p: 2.5, border: "1px solid rgba(148,163,184,0.18)" } as const;
 
+// Only the attributes the leave evaluation can check (backend tplSupportedApplicabilityTypes); any
+// other type would refuse every leave request. A legacy stored type is still shown via optsWithCurrent.
 const lstApplicabilityTypes = [
-  "COMPANY", "LOCATION", "STATE", "DEPARTMENT", "DESIGNATION", "GRADE",
-  "EMPLOYMENT_TYPE", "GENDER", "WORKER", "PROBATION", "TENURE",
+  { code: "EMPLOYEE_CATEGORY", label: "Employee Category" },
+  { code: "EMPLOYMENT_TYPE", label: "Employment Type" },
+  { code: "ESIC_COVERED", label: "ESIC Covered" },
+  { code: "GENDER", label: "Gender" },
+  { code: "COMPANY", label: "Company" },
+  { code: "LOCATION", label: "Location" },
+  { code: "DEPARTMENT", label: "Department" },
+  { code: "GRADE", label: "Grade" },
 ];
+// LEAVEPOL01: how a row is used. "Earn only" = matching employees keep the balance but cannot apply
+// (paid at Full & Final); it is not an include/exclude filter.
+type ApplicabilityMode = "INCLUDE" | "EXCLUDE" | "EARN_ONLY";
+const lstApplicabilityModes: { code: ApplicabilityMode; label: string }[] = [
+  { code: "INCLUDE", label: "Include" },
+  { code: "EXCLUDE", label: "Exclude" },
+  { code: "EARN_ONLY", label: "Earn only (paid at F&F)" },
+];
+function applicabilityMode(objRow: LeaveApplicabilityRow): ApplicabilityMode {
+  if (objRow.blnEarnOnly) return "EARN_ONLY";
+  return objRow.blnIncludeFlag ? "INCLUDE" : "EXCLUDE";
+}
 const lstAttendanceStatuses = ["ON_LEAVE", "LWP", "ON_DUTY", "PRESENT", "HALF_DAY"];
 const lstCombinationRuleCodes = ["NOT_ALLOWED", "ALLOWED", "ALLOWED_WITH_GAP"];
 const lstRuleOperators = ["EQUALS", "NOT_EQUALS", "GREATER_THAN", "LESS_THAN", "GREATER_OR_EQUAL", "LESS_OR_EQUAL", "BETWEEN", "NOT_BETWEEN", "IN", "NOT_IN"];
@@ -197,14 +220,17 @@ function emptyPolicy(): LeavePolicyAggregate {
     dtEffectiveFrom: new Date().toISOString().slice(0, 10),
     dtEffectiveTo: null,
     blnIsActive: true,
-    // India POC controlled fallback: leave year starts 1 April. No central company/tenant leave-year
-    // config exists to inherit from yet; existing saved records keep their own month/day (preserved
-    // on edit because the fields are not rendered but remain in the form payload).
-    intLeaveYearStartMonth: 4,
+    // Leave year is January to December (decision 2026-12-18, matches the company leave-year setting
+    // default). Existing saved records keep their own month/day (preserved on edit because the fields
+    // are not rendered but remain in the form payload).
+    intLeaveYearStartMonth: 1,
     intLeaveYearStartDay: 1,
     decEntitlementQty: 0,
     strAccrualFrequency: "none",
     decAccrualQty: 0,
+    decWorkedDaysPerCredit: null,
+    strAccrualCreditYearCode: "CURRENT",
+    dtAccrualStartDate: null,
     strAccrualTimingCode: "PERIOD_START",
     strAccrualRoundingCode: "NONE",
     intAccrualWaitingDays: 0,
@@ -321,7 +347,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   // Advanced Configuration (Applicability / Advanced Rules / Combination) is collapsed by default for the POC.
   const [blnAdvancedOpen, setBlnAdvancedOpen] = useState(false);
   // Field-level validation messages shown inline below the control (not as a generic toast).
-  const [dicFieldErrors, setDicFieldErrors] = useState<{ strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string }>({});
+  const [dicFieldErrors, setDicFieldErrors] = useState<{ strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string; decWorkedDaysPerCredit?: string }>({});
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<EmployeeListRecord[]>([]);
   const [blnEmployeesLoading, setBlnEmployeesLoading] = useState(false);
@@ -466,10 +492,12 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   const blnBalanceTracked = objForm.blnBalanceTrackingRequired;
   const blnPaid = objForm.blnIsPaid && objForm.strPayrollTreatmentCode !== "UNPAID";
   const blnShowAccrual = blnBalanceTracked && blnPaid;
+  // ACCRUAL01: "Per Days Worked" swaps the cycle fields for days-per-credit, credit year and go-live date.
+  const blnWorkedDays = blnShowAccrual && objForm.objPolicy?.strAccrualFrequency === "worked_days";
   const blnShowEncashment = objForm.blnIsEncashable && blnBalanceTracked;
 
   async function submit() {
-    const dicErrors: { strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string } = {};
+    const dicErrors: { strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string; decWorkedDaysPerCredit?: string } = {};
     if (!objForm.strTypeCode.trim()) dicErrors.strTypeCode = "Code is required.";
     if (!objForm.strTypeName.trim()) dicErrors.strTypeName = "Name is required.";
     if (blnHourUnit) {
@@ -477,7 +505,12 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
       if (decLimit === null || decLimit === undefined || Number.isNaN(Number(decLimit))) dicErrors.decMaxHourLimit = "Max Hour Limit is required when the unit is Hour.";
       else if (Number(decLimit) <= 0) dicErrors.decMaxHourLimit = "Max Hour Limit must be greater than zero.";
     }
-    if (dicErrors.strTypeCode || dicErrors.strTypeName || dicErrors.decMaxHourLimit) {
+    if (blnWorkedDays) {
+      const decPerCredit = Number(objForm.objPolicy?.decWorkedDaysPerCredit ?? 0);
+      if (!(decPerCredit > 0)) dicErrors.decWorkedDaysPerCredit = "Enter the days worked for 1 day of leave (e.g. 40).";
+      else if (decPerCredit > 366) dicErrors.decWorkedDaysPerCredit = "Days worked per 1 day leave cannot be more than 366.";
+    }
+    if (dicErrors.strTypeCode || dicErrors.strTypeName || dicErrors.decMaxHourLimit || dicErrors.decWorkedDaysPerCredit) {
       setDicFieldErrors(dicErrors);
       return;
     }
@@ -569,7 +602,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   }
 
   function addApplicability() {
-    setMaster("lstApplicability", [...objForm.lstApplicability, { strApplicabilityTypeCode: "GRADE", intApplicabilityEntityID: null, strApplicabilityValueCode: "", blnIncludeFlag: true, intPriority: 100 }]);
+    setMaster("lstApplicability", [...objForm.lstApplicability, { strApplicabilityTypeCode: "EMPLOYEE_CATEGORY", intApplicabilityEntityID: null, strApplicabilityValueCode: "", blnIncludeFlag: true, blnEarnOnly: false, intPriority: 100 }]);
   }
   function updateApplicability(intIndex: number, objPatch: Partial<LeaveApplicabilityRow>) {
     setMaster("lstApplicability", objForm.lstApplicability.map((r, i) => (i === intIndex ? { ...r, ...objPatch } : r)));
@@ -615,56 +648,96 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
 
   if (blnLoading) {
     return (
-      <Box sx={{ display: "grid", placeItems: "center", py: 8 }}>
-        <CircularProgress />
+      <Box sx={{ minHeight: 360, display: "grid", placeItems: "center" }}>
+        <Stack spacing={1.5} alignItems="center">
+          <DottedLoader />
+          <Typography className="app-master-empty-help">Loading leave type...</Typography>
+        </Stack>
       </Box>
     );
   }
 
   const objInputProps = { disabled: blnReadOnly } as const;
 
+  // LEAVEPOL01: the value control follows the "Applies To" type. Category / Employment Type pick a
+  // record (stored as its id), ESIC is Yes / No, Gender is a code, the rest keep the raw id field.
+  function renderApplicabilityValue(objRow: LeaveApplicabilityRow, intIndex: number) {
+    const strType = objRow.strApplicabilityTypeCode;
+    if (strType === "EMPLOYEE_CATEGORY" || strType === "EMPLOYMENT_TYPE") {
+      const lstOptions = (objLookups[strType] ?? []).map((objOption) => ({
+        intID: objOption.intID,
+        strLabel: objOption.blnIsActive ? objOption.strDisplayName : `${objOption.strDisplayName} (inactive)`,
+      }));
+      return (
+        <CommonSearchableSelect
+          label={strType === "EMPLOYEE_CATEGORY" ? "Employee Category" : "Employment Type"}
+          value={objRow.intApplicabilityEntityID ?? ""}
+          options={lstOptions}
+          onChange={(v) => updateApplicability(intIndex, { intApplicabilityEntityID: v === "" ? null : Number(v), strApplicabilityValueCode: null })}
+          placeholder="- Select -"
+          error={!objRow.intApplicabilityEntityID}
+          disabled={blnReadOnly}
+          sx={{ width: 240 }}
+        />
+      );
+    }
+    if (strType === "ESIC_COVERED" || strType === "GENDER") {
+      const lstOptions = strType === "ESIC_COVERED"
+        ? [{ code: "YES", label: "Yes" }, { code: "NO", label: "No" }]
+        : [{ code: "MALE", label: "Male" }, { code: "FEMALE", label: "Female" }, { code: "OTHER", label: "Other" }];
+      return (
+        <TextField
+          label={strType === "ESIC_COVERED" ? "ESIC Covered" : "Gender"}
+          select
+          size="small"
+          value={objRow.strApplicabilityValueCode ?? ""}
+          onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value, intApplicabilityEntityID: null })}
+          error={!objRow.strApplicabilityValueCode}
+          sx={{ width: 240 }}
+          {...objInputProps}
+        >
+          {optsWithCurrent(lstOptions, objRow.strApplicabilityValueCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
+        </TextField>
+      );
+    }
+    return (
+      <>
+        <TextField label="Entity ID" type="number" size="small" value={objRow.intApplicabilityEntityID ?? ""} onChange={(e) => updateApplicability(intIndex, { intApplicabilityEntityID: toNum(e.target.value) })} sx={{ width: 120 }} {...objInputProps} />
+        <TextField label="Value code" size="small" value={objRow.strApplicabilityValueCode ?? ""} onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value.toUpperCase() })} sx={{ width: 112 }} {...objInputProps} />
+      </>
+    );
+  }
+
   // Stack spacing / fieldset gap are 12px so every card sits the same distance apart as the app
   // header does from the toolbar below it.
   return (
     <Stack spacing={1.5} sx={{ height: "100%", overflow: "auto", pr: 0.5, pb: 4 }}>
-      {/* Header (matches the Salary Component editor chrome) */}
-      <Paper
-        sx={{
-          borderRadius: "28px",
-          px: { xs: 2, md: 3 },
-          py: { xs: 1.5, md: 2 },
-          border: "1px solid rgba(148,163,184,0.18)",
-          background: "linear-gradient(135deg, #f9fbff 0%, #eef4ff 50%, #f8fafc 100%)",
-        }}
+      <DetailPageHeader
+        strSection="Leave Management"
+        strListTitle="Leave Types"
+        strListHref="/leave"
+        strCurrent={strMode === "new" ? "Add" : blnReadOnly ? "View" : "Edit"}
       >
-        <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ md: "center" }} spacing={1.5}>
-          {/* The page title lives here rather than in the app-shell header (see blnLeaveTypeEditorRoute). */}
-          <Typography component="h1" sx={{ fontWeight: 800, fontSize: { xs: "1.1rem", md: "1.28rem" }, color: "#0f172a" }}>
-            {strMode === "new" ? "New Leave Type" : blnReadOnly ? "View Leave Type" : "Edit Leave Type"}
-          </Typography>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ width: { xs: "100%", sm: "auto" } }}>
-            <Button
-              className={styles.secondaryButton}
-              startIcon={<ArrowBackRoundedIcon />}
-              onClick={() => objRouter.push("/leave")}
-              sx={{ borderRadius: "14px", height: 38, minHeight: 38, py: 0, px: 2.25, minWidth: 100, fontSize: "0.9rem", whiteSpace: "nowrap", flexShrink: 0, "& .MuiButton-startIcon": { mr: 0.75, "& svg": { fontSize: "1rem" } } }}
-            >
-              Back
-            </Button>
-            {!blnReadOnly ? (
-              <Button
-                className={styles.primaryButton}
-                startIcon={<SaveRoundedIcon />}
-                onClick={submit}
-                disabled={blnSaving}
-                sx={{ borderRadius: "14px", height: 38, minHeight: 38, py: 0, px: 2.25, minWidth: 168, fontSize: "0.9rem", whiteSpace: "nowrap", flexShrink: 0, "& .MuiButton-startIcon": { mr: 0.75, "& svg": { fontSize: "1rem" } } }}
-              >
-                {blnSaving ? "Saving..." : "Save Leave Type"}
-              </Button>
-            ) : null}
-          </Stack>
-        </Stack>
-      </Paper>
+        <Button
+          className={styles.secondaryButton}
+          startIcon={<ArrowBackRoundedIcon />}
+          onClick={() => objRouter.push("/leave")}
+          sx={{ height: 32, minHeight: 32, py: 0, px: 1.5, fontSize: "0.8125rem", whiteSpace: "nowrap", flexShrink: 0, "& .MuiButton-startIcon": { mr: 0.75, "& svg": { fontSize: "1rem" } } }}
+        >
+          Back
+        </Button>
+        {!blnReadOnly ? (
+          <Button
+            className={styles.primaryButton}
+            startIcon={<SaveRoundedIcon />}
+            onClick={submit}
+            disabled={blnSaving}
+            sx={{ height: 32, minHeight: 32, py: 0, px: 1.75, fontSize: "0.8125rem", whiteSpace: "nowrap", flexShrink: 0, "& .MuiButton-startIcon": { mr: 0.75, "& svg": { fontSize: "1rem" } } }}
+          >
+            {blnSaving ? "Saving..." : "Save Leave Type"}
+          </Button>
+        ) : null}
+      </DetailPageHeader>
 
       {/* The 12px top margin is set here rather than left to the Stack: an inline margin outranks the
           Stack's spacing class, so relying on it would leave this one seam flush. */}
@@ -675,7 +748,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
         <Box>
           <Box sx={objGridSx}>
             <SectionText label="Code" required value={objForm.strTypeCode} strError={dicFieldErrors.strTypeCode} onChange={(v) => { setMaster("strTypeCode", v.toUpperCase()); if (dicFieldErrors.strTypeCode) setDicFieldErrors((objPrev) => ({ ...objPrev, strTypeCode: undefined })); }} />
-            <SectionText label="Default Name" required value={objForm.strTypeName} strError={dicFieldErrors.strTypeName} onChange={(v) => { setMaster("strTypeName", v); if (dicFieldErrors.strTypeName) setDicFieldErrors((objPrev) => ({ ...objPrev, strTypeName: undefined })); }} />
+            <SectionText label="Default Name" required value={objForm.strTypeName} strError={dicFieldErrors.strTypeName} onChange={(v) => { setMaster("strTypeName", toNameCase(v)); if (dicFieldErrors.strTypeName) setDicFieldErrors((objPrev) => ({ ...objPrev, strTypeName: undefined })); }} />
             <SectionSelect label="Category" value={objForm.strLeaveCategoryCode} onChange={(v) => setMaster("strLeaveCategoryCode", v)} options={optionsFor("LEAVE_CATEGORY", ["REGULAR", "STATUTORY", "UNPAID", "ON_DUTY", "COMPENSATORY", "RESTRICTED_HOLIDAY"])} />
             <SectionSelect label="Unit" value={objForm.strUnit} onChange={setUnit} options={optionsFor("LEAVE_UNIT", ["DAY", "HALF_DAY", "HOUR"]).map((o) => ({ code: o.code.toLowerCase(), label: o.label }))} />
             {/* Shown only for an Hour unit — a Day leave type has no hour ceiling to configure. */}
@@ -732,17 +805,35 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
           <Box>
             <Box sx={objGridSx}>
               {/* POC: Year start month/day hidden — leave year is a company-level setting; values preserved. */}
-              <SectionNum label="Annual Entitlement" value={objPolicy.decEntitlementQty} onChange={(v) => setEntitlementQty(v)} />
-              <SectionSelect label="Accrual Frequency" value={objPolicy.strAccrualFrequency} onChange={(v) => setAccrualFrequency(v)} options={[{ code: "yearly", label: "Yearly" }, { code: "monthly", label: "Monthly" }, { code: "none", label: "Manual Credit" }]} />
-              {/* Credit per Cycle is calculated (read-only) regardless of view/edit mode. */}
-              <TextField label="Credit per Cycle" value={computeCreditPerCycle(objPolicy.decEntitlementQty, objPolicy.strAccrualFrequency)} size="small" fullWidth disabled />
-              <SectionSelect label="Credit Timing" value={objPolicy.strAccrualTimingCode} onChange={(v) => setPolicy("strAccrualTimingCode", v)} options={optsWithCurrent([{ code: "PERIOD_START", label: "Start of Cycle" }, { code: "PERIOD_END", label: "End of Cycle" }], objPolicy.strAccrualTimingCode)} />
-              <SectionSelect label="Rounding" value={objPolicy.strAccrualRoundingCode} onChange={(v) => setPolicy("strAccrualRoundingCode", v)} options={optsWithCurrent(lstPocRounding, objPolicy.strAccrualRoundingCode)} />
-              {/* POC: Waiting Gap (waiting days) and Minimum Service Days hidden — values preserved. */}
-              <SectionSelect label="Joining Proration Method" value={objPolicy.strJoinProrationBasisCode} onChange={(v) => setPolicy("strJoinProrationBasisCode", v)} options={optsWithCurrent([{ code: "CALENDAR_DAYS", label: "Calendar Days" }, { code: "COMPLETED_MONTHS", label: "Completed Months" }], objPolicy.strJoinProrationBasisCode)} />
+              <SectionNum label={blnWorkedDays ? "Annual Entitlement (Yearly Maximum)" : "Annual Entitlement"} value={objPolicy.decEntitlementQty} onChange={(v) => setEntitlementQty(v)} />
+              <SectionSelect label="Accrual Frequency" value={objPolicy.strAccrualFrequency} onChange={(v) => setAccrualFrequency(v)} options={[{ code: "yearly", label: "Yearly" }, { code: "monthly", label: "Monthly" }, { code: "worked_days", label: "Per Days Worked" }, { code: "none", label: "Manual Credit" }]} />
+              {blnWorkedDays ? (
+                <>
+                  {/* ACCRUAL01: earned 1 day per N days worked; credited by Leave Management > Accrual Run. */}
+                  <SectionNumRequired label="Days Worked per 1 Day Leave" value={objPolicy.decWorkedDaysPerCredit} onChange={(v) => { setPolicy("decWorkedDaysPerCredit", v); if (dicFieldErrors.decWorkedDaysPerCredit) setDicFieldErrors((objPrev) => ({ ...objPrev, decWorkedDaysPerCredit: undefined })); }} strError={dicFieldErrors.decWorkedDaysPerCredit} />
+                  <SectionSelect label="Credit Into" value={objPolicy.strAccrualCreditYearCode || "CURRENT"} onChange={(v) => setPolicy("strAccrualCreditYearCode", v)} options={[{ code: "CURRENT", label: "This Leave Year" }, { code: "NEXT", label: "Next Leave Year" }]} />
+                  <SectionText label="Accrual Start (Go-live) Date" type="date" value={objPolicy.dtAccrualStartDate ?? ""} onChange={(v) => setPolicy("dtAccrualStartDate", v || null)} />
+                </>
+              ) : (
+                <>
+                  {/* Credit per Cycle is calculated (read-only) regardless of view/edit mode. */}
+                  <TextField label="Credit per Cycle" value={computeCreditPerCycle(objPolicy.decEntitlementQty, objPolicy.strAccrualFrequency)} size="small" fullWidth disabled />
+                  <SectionSelect label="Credit Timing" value={objPolicy.strAccrualTimingCode} onChange={(v) => setPolicy("strAccrualTimingCode", v)} options={optsWithCurrent([{ code: "PERIOD_START", label: "Start of Cycle" }, { code: "PERIOD_END", label: "End of Cycle" }], objPolicy.strAccrualTimingCode)} />
+                  <SectionSelect label="Rounding" value={objPolicy.strAccrualRoundingCode} onChange={(v) => setPolicy("strAccrualRoundingCode", v)} options={optsWithCurrent(lstPocRounding, objPolicy.strAccrualRoundingCode)} />
+                  {/* POC: Waiting Gap (waiting days) and Minimum Service Days hidden — values preserved. */}
+                  <SectionSelect label="Joining Proration Method" value={objPolicy.strJoinProrationBasisCode} onChange={(v) => setPolicy("strJoinProrationBasisCode", v)} options={optsWithCurrent([{ code: "CALENDAR_DAYS", label: "Calendar Days" }, { code: "COMPLETED_MONTHS", label: "Completed Months" }], objPolicy.strJoinProrationBasisCode)} />
+                </>
+              )}
               <SectionSelect label="Leave Eligibility" value={objPolicy.blnCreditOnConfirmation ? "CONFIRMATION" : "JOINING"} onChange={setLeaveEligibility} options={[{ code: "JOINING", label: "From Joining Date" }, { code: "CONFIRMATION", label: "From Confirmation Date" }]} />
+              {blnWorkedDays ? (
+                <Box sx={objFullCellSx}>
+                  <Alert severity="info" sx={{ borderRadius: "12px" }}>
+                    Leave is earned at 1 day for every {Number(objPolicy.decWorkedDaysPerCredit) > 0 ? Number(objPolicy.decWorkedDaysPerCredit) : "N"} days worked (present 1, half day 0.5, on duty 1), whole days only, up to the Annual Entitlement in a leave year. Nothing is credited at plan assignment: run Leave Management &gt; Accrual Run to credit it. Earning counts from the Leave Eligibility date, and not before the Accrual Start Date. A Max balance cap stops further earning.
+                  </Alert>
+                </Box>
+              ) : null}
               {/* Only meaningful when the entitlement is earned in cycles; a yearly credit has nothing to lapse. */}
-              {objPolicy.strAccrualFrequency !== "yearly" && objPolicy.strAccrualFrequency !== "none" ? (
+              {objPolicy.strAccrualFrequency !== "yearly" && objPolicy.strAccrualFrequency !== "none" && !blnWorkedDays ? (
                 <Box sx={objFullCellSx}><SectionSwitch label="Unused accrual lapses each cycle (no carry-over to the next period)" value={Boolean(objPolicy.blnAccrualLapseUnused)} onChange={(v) => setPolicy("blnAccrualLapseUnused", v)} /></Box>
               ) : null}
               {!objPolicy.blnCreditOnJoining && !objPolicy.blnCreditOnConfirmation ? (
@@ -897,23 +988,21 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                     {optsWithCurrent(lstPocApproverSources, objStep.strApproverSourceCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
                   </TextField>
                   {objStep.strApproverSourceCode === strFixedEmployeeSource ? (
-                    <TextField
+                    <CommonSearchableSelect
                       label="Employee"
-                      select
-                      size="small"
-                      value={lstEmployeeOptions.some((objEmployee) => objEmployee.intID === objStep.intFixedEmployeeID) ? String(objStep.intFixedEmployeeID) : ""}
-                      onChange={(e) => updateStep(intIndex, { intFixedEmployeeID: Number(e.target.value) || null })}
+                      value={objStep.intFixedEmployeeID ?? ""}
+                      options={lstEmployeeOptions.map((objEmployee) => ({ ...objEmployee, strLabel: `${objEmployee.strEmployeeCode} - ${objEmployee.strFullName}` }))}
+                      onChange={(intValue) => updateStep(intIndex, { intFixedEmployeeID: intValue === "" ? null : Number(intValue) })}
+                      placeholder={blnEmployeesLoading ? "Loading employees..." : "Select Employee"}
                       error={!objStep.intFixedEmployeeID}
                       helperText={!objStep.intFixedEmployeeID ? "Select the approving employee." : undefined}
                       sx={{ width: 260 }}
                       {...objInputProps}
-                    >
-                      <MenuItem value="">{blnEmployeesLoading ? "Loading employees..." : "Select Employee"}</MenuItem>
-                      {lstEmployeeOptions.map((objEmployee) => (
-                        <MenuItem key={objEmployee.intID} value={String(objEmployee.intID)}>{objEmployee.strEmployeeCode} - {objEmployee.strFullName}</MenuItem>
-                      ))}
-                    </TextField>
+                    />
                   ) : null}
+                  {/* LEAVEPOL01 route by number of days: blank = no limit on that side. */}
+                  <TextField label="When Days Above" type="number" size="small" value={objStep.decApplyAboveDays ?? ""} onChange={(e) => updateStep(intIndex, { decApplyAboveDays: toNum(e.target.value) })} placeholder="Any" inputProps={{ min: 0, step: 0.5 }} sx={{ width: 140 }} {...objInputProps} />
+                  <TextField label="Up To Days" type="number" size="small" value={objStep.decApplyUpToDays ?? ""} onChange={(e) => updateStep(intIndex, { decApplyUpToDays: toNum(e.target.value) })} placeholder="Any" inputProps={{ min: 0.5, step: 0.5 }} sx={{ width: 120 }} {...objInputProps} />
                   <TextField label="Action Due Within (Days)" type="number" size="small" value={objStep.intNoActionAfterDays ?? ""} onChange={(e) => updateStep(intIndex, { intNoActionAfterDays: toNum(e.target.value) })} sx={{ width: 170 }} {...objInputProps} />
                   <TextField label="If No Action" select size="small" value={objStep.strNoActionRuleCode} onChange={(e) => updateStep(intIndex, { strNoActionRuleCode: e.target.value })} sx={{ width: 200 }} {...objInputProps}>
                     {optsWithCurrent(lstPocNoActionRules, objStep.strNoActionRuleCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
@@ -923,6 +1012,11 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                 </Stack>
               </Box>
             ))}
+            <Box sx={objFullCellSx}>
+              <Typography sx={{ color: "#64748b", fontSize: "0.78rem" }}>
+                Leave both day fields blank for a step that always applies. Example: Step 1 HOD (blank), Step 2 Director with &quot;When Days Above&quot; = 2, so leave of more than 2 days also needs the Director.
+              </Typography>
+            </Box>
             {/* POC caps standard routing at 2 steps. */}
             {!blnReadOnly ? <Box sx={objFullCellSx}><Button size="small" startIcon={<AddRoundedIcon />} onClick={addStep} disabled={objForm.lstApprovalSteps.length >= 2}>Add step</Button></Box> : null}
           </Box>
@@ -940,7 +1034,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                   <MenuItem value={1}>English</MenuItem>
                   <MenuItem value={2}>Hindi</MenuItem>
                 </TextField>
-                <TextField label={`Name (${dicLangName[objRow.intLanguageID] ?? objRow.intLanguageID})`} size="small" value={objRow.strTypeName} onChange={(e) => updateText(intIndex, { strTypeName: e.target.value })} sx={{ width: 220 }} {...objInputProps} />
+                <TextField label={`Name (${dicLangName[objRow.intLanguageID] ?? objRow.intLanguageID})`} size="small" value={objRow.strTypeName} onChange={(e) => updateText(intIndex, { strTypeName: toNameCase(e.target.value) })} sx={{ width: 220 }} {...objInputProps} />
                 <TextField label="Description" size="small" value={objRow.strDescription ?? ""} onChange={(e) => updateText(intIndex, { strDescription: e.target.value })} sx={{ width: 260 }} {...objInputProps} />
                 {!blnReadOnly && objForm.lstText.length > 1 ? <IconButton size="small" color="error" onClick={() => removeText(intIndex)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton> : null}
               </Stack>
@@ -967,17 +1061,40 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
           <Stack spacing={1}>
             {objForm.lstApplicability.map((objRow, intIndex) => (
               <Stack key={intIndex} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                <TextField label="Type" select size="small" value={objRow.strApplicabilityTypeCode} onChange={(e) => updateApplicability(intIndex, { strApplicabilityTypeCode: e.target.value })} sx={{ width: 180 }} {...objInputProps}>
-                  {lstApplicabilityTypes.map((c) => <MenuItem key={c} value={c}>{c.replace(/_/g, " ")}</MenuItem>)}
+                <TextField
+                  label="Applies To"
+                  select
+                  size="small"
+                  value={objRow.strApplicabilityTypeCode}
+                  // A new type means a new kind of value: clear the old one so it is never saved against the wrong type.
+                  onChange={(e) => updateApplicability(intIndex, { strApplicabilityTypeCode: e.target.value, intApplicabilityEntityID: null, strApplicabilityValueCode: "" })}
+                  sx={{ width: 190 }}
+                  {...objInputProps}
+                >
+                  {optsWithCurrent(lstApplicabilityTypes, objRow.strApplicabilityTypeCode).map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
                 </TextField>
-                <TextField label="Entity ID" type="number" size="small" value={objRow.intApplicabilityEntityID ?? ""} onChange={(e) => updateApplicability(intIndex, { intApplicabilityEntityID: toNum(e.target.value) })} sx={{ width: 120 }} {...objInputProps} />
-                <TextField label="Value code" size="small" value={objRow.strApplicabilityValueCode ?? ""} onChange={(e) => updateApplicability(intIndex, { strApplicabilityValueCode: e.target.value.toUpperCase() })} sx={{ width: 150 }} {...objInputProps} />
-                <TextField label="Priority" type="number" size="small" value={objRow.intPriority} onChange={(e) => updateApplicability(intIndex, { intPriority: Number(e.target.value) || 100 })} sx={{ width: 100 }} {...objInputProps} />
-                <FormControlLabel control={<Switch size="small" checked={objRow.blnIncludeFlag} disabled={blnReadOnly} onChange={(e) => updateApplicability(intIndex, { blnIncludeFlag: e.target.checked })} />} label={objRow.blnIncludeFlag ? "Include" : "Exclude"} />
+                {renderApplicabilityValue(objRow, intIndex)}
+                <TextField
+                  label="Rule"
+                  select
+                  size="small"
+                  value={applicabilityMode(objRow)}
+                  onChange={(e) => {
+                    const strMode = e.target.value as ApplicabilityMode;
+                    updateApplicability(intIndex, { blnIncludeFlag: strMode !== "EXCLUDE", blnEarnOnly: strMode === "EARN_ONLY" });
+                  }}
+                  sx={{ width: 200 }}
+                  {...objInputProps}
+                >
+                  {lstApplicabilityModes.map((o) => <MenuItem key={o.code} value={o.code}>{o.label}</MenuItem>)}
+                </TextField>
                 {!blnReadOnly ? <IconButton size="small" color="error" onClick={() => removeApplicability(intIndex)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton> : null}
               </Stack>
             ))}
             {objForm.lstApplicability.length === 0 ? <Typography sx={{ color: "#64748b", fontSize: "0.85rem" }}>Applies to everyone (no restriction).</Typography> : null}
+            <Typography sx={{ color: "#64748b", fontSize: "0.78rem" }}>
+              Include: only matching employees can use this leave. Exclude: matching employees cannot use it. Earn only: matching employees keep the balance but cannot apply; it is paid at Full &amp; Final.
+            </Typography>
             {!blnReadOnly ? <Box><Button size="small" startIcon={<AddRoundedIcon />} onClick={addApplicability}>Add rule</Button></Box> : null}
           </Stack>
         </Box>
@@ -995,9 +1112,14 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                   <TextField label="Group" type="number" size="small" value={objRow.intRuleGroupNo} onChange={(e) => updateRule(intIndex, { intRuleGroupNo: Number(e.target.value) || 1 })} sx={{ width: 80 }} {...objInputProps} />
                   <TextField label="Seq" type="number" size="small" value={objRow.intRuleSequence} onChange={(e) => updateRule(intIndex, { intRuleSequence: Number(e.target.value) || 0 })} sx={{ width: 80 }} {...objInputProps} />
                   <TextField label="Attribute" size="small" value={objRow.strAttributeCode} onChange={(e) => updateRule(intIndex, { strAttributeCode: e.target.value.toUpperCase() })} placeholder="e.g. GENDER, TENURE_MONTHS" sx={{ width: 190 }} {...objInputProps} />
-                  <TextField label="Operator" select size="small" value={objRow.strOperatorCode} onChange={(e) => updateRule(intIndex, { strOperatorCode: e.target.value })} sx={{ width: 160 }} {...objInputProps}>
-                    {lstRuleOperators.map((c) => <MenuItem key={c} value={c}>{c.replace(/_/g, " ")}</MenuItem>)}
-                  </TextField>
+                  <CommonSearchableSelect
+                    label="Operator"
+                    value={objRow.strOperatorCode}
+                    options={lstRuleOperators.map((c) => ({ intID: c, strLabel: c.replace(/_/g, " ") }))}
+                    onChange={(v) => updateRule(intIndex, { strOperatorCode: v === "" ? "" : String(v) })}
+                    disabled={blnReadOnly}
+                    sx={{ width: 160 }}
+                  />
                   <TextField label={blnRange ? "From" : "Value"} size="small" value={objRow.strValueFrom ?? ""} onChange={(e) => updateRule(intIndex, { strValueFrom: e.target.value })} sx={{ width: 120 }} {...objInputProps} />
                   {blnRange ? <TextField label="To" size="small" value={objRow.strValueTo ?? ""} onChange={(e) => updateRule(intIndex, { strValueTo: e.target.value })} sx={{ width: 120 }} {...objInputProps} /> : null}
                   <TextField label="Failure message" size="small" value={objRow.strFailureMessage ?? ""} onChange={(e) => updateRule(intIndex, { strFailureMessage: e.target.value })} sx={{ width: 220 }} {...objInputProps} />
@@ -1018,9 +1140,14 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
           <Stack spacing={1}>
             {objForm.lstCombinationRules.map((objRow, intIndex) => (
               <Stack key={intIndex} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                <TextField label="Other leave type" select size="small" value={objRow.intOtherLeaveTypeID} onChange={(e) => updateCombo(intIndex, { intOtherLeaveTypeID: Number(e.target.value) })} sx={{ width: 220 }} {...objInputProps}>
-                  {lstOtherTypes.filter((t) => t.intID !== objForm.intID).map((t) => <MenuItem key={t.intID} value={t.intID}>{t.strDisplayName} ({t.strTypeCode})</MenuItem>)}
-                </TextField>
+                <CommonSearchableSelect
+                  label="Other leave type"
+                  value={objRow.intOtherLeaveTypeID}
+                  options={lstOtherTypes.filter((t) => t.intID !== objForm.intID).map((t) => ({ ...t, strLabel: `${t.strDisplayName} (${t.strTypeCode})` }))}
+                  onChange={(intValue) => updateCombo(intIndex, { intOtherLeaveTypeID: intValue === "" ? 0 : Number(intValue) })}
+                  sx={{ width: 220 }}
+                  {...objInputProps}
+                />
                 <TextField label="Rule" select size="small" value={objRow.strCombinationRuleCode} onChange={(e) => updateCombo(intIndex, { strCombinationRuleCode: e.target.value })} sx={{ width: 180 }} {...objInputProps}>
                   {lstCombinationRuleCodes.map((c) => <MenuItem key={c} value={c}>{c.replace(/_/g, " ")}</MenuItem>)}
                 </TextField>
@@ -1051,15 +1178,9 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
         </Paper>
       ) : null}
 
-      {!blnReadOnly ? (
-        <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1 }}>
-          <Button onClick={() => objRouter.push("/leave")}>Cancel</Button>
-          <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={submit} disabled={blnSaving}>{blnSaving ? "Saving..." : "Save Leave Type"}</Button>
-        </Stack>
-      ) : null}
       </fieldset>
 
-      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+      <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((p) => ({ ...p, blnOpen: false }))}>{objToast.strMessage}</Alert>
       </Snackbar>
     </Stack>

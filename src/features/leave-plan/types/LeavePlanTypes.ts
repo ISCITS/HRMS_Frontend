@@ -1,5 +1,7 @@
 export type LeavePlanItem = {
   intID?: number;
+  /** Server-assigned row identity; read-only, stripped before save. */
+  strRecordUUID?: string | null;
   intLeaveTypeID: number;
   // Resolved server-side from Leave Type + plan effective date; the UI no longer selects it.
   intLeavePolicyID: number | null;
@@ -17,6 +19,8 @@ export type LeavePlanItem = {
 
 export type LeavePlanText = {
   intID?: number;
+  /** Server-assigned row identity; read-only, stripped before save. */
+  strRecordUUID?: string | null;
   intLanguageID: number;
   strPlanName: string;
   strDescription: string | null;
@@ -54,7 +58,20 @@ export type LeavePlanSaveRequest = Omit<LeavePlan, "intID" | "strRecordUUID" | "
   lstText: LeavePlanText[];
 };
 
-export type LeaveTypeOption = { intID: number; strTypeCode: string; strTypeName: string; blnIsActive: boolean; blnAllowNegativeBalance?: boolean };
+export type LeaveTypeOption = {
+  intID: number;
+  strTypeCode: string;
+  strTypeName: string;
+  strDisplayName?: string;
+  strDescription?: string | null;
+  strLeaveCategoryCode?: string | null;
+  strUnit?: string | null;
+  decEntitlementQty?: number | null;
+  blnIsActive: boolean;
+  blnAllowNegativeBalance?: boolean;
+  strColorCode?: string | null;
+  strIconName?: string | null;
+};
 export type LeavePolicyOption = {
   intID: number;
   intLeaveTypeID: number;
@@ -163,3 +180,57 @@ export type EmployeePlanAssignmentUpdateRequest = {
 };
 export type BalanceMovementRequest = { decDays: number; dtTransactionDate?: string | null; strRemarks: string };
 export type OpeningBalanceRequest = { decOpeningBalance: number; dtTransactionDate?: string | null; strRemarks: string };
+
+// LEAVEPOL02 - HR leave encashment during service (Employee Leave Plan > Encash).
+export type LeaveEncashmentBalanceOption = {
+  intBalanceID: number;
+  intLeaveTypeID: number;
+  strLeaveTypeName: string | null;
+  intLeaveYear: number;
+  decAvailable: number;
+  decMinRetained: number;
+  decMaxPerRequest: number | null;
+  decEncashableDays: number;
+  blnCanEncash: boolean;
+  strReason: string | null;
+};
+
+export type LeaveEncashmentOptions = {
+  lstBalances: LeaveEncashmentBalanceOption[];
+  lstPayrollRuns: { intID: number; strLabel: string; dtPayrollMonth: string | null }[];
+  lstSalaryComponents: { intID: number; strLabel: string }[];
+};
+
+export type LeaveEncashmentRequest = {
+  intBalanceID: number;
+  decDays: number;
+  decRatePerDay: number;
+  intPayrollRunID: number;
+  intSalaryComponentID: number;
+  strRemarks?: string | null;
+};
+
+export type LeaveEncashmentRecord = {
+  intID: number;
+  strRecordUUID: string;
+  intLeaveTypeID: number;
+  strLeaveTypeName: string | null;
+  intLeaveYear: number;
+  dtEncashmentDate: string | null;
+  decBalanceBefore: number | null;
+  decMinRetained: number | null;
+  decDays: number | null;
+  decRatePerDay: number | null;
+  decAmount: number | null;
+  intPayrollRunID: number;
+  strPayrollRunName: string | null;
+  strPayrollRunStatus: string | null;
+  blnCanCancel: boolean;
+  intSalaryComponentID: number;
+  strSalaryComponentName: string | null;
+  strStatus: "RECORDED" | "CANCELLED";
+  strRemarks: string | null;
+  dtCancelledOn: string | null;
+  strCancelReason: string | null;
+  dtAddedOn: string | null;
+};

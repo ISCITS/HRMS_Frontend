@@ -2,6 +2,7 @@
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
@@ -14,18 +15,47 @@ import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import { yupResolver } from "@hookform/resolvers/yup";
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, FormHelperText, Grid, IconButton, InputAdornment, LinearProgress,
-  MenuItem, Paper, Skeleton, Snackbar, Stack, Table, TableBody, TableCell,
-  TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
-  useMediaQuery, useTheme,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormHelperText,
+  Grid,
+  IconButton,
+  InputAdornment,
+  LinearProgress,
+  Link,
+  MenuItem,
+  Paper,
+  Skeleton,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldErrors, type Resolver, type UseFormSetValue } from "react-hook-form";
 import * as yup from "yup";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
+import { MasterBreadcrumbs, onSearchEnter } from "@/components/master/MasterListUi";
 import FileRowActions from "@/components/shared/files/FileRowActions";
 import FileUploadButton from "@/components/shared/files/FileUploadButton";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -38,6 +68,7 @@ import {
   type RestrictedHolidayDto,
 } from "@/features/leave/types";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { CANNOT_AVAIL_LEAVE_MESSAGE, LEAVE_APPLIED_BY_HR_MESSAGE, leaveService, type LeaveAvailabilityDto } from "@/features/leave/services/leaveService";
 
 type LeaveDuration = "full" | "half";
 type LeaveHalfSession = "first" | "second" | "";
@@ -115,6 +146,9 @@ function fnHalfSuffix(blnHalf: boolean, strSession?: "first" | "second" | null):
 type ToastState = { blnOpen: boolean; strMessage: string; strSeverity: "success" | "error" };
 type ConfirmState = { strKind: "submit" } | { strKind: "withdraw"; intApplicationID: number; blnApproved: boolean } | null;
 type LabelFunction = (strKey: string, strFallback?: string) => string;
+type ApplicationListFilter = { strSearch: string; strStatus: string };
+
+const dicDefaultApplicationFilter: ApplicationListFilter = { strSearch: "", strStatus: "all" };
 
 const objFormSchema: yup.ObjectSchema<LeaveFormValues> = yup.object({
   intLeaveTypeID: yup.number().integer().positive("Select a Leave Type.").required("Select a Leave Type."),
@@ -236,6 +270,7 @@ function LeaveTypeBadge({ strTypeCode, strTypeName, intSize = 34 }: { strTypeCod
 
 export default function EssLeaveApplicationPanel() {
   const objTheme = useTheme();
+  const objSearchParams = useSearchParams();
   const blnMobile = useMediaQuery(objTheme.breakpoints.down("sm"));
   const { t, intLanguageID } = useModuleLabels("ess-leave", "Unable to load Leave Application labels.");
   const { blnLoading: blnRightsLoading, canDo } = useActionRights();
@@ -260,10 +295,11 @@ export default function EssLeaveApplicationPanel() {
   const [intReplacingAttachmentID, setIntReplacingAttachmentID] = useState<number | null>(null);
   const [intReplaceProgress, setIntReplaceProgress] = useState(0);
   const [objPolicy, setObjPolicy] = useState<LeaveTypeAggregate | null>(null);
-  const [strSearch, setStrSearch] = useState("");
-  const [strStatus, setStrStatus] = useState("all");
+  // List filters: controls edit the draft; the grid filters only on the applied copy (set by Search / Enter).
+  const [dicFilterDraft, setDicFilterDraft] = useState<ApplicationListFilter>(dicDefaultApplicationFilter);
+  const [dicFilterApplied, setDicFilterApplied] = useState<ApplicationListFilter>(dicDefaultApplicationFilter);
   const [intPage, setIntPage] = useState(0);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(10);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
   const [objConfirm, setObjConfirm] = useState<ConfirmState>(null);
   const [strWithdrawReason, setStrWithdrawReason] = useState("");
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -273,6 +309,13 @@ export default function EssLeaveApplicationPanel() {
   // below the form fields on Submit, not in the Live Preview.
   const [lstServerFormErrors, setLstServerFormErrors] = useState<string[]>([]);
   const blnInitialRouteHandledRef = useRef(false);
+  // LEAVEAPPLY01/02: null while loading. Apply / Submit are disabled when the Employment Type has
+  // "Can avail leave?" = No, or "Leave Applied By" = On Behalf (only HR applies).
+  const [objAvailability, setObjAvailability] = useState<LeaveAvailabilityDto | null>(null);
+  const blnTypeCannotAvail = objAvailability?.blnCanAvailLeave === false;
+  const blnCannotAvail = blnTypeCannotAvail || objAvailability?.blnCanApplySelf === false;
+  const strCannotAvailKey = blnTypeCannotAvail ? "cannot_avail_leave" : "leave_applied_by_hr";
+  const strCannotAvailMessage = objAvailability?.strMessage || (blnTypeCannotAvail ? CANNOT_AVAIL_LEAVE_MESSAGE : LEAVE_APPLIED_BY_HR_MESSAGE);
 
   const { control, handleSubmit, reset, setValue, setError, formState: { errors: objFormErrors } } = useForm<LeaveFormValues>({
     resolver: yupResolver(objFormSchema) as Resolver<LeaveFormValues>, defaultValues: fnDefaultForm(), mode: "onSubmit", reValidateMode: "onSubmit",
@@ -296,13 +339,14 @@ export default function EssLeaveApplicationPanel() {
     return Math.round(lstValues.reduce((intSum, intValue) => intSum + intValue, 0) / lstValues.length);
   }, [dicFileUploadProgress]);
   const lstFilteredApplications = useMemo(() => {
-    const strNeedle = strSearch.trim().toLowerCase();
+    const strNeedle = dicFilterApplied.strSearch.trim().toLowerCase();
+    const strStatus = dicFilterApplied.strStatus;
     return lstApplications.filter((objApplication) => {
       const blnStatusMatch = strStatus === "all" || objApplication.strStatus === strStatus;
       const blnSearchMatch = !strNeedle || [objApplication.strTypeCode, objApplication.strTypeName, objApplication.strReason, objApplication.dtFromDate, objApplication.dtToDate, objApplication.strStatus].some((objValue) => String(objValue ?? "").toLowerCase().includes(strNeedle));
       return blnStatusMatch && blnSearchMatch;
     });
-  }, [lstApplications, strSearch, strStatus]);
+  }, [lstApplications, dicFilterApplied]);
   const lstPagedApplications = useMemo(() => lstFilteredApplications.slice(intPage * intRowsPerPage, intPage * intRowsPerPage + intRowsPerPage), [lstFilteredApplications, intPage, intRowsPerPage]);
   // Submit is enabled once the basic fields are present (Leave Type + valid date range). Deeper
   // validation (reason, overlap, balance, policy, notice, etc.) runs when the user clicks Submit and
@@ -317,19 +361,46 @@ export default function EssLeaveApplicationPanel() {
   const setBlockingBalanceErrors = new Set(["BALANCE_NOT_FOUND", "BALANCE_LOCKED", "INSUFFICIENT_BALANCE", "MINIMUM_BALANCE_NOT_MET"]);
   const blnRestrictedBalanceAvailable = !blnRestrictedHolidayType || !objPreview?.lstErrors.some((objError) => setBlockingBalanceErrors.has(objError.strCode));
   const blnHourWindowReady = !blnHourUnit || decRequestedHours !== null;
-  const blnCanSubmit = blnCanManage && !blnSaving && !blnPreviewLoading && Number(objWatchedForm.intLeaveTypeID) > 0 && blnDatesPresent && blnHourWindowReady && blnRestrictedHolidaySelected && blnRestrictedPreviewMatchesSelection && blnRestrictedBalanceAvailable;
+  const blnCanSubmit = blnCanManage && !blnCannotAvail && !blnSaving && !blnPreviewLoading && Number(objWatchedForm.intLeaveTypeID) > 0 && blnDatesPresent && blnHourWindowReady && blnRestrictedHolidaySelected && blnRestrictedPreviewMatchesSelection && blnRestrictedBalanceAvailable;
 
   function fnShowToast(strMessage: string, strSeverity: "success" | "error") { setObjToast({ blnOpen: true, strMessage, strSeverity }); }
 
   useEffect(() => {
-    if (blnLoading || blnInitialRouteHandledRef.current) return;
+    let blnActive = true;
+    // A failed check falls back to allowed: the server still refuses the submit with the same message.
+    leaveService.getMyLeaveAvailability()
+      .then((objResult) => { if (blnActive) setObjAvailability(objResult); })
+      .catch(() => { if (blnActive) setObjAvailability({ blnCanAvailLeave: true, strMessage: null }); });
+    return () => { blnActive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (blnLoading || objAvailability === null || blnInitialRouteHandledRef.current) return;
     blnInitialRouteHandledRef.current = true;
-    if (new URLSearchParams(window.location.search).get("view") === "apply") {
+    if (objSearchParams.get("view") === "apply" && !blnCannotAvail) {
       setObjEditing(null); setObjPreview(null); setLstQueuedFiles([]); setLstExistingAttachments([]);
-      setBlnShowValidation(false); setLstServerFormErrors([]); reset(fnDefaultForm(lstTypes[0]?.intID ?? 0)); setBlnFormOpen(true);
+      setBlnShowValidation(false); setLstServerFormErrors([]); {
+        const strLinkedDate = objSearchParams.get("date") ?? "";
+        const objDefaults = fnDefaultForm(lstTypes[0]?.intID ?? 0);
+        // Deep link from My Attendance: prefill the clicked day as a single-day request.
+        if (/^\d{4}-\d{2}-\d{2}$/.test(strLinkedDate)) { objDefaults.dtFromDate = strLinkedDate; objDefaults.dtToDate = strLinkedDate; }
+        reset(objDefaults);
+      }
+      setBlnFormOpen(true);
     }
-  }, [blnLoading, lstTypes, reset]);
-  useEffect(() => { setIntPage(0); }, [strSearch, strStatus]);
+  }, [blnLoading, objAvailability, blnCannotAvail, lstTypes, objSearchParams, reset]);
+  useEffect(() => { setIntPage(0); }, [dicFilterApplied]);
+
+  function fnApplySearch() {
+    setDicFilterApplied({ ...dicFilterDraft, strSearch: dicFilterDraft.strSearch.trim() });
+    setIntPage(0);
+  }
+
+  function fnClearSearch() {
+    setDicFilterDraft(dicDefaultApplicationFilter);
+    setDicFilterApplied(dicDefaultApplicationFilter);
+    setIntPage(0);
+  }
   // Half-day not allowed for the type (or Restricted Holiday) → force full day and drop sessions.
   useEffect(() => {
     if (!objSelectedType?.blnAllowHalfDay || blnRestrictedHolidayType) {
@@ -571,13 +642,15 @@ export default function EssLeaveApplicationPanel() {
   const intPendingCount = lstApplications.filter((objApplication) => objApplication.strStatus === "pending").length;
 
   return <Stack spacing={2}>
+    <MasterBreadcrumbs strSection={t("breadcrumb_leave", "Leave")} strTitle={t("apply_leave", "Apply Leave")} />
+    {blnCannotAvail ? <Alert data-controlid="ess.leave.cannot-avail.message" severity="warning" sx={{ borderRadius: "12px", fontWeight: 600 }}>{t(strCannotAvailKey, strCannotAvailMessage)}</Alert> : null}
     {/* Apply Leave sits with the list filters (next to Status) rather than in its own row above. */}
     {blnLoading ? <LoadingSkeleton /> : strLoadError ? <Paper sx={{ p: 3, borderRadius: "18px", border: "1px solid #fecaca", textAlign: "center" }}><Alert severity="error" sx={{ mb: 2 }}>{strLoadError}</Alert><Button startIcon={<RefreshRoundedIcon />} variant="outlined" onClick={() => void fnLoadAll()}>{t("retry", "Retry")}</Button></Paper> : <>
       <Paper id="leave-applications" sx={{ borderRadius: "18px", border: "1px solid #e2e8f0", overflow: "hidden" }}>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} justifyContent="space-between" sx={{ p: 2 }}><Box><Typography component="h2" sx={{ fontWeight: 800 }}>{t("applications_title", "My Leave Applications")}</Typography><Typography sx={{ fontSize: ".78rem", color: "#64748b" }}>{intPendingCount} {t("pending", "pending")}</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", md: "auto" } }}><TextField data-controlid="ess.leave.search" size="small" value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_placeholder", "Search applications")} inputProps={{ "aria-label": t("search_placeholder", "Search applications") }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }} /><TextField data-controlid="ess.leave.status.filter" select size="small" label={t("status", "Status")} value={strStatus} onChange={(objEvent) => setStrStatus(objEvent.target.value)} sx={{ minWidth: 150 }}>{lstStatusOptions.map((strOption) => <MenuItem key={strOption} value={strOption}>{strOption === "all" ? t("all_statuses", "All statuses") : strOption.replaceAll("_", " ")}</MenuItem>)}</TextField>{blnCanManage && !blnRightsLoading ? <Button data-controlid="ess.leave.apply.open" variant="contained" startIcon={<AddRoundedIcon />} onClick={() => fnOpenNewForm()} sx={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("apply_leave", "Apply Leave")}</Button> : null}</Stack></Stack>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} justifyContent="space-between" sx={{ p: 2 }}><Box><Typography component="h2" sx={{ fontWeight: 800 }}>{t("applications_title", "My Leave Applications")}</Typography><Typography sx={{ fontSize: ".78rem", color: "#64748b" }}>{intPendingCount} {t("pending", "pending")}</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", md: "auto" } }}><TextField data-controlid="ess.leave.search" size="small" value={dicFilterDraft.strSearch} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strSearch: strValue })); }} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search applications")} inputProps={{ "aria-label": t("search_placeholder", "Search applications") }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }} /><TextField data-controlid="ess.leave.status.filter" select size="small" label={t("status", "Status")} value={dicFilterDraft.strStatus} onChange={(objEvent) => { const strValue = objEvent.target.value; setDicFilterDraft((objPrev) => ({ ...objPrev, strStatus: strValue })); }} sx={{ minWidth: 150 }}>{lstStatusOptions.map((strOption) => <MenuItem key={strOption} value={strOption}>{strOption === "all" ? t("all_statuses", "All statuses") : strOption.replaceAll("_", " ")}</MenuItem>)}</TextField><Button data-controlid="ess.leave.search.button" variant="contained" startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("search", "Search")}</Button><Button data-controlid="ess.leave.clear.button" variant="outlined" startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} sx={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("clear", "Clear")}</Button>{blnCanManage && !blnRightsLoading ? <Tooltip title={blnCannotAvail ? t(strCannotAvailKey, strCannotAvailMessage) : ""} arrow><span style={{ display: "inline-flex" }}><Button data-controlid="ess.leave.apply.open" variant="contained" startIcon={<AddRoundedIcon />} onClick={() => fnOpenNewForm()} disabled={blnCannotAvail || objAvailability === null} sx={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0, height: 40 }}>{t("apply_leave", "Apply Leave")}</Button></span></Tooltip> : null}</Stack></Stack>
         <Divider />
         {lstPagedApplications.length === 0 ? <EmptyState strMessage={t("applications_empty", "No leave applications match the selected filters.")} /> : blnMobile ? <Stack spacing={1} sx={{ p: 1.5 }}>{lstPagedApplications.map((objApplication) => <ApplicationCard key={objApplication.intID} objApplication={objApplication} blnCanManage={blnCanManage} fnOnView={() => void fnOpenDetail(objApplication.intID)} fnOnEdit={() => void fnOpenEditForm(objApplication)} fnOnWithdraw={() => { setStrWithdrawReason(""); setObjConfirm({ strKind: "withdraw", intApplicationID: objApplication.intID, blnApproved: objApplication.strStatus === "approved" }); }} />)}</Stack> : <ApplicationTable lstApplications={lstPagedApplications} blnCanManage={blnCanManage} fnOnView={(intApplicationID) => void fnOpenDetail(intApplicationID)} fnOnEdit={(objApplication) => void fnOpenEditForm(objApplication)} fnOnWithdraw={(objApplicationRow) => { setStrWithdrawReason(""); setObjConfirm({ strKind: "withdraw", intApplicationID: objApplicationRow.intID, blnApproved: objApplicationRow.strStatus === "approved" }); }} fnLabel={t} />}
-        <TablePagination component="div" count={lstFilteredApplications.length} page={intPage} onPageChange={(_objEvent, intNextPage) => setIntPage(intNextPage)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[5, 10, 25]} />
+        <TablePagination component="div" count={lstFilteredApplications.length} page={intPage} onPageChange={(_objEvent, intNextPage) => setIntPage(intNextPage)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[10, 25, 50, 100]} />
       </Paper>
     </>}
 
@@ -596,7 +669,7 @@ export default function EssLeaveApplicationPanel() {
     <DetailDialog objApplication={objDetail} blnLoading={blnDetailLoading} blnCanManage={blnCanManage} fnOnClose={() => setObjDetail(null)} fnOnWithdraw={(objApplicationRow) => { setStrWithdrawReason(""); setObjConfirm({ strKind: "withdraw", intApplicationID: objApplicationRow.intID, blnApproved: objApplicationRow.strStatus === "approved" }); }} fnOnPreviewAttachment={(intAttachmentID) => void fnPreviewDetailAttachment(intAttachmentID)} fnLabel={t} />
     <CommonConfirmDialog blnOpen={objConfirm?.strKind === "submit"} strTitle={t("confirm_submit_title", "Submit Leave Application?")} strMessage={(blnHourUnit ? t("confirm_submit_message_leaves", "{days} leave(s) will be placed on hold and the request will be sent for approval.") : t("confirm_submit_message", "{days} day(s) will be placed on hold and the request will be sent for approval.")).replace("{days}", String(objPreview?.decCalculatedDays ?? ""))} strCancelLabel={t("cancel", "Cancel")} strConfirmLabel={t("submit", "Submit")} blnConfirmDisabled={blnSaving} blnCancelDisabled={blnSaving} onClose={() => setObjConfirm(null)} onConfirm={() => void fnSubmitConfirmed()} />
     <CommonConfirmDialog blnOpen={objConfirm?.strKind === "withdraw"} strTitle={objConfirm?.strKind === "withdraw" && objConfirm.blnApproved ? t("confirm_request_withdrawal_title", "Request Withdrawal of Approved Leave?") : t("confirm_withdraw_title", "Withdraw Leave Application?")} nodeMessage={<Stack spacing={1.25}>{objConfirm?.strKind === "withdraw" && objConfirm.blnApproved ? <Alert severity="info" sx={{ py: 0.5 }}>{t("request_withdrawal_hint", "This leave is already approved. Your withdrawal request will be sent back through the same approval chain.")}</Alert> : null}<TextField autoFocus fullWidth multiline minRows={2} label={t("withdraw_reason", "Withdrawal Reason")} value={strWithdrawReason} onChange={(objEvent) => setStrWithdrawReason(objEvent.target.value)} error={!strWithdrawReason.trim()} helperText={!strWithdrawReason.trim() ? t("withdraw_reason_required", "A reason is required.") : ""} /></Stack>} strCancelLabel={t("cancel", "Cancel")} strConfirmLabel={objConfirm?.strKind === "withdraw" && objConfirm.blnApproved ? t("request_withdrawal", "Request Withdrawal") : t("withdraw", "Withdraw")} blnConfirmDisabled={blnSaving || !strWithdrawReason.trim()} blnCancelDisabled={blnSaving} onClose={() => setObjConfirm(null)} onConfirm={() => void fnWithdrawConfirmed()} />
-    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
+    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
   </Stack>;
 }
 
@@ -616,8 +689,8 @@ function RequestFields({ control, setValue, objErrors, lstTypes, lstRestrictedHo
   // Half-day and hour are mutually exclusive ways of taking part of a day.
   const blnAllowHalfDay = Boolean(objSelectedType?.blnAllowHalfDay) && !blnHourUnit;
   return <Paper sx={{ p: 2, borderRadius: "16px", border: "1px solid #e2e8f0" }}><Typography component="h3" sx={{ fontWeight: 800, mb: 1.5 }}>{fnLabel("request_details", "Request Details")}</Typography><Grid container spacing={1.5}>
-    <Grid item xs={12} sm={6}><Controller name="intLeaveTypeID" control={control} render={({ field }) => <TextField {...field} data-controlid="ess.leave.type" select fullWidth size="small" label={fnLabel("leave_type", "Leave Type")} onChange={(objEvent) => { field.onChange(Number(objEvent.target.value)); setValue("intRestrictedHolidayID", 0); }} error={Boolean(objErrors.intLeaveTypeID)} helperText={objErrors.intLeaveTypeID?.message}>{lstTypes.map((objType) => <MenuItem key={objType.intID} value={objType.intID}>{objType.strTypeName} ({objType.strTypeCode})</MenuItem>)}</TextField>} /></Grid>
-    {blnRestrictedHolidayType ? <Grid item xs={12} sm={6}><Controller name="intRestrictedHolidayID" control={control} render={({ field }) => <TextField {...field} data-controlid="ess.leave.restricted-holiday" select fullWidth required size="small" label={fnLabel("restricted_holiday", "Restricted Holiday")} onChange={(objEvent) => { const intHolidayID = Number(objEvent.target.value); field.onChange(intHolidayID); const objHoliday = lstRestrictedHolidays.find((objItem) => objItem.intID === intHolidayID); if (objHoliday) { setValue("dtFromDate", objHoliday.dtHolidayDate, { shouldValidate: true }); setValue("dtToDate", objHoliday.dtHolidayDate, { shouldValidate: true }); } }}><MenuItem value={0} disabled>{fnLabel("select_restricted_holiday", "Select Restricted Holiday")}</MenuItem>{lstRestrictedHolidays.map((objHoliday) => <MenuItem key={objHoliday.intID} value={objHoliday.intID}>{objHoliday.strHolidayName} ({formatLeaveDate(objHoliday.dtHolidayDate)})</MenuItem>)}</TextField>} /></Grid> : null}
+    <Grid item xs={12} sm={6}><Controller name="intLeaveTypeID" control={control} render={({ field }) => <CommonSearchableSelect controlId="ess.leave.type" label={fnLabel("leave_type", "Leave Type")} value={field.value} options={lstTypes.map((objType) => ({ ...objType, strLabel: `${objType.strTypeName} (${objType.strTypeCode})` }))} onChange={(intValue) => { field.onChange(intValue === "" ? 0 : Number(intValue)); setValue("intRestrictedHolidayID", 0); }} fullWidth error={Boolean(objErrors.intLeaveTypeID)} helperText={objErrors.intLeaveTypeID?.message} />} /></Grid>
+    {blnRestrictedHolidayType ? <Grid item xs={12} sm={6}><Controller name="intRestrictedHolidayID" control={control} render={({ field }) => <CommonSearchableSelect controlId="ess.leave.restricted-holiday" required label={fnLabel("restricted_holiday", "Restricted Holiday")} placeholder={fnLabel("select_restricted_holiday", "Select Restricted Holiday")} value={field.value || ""} options={lstRestrictedHolidays.map((objHoliday) => ({ ...objHoliday, strLabel: `${objHoliday.strHolidayName} (${formatLeaveDate(objHoliday.dtHolidayDate)})` }))} onChange={(intValue) => { const intHolidayID = intValue === "" ? 0 : Number(intValue); field.onChange(intHolidayID); const objHoliday = lstRestrictedHolidays.find((objItem) => objItem.intID === intHolidayID); if (objHoliday) { setValue("dtFromDate", objHoliday.dtHolidayDate, { shouldValidate: true }); setValue("dtToDate", objHoliday.dtHolidayDate, { shouldValidate: true }); } }} fullWidth />} /></Grid> : null}
     {strPolicyHelp ? <Grid item xs={12}><Alert severity="info">{strPolicyHelp}</Alert></Grid> : null}
     {/* An hour-based Leave Type is applied for one date, so the range collapses to a single "Leave
         Date" field; To Date is kept equal to it in the form state rather than shown twice. */}
@@ -648,14 +721,14 @@ function EmptyState({ strMessage }: { strMessage: string }) { return <Box sx={{ 
 
 function StatusChip({ strStatus, fnLabel }: { strStatus: string; fnLabel?: LabelFunction }) { const objColor = LEAVE_STATUS_COLORS[strStatus] ?? { bg: "#f1f5f9", fg: "#475569" }; const strText = getLeaveStatusLabel(strStatus, fnLabel ?? ((_strKey, strFallback) => strFallback)); return <Chip size="small" label={strText} sx={{ fontWeight: 700, bgcolor: objColor.bg, color: objColor.fg }} />; }
 
-function ApplicationActions({ objApplication, blnCanManage, fnOnView, fnOnEdit, fnOnWithdraw }: { objApplication: LeaveApplicationDto; blnCanManage: boolean; fnOnView: () => void; fnOnEdit: () => void; fnOnWithdraw: () => void }) {
+function ApplicationActions({ objApplication, blnCanManage, fnOnView, fnOnEdit, fnOnWithdraw, blnHideView = false }: { objApplication: LeaveApplicationDto; blnCanManage: boolean; fnOnView: () => void; fnOnEdit: () => void; fnOnWithdraw: () => void; blnHideView?: boolean }) {
   // Pending → withdraw outright; Approved & not yet started → request withdrawal (re-approval).
   const blnCanWithdraw = blnCanManage && (
     objApplication.strStatus === "pending" ||
     (objApplication.strStatus === "approved" && fnIsBeforeLeaveStart(objApplication.dtFromDate))
   );
   const strWithdrawTip = objApplication.strStatus === "approved" ? "Request withdrawal" : "Withdraw application";
-  return <Stack direction="row" spacing={.25}><Tooltip title="View details"><IconButton size="small" aria-label="View details" onClick={fnOnView}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>{objApplication.strStatus === "draft" && blnCanManage ? <Tooltip title="Edit draft"><IconButton size="small" aria-label="Edit draft" color="primary" onClick={fnOnEdit}><EditRoundedIcon fontSize="small" /></IconButton></Tooltip> : null}{blnCanWithdraw ? <Tooltip title={strWithdrawTip}><IconButton size="small" aria-label={strWithdrawTip} color="error" onClick={fnOnWithdraw}><WarningAmberRoundedIcon fontSize="small" /></IconButton></Tooltip> : null}</Stack>;
+  return <Stack direction="row" spacing={.25} onClick={(objEvent) => objEvent.stopPropagation()}>{blnHideView ? null : <Tooltip title="View details"><IconButton size="small" aria-label="View details" onClick={fnOnView}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>}{objApplication.strStatus === "draft" && blnCanManage ? <Tooltip title="Edit draft"><IconButton size="small" aria-label="Edit draft" color="primary" onClick={fnOnEdit}><EditRoundedIcon fontSize="small" /></IconButton></Tooltip> : null}{blnCanWithdraw ? <Tooltip title={strWithdrawTip}><IconButton size="small" aria-label={strWithdrawTip} color="error" onClick={fnOnWithdraw}><WarningAmberRoundedIcon fontSize="small" /></IconButton></Tooltip> : null}</Stack>;
 }
 
 function ApplicationCard({ objApplication, blnCanManage, fnOnView, fnOnEdit, fnOnWithdraw }: { objApplication: LeaveApplicationDto; blnCanManage: boolean; fnOnView: () => void; fnOnEdit: () => void; fnOnWithdraw: () => void }) {
@@ -663,7 +736,8 @@ function ApplicationCard({ objApplication, blnCanManage, fnOnView, fnOnEdit, fnO
 }
 
 function ApplicationTable({ lstApplications, blnCanManage, fnOnView, fnOnEdit, fnOnWithdraw, fnLabel }: { lstApplications: LeaveApplicationDto[]; blnCanManage: boolean; fnOnView: (intApplicationID: number) => void; fnOnEdit: (objApplication: LeaveApplicationDto) => void; fnOnWithdraw: (objApplication: LeaveApplicationDto) => void; fnLabel: LabelFunction }) {
-  return <Box sx={{ overflowX: "auto" }}><Table size="small"><TableHead><TableRow sx={{ "& th": { fontWeight: 700, bgcolor: "#f8fafc", whiteSpace: "nowrap" } }}><TableCell>{fnLabel("actions", "Actions")}</TableCell><TableCell>{fnLabel("applied_on", "Applied On")}</TableCell><TableCell>{fnLabel("leave_type", "Leave Type")}</TableCell><TableCell>{fnLabel("from_date", "From Date")}</TableCell><TableCell>{fnLabel("to_date", "To Date")}</TableCell><TableCell>{fnLabel("quantity", "Quantity")}</TableCell><TableCell>{fnLabel("status", "Status")}</TableCell></TableRow></TableHead><TableBody>{lstApplications.map((objApplication) => <TableRow key={objApplication.intID} hover><TableCell><ApplicationActions objApplication={objApplication} blnCanManage={blnCanManage} fnOnView={() => fnOnView(objApplication.intID)} fnOnEdit={() => fnOnEdit(objApplication)} fnOnWithdraw={() => fnOnWithdraw(objApplication)} /></TableCell><TableCell>{formatLeaveDate(objApplication.dtAppliedOn)}</TableCell><TableCell><Stack direction="row" spacing={1} alignItems="center"><LeaveTypeBadge strTypeCode={objApplication.strTypeCode} strTypeName={objApplication.strTypeName} /><Typography sx={{ fontWeight: 700, fontSize: ".82rem" }}>{objApplication.strTypeName}</Typography></Stack></TableCell><TableCell>{formatLeaveDate(objApplication.dtFromDate)}{fnHalfSuffix(objApplication.blnFromHalf, objApplication.strFromHalfSession)}</TableCell><TableCell>{formatLeaveDate(objApplication.dtToDate)}{fnHalfSuffix(objApplication.blnToHalf, objApplication.strToHalfSession)}</TableCell><TableCell>{objApplication.decDays}</TableCell><TableCell><StatusChip strStatus={objApplication.strStatus} fnLabel={fnLabel} /></TableCell></TableRow>)}</TableBody></Table></Box>;
+  // No View button: the leave type link / row click opens the details. Edit and Withdraw stay as row actions.
+  return <Box sx={{ overflowX: "auto" }}><Table size="small"><TableHead><TableRow sx={{ "& th": { fontWeight: 700, bgcolor: "#f8fafc", whiteSpace: "nowrap" } }}><TableCell>{fnLabel("leave_type", "Leave Type")}</TableCell><TableCell>{fnLabel("applied_on", "Applied On")}</TableCell><TableCell>{fnLabel("from_date", "From Date")}</TableCell><TableCell>{fnLabel("to_date", "To Date")}</TableCell><TableCell>{fnLabel("quantity", "Quantity")}</TableCell><TableCell>{fnLabel("status", "Status")}</TableCell><TableCell>{fnLabel("actions", "Actions")}</TableCell></TableRow></TableHead><TableBody>{lstApplications.map((objApplication) => <TableRow key={objApplication.intID} hover onClick={() => fnOnView(objApplication.intID)} sx={{ cursor: "pointer", "&:hover .MuiLink-root": { textDecoration: "underline" } }}><TableCell><Stack direction="row" spacing={1} alignItems="center"><LeaveTypeBadge strTypeCode={objApplication.strTypeCode} strTypeName={objApplication.strTypeName} /><Link className="app-master-first-column-link" component="button" type="button" underline="none" data-controlid={`ess.leave.applications.${objApplication.intID}.view.link`} onClick={(objEvent) => { objEvent.stopPropagation(); fnOnView(objApplication.intID); }} sx={{ fontSize: ".82rem" }}>{objApplication.strTypeName}</Link></Stack></TableCell><TableCell>{formatLeaveDate(objApplication.dtAppliedOn)}</TableCell><TableCell>{formatLeaveDate(objApplication.dtFromDate)}{fnHalfSuffix(objApplication.blnFromHalf, objApplication.strFromHalfSession)}</TableCell><TableCell>{formatLeaveDate(objApplication.dtToDate)}{fnHalfSuffix(objApplication.blnToHalf, objApplication.strToHalfSession)}</TableCell><TableCell>{objApplication.decDays}</TableCell><TableCell><StatusChip strStatus={objApplication.strStatus} fnLabel={fnLabel} /></TableCell><TableCell><ApplicationActions objApplication={objApplication} blnCanManage={blnCanManage} blnHideView fnOnView={() => fnOnView(objApplication.intID)} fnOnEdit={() => fnOnEdit(objApplication)} fnOnWithdraw={() => fnOnWithdraw(objApplication)} /></TableCell></TableRow>)}</TableBody></Table></Box>;
 }
 
 function AttachmentRow({ strName, intBytes, fnOnPreview, fnOnReplace, fnOnDelete, blnBusy, blnReplacing, intReplaceProgress }: { strName: string; intBytes: number; fnOnPreview?: () => void; fnOnReplace?: (objNewFile: File) => void; fnOnDelete?: () => void; blnBusy?: boolean; blnReplacing?: boolean; intReplaceProgress?: number }) { return <Stack direction="row" spacing={1} alignItems="center" sx={{ p: .75, borderRadius: "10px", bgcolor: "#f8fafc", border: "1px solid #e2e8f0" }}><AttachFileRoundedIcon fontSize="small" color="action" /><Box sx={{ minWidth: 0, flex: 1 }}><Typography noWrap sx={{ fontWeight: 700, fontSize: ".8rem" }}>{strName}</Typography><Typography sx={{ fontSize: ".68rem", color: "#64748b" }}>{Math.max(1, Math.round(intBytes / 1024))} KB</Typography></Box><FileRowActions strFileName={strName} controlIdPrefix="ess.leave.attachment" busy={blnBusy} onPreview={fnOnPreview} onReplace={fnOnReplace} onDelete={fnOnDelete} isReplacing={blnReplacing} replaceProgress={intReplaceProgress} /></Stack>; }

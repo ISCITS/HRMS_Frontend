@@ -88,6 +88,10 @@ export type LeavePolicyAggregate = {
   decEntitlementQty: number;
   strAccrualFrequency: string;
   decAccrualQty: number;
+  // ACCRUAL01: "Per Days Worked" (strAccrualFrequency "worked_days"), credited by Leave Management > Accrual Run.
+  decWorkedDaysPerCredit?: number | null;
+  strAccrualCreditYearCode?: string | null;
+  dtAccrualStartDate?: string | null;
   strAccrualTimingCode: string;
   strAccrualRoundingCode: string;
   intAccrualWaitingDays: number;
@@ -159,6 +163,8 @@ export type LeaveApplicabilityRow = {
   intApplicabilityEntityID?: number | null;
   strApplicabilityValueCode?: string | null;
   blnIncludeFlag: boolean;
+  // LEAVEPOL01: matching employees earn the leave but cannot apply for it (paid at Full & Final).
+  blnEarnOnly?: boolean;
   intPriority: number;
 };
 
@@ -172,6 +178,9 @@ export type LeaveApprovalStepRow = {
   intNoActionAfterDays?: number | null;
   strNoActionRuleCode: string;
   intEscalationStepNo?: number | null;
+  // LEAVEPOL01 route by number of days: step applies when days > above and days <= up to.
+  decApplyAboveDays?: number | null;
+  decApplyUpToDays?: number | null;
 };
 
 export type LeaveCombinationRow = {
@@ -663,4 +672,54 @@ export type ResourceCapabilities = {
 export type LeaveTypeAggregateEnvelope = {
   objData: LeaveTypeAggregate;
   objCapabilities: ResourceCapabilities;
+};
+
+// ---- Leave-taken file import (HR Leave Ledger) ----
+export type LeaveImportItem = {
+  intExcelRowNumber: number;
+  strEmployeeCode: string;
+  strEmployeeName: string | null;
+  intEmployeeID: number | null;
+  intLeaveTypeID: number | null;
+  strLeaveTypeCode: string | null;
+  decDays: number;
+  decAlreadyImported: number;
+  decChange: number;
+  decBalanceAfter: number | null;
+  blnValid: boolean;
+  blnUnchanged: boolean;
+  strErrorMessage: string | null;
+  strWarning: string | null;
+};
+
+export type LeaveImportPreviewResult = {
+  intMonth: number | null;
+  intYear: number | null;
+  intLeaveYear: number | null;
+  intDetectedMonth: number | null;
+  intDetectedYear: number | null;
+  blnNeedsPeriod: boolean;
+  lstItems: LeaveImportItem[];
+  lstLeaveColumns: { strHeader: string; strLeaveTypeCode: string }[];
+  lstIgnoredColumns: string[];
+  intTotal: number;
+  intValid: number;
+  intErrors: number;
+  intUnchanged: number;
+};
+
+export type LeaveImportCommitItem = {
+  intExcelRowNumber: number;
+  intEmployeeID: number;
+  intLeaveTypeID: number;
+  decDays: number;
+};
+
+export type LeaveImportCommitResult = {
+  intCreated: number;
+  intUpdated: number;
+  intUnchanged: number;
+  intSkipped: number;
+  lstFailures: { intExcelRowNumber: number; strMessage: string }[];
+  strFileName: string;
 };

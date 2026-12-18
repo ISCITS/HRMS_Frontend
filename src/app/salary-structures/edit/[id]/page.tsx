@@ -4,9 +4,10 @@ type EditSalaryStructurePageProps = {
   params: Promise<{
     id: string;
   }>;
+  searchParams: Promise<{ backRoute?: string }>;
 };
 
-export default async function EditSalaryStructurePage({ params }: EditSalaryStructurePageProps) {
-  const { id } = await params;
-  return <SalaryStructureEditorPage strMode="edit" strSalaryStructureID={id} />;
+export default async function EditSalaryStructurePage({ params, searchParams }: EditSalaryStructurePageProps) {
+  const [{ id }, { backRoute }] = await Promise.all([params, searchParams]);
+  return <SalaryStructureEditorPage strMode="edit" strSalaryStructureID={id} strBackRoute={backRoute} />;
 }

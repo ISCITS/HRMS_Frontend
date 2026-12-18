@@ -40,12 +40,16 @@ function buildProtectedProxyHeaders(strAccessToken: string, objRequestHeaders?: 
   const strFrontendOrigin = getServerAppOrigin();
   const strTenantID = objRequestHeaders?.get("X-Tenant-Id")?.trim() || "";
   const strCompanyID = objRequestHeaders?.get("X-Company-Id")?.trim() || "";
+  // Pass the browser's per-action correlation id on, so the dashboard load joins its login / click
+  // in the audit trail.
+  const strCorrelationID = objRequestHeaders?.get("X-Correlation-Id")?.trim() || "";
   return {
     Authorization: `Bearer ${strAccessToken}`,
     Origin: strFrontendOrigin,
     [apiConstants.csrfHeaderName]: generateCSRFToken(getServerCsrfSecretKey(), "DASHBOARD_VIEW"),
     ...(strTenantID ? { "X-Tenant-Id": strTenantID } : {}),
-    ...(strCompanyID ? { "X-Company-Id": strCompanyID } : {})
+    ...(strCompanyID ? { "X-Company-Id": strCompanyID } : {}),
+    ...(/^[0-9a-f-]{36}$/i.test(strCorrelationID) ? { "X-Correlation-Id": strCorrelationID } : {})
   };
 }
 

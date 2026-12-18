@@ -5,6 +5,7 @@ import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import EssTeamCalendarPage from "@/features/leave/components/EssTeamCalendarPage";
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import EventBusyRoundedIcon from "@mui/icons-material/EventBusyRounded";
 import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
@@ -13,17 +14,48 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ReplayRoundedIcon from "@mui/icons-material/ReplayRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, Grid, IconButton, InputAdornment,
-  LinearProgress, MenuItem, Paper, Skeleton, Snackbar, Stack, Tab, Table, TableBody, TableCell,
-  TableHead, TablePagination, TableRow, Tabs, TextField, Tooltip, Typography,
-  useMediaQuery, useTheme,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  Grid,
+  IconButton,
+  InputAdornment,
+  LinearProgress,
+  Link,
+  MenuItem,
+  Paper,
+  Skeleton,
+  Stack,
+  Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TablePagination,
+  TableRow,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
+import { MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import { useLeaveApprovals } from "@/features/leave/hooks/useLeaveApprovals";
 import { useLeaveWorkflowPermissions } from "@/features/leave/hooks/useLeaveWorkflowPermissions";
 import { leaveService } from "@/features/leave/services/leaveService";
@@ -67,10 +99,12 @@ export default function EssLeaveApprovalsPanel() {
   // Team Calendar is an in-page tab (index 4). When it is opened from a specific request we keep the
   // originating item + previous tab so "Back to Request" restores the same drawer (guide 7).
   const [objCalendarContext, setObjCalendarContext] = useState<{ objItem: LeaveQueueItemDto; intPrevTab: number } | null>(null);
-  const [strSearch, setStrSearch] = useState("");
+  // Draft is bound to the search box; the grid filters only on the applied copy (set by Search / Enter).
+  const [strSearchDraft, setStrSearchDraft] = useState("");
+  const [strSearchApplied, setStrSearchApplied] = useState("");
   const [objSort, setObjSort] = useState<{ strKey: SortKey; blnAsc: boolean }>({ strKey: "dtAppliedOn", blnAsc: false });
   const [intPage, setIntPage] = useState(0);
-  const [intRowsPerPage, setIntRowsPerPage] = useState(10);
+  const [intRowsPerPage, setIntRowsPerPage] = useState(50);
   const [objDetail, setObjDetail] = useState<LeaveQueueItemDto | null>(null);
   const [lstTimeline, setLstTimeline] = useState<LeaveTimelineEntryDto[]>([]);
   const [lstRoute, setLstRoute] = useState<LeaveRouteStepDto[]>([]);
@@ -131,7 +165,7 @@ export default function EssLeaveApprovalsPanel() {
 
   const lstActiveRows = intTab === 0 ? lstQueue : intTab === 1 ? lstDelegated : lstActioned;
   const lstFiltered = useMemo(() => {
-    const strNeedle = strSearch.trim().toLowerCase();
+    const strNeedle = strSearchApplied.trim().toLowerCase();
     const lstSearched = !strNeedle
       ? lstActiveRows
       : lstActiveRows.filter((objItem) =>
@@ -146,13 +180,24 @@ export default function EssLeaveApprovalsPanel() {
       const strB = String((objSort.strKey === "strEmployeeName" ? fnEmployeeName(objB) : objB.dtAppliedOn) ?? "");
       return strA.localeCompare(strB) * intDirection;
     });
-  }, [lstActiveRows, strSearch, objSort]);
+  }, [lstActiveRows, strSearchApplied, objSort]);
   const lstPaged = useMemo(
     () => lstFiltered.slice(intPage * intRowsPerPage, intPage * intRowsPerPage + intRowsPerPage),
     [lstFiltered, intPage, intRowsPerPage],
   );
 
-  useEffect(() => { setIntPage(0); }, [intTab, strSearch]);
+  useEffect(() => { setIntPage(0); }, [intTab, strSearchApplied]);
+
+  function fnApplySearch() {
+    setStrSearchApplied(strSearchDraft.trim());
+    setIntPage(0);
+  }
+
+  function fnClearSearch() {
+    setStrSearchDraft("");
+    setStrSearchApplied("");
+    setIntPage(0);
+  }
 
   const fnToggleSort = useCallback((strKey: SortKey) => {
     setObjSort((objPrev) => ({ strKey, blnAsc: objPrev.strKey === strKey ? !objPrev.blnAsc : true }));
@@ -206,11 +251,13 @@ export default function EssLeaveApprovalsPanel() {
     }
   }
 
+  const nodeBreadcrumbs = <MasterBreadcrumbs strSection={t("breadcrumb_leave", "Leave")} strTitle={t("page_title", "Leave Approvals")} />;
+
   if (blnRightsLoading) {
-    return <Box sx={{ p: 2 }}><LinearProgress /></Box>;
+    return <Stack spacing={1.5}>{nodeBreadcrumbs}<MasterGridSkeleton strControlId="ess.leave.approvals.skeleton" intColumns={7} /></Stack>;
   }
   if (!blnCanView) {
-    return <Box sx={{ p: 3 }}><Alert severity="warning">{t("access_denied", "Leave approval access is not available for your user group.")}</Alert></Box>;
+    return <Stack spacing={1.5}>{nodeBreadcrumbs}<Box sx={{ p: 3 }}><Alert severity="warning">{t("access_denied", "Leave approval access is not available for your user group.")}</Alert></Box></Stack>;
   }
 
   const lstCards = [
@@ -228,6 +275,7 @@ export default function EssLeaveApprovalsPanel() {
   ];
 
   return <Stack spacing={2}>
+    {nodeBreadcrumbs}
     {/* Refresh sits at the right end of the tab bar rather than in its own row above the cards. */}
     <Grid container spacing={1.25}>
       {lstCards.map((objCard) => <Grid item xs={6} md={3} key={objCard.strKey}><Paper sx={{ p: 1.75, borderRadius: "16px", border: "1px solid #e2e8f0", height: "100%" }}><Stack direction="row" spacing={1.25} alignItems="center"><Box sx={{ width: 44, height: 44, borderRadius: "12px", bgcolor: `${objCard.strColor}18`, color: objCard.strColor, display: "grid", placeItems: "center" }}>{objCard.objIcon}</Box><Box>{blnLoading ? <Skeleton width={40} height={30} /> : <Typography sx={{ fontWeight: 800, fontSize: "1.5rem", lineHeight: 1 }}>{objCard.intValue}</Typography>}<Typography sx={{ fontSize: ".72rem", color: "#64748b", fontWeight: 600 }}>{objCard.strLabel}</Typography></Box></Stack></Paper></Grid>)}
@@ -257,7 +305,11 @@ export default function EssLeaveApprovalsPanel() {
       ) : <>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ p: 2 }} justifyContent="space-between" alignItems={{ sm: "center" }}>
           <Typography sx={{ fontSize: ".8rem", color: "#64748b" }}>{lstFiltered.length} {t("requests", "request(s)")}</Typography>
-          <TextField data-controlid="ess.leave.approvals.search" size="small" value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><VisibilityOutlinedIcon fontSize="small" /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+            <TextField data-controlid="ess.leave.approvals.search" size="small" value={strSearchDraft} onChange={(objEvent) => setStrSearchDraft(objEvent.target.value)} onKeyDown={onSearchEnter(fnApplySearch)} placeholder={t("search_placeholder", "Search by employee or type")} InputProps={{ startAdornment: <InputAdornment position="start"><VisibilityOutlinedIcon fontSize="small" /></InputAdornment> }} sx={{ minWidth: { sm: 280 } }} />
+            <Button data-controlid="ess.leave.approvals.search.button" variant="contained" size="small" startIcon={<SearchRoundedIcon />} onClick={fnApplySearch} disabled={blnLoading} sx={{ whiteSpace: "nowrap" }}>{t("search", "Search")}</Button>
+            <Button data-controlid="ess.leave.approvals.clear.button" variant="outlined" size="small" startIcon={<ClearRoundedIcon />} onClick={fnClearSearch} disabled={blnLoading} sx={{ whiteSpace: "nowrap" }}>{t("clear", "Clear")}</Button>
+          </Stack>
         </Stack>
         <Divider />
         {blnLoading ? <Box sx={{ p: 2 }}><Skeleton variant="rounded" height={280} /></Box>
@@ -265,7 +317,7 @@ export default function EssLeaveApprovalsPanel() {
           : blnMobile
             ? <Stack spacing={1} sx={{ p: 1.5 }}>{lstPaged.map((objItem) => <ApprovalCard key={objItem.intID} objItem={objItem} blnCanViewConfidential={blnCanViewConfidential} fnOnOpen={() => void fnOpenDetail(objItem)} fnLabel={t} />)}</Stack>
             : <ApprovalTable lstItems={lstPaged} intTab={intTab} objSort={objSort} fnToggleSort={fnToggleSort} blnCanViewConfidential={blnCanViewConfidential} fnOnOpen={(objItem) => void fnOpenDetail(objItem)} fnLabel={t} />}
-        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[5, 10, 25]} />
+        <TablePagination component="div" count={lstFiltered.length} page={intPage} onPageChange={(_objEvent, intNext) => setIntPage(intNext)} rowsPerPage={intRowsPerPage} onRowsPerPageChange={(objEvent) => { setIntRowsPerPage(Number(objEvent.target.value)); setIntPage(0); }} rowsPerPageOptions={[10, 25, 50, 100]} />
       </>}
     </Paper>
 
@@ -283,7 +335,7 @@ export default function EssLeaveApprovalsPanel() {
         const blnRemarkRequired = objDecision.strKind === "reject" || objDecision.strKind === "send_back" || objDecision.strKind === "cancel";
         const blnRemarkMissing = blnRemarkRequired && !strRemark.trim();
         return <>
-          <DialogTitle sx={{ fontWeight: 800 }}>{objDecision.strKind === "approve" ? t("confirm_approve", "Approve this application?") : objDecision.strKind === "reject" ? t("confirm_reject", "Reject this application?") : objDecision.strKind === "cancel" ? t("confirm_cancel_approved", "Cancel this approved leave?") : t("confirm_send_back", "Send this application back?")}</DialogTitle>
+          <DialogTitle>{objDecision.strKind === "approve" ? t("confirm_approve", "Approve this application?") : objDecision.strKind === "reject" ? t("confirm_reject", "Reject this application?") : objDecision.strKind === "cancel" ? t("confirm_cancel_approved", "Cancel this approved leave?") : t("confirm_send_back", "Send this application back?")}</DialogTitle>
           <DialogContent>
             <TextField data-controlid="ess.leave.approvals.remark" autoFocus fullWidth multiline minRows={2} sx={{ mt: 1 }}
               label={objDecision.strKind === "reject" ? t("reject_reason_required", "Rejection reason (required)") : objDecision.strKind === "send_back" ? t("send_back_reason_required", "Correction reason (required)") : objDecision.strKind === "cancel" ? t("cancel_reason_required", "Cancellation reason (required)") : t("remark_optional", "Remark (optional)")}
@@ -299,7 +351,7 @@ export default function EssLeaveApprovalsPanel() {
       })() : null}
     </Dialog>
 
-    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
+    <Snackbar open={objToast.blnOpen} autoHideDuration={5000} onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))} anchorOrigin={{ vertical: "top", horizontal: "right" }}><Alert severity={objToast.strSeverity} variant="filled" onClose={() => setObjToast((objPrev) => ({ ...objPrev, blnOpen: false }))}>{objToast.strMessage}</Alert></Snackbar>
   </Stack>;
 }
 
@@ -338,17 +390,15 @@ function ApprovalTable({ lstItems, intTab, objSort, fnToggleSort, blnCanViewConf
     <TableCell>{fnSortLabel("decDays", fnLabel("chargeable_days", "Chargeable Days"))}</TableCell>
     <TableCell>{intTab === 2 ? fnLabel("actioned_on", "Actioned On") : fnSortLabel("dtAppliedOn", fnLabel("applied_on", "Applied On"))}</TableCell>
     <TableCell>{fnLabel("status", "Status")}</TableCell>
-    <TableCell align="right">{fnLabel("actions", "Actions")}</TableCell>
   </TableRow></TableHead><TableBody>
-    {lstItems.map((objItem) => <TableRow key={objItem.intID} hover>
-      <TableCell><Typography sx={{ fontWeight: 700, fontSize: ".82rem" }}>{fnEmployeeName(objItem)}</Typography><Typography sx={{ fontSize: ".7rem", color: "#64748b" }}>{objItem.strEmployeeCode ?? ""}</Typography></TableCell>
+    {lstItems.map((objItem) => <TableRow key={objItem.intID} hover onClick={() => fnOnOpen(objItem)} sx={{ cursor: "pointer", "&:hover .MuiLink-root": { textDecoration: "underline" } }}>
+      <TableCell><Link className="app-master-first-column-link" component="button" type="button" underline="none" data-controlid={`ess.leave.approvals.view.${objItem.intID}`} onClick={(objEvent) => { objEvent.stopPropagation(); fnOnOpen(objItem); }} sx={{ fontWeight: 700, fontSize: ".82rem" }}>{fnEmployeeName(objItem)}</Link><Typography sx={{ fontSize: ".7rem", color: "#64748b" }}>{objItem.strEmployeeCode ?? ""}</Typography></TableCell>
       <TableCell><Stack spacing={.5}><TypeCell objItem={objItem} blnCanViewConfidential={blnCanViewConfidential} fnLabel={fnLabel} /><RowTags objItem={objItem} fnLabel={fnLabel} /></Stack></TableCell>
       <TableCell>{formatLeaveDate(objItem.dtFromDate)}{objItem.blnFromHalf ? " (½)" : ""}</TableCell>
       <TableCell>{formatLeaveDate(objItem.dtToDate)}{objItem.blnToHalf ? " (½)" : ""}</TableCell>
       <TableCell>{objItem.decDays}</TableCell>
       <TableCell>{formatLeaveDate(intTab === 2 ? objItem.dtLastActionOn : objItem.dtAppliedOn)}</TableCell>
       <TableCell><StatusChip strStatus={objItem.strStatus} fnLabel={fnLabel} /></TableCell>
-      <TableCell align="right"><Button data-controlid={`ess.leave.approvals.view.${objItem.intID}`} size="small" variant="outlined" startIcon={<VisibilityOutlinedIcon />} onClick={() => fnOnOpen(objItem)}>{fnLabel("review", "Review")}</Button></TableCell>
     </TableRow>)}
   </TableBody></Table></Box>;
 }

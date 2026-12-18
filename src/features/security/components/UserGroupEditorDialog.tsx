@@ -9,6 +9,7 @@ import {
 } from "@mui/material";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
+import { toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import { authHelpers } from "@/lib/auth";
 import type { UserGroupFormPayload } from "@/models/SecurityModels";
@@ -88,7 +89,7 @@ export default function UserGroupEditorDialog({
               controlId="security.user-group-editor.group-name.input"
               label="Group Name"
               value={objForm.strGroupName}
-              onChange={(objEvent) => updateField("strGroupName", objEvent.target.value)}
+              onChange={(objEvent) => updateField("strGroupName", toNameCase(objEvent.target.value))}
               disabled={blnReadOnly}
               required
             />
