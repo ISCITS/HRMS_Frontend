@@ -110,6 +110,11 @@ function mapLedgerActivity(objRow: LeaveLedgerDto): LedgerActivity {
       return { strLabel: "Leave Encashed", strColor: "default", blnHidden: false };
     case "ENCASHMENT_REVERSAL":
       return { strLabel: "Encashment Cancelled", strColor: "default", blnHidden: false };
+    // ACCRUAL01: leave earned from days worked (Leave Management > Accrual Run) and its correction.
+    case "ACCRUAL":
+      return { strLabel: "Leave Accrued", strColor: "default", blnHidden: false };
+    case "ACCRUAL_REVERSAL":
+      return { strLabel: "Accrual Reversed", strColor: "default", blnHidden: false };
     default:
       return { strLabel: prettify(strType), strColor: "default", blnHidden: false };
   }

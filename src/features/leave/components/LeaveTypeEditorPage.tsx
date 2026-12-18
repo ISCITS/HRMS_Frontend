@@ -220,14 +220,17 @@ function emptyPolicy(): LeavePolicyAggregate {
     dtEffectiveFrom: new Date().toISOString().slice(0, 10),
     dtEffectiveTo: null,
     blnIsActive: true,
-    // India POC controlled fallback: leave year starts 1 April. No central company/tenant leave-year
-    // config exists to inherit from yet; existing saved records keep their own month/day (preserved
-    // on edit because the fields are not rendered but remain in the form payload).
-    intLeaveYearStartMonth: 4,
+    // Leave year is January to December (decision 2026-12-18, matches the company leave-year setting
+    // default). Existing saved records keep their own month/day (preserved on edit because the fields
+    // are not rendered but remain in the form payload).
+    intLeaveYearStartMonth: 1,
     intLeaveYearStartDay: 1,
     decEntitlementQty: 0,
     strAccrualFrequency: "none",
     decAccrualQty: 0,
+    decWorkedDaysPerCredit: null,
+    strAccrualCreditYearCode: "CURRENT",
+    dtAccrualStartDate: null,
     strAccrualTimingCode: "PERIOD_START",
     strAccrualRoundingCode: "NONE",
     intAccrualWaitingDays: 0,
@@ -344,7 +347,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   // Advanced Configuration (Applicability / Advanced Rules / Combination) is collapsed by default for the POC.
   const [blnAdvancedOpen, setBlnAdvancedOpen] = useState(false);
   // Field-level validation messages shown inline below the control (not as a generic toast).
-  const [dicFieldErrors, setDicFieldErrors] = useState<{ strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string }>({});
+  const [dicFieldErrors, setDicFieldErrors] = useState<{ strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string; decWorkedDaysPerCredit?: string }>({});
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<EmployeeListRecord[]>([]);
   const [blnEmployeesLoading, setBlnEmployeesLoading] = useState(false);
@@ -489,10 +492,12 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
   const blnBalanceTracked = objForm.blnBalanceTrackingRequired;
   const blnPaid = objForm.blnIsPaid && objForm.strPayrollTreatmentCode !== "UNPAID";
   const blnShowAccrual = blnBalanceTracked && blnPaid;
+  // ACCRUAL01: "Per Days Worked" swaps the cycle fields for days-per-credit, credit year and go-live date.
+  const blnWorkedDays = blnShowAccrual && objForm.objPolicy?.strAccrualFrequency === "worked_days";
   const blnShowEncashment = objForm.blnIsEncashable && blnBalanceTracked;
 
   async function submit() {
-    const dicErrors: { strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string } = {};
+    const dicErrors: { strTypeCode?: string; strTypeName?: string; decMaxHourLimit?: string; decWorkedDaysPerCredit?: string } = {};
     if (!objForm.strTypeCode.trim()) dicErrors.strTypeCode = "Code is required.";
     if (!objForm.strTypeName.trim()) dicErrors.strTypeName = "Name is required.";
     if (blnHourUnit) {
@@ -500,7 +505,12 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
       if (decLimit === null || decLimit === undefined || Number.isNaN(Number(decLimit))) dicErrors.decMaxHourLimit = "Max Hour Limit is required when the unit is Hour.";
       else if (Number(decLimit) <= 0) dicErrors.decMaxHourLimit = "Max Hour Limit must be greater than zero.";
     }
-    if (dicErrors.strTypeCode || dicErrors.strTypeName || dicErrors.decMaxHourLimit) {
+    if (blnWorkedDays) {
+      const decPerCredit = Number(objForm.objPolicy?.decWorkedDaysPerCredit ?? 0);
+      if (!(decPerCredit > 0)) dicErrors.decWorkedDaysPerCredit = "Enter the days worked for 1 day of leave (e.g. 40).";
+      else if (decPerCredit > 366) dicErrors.decWorkedDaysPerCredit = "Days worked per 1 day leave cannot be more than 366.";
+    }
+    if (dicErrors.strTypeCode || dicErrors.strTypeName || dicErrors.decMaxHourLimit || dicErrors.decWorkedDaysPerCredit) {
       setDicFieldErrors(dicErrors);
       return;
     }
@@ -795,17 +805,35 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
           <Box>
             <Box sx={objGridSx}>
               {/* POC: Year start month/day hidden — leave year is a company-level setting; values preserved. */}
-              <SectionNum label="Annual Entitlement" value={objPolicy.decEntitlementQty} onChange={(v) => setEntitlementQty(v)} />
-              <SectionSelect label="Accrual Frequency" value={objPolicy.strAccrualFrequency} onChange={(v) => setAccrualFrequency(v)} options={[{ code: "yearly", label: "Yearly" }, { code: "monthly", label: "Monthly" }, { code: "none", label: "Manual Credit" }]} />
-              {/* Credit per Cycle is calculated (read-only) regardless of view/edit mode. */}
-              <TextField label="Credit per Cycle" value={computeCreditPerCycle(objPolicy.decEntitlementQty, objPolicy.strAccrualFrequency)} size="small" fullWidth disabled />
-              <SectionSelect label="Credit Timing" value={objPolicy.strAccrualTimingCode} onChange={(v) => setPolicy("strAccrualTimingCode", v)} options={optsWithCurrent([{ code: "PERIOD_START", label: "Start of Cycle" }, { code: "PERIOD_END", label: "End of Cycle" }], objPolicy.strAccrualTimingCode)} />
-              <SectionSelect label="Rounding" value={objPolicy.strAccrualRoundingCode} onChange={(v) => setPolicy("strAccrualRoundingCode", v)} options={optsWithCurrent(lstPocRounding, objPolicy.strAccrualRoundingCode)} />
-              {/* POC: Waiting Gap (waiting days) and Minimum Service Days hidden — values preserved. */}
-              <SectionSelect label="Joining Proration Method" value={objPolicy.strJoinProrationBasisCode} onChange={(v) => setPolicy("strJoinProrationBasisCode", v)} options={optsWithCurrent([{ code: "CALENDAR_DAYS", label: "Calendar Days" }, { code: "COMPLETED_MONTHS", label: "Completed Months" }], objPolicy.strJoinProrationBasisCode)} />
+              <SectionNum label={blnWorkedDays ? "Annual Entitlement (Yearly Maximum)" : "Annual Entitlement"} value={objPolicy.decEntitlementQty} onChange={(v) => setEntitlementQty(v)} />
+              <SectionSelect label="Accrual Frequency" value={objPolicy.strAccrualFrequency} onChange={(v) => setAccrualFrequency(v)} options={[{ code: "yearly", label: "Yearly" }, { code: "monthly", label: "Monthly" }, { code: "worked_days", label: "Per Days Worked" }, { code: "none", label: "Manual Credit" }]} />
+              {blnWorkedDays ? (
+                <>
+                  {/* ACCRUAL01: earned 1 day per N days worked; credited by Leave Management > Accrual Run. */}
+                  <SectionNumRequired label="Days Worked per 1 Day Leave" value={objPolicy.decWorkedDaysPerCredit} onChange={(v) => { setPolicy("decWorkedDaysPerCredit", v); if (dicFieldErrors.decWorkedDaysPerCredit) setDicFieldErrors((objPrev) => ({ ...objPrev, decWorkedDaysPerCredit: undefined })); }} strError={dicFieldErrors.decWorkedDaysPerCredit} />
+                  <SectionSelect label="Credit Into" value={objPolicy.strAccrualCreditYearCode || "CURRENT"} onChange={(v) => setPolicy("strAccrualCreditYearCode", v)} options={[{ code: "CURRENT", label: "This Leave Year" }, { code: "NEXT", label: "Next Leave Year" }]} />
+                  <SectionText label="Accrual Start (Go-live) Date" type="date" value={objPolicy.dtAccrualStartDate ?? ""} onChange={(v) => setPolicy("dtAccrualStartDate", v || null)} />
+                </>
+              ) : (
+                <>
+                  {/* Credit per Cycle is calculated (read-only) regardless of view/edit mode. */}
+                  <TextField label="Credit per Cycle" value={computeCreditPerCycle(objPolicy.decEntitlementQty, objPolicy.strAccrualFrequency)} size="small" fullWidth disabled />
+                  <SectionSelect label="Credit Timing" value={objPolicy.strAccrualTimingCode} onChange={(v) => setPolicy("strAccrualTimingCode", v)} options={optsWithCurrent([{ code: "PERIOD_START", label: "Start of Cycle" }, { code: "PERIOD_END", label: "End of Cycle" }], objPolicy.strAccrualTimingCode)} />
+                  <SectionSelect label="Rounding" value={objPolicy.strAccrualRoundingCode} onChange={(v) => setPolicy("strAccrualRoundingCode", v)} options={optsWithCurrent(lstPocRounding, objPolicy.strAccrualRoundingCode)} />
+                  {/* POC: Waiting Gap (waiting days) and Minimum Service Days hidden — values preserved. */}
+                  <SectionSelect label="Joining Proration Method" value={objPolicy.strJoinProrationBasisCode} onChange={(v) => setPolicy("strJoinProrationBasisCode", v)} options={optsWithCurrent([{ code: "CALENDAR_DAYS", label: "Calendar Days" }, { code: "COMPLETED_MONTHS", label: "Completed Months" }], objPolicy.strJoinProrationBasisCode)} />
+                </>
+              )}
               <SectionSelect label="Leave Eligibility" value={objPolicy.blnCreditOnConfirmation ? "CONFIRMATION" : "JOINING"} onChange={setLeaveEligibility} options={[{ code: "JOINING", label: "From Joining Date" }, { code: "CONFIRMATION", label: "From Confirmation Date" }]} />
+              {blnWorkedDays ? (
+                <Box sx={objFullCellSx}>
+                  <Alert severity="info" sx={{ borderRadius: "12px" }}>
+                    Leave is earned at 1 day for every {Number(objPolicy.decWorkedDaysPerCredit) > 0 ? Number(objPolicy.decWorkedDaysPerCredit) : "N"} days worked (present 1, half day 0.5, on duty 1), whole days only, up to the Annual Entitlement in a leave year. Nothing is credited at plan assignment: run Leave Management &gt; Accrual Run to credit it. Earning counts from the Leave Eligibility date, and not before the Accrual Start Date. A Max balance cap stops further earning.
+                  </Alert>
+                </Box>
+              ) : null}
               {/* Only meaningful when the entitlement is earned in cycles; a yearly credit has nothing to lapse. */}
-              {objPolicy.strAccrualFrequency !== "yearly" && objPolicy.strAccrualFrequency !== "none" ? (
+              {objPolicy.strAccrualFrequency !== "yearly" && objPolicy.strAccrualFrequency !== "none" && !blnWorkedDays ? (
                 <Box sx={objFullCellSx}><SectionSwitch label="Unused accrual lapses each cycle (no carry-over to the next period)" value={Boolean(objPolicy.blnAccrualLapseUnused)} onChange={(v) => setPolicy("blnAccrualLapseUnused", v)} /></Box>
               ) : null}
               {!objPolicy.blnCreditOnJoining && !objPolicy.blnCreditOnConfirmation ? (

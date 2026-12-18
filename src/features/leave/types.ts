@@ -88,6 +88,10 @@ export type LeavePolicyAggregate = {
   decEntitlementQty: number;
   strAccrualFrequency: string;
   decAccrualQty: number;
+  // ACCRUAL01: "Per Days Worked" (strAccrualFrequency "worked_days"), credited by Leave Management > Accrual Run.
+  decWorkedDaysPerCredit?: number | null;
+  strAccrualCreditYearCode?: string | null;
+  dtAccrualStartDate?: string | null;
   strAccrualTimingCode: string;
   strAccrualRoundingCode: string;
   intAccrualWaitingDays: number;

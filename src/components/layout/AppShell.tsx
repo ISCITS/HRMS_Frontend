@@ -188,6 +188,9 @@ function getPageTitle(strPathname: string) {
   if (/^\/leave\/plans\/\d+$/.test(strPathname)) {
     return "Edit Leave Plan";
   }
+  if (strPathname === "/leave/accrual-runs") {
+    return "Accrual Run";
+  }
   if (strPathname === "/leave/plan-assignments") {
     return "Employee Leave Plan Assignment";
   }
@@ -1274,6 +1277,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/ess/leave-ledger",
     "/leave/plans",
     "/leave/plan-assignments",
+    "/leave/accrual-runs",
     "/leave/work-on-holiday/requests",
     "/ess/work-on-holiday/approvals",
   ].includes(strLowerPathname);

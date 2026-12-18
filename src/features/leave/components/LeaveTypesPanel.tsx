@@ -234,7 +234,7 @@ export default function LeaveTypesPanel() {
         strTypeCode: objType.strTypeCode,
         strCategory: labelOf("LEAVE_CATEGORY", objType.strLeaveCategoryCode),
         strPaid: objType.blnIsPaid ? "Paid" : "Unpaid",
-        strAccrual: objType.strAccrualFrequency ? prettifyCode(objType.strAccrualFrequency) : "-",
+        strAccrual: objType.strAccrualFrequency === "worked_days" ? "Per Days Worked" : objType.strAccrualFrequency ? prettifyCode(objType.strAccrualFrequency) : "-",
         strEntitlement: objType.decEntitlementQty != null ? String(objType.decEntitlementQty) : "-",
         strCarryFwd: objType.blnCarryForwardAllowed == null ? "-" : objType.blnCarryForwardAllowed ? "Yes" : "No",
         strSandwich: objType.blnSandwichRuleEnabled == null ? "-" : objType.blnSandwichRuleEnabled ? "Yes" : "No",
