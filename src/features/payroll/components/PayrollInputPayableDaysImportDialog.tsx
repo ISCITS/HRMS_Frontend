@@ -218,7 +218,7 @@ export default function PayrollInputPayableDaysImportDialog({
   return (
     <Dialog open={blnOpen} onClose={handleClose} maxWidth="xl" fullWidth data-controlid="employee-payroll-input.payable-days-import.dialog">
       <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
-      <DialogTitle sx={{ fontWeight: 800 }}>
+      <DialogTitle>
         {t("payable_days_import_title", "Import Payable Days")} - {strRunLabel}
       </DialogTitle>
       <DialogContent dividers>

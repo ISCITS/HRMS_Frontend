@@ -271,7 +271,7 @@ export default function PayrollRunArrearsPanel({ strRunID, strRunStatus, blnCanR
       </Table>
 
       <Dialog open={Boolean(objDetailEmployee)} onClose={() => setObjDetailEmployee(null)} maxWidth="lg" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>
+        <DialogTitle>
           Arrears - {objDetailEmployee?.strEmployeeCode} {objDetailEmployee?.strEmployeeName}
         </DialogTitle>
         <DialogContent dividers>

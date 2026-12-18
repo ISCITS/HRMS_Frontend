@@ -3,8 +3,6 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded";
-import LockRoundedIcon from "@mui/icons-material/LockRounded";
-import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import {
@@ -12,10 +10,6 @@ import {
   Box,
   Button,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   InputAdornment,
   Link,
   MenuItem,
@@ -77,8 +71,8 @@ function hasInputSearchCriteria(objFilters: SearchForm) {
 }
 
 const lstEmployeePayrollInputModuleCodes =["EMPLOYEE_PAYROLL_INPUT", "EMPLOYEE_PAYROLL_INPUTS", "PAYROLL_INPUT", "PAYROLL_INPUTS"];
-// Fetch / Finalize / Reopen attendance (formerly the separate "Attendance & Leave Inputs" screen):
-// the same rights the backend checks for /attendance/validate and /attendance/finalize.
+// Fetch from Attendance (formerly the separate "Attendance & Leave Inputs" screen): the same rights
+// the backend checks for /attendance/validate. There is no Finalize step: the fetch is the final load.
 const lstAttendanceInputModuleCodes = [
   "PAYROLL_ATTENDANCE_INTEGRATION",
   "PAYROLL_ATTENDANCE",
@@ -137,6 +131,16 @@ function PayableDaysLoadedChip({ objStatus, t }: { objStatus: PayableDaysImportS
   );
 }
 
+/** One label / value pair of the run summary strip (run workspace mode). */
+function RunSummaryItem({ strLabel, objValue, strTestId }: { strLabel: string; objValue: React.ReactNode; strTestId: string }) {
+  return (
+    <Box data-testid={strTestId} sx={{ display: "flex", flexDirection: "column", gap: 0.5, minWidth: 0 }}>
+      <Typography sx={{ color: "#64748b", fontSize: "0.75rem", fontWeight: 600, lineHeight: 1.2 }}>{strLabel}</Typography>
+      <Box sx={{ alignItems: "center", color: "#0f172a", display: "flex", fontSize: "0.92rem", fontWeight: 700, minHeight: 24 }}>{objValue}</Box>
+    </Box>
+  );
+}
+
 export default function EmployeePayrollInputListPage() {
   return (
     <Suspense fallback={<MasterGridSkeleton strControlId="employee-payroll-input.list.skeleton" intColumns={11} />}>
@@ -187,14 +191,11 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
     canDoAny: canDoAttendanceAction,
   } = useModuleActionAccess(lstAttendanceInputModuleCodes);
   const blnCanFetchAttendance = !blnAttendanceRightsLoading && (canDoAttendanceAction("manage") || canDoAttendanceAction("edit"));
-  const blnCanReopenAttendance = !blnAttendanceRightsLoading && canDoAttendanceAction("override");
   const [objIntegrationStatus, setObjIntegrationStatus] = useState<AttendanceIntegrationStatusRecord | null>(null);
   // Attendance issue per employee (PAY_* validation rows of the run, then the last fetch's blocked list).
   const [dicAttendanceIssues, setDicAttendanceIssues] = useState<Map<number, string>>(() => new Map());
   const [objFetchResult, setObjFetchResult] = useState<AttendanceValidateRunResult | null>(null);
   const [strAttendanceActionLabel, setStrAttendanceActionLabel] = useState("");
-  const [blnReopenDialogOpen, setBlnReopenDialogOpen] = useState(false);
-  const [strReopenReason, setStrReopenReason] = useState("");
   // Import TDS / Import Payable Days for the searched run: the same windows and rights as the
   // payroll run screen (dicPermissions comes with the run, see loadAttendanceContext).
   const [objTdsStatus, setObjTdsStatus] = useState<TdsImportStatus | null>(null);
@@ -228,13 +229,11 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   const blnSelectedRunLocked = Boolean(objSelectedRun?.blnIsLocked);
   const strSelectedRunStatus = String(objSelectedRun?.strStatus ?? "").toUpperCase();
   const strIntegrationStatus = objIntegrationStatus?.strIntegrationStatus ?? "NOT_STARTED";
-  const blnAttendanceFinalized = strIntegrationStatus === "FINALIZED";
-  // Same rule as the payroll run screen: attendance is fetched while the run is in Draft.
-  const blnRunTakesAttendance = Boolean(objSelectedRun) && !blnSelectedRunLocked && strSelectedRunStatus === "DRAFT";
-  const blnShowFetchAttendance = blnCanFetchAttendance && blnRunTakesAttendance && !blnAttendanceFinalized;
-  const blnShowFinalizeAttendance =
-    blnCanFetchAttendance && Boolean(objSelectedRun) && !blnSelectedRunLocked && (strIntegrationStatus === "IMPORTED" || strIntegrationStatus === "REOPENED");
-  const blnShowReopenAttendance = blnCanReopenAttendance && blnRunTakesAttendance && blnAttendanceFinalized;
+  // Same rule as the payroll run screen: attendance is fetched while the run is in Draft. A run
+  // finalized under the old screen is simply fetched again (the backend reopens it).
+  const blnShowFetchAttendance = blnCanFetchAttendance && Boolean(objSelectedRun) && !blnSelectedRunLocked && strSelectedRunStatus === "DRAFT";
+  // Opened from a payroll run (?runId=): a workspace for that run, not a search screen.
+  const blnRunWorkspace = Boolean(intInitialRunID);
 
   const loadAttendanceContext = useCallback(async (intRunID: number | null) => {
     if (!intRunID || !blnCanView) {
@@ -415,8 +414,13 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
     () => [
       { field: "strEmployeeName", headerName: t("employee_name", "Employee Name"), sortAccessor: (dicRow) => dicRow.strEmployeeNameSort },
       { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code") },
-      { field: "strRunName", headerName: t("payroll_run", "Payroll Run") },
-      { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.dtPayrollMonthSortValue },
+      // In the run workspace every row is the same run and month, so those columns are left out.
+      ...(intInitialRunID
+        ? []
+        : [
+            { field: "strRunName" as const, headerName: t("payroll_run", "Payroll Run") },
+            { field: "dtPayrollMonth" as const, headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow: (typeof lstTableRows)[number]) => dicRow.dtPayrollMonthSortValue },
+          ]),
       { field: "strAttendanceSource", headerName: t("attendance_source", "Attendance Source") },
       { field: "decPayableDays", headerName: t("payable_days", "Payable Days"), align: "right", sortAccessor: (dicRow) => dicRow.decPayableDaysSortValue },
       { field: "decPaidDays", headerName: t("paid_days", "Paid Days"), align: "right", sortAccessor: (dicRow) => dicRow.decPaidDaysSortValue },
@@ -429,7 +433,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
         ? [{ field: "strAttendanceIssue" as const, headerName: t("attendance_issue", "Attendance Issue"), minWidth: 260 }]
         : []),
     ],
-    [t, dicAttendanceIssues.size]
+    [t, dicAttendanceIssues.size, intInitialRunID]
   );
 
   const blnBusy = blnLoading || blnRightsLoading;
@@ -514,24 +518,34 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
     }).catch(() => undefined);
   }
 
-  function finalizeAttendance() {
-    runAttendanceAction(t("finalizing_attendance", "Finalizing attendance inputs..."), async () => {
-      await attendancePayrollService.finalizeAttendanceIntegration(String(intSelectedRunID));
-      await reloadAfterAttendanceAction();
-      showToast(t("finalize_attendance_success", "Attendance inputs finalized. Fetch is closed until they are reopened."));
-    }).catch(() => undefined);
+  /** Run workspace: the employee filter applies straight away (the run's rows are already loaded). */
+  function filterWorkspaceEmployee(strValue: string) {
+    setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }));
+    setDicSearchApplied((dicPrevious) => ({ ...dicPrevious, strSearchEmployee: strValue }));
   }
 
-  function reopenAttendance() {
-    const strReason = strReopenReason.trim();
-    if (!strReason) return;
-    setBlnReopenDialogOpen(false);
-    runAttendanceAction(t("reopening_attendance", "Reopening and fetching again..."), async () => {
-      const objResult = await attendancePayrollService.validateRunAttendance(String(intSelectedRunID), undefined, true, strReason);
-      await reloadAfterAttendanceAction();
-      applyFetchResult(objResult);
-    }).catch(() => undefined);
-  }
+  const objAttendanceChip =
+    objIntegrationStatus && strIntegrationStatus !== "NOT_STARTED" ? (
+      <Chip
+        size="small"
+        data-controlid="employee-payroll-input.list.attendance-status.chip"
+        color="success"
+        label={`${t("attendance_status_fetched", "Fetched")}${objIntegrationStatus.intVersionNumber != null ? ` (v${objIntegrationStatus.intVersionNumber})` : ""}`}
+      />
+    ) : (
+      <Chip size="small" data-controlid="employee-payroll-input.list.attendance-status.chip" label={t("attendance_status_not_fetched", "Not fetched")} />
+    );
+  const objTdsChip = objTdsStatus ? (
+    <Chip
+      size="small"
+      data-controlid="employee-payroll-input.list.tds-mode.chip"
+      color={objTdsStatus.strTdsMode === "CLIENT_PROVIDED" ? "warning" : "default"}
+      label={`${objTdsStatus.strTdsModeLabel}${
+        objTdsStatus.strTdsMode === "CLIENT_PROVIDED" ? ` · ${objTdsStatus.intEmployeesWithClientTds} ${t("tds_with_client_tds", "with manual TDS")}` : ""
+      }`}
+    />
+  ) : null;
+  const blnShowPayableDaysChip = Boolean(objPayableDaysStatus?.blnPayableDaysRequired && (objPayableDaysStatus.intScopeEmployeeCount ?? 0) > 0);
 
   return (
     <Box className={styles.page}>
@@ -570,6 +584,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
         ) : null}
       </Box>
 
+      {blnRunWorkspace ? null : (
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
           className={styles.searchRow}
@@ -667,6 +682,57 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
           </Box>
         </Box>
       </Box>
+      )}
+
+      {/* The searched / opened run at a glance: one aligned strip instead of chips among the buttons. */}
+      {objSelectedRun ? (
+        <Box
+          className={styles.controlsCard}
+          data-testid="payroll-input.run-summary"
+          sx={{
+            p: "12px 16px !important",
+            borderRadius: "10px !important",
+            boxShadow: "none",
+            display: "grid",
+            alignItems: "center",
+            columnGap: 3,
+            rowGap: 1.5,
+            gridTemplateColumns: {
+              xs: "repeat(2, minmax(0, 1fr))",
+              md: blnRunWorkspace ? "repeat(5, max-content) minmax(260px, 1fr)" : "repeat(5, max-content)",
+            },
+          }}
+        >
+          <RunSummaryItem strTestId="payroll-input.run-summary.month" strLabel={t("payroll_month", "Payroll Month")} objValue={formatPayrollMonth(objSelectedRun.dtPayrollMonth)} />
+          <RunSummaryItem
+            strTestId="payroll-input.run-summary.status"
+            strLabel={t("run_status", "Run Status")}
+            objValue={formatPayrollRunStatus(objSelectedRun.strStatus, objSelectedRun.blnIsLocked)}
+          />
+          <RunSummaryItem
+            strTestId="payroll-input.run-summary.payable-days"
+            strLabel={t("payable_days", "Payable Days")}
+            objValue={blnShowPayableDaysChip && objPayableDaysStatus ? <PayableDaysLoadedChip objStatus={objPayableDaysStatus} t={t} /> : "-"}
+          />
+          <RunSummaryItem strTestId="payroll-input.run-summary.attendance" strLabel={t("attendance", "Attendance")} objValue={objAttendanceChip} />
+          <RunSummaryItem strTestId="payroll-input.run-summary.tds" strLabel={t("tds_mode", "TDS Mode")} objValue={objTdsChip ?? "-"} />
+          {blnRunWorkspace ? (
+            <Box sx={{ gridColumn: { xs: "1 / -1", md: "auto" }, justifySelf: { md: "end" }, width: { xs: "100%", md: 320 } }}>
+              <EmployeeFilterSelect
+                lstOptions={lstEmployeeFilterOptions}
+                strValue={dicSearchApplied.strSearchEmployee}
+                fnOnChange={filterWorkspaceEmployee}
+                strLabel={t("employee", "Employee")}
+                strPlaceholder={t("employee_search_placeholder", "Search by employee code or name")}
+                strControlId="employee-payroll-input.workspace.employee-filter.input"
+                blnDisabled={blnBusy}
+                blnLoading={blnRunsLoading}
+                intMinWidth={0}
+              />
+            </Box>
+          ) : null}
+        </Box>
+      ) : null}
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnBusy ? (
@@ -687,7 +753,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             emptyMessage={t("empty_message", "No payroll inputs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : t("select_criteria_message", strInputCriteriaMessage)}
             testIdPrefix="employee-payroll-input.list"
-            toolbarLeft={blnCanAdd || objTdsStatus || blnShowPayableDaysImport || blnShowFetchAttendance || blnShowFinalizeAttendance || blnShowReopenAttendance || objIntegrationStatus ? (
+            toolbarLeft={blnCanAdd || blnShowTdsImport || blnShowPayableDaysImport || blnShowFetchAttendance || (!objSelectedRun && objTdsStatus) ? (
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                 {blnCanAdd ? (
                   <Button
@@ -709,48 +775,6 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                   >
                     {t("fetch_from_attendance", "Fetch from Attendance")}
                   </Button>
-                ) : null}
-                {blnShowFinalizeAttendance ? (
-                  <Button
-                    controlId="employee-payroll-input.list.finalize-attendance.button"
-                    className={styles.secondaryButton}
-                    startIcon={<LockRoundedIcon />}
-                    onClick={finalizeAttendance}
-                    disabled={Boolean(strAttendanceActionLabel)}
-                  >
-                    {t("finalize_attendance", "Finalize Attendance")}
-                  </Button>
-                ) : null}
-                {blnShowReopenAttendance ? (
-                  <Button
-                    controlId="employee-payroll-input.list.reopen-attendance.button"
-                    className={styles.secondaryButton}
-                    startIcon={<RestartAltRoundedIcon />}
-                    onClick={() => {
-                      setStrReopenReason("");
-                      setBlnReopenDialogOpen(true);
-                    }}
-                    disabled={Boolean(strAttendanceActionLabel)}
-                  >
-                    {t("reopen_attendance", "Reopen & Fetch Again")}
-                  </Button>
-                ) : null}
-                {objIntegrationStatus && strIntegrationStatus !== "NOT_STARTED" ? (
-                  <Chip
-                    size="small"
-                    data-controlid="employee-payroll-input.list.attendance-status.chip"
-                    color={blnAttendanceFinalized ? "success" : "default"}
-                    label={`${t("attendance_status", "Attendance")}: ${
-                      blnAttendanceFinalized
-                        ? t("attendance_status_finalized", "Finalized")
-                        : strIntegrationStatus === "REOPENED"
-                          ? t("attendance_status_reopened", "Reopened")
-                          : t("attendance_status_fetched", "Fetched")
-                    }${objIntegrationStatus.intVersionNumber != null ? ` (v${objIntegrationStatus.intVersionNumber})` : ""}`}
-                  />
-                ) : null}
-                {objPayableDaysStatus?.blnPayableDaysRequired && (objPayableDaysStatus.intScopeEmployeeCount ?? 0) > 0 ? (
-                  <PayableDaysLoadedChip objStatus={objPayableDaysStatus} t={t} />
                 ) : null}
                 {blnShowPayableDaysImport ? (
                   <Tooltip title={objPayableDaysStatus?.blnImportEnabled === false ? objPayableDaysStatus.strImportDisabledReason ?? "" : ""}>
@@ -782,18 +806,6 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                     </span>
                   </Tooltip>
                 ) : null}
-                {objTdsStatus ? (
-                  <Chip
-                    size="small"
-                    data-controlid="employee-payroll-input.list.tds-mode.chip"
-                    color={objTdsStatus.strTdsMode === "CLIENT_PROVIDED" ? "warning" : "default"}
-                    label={`${t("tds_mode", "TDS mode")}: ${objTdsStatus.strTdsModeLabel}${
-                      objTdsStatus.strTdsMode === "CLIENT_PROVIDED"
-                        ? ` · ${objTdsStatus.intEmployeesWithClientTds} ${t("tds_with_client_tds", "with manual TDS")}`
-                        : ""
-                    }`}
-                  />
-                ) : null}
               </Box>
             ) : undefined}
             onRowClick={(dicRow) => openInput(dicRow.strRecordUUID)}
@@ -815,42 +827,6 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       ) : null}
 
       <FetchAttendanceResultDialog objResult={objFetchResult} onClose={() => setObjFetchResult(null)} t={t} />
-
-      <Dialog
-        open={blnReopenDialogOpen}
-        onClose={() => setBlnReopenDialogOpen(false)}
-        maxWidth="sm"
-        fullWidth
-        data-controlid="employee-payroll-input.list.reopen-attendance.dialog"
-      >
-        <DialogTitle>{t("reopen_attendance_title", "Reopen finalized attendance inputs")}</DialogTitle>
-        <DialogContent>
-          <Typography sx={{ color: "#5b6b82", fontSize: "0.9rem", mb: 1 }}>
-            {t(
-              "reopen_attendance_hint",
-              "Attendance will be fetched again for this run. Days imported or typed in are kept. Enter the reason for reopening.",
-            )}
-          </Typography>
-          <TextField
-            autoFocus
-            fullWidth
-            multiline
-            minRows={3}
-            value={strReopenReason}
-            onChange={(objEvent) => setStrReopenReason(objEvent.target.value)}
-            placeholder={t("reopen_attendance_reason", "Reason for reopening")}
-            controlId="employee-payroll-input.list.reopen-attendance.reason.textarea"
-          />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button className={styles.secondaryButton} onClick={() => setBlnReopenDialogOpen(false)}>
-            {t("cancel", "Cancel")}
-          </Button>
-          <Button className={styles.primaryButton} onClick={reopenAttendance} disabled={!strReopenReason.trim()}>
-            {t("reopen_attendance", "Reopen & Fetch Again")}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       <BlockingLoader blnOpen={Boolean(strAttendanceActionLabel)} strLabel={strAttendanceActionLabel} />
 

@@ -335,7 +335,7 @@ export default function EssLeaveApprovalsPanel() {
         const blnRemarkRequired = objDecision.strKind === "reject" || objDecision.strKind === "send_back" || objDecision.strKind === "cancel";
         const blnRemarkMissing = blnRemarkRequired && !strRemark.trim();
         return <>
-          <DialogTitle sx={{ fontWeight: 800 }}>{objDecision.strKind === "approve" ? t("confirm_approve", "Approve this application?") : objDecision.strKind === "reject" ? t("confirm_reject", "Reject this application?") : objDecision.strKind === "cancel" ? t("confirm_cancel_approved", "Cancel this approved leave?") : t("confirm_send_back", "Send this application back?")}</DialogTitle>
+          <DialogTitle>{objDecision.strKind === "approve" ? t("confirm_approve", "Approve this application?") : objDecision.strKind === "reject" ? t("confirm_reject", "Reject this application?") : objDecision.strKind === "cancel" ? t("confirm_cancel_approved", "Cancel this approved leave?") : t("confirm_send_back", "Send this application back?")}</DialogTitle>
           <DialogContent>
             <TextField data-controlid="ess.leave.approvals.remark" autoFocus fullWidth multiline minRows={2} sx={{ mt: 1 }}
               label={objDecision.strKind === "reject" ? t("reject_reason_required", "Rejection reason (required)") : objDecision.strKind === "send_back" ? t("send_back_reason_required", "Correction reason (required)") : objDecision.strKind === "cancel" ? t("cancel_reason_required", "Cancellation reason (required)") : t("remark_optional", "Remark (optional)")}

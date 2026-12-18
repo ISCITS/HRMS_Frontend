@@ -139,7 +139,7 @@ export default function PayrollRunArrearImportDialog({ blnOpen, strRunID, strRun
 
   return (
     <Dialog open={blnOpen} onClose={() => !blnBusy && onClose()} maxWidth="lg" fullWidth data-controlid="payroll.run-detail.arrear-import.dialog">
-      <DialogTitle sx={{ fontWeight: 800 }}>Import Arrears - {strRunLabel}</DialogTitle>
+      <DialogTitle>Import Arrears - {strRunLabel}</DialogTitle>
       <DialogContent dividers>
         {objStatus && !objStatus.blnImportEnabled ? <Alert severity="warning" sx={{ mb: 2 }}>{objStatus.strDisabledReason}</Alert> : null}
         <Alert severity="info" sx={{ mb: 2 }}>

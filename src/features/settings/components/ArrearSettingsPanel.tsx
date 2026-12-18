@@ -613,7 +613,7 @@ function ArrearExclusionsSection({ blnReadOnly, onMessage, sxCard, sxSubHeading,
       )}
 
       <Dialog open={blnDialogOpen} onClose={() => (blnBusy ? undefined : setBlnDialogOpen(false))} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>Exclude employee from automatic arrears</DialogTitle>
+        <DialogTitle>Exclude employee from automatic arrears</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
             <Autocomplete
@@ -689,7 +689,7 @@ function ArrearExclusionsSection({ blnReadOnly, onMessage, sxCard, sxSubHeading,
       </Dialog>
 
       <Dialog open={Boolean(objRemoveTarget)} onClose={() => (blnBusy ? undefined : setObjRemoveTarget(null))} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>Remove exclusion</DialogTitle>
+        <DialogTitle>Remove exclusion</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: "0.9rem" }}>
             Remove the exclusion of {objRemoveTarget?.strEmployeeCode} - {objRemoveTarget?.strEmployeeName} ({objRemoveTarget?.strPeriodLabel})? Arrears for these months are calculated again from the next payroll run.

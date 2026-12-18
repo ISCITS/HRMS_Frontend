@@ -417,7 +417,7 @@ export default function EmployeeLeaveAssignmentPanel() {
 
       {/* Bulk assign dialog */}
       <Dialog open={objBulk.blnOpen} onClose={() => !blnSubmitting && setObjBulk(objBulkDefaults)} maxWidth="sm" fullWidth PaperProps={{ "data-control-id": "employee-leave-plan.bulk-assign.dialog" } as Record<string, string>}>
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("bulk_assign_title", "Assign Leave Plan")}</DialogTitle>
+        <DialogTitle>{t("bulk_assign_title", "Assign Leave Plan")}</DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "12px !important" }}>
           <Typography sx={{ fontSize: "0.85rem", color: "#475569" }}>
             {t("bulk_assign_help", "Assign the selected Leave Plan to {count} employee(s). Balances are initialized from the plan.").replace("{count}", String(lstSelectedIds.length))}

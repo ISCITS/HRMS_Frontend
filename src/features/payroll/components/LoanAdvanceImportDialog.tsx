@@ -160,7 +160,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, strRunID, objStatus, 
     <>
       <Dialog open={blnOpen} onClose={handleClose} maxWidth="lg" fullWidth data-controlid="loan-advance.import.dialog">
         <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("loan_advance_import_title", "Import Loans")}</DialogTitle>
+        <DialogTitle>{t("loan_advance_import_title", "Import Loans")}</DialogTitle>
         <DialogContent dividers sx={{ bgcolor: "#f8fafc" }}>
           {objResult ? (
             <Box data-controlid="loan-advance.import.result">
@@ -329,7 +329,7 @@ export default function LoanAdvanceImportDialog({ blnOpen, strRunID, objStatus, 
       </Dialog>
 
       <Dialog open={blnConfirmOpen} onClose={() => setBlnConfirmOpen(false)} maxWidth="sm" fullWidth data-controlid="loan-advance.import.final-confirm.dialog">
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("loan_advance_import_confirm_title", "Create these loans?")}</DialogTitle>
+        <DialogTitle>{t("loan_advance_import_confirm_title", "Create these loans?")}</DialogTitle>
         <DialogContent>
           <DialogContentText component="div" sx={{ fontSize: "0.9rem" }}>
             {t(

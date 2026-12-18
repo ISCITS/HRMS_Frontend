@@ -192,7 +192,7 @@ export default function EmployeeSalaryImportDialog({ blnOpen, objStatus, t, onCl
     <>
       <Dialog open={blnOpen} onClose={handleClose} maxWidth="lg" fullWidth data-controlid="employee-salary.import.dialog">
         <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("employee_salary_import_title", "Import Salary")}</DialogTitle>
+        <DialogTitle>{t("employee_salary_import_title", "Import Salary")}</DialogTitle>
         <DialogContent dividers sx={{ bgcolor: "#f8fafc" }}>
           {objResult ? (
             <Box data-controlid="employee-salary.import.result">
@@ -403,7 +403,7 @@ export default function EmployeeSalaryImportDialog({ blnOpen, objStatus, t, onCl
       ) : null}
 
       <Dialog open={blnConfirmOpen} onClose={() => setBlnConfirmOpen(false)} maxWidth="sm" fullWidth data-controlid="employee-salary.import.final-confirm.dialog">
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("employee_salary_import_confirm_title", "Import salaries?")}</DialogTitle>
+        <DialogTitle>{t("employee_salary_import_confirm_title", "Import salaries?")}</DialogTitle>
         <DialogContent>
           <DialogContentText component="div" sx={{ fontSize: "0.9rem" }}>
             {t("employee_salary_import_confirm_text", "This saves new salary records for {{count}} employee(s) for {{month}}. All are saved together; if one fails, nothing is saved.")
