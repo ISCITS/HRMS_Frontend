@@ -95,7 +95,7 @@ export default function EmployeeSalaryImportChangesDialog({ blnOpen, lstRows, se
 
   return (
     <Dialog open={blnOpen} onClose={onClose} maxWidth="xl" fullWidth data-controlid="employee-salary.import.changes.dialog">
-      <DialogTitle sx={{ fontWeight: 800 }}>
+      <DialogTitle>
         {t("employee_salary_import_changes_title", "Employee-wise changes")}
         <Typography component="span" sx={{ ml: 1.5, color: "text.secondary", fontSize: "0.9rem", fontWeight: 600 }}>
           {intSelected} / {lstChangeRows.length} {t("employee_salary_import_selected", "selected")}

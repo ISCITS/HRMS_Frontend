@@ -154,7 +154,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
     <>
       <Dialog open={blnOpen} onClose={handleClose} maxWidth="lg" fullWidth data-control-id="attendance.shift-import.dialog">
         <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("shift_import_title", "Import Shift Assignment")}</DialogTitle>
+        <DialogTitle>{t("shift_import_title", "Import Shift Assignment")}</DialogTitle>
         <DialogContent dividers sx={{ bgcolor: "#f8fafc" }}>
           {objResult ? (
             <Alert icon={<CheckCircleRoundedIcon />} severity="success" data-control-id="attendance.shift-import.result">
@@ -293,7 +293,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
       </Dialog>
 
       <Dialog open={blnConfirmOpen} onClose={() => setBlnConfirmOpen(false)} maxWidth="sm" fullWidth data-control-id="attendance.shift-import.final-confirm.dialog">
-        <DialogTitle sx={{ fontWeight: 800 }}>{intWillAssign === 0 ? t("shift_import_confirm_unmatched_title", "Save unknown employee codes?") : t("shift_import_confirm_title", "Assign these shifts?")}</DialogTitle>
+        <DialogTitle>{intWillAssign === 0 ? t("shift_import_confirm_unmatched_title", "Save unknown employee codes?") : t("shift_import_confirm_title", "Assign these shifts?")}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: "0.9rem" }}>
             {intWillAssign > 0

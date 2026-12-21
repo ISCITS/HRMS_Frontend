@@ -458,7 +458,7 @@ export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHe
       </Popover>
 
       <Dialog open={blnConfigOpen} onClose={() => setBlnConfigOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("roster_settings", "Roster Settings")}</DialogTitle>
+        <DialogTitle>{t("roster_settings", "Roster Settings")}</DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
           <TextField data-control-id="attendance.roster.config.period.select" select size="small" label={t("roster_period", "Roster period")} value={objConfigDraft.strPeriodType} onChange={(objEvent) => setObjConfigDraft((objCurrent) => ({ ...objCurrent, strPeriodType: objEvent.target.value as PolicyRosterConfig["strPeriodType"] }))}>
             <MenuItem value="WEEKLY">{t("roster_weekly", "Weekly")}</MenuItem>
@@ -477,7 +477,7 @@ export default function AttendancePolicyRosterWorkspace({ t, blnReadOnly, nodeHe
       </Dialog>
 
       <Dialog open={objHistoryEmployee !== null} onClose={() => setObjHistoryEmployee(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>
+        <DialogTitle>
           {t("roster_history", "Roster history")}{objHistoryEmployee ? ` - ${objHistoryEmployee.strEmployeeCode} ${objHistoryEmployee.strEmployeeName}` : ""}
         </DialogTitle>
         <DialogContent>

@@ -219,7 +219,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
       ) : null}
 
       <Dialog open={blnHistoryOpen} onClose={() => setBlnHistoryOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>{t("tds_mode_history_title", "TDS Mode History")}</DialogTitle>
+        <DialogTitle>{t("tds_mode_history_title", "TDS Mode History")}</DialogTitle>
         <DialogContent dividers>
           {!objOverview || objOverview.lstHistory.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
@@ -260,7 +260,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
       </Dialog>
 
       <Dialog open={Boolean(objPreview)} onClose={() => !blnWorking && setObjPreview(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>
+        <DialogTitle>
           {t("tds_mode_confirm_title", "Change TDS mode")}: {objPreview ? TDS_MODE_LABELS[objPreview.strMode] : ""}{" "}
           {t("tds_mode_from_lower", "from")} {objPreview ? formatMonth(objPreview.dtEffectiveFrom) : ""}
         </DialogTitle>

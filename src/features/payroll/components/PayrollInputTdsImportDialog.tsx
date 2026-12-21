@@ -165,7 +165,7 @@ export default function PayrollInputTdsImportDialog({
   return (
     <Dialog open={blnOpen} onClose={handleClose} maxWidth="lg" fullWidth data-controlid="employee-payroll-input.tds-import.dialog">
       <BlockingLoader blnOpen={blnBusy} strLabel={t("working", "Please wait...")} />
-      <DialogTitle sx={{ fontWeight: 800 }}>
+      <DialogTitle>
         {t("tds_import_title", "Import TDS")} - {strRunLabel}
       </DialogTitle>
       <DialogContent dividers>

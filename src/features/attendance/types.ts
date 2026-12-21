@@ -153,6 +153,9 @@ export type DailyAttendanceRow = {
   strLocationName: string | null;
   intEntityID?: number | null;
   strEntityName?: string | null;
+  strShiftName?: string | null;
+  strShiftStart?: string | null;
+  strShiftEnd?: string | null;
   strStatus: string | null;
   strFirstIn: string | null;
   strLastOut: string | null;

@@ -319,7 +319,7 @@ export default function AttendanceAdminPanel() {
 
       {/* Shift view dialog */}
       <Dialog open={Boolean(objViewingShift)} onClose={() => setObjViewingShift(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>Shift Details</DialogTitle>
+        <DialogTitle>Shift Details</DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={4}><TextField label="Code" fullWidth size="small" value={objViewingShift?.strShiftCode ?? ""} disabled /></Grid>
@@ -338,7 +338,7 @@ export default function AttendanceAdminPanel() {
 
       {/* Shift dialog */}
       <Dialog open={blnShiftDialog} onClose={() => setBlnShiftDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>New Shift</DialogTitle>
+        <DialogTitle>New Shift</DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={4}><TextField controlId="attendance.shift.code.input" label="Code" fullWidth size="small" value={objShiftForm.strShiftCode} onChange={(e) => setObjShiftForm((p) => ({ ...p, strShiftCode: e.target.value.toUpperCase() }))} /></Grid>
@@ -360,7 +360,7 @@ export default function AttendanceAdminPanel() {
 
       {/* Roster dialog */}
       <Dialog open={blnRosterDialog} onClose={() => setBlnRosterDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>Assign Roster</DialogTitle>
+        <DialogTitle>Assign Roster</DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={1.5} sx={{ mt: 0 }}>
             <Grid item xs={12} sm={6}><CommonSearchableSelect controlId="attendance.roster.employee.select" label="Employee" fullWidth value={objRosterForm.intEmployeeID === "" ? "" : Number(objRosterForm.intEmployeeID)} onChange={(intValue) => setObjRosterForm((p) => ({ ...p, intEmployeeID: intValue === "" ? "" : String(intValue) }))} options={lstEmployeeOptions} /></Grid>

@@ -184,7 +184,7 @@ export default function HrApplyLeaveOnBehalfDialog({
 
   return (
     <Dialog open={blnOpen} onClose={blnSaving ? undefined : fnOnClose} fullWidth maxWidth="sm" data-control-id="attendance.review.apply-leave.dialog">
-      <DialogTitle sx={{ fontWeight: 800 }}>
+      <DialogTitle>
         Apply leave on behalf
         <Typography variant="body2" color="text.secondary">
           {strEmployeeName}
@@ -307,7 +307,7 @@ export default function HrApplyLeaveOnBehalfDialog({
       </DialogActions>
 
       <Dialog open={blnAskApprove} onClose={() => setBlnAskApprove(false)} maxWidth="xs" fullWidth data-control-id="leave.apply-on-behalf.approve-confirm.dialog">
-        <DialogTitle sx={{ fontWeight: 800 }}>Approve this leave?</DialogTitle>
+        <DialogTitle>Approve this leave?</DialogTitle>
         <DialogContent>
           <Typography>Do you also want to approve this leave?</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>

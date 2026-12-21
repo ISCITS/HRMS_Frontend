@@ -157,7 +157,7 @@ export default function InvestmentOptionsManagerDialog({
   return (
     <>
       <Dialog open={blnOpen} onClose={onClose} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>
+        <DialogTitle>
           Investment Options - {strSectionName} ({strSectionCode})
         </DialogTitle>
         <DialogContent dividers>
