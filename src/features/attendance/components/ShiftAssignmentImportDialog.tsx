@@ -24,6 +24,7 @@ import {
   Typography,
 } from "@mui/material";
 
+import { attendanceService } from "@/features/attendance/services/attendanceService";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import {
   SHIFT_IMPORT_MAX_FILE_BYTES,
@@ -32,6 +33,7 @@ import {
   type ShiftImportPreview,
   type ShiftImportResult,
   type ShiftImportRow,
+  type ShiftImportShiftOption,
 } from "@/features/attendance/services/shiftAssignmentImportService";
 
 type Props = {
@@ -70,6 +72,8 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
   // Shifts HR picked for error rows (Excel row number -> policy id); sent with preview and commit.
   const [dicOverrides, setDicOverrides] = useState<ShiftImportOverrides>({});
   const [objResolveRow, setObjResolveRow] = useState<ShiftImportRow | null>(null);
+  const [lstFallbackShifts, setLstFallbackShifts] = useState<ShiftImportShiftOption[]>([]);
+  const lstShiftOptions = objPreview?.lstShiftOptions?.length ? objPreview.lstShiftOptions : lstFallbackShifts;
   const [intPickedPolicyID, setIntPickedPolicyID] = useState<number | "">("");
 
   // Unknown employee codes are not listed here: they go to Attendance Exceptions > Employees not found.
@@ -158,6 +162,15 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
   }
 
   function openResolve(objRow: ShiftImportRow) {
+    if (!objPreview?.lstShiftOptions?.length && lstFallbackShifts.length === 0) {
+      attendanceService.listPolicies({ blnIsActive: true, intPage: 1, intPageSize: 100 })
+        .then((objList) => setLstFallbackShifts(objList.lstItems.map((objPolicy) => ({
+          intPolicyID: objPolicy.intID,
+          strShiftName: objPolicy.strPolicyName || objPolicy.strPolicyCode,
+          strTiming: [objPolicy.strInTime, objPolicy.strOutTime].filter(Boolean).join(" - "),
+        }))))
+        .catch(() => undefined);
+    }
     setObjResolveRow(objRow);
     setIntPickedPolicyID(dicOverrides[objRow.intExcelRowNumber] ?? objRow.intPolicyID ?? "");
   }
@@ -343,7 +356,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
             onChange={(objEvent) => setIntPickedPolicyID(objEvent.target.value === "" ? "" : Number(objEvent.target.value))}
             InputLabelProps={{ shrink: true }} data-control-id="attendance.shift-import.resolve.shift.select"
           >
-            {(objPreview?.lstShiftOptions ?? []).map((objShift) => (
+            {lstShiftOptions.map((objShift) => (
               <MenuItem key={objShift.intPolicyID} value={objShift.intPolicyID}>
                 {objShift.strShiftName}{objShift.strTiming ? ` (${objShift.strTiming})` : ""}
               </MenuItem>
