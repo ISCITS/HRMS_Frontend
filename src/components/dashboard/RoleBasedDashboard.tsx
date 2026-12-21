@@ -43,7 +43,7 @@ import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import WbSunnyRoundedIcon from "@mui/icons-material/WbSunnyRounded";
 import WbTwilightRoundedIcon from "@mui/icons-material/WbTwilightRounded";
 import NightsStayRoundedIcon from "@mui/icons-material/NightsStayRounded";
-import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, Menu, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography, useMediaQuery } from "@mui/material";
+import { Alert, Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, Menu, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography, useMediaQuery } from "@mui/material";
 
 import HrPayrollDashboard from "@/components/dashboard/HrPayrollDashboard";
 import { useMyAttendance } from "@/features/attendance/hooks/useMyAttendance";
@@ -61,7 +61,10 @@ import { leaveService } from "@/features/leave/services/leaveService";
 import { useEssPendingApprovals } from "@/features/dashboard/hooks/useEssPendingApprovals";
 import type { LeaveApplicationDto, LeaveBalanceDto } from "@/features/leave/types";
 import { useAuthenticatedAvatar } from "@/hooks/useAuthenticatedAvatar";
-import type { CurrentUserContext, DashboardQuickAction, DashboardResponse, DashboardWidget } from "@/models/AuthModels";
+import type { CurrentUserContext, DashboardQuickAction, DashboardResponse, DashboardWidget, EssDashboardDay, EssDashboardRequest, EssDashboardResponse } from "@/models/AuthModels";
+import { payslipService } from "@/features/payroll/services/payslipService";
+import { buildPayslipFileName, downloadPayslipHtml } from "@/features/payroll/utils/payslipDocument";
+import { authApiService } from "@/services";
 
 type RoleBasedDashboardProps = {
   objDashboard: DashboardResponse;
@@ -330,10 +333,10 @@ export default function RoleBasedDashboard({ objDashboard, objUserContext, strSe
   if (objDashboard.strDashboardType === "PAYROLL") {
     // HR & Payroll dashboard (redesigned 2026-12-21). The previous layout is kept below as PayrollDashboard;
     // file backup: HRMS_Frontend/backups/dashboard_20261221/RoleBasedDashboard.tsx.bak
-    return <HrPayrollDashboard t={t} lstQuickActions={objDashboard.lstQuickActions || []} strReloadToken={objDashboard.dtGeneratedOn} />;
+    return <HrPayrollDashboard t={t} strReloadToken={objDashboard.dtGeneratedOn} />;
   }
   if (objDashboard.strDashboardType === "ESS") {
-    return <EssDashboard objDashboard={objDashboard} objUserContext={objUserContext} t={t} />;
+    return <EssDashboardV2 objDashboard={objDashboard} objUserContext={objUserContext} t={t} />;
   }
   return <FallbackDashboard objDashboard={objDashboard} objUserContext={objUserContext} t={t} />;
 }
@@ -1966,6 +1969,7 @@ function ensureWidget(
   };
 }
 
+// Previous ESS dashboard layout, no longer rendered (replaced by EssDashboardV2 below).
 function EssDashboard({ objDashboard, objUserContext, t }: RoleBasedDashboardProps) {
   const [objEmployeeProfile, setObjEmployeeProfile] = useState<EmployeeDetailRecord | null>(null);
   const [objEmployeeOptions, setObjEmployeeOptions] = useState<EmployeeFormOptions | null>(null);
@@ -2473,6 +2477,537 @@ function EssDashboard({ objDashboard, objUserContext, t }: RoleBasedDashboardPro
         <DialogActions><Button onClick={() => setStrOpenDialog(null)}>{t("close", "Close")}</Button></DialogActions>
       </Dialog>
     </div>
+  );
+}
+
+// ESS dashboard (redesigned 2026-12-21, NavHR_ESS_Dashboard_Proposed_UI). The previous ESS layout is
+// kept above as EssDashboard; file backup: HRMS_Frontend/backups/dashboard_20261221/.
+// Read only: no punch controls (attendance comes from the machine import), payslip amount is
+// requested only on "Show amount", and every card is the signed-in employee's own data.
+const ESS2_COLORS = {
+  text: "#0F172A",
+  muted: "#64748B",
+  border: "#E2E8F0",
+  page: "#F4F7FB",
+  link: "#1D4ED8",
+  primary: "#1E56A0",
+};
+
+const ESS2_STATUS_STYLES: Record<string, { strColor: string; strBg: string }> = {
+  present: { strColor: "#15803D", strBg: "#DCFCE7" },
+  approved: { strColor: "#15803D", strBg: "#DCFCE7" },
+  active: { strColor: "#15803D", strBg: "#DCFCE7" },
+  closed: { strColor: "#475569", strBg: "#E2E8F0" },
+  pending: { strColor: "#B45309", strBg: "#FEF3C7" },
+  submitted: { strColor: "#B45309", strBg: "#FEF3C7" },
+  half_day: { strColor: "#B45309", strBg: "#FEF3C7" },
+  rejected: { strColor: "#B91C1C", strBg: "#FDE2E2" },
+  absent: { strColor: "#B91C1C", strBg: "#FDE2E2" },
+  cancelled: { strColor: "#475569", strBg: "#E2E8F0" },
+  withdrawn: { strColor: "#475569", strBg: "#E2E8F0" },
+};
+
+function ess2StatusLabel(strStatus: string, t: RoleBasedDashboardProps["t"]) {
+  const strKey = String(strStatus || "").trim().toLowerCase();
+  if (!strKey) {
+    return "-";
+  }
+  const dicLabels: Record<string, string> = {
+    present: "Present", half_day: "Half Day", on_leave: "On Leave", lwp: "Leave Without Pay", weekly_off: "Weekly Off",
+    holiday: "Holiday", absent: "Absent", on_duty: "On Duty", pending: "Pending", approved: "Approved", rejected: "Rejected",
+    cancelled: "Cancelled", withdrawn: "Withdrawn", submitted: "Submitted", active: "Active", closed: "Closed", sent_back: "Sent Back",
+  };
+  return t(`status_${strKey}`, dicLabels[strKey] ?? strKey.replace(/_/g, " ").replace(/\b\w/g, (strChar) => strChar.toUpperCase()));
+}
+
+function Ess2StatusChip({ strStatus, t }: { strStatus: string; t: RoleBasedDashboardProps["t"] }) {
+  const objStyle = ESS2_STATUS_STYLES[String(strStatus || "").trim().toLowerCase()] ?? { strColor: "#1D4ED8", strBg: "#DBEAFE" };
+  return <Chip size="small" label={ess2StatusLabel(strStatus, t)} sx={{ fontWeight: 700, fontSize: "0.74rem", color: objStyle.strColor, backgroundColor: objStyle.strBg, borderRadius: "6px" }} />;
+}
+
+function Ess2Card({ children, sx }: { children: ReactNode; sx?: object }) {
+  return (
+    <Paper elevation={0} sx={{ borderRadius: "14px", border: `1px solid ${ESS2_COLORS.border}`, backgroundColor: "#FFFFFF", p: { xs: 1.75, md: 2.25 }, minWidth: 0, display: "flex", flexDirection: "column", ...sx }}>
+      {children}
+    </Paper>
+  );
+}
+
+function Ess2Link({ strHref, strLabel }: { strHref: string; strLabel: string }) {
+  return (
+    <Box component={Link} href={strHref} sx={{ display: "inline-flex", alignItems: "center", gap: 0.25, color: ESS2_COLORS.link, fontWeight: 700, fontSize: "0.84rem", textDecoration: "none", whiteSpace: "nowrap", "&:hover": { textDecoration: "underline" }, "&:focus-visible": { outline: `2px solid ${ESS2_COLORS.link}`, outlineOffset: 2 } }}>
+      {strLabel}
+      <ChevronRightRoundedIcon sx={{ fontSize: 18 }} />
+    </Box>
+  );
+}
+
+function Ess2CardTitle({ strTitle, objIcon, strColor, strBg }: { strTitle: string; objIcon: ReactNode; strColor: string; strBg: string }) {
+  return (
+    <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 1.5 }}>
+      <Box sx={{ width: 36, height: 36, borderRadius: "10px", display: "grid", placeItems: "center", color: strColor, backgroundColor: strBg, flexShrink: 0 }}>{objIcon}</Box>
+      <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.1rem", color: ESS2_COLORS.text }}>{strTitle}</Typography>
+    </Stack>
+  );
+}
+
+function ess2FormatDate(strValue: string | null | undefined, blnWithYear = true) {
+  const objDate = parseDashboardDate(strValue ?? null);
+  if (!objDate) {
+    return "-";
+  }
+  return new Intl.DateTimeFormat("en-IN", blnWithYear ? { day: "2-digit", month: "short", year: "numeric" } : { day: "2-digit", month: "short" }).format(objDate);
+}
+
+function ess2FormatTime(strValue: string | null | undefined) {
+  if (!strValue) {
+    return "-";
+  }
+  const [strHour, strMinute] = strValue.split(":");
+  const intHour = Number(strHour);
+  if (!Number.isFinite(intHour)) {
+    return strValue;
+  }
+  const strSuffix = intHour >= 12 ? "pm" : "am";
+  return `${String(((intHour + 11) % 12) + 1).padStart(2, "0")}:${strMinute ?? "00"} ${strSuffix}`;
+}
+
+function formatEssBalance(decValue: number) {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(Number(decValue || 0));
+}
+
+function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardProps) {
+  const setEssDashboardHeaderMode = useSetEssDashboardHeaderMode();
+  const [objOverview, setObjOverview] = useState<EssDashboardResponse | null>(null);
+  const [strOverviewError, setStrOverviewError] = useState("");
+  const [blnOverviewLoading, setBlnOverviewLoading] = useState(true);
+  const [objEmployeeProfile, setObjEmployeeProfile] = useState<EmployeeDetailRecord | null>(null);
+  const [objEmployeeOptions, setObjEmployeeOptions] = useState<EmployeeFormOptions | null>(null);
+  const [objEmployeeAddress, setObjEmployeeAddress] = useState<EmployeeAddressRecord | null>(null);
+  const [objEmployeeBank, setObjEmployeeBank] = useState<EmployeeBankRecord | null>(null);
+  const [objEmployeeStatutory, setObjEmployeeStatutory] = useState<EmployeeStatutoryRecord | null>(null);
+  const [lstLeaveBalances, setLstLeaveBalances] = useState<LeaveBalanceDto[] | null>(null);
+  const [blnLeaveBalanceError, setBlnLeaveBalanceError] = useState(false);
+  const [decNetPay, setDecNetPay] = useState<number | null>(null);
+  const [blnAmountVisible, setBlnAmountVisible] = useState(false);
+  const [blnAmountLoading, setBlnAmountLoading] = useState(false);
+  const [strAmountError, setStrAmountError] = useState("");
+  const [blnDownloading, setBlnDownloading] = useState(false);
+
+  useEffect(() => {
+    setEssDashboardHeaderMode?.(true);
+    const strPreviousDocumentTitle = typeof document !== "undefined" ? document.title : "";
+    if (typeof document !== "undefined") {
+      document.title = "Employee Self Service";
+    }
+    return () => {
+      setEssDashboardHeaderMode?.(false);
+      if (typeof document !== "undefined" && strPreviousDocumentTitle) {
+        document.title = strPreviousDocumentTitle;
+      }
+    };
+  }, [setEssDashboardHeaderMode]);
+
+  useEffect(() => {
+    let blnMounted = true;
+    authApiService.getEssDashboard()
+      .then((objResult) => {
+        if (blnMounted) {
+          setObjOverview(objResult.Data);
+          setStrOverviewError("");
+        }
+      })
+      .catch((objError: unknown) => {
+        if (blnMounted) {
+          setStrOverviewError(objError instanceof Error ? objError.message : t("dashboard_data_unavailable", "Dashboard data is unavailable right now."));
+        }
+      })
+      .finally(() => {
+        if (blnMounted) {
+          setBlnOverviewLoading(false);
+        }
+      });
+    return () => {
+      blnMounted = false;
+    };
+  }, [t, objDashboard.dtGeneratedOn]);
+
+  const intCurrentEmployeeID = objUserContext.objUser.intEmployeeID ?? null;
+  useEffect(() => {
+    let blnMounted = true;
+    if (!intCurrentEmployeeID) {
+      return () => {
+        blnMounted = false;
+      };
+    }
+    const intEmployeeID = intCurrentEmployeeID;
+    Promise.allSettled([
+      employeeService.getEmployeeById(intEmployeeID),
+      employeeService.getFormOptions(),
+      employeeService.getEmployeeAddress(intEmployeeID),
+      employeeService.getEmployeeBankAccount(intEmployeeID),
+      employeeService.getEmployeeStatutory(intEmployeeID),
+      leaveService.getMyBalances(),
+    ]).then(([objEmployee, objOptions, objAddress, objBank, objStatutory, objLeaveBalances]) => {
+      if (!blnMounted) return;
+      if (objEmployee.status === "fulfilled") setObjEmployeeProfile(objEmployee.value);
+      if (objOptions.status === "fulfilled") setObjEmployeeOptions(objOptions.value);
+      if (objAddress.status === "fulfilled") setObjEmployeeAddress(objAddress.value);
+      if (objBank.status === "fulfilled") setObjEmployeeBank(objBank.value);
+      if (objStatutory.status === "fulfilled") setObjEmployeeStatutory(objStatutory.value);
+      if (objLeaveBalances.status === "fulfilled") {
+        setLstLeaveBalances(objLeaveBalances.value);
+      } else {
+        setBlnLeaveBalanceError(true);
+      }
+    }).catch(() => undefined);
+    return () => {
+      blnMounted = false;
+    };
+  }, [intCurrentEmployeeID]);
+
+  const lstWidgets = objDashboard.lstWidgets.map(normalizeDashboardWidget);
+  const objWelcome = (lstWidgets.find((objWidget) => objWidget.strWidgetCode === "welcome_profile")?.objPayload || {}) as Record<string, unknown>;
+  const objProfilePayload = (lstWidgets.find((objWidget) => objWidget.strWidgetCode === "profile_completeness")?.objPayload || {}) as Record<string, unknown>;
+  const lstComplianceChecks = (((lstWidgets.find((objWidget) => objWidget.strWidgetCode === "compliance_health")?.objPayload as { lstChecks?: EssProfileCheck[] } | undefined)?.lstChecks) || []) as EssProfileCheck[];
+  const lstAnnouncements = ((lstWidgets.find((objWidget) => objWidget.strWidgetCode === "announcements")?.objPayload as { lstItems?: InfoCardRow[] } | undefined)?.lstItems || []).slice(0, 2);
+  const strEmployeeName = String(objEmployeeProfile?.strFullName || objWelcome.strEmployeeName || objUserContext.objEmployee?.strFullName || objUserContext.objUser.strLoginName || "").trim() || t("employee", "Employee");
+  const strAvatarUrl = objUserContext.strAvatarUrl || objUserContext.objEmployee?.strProfilePhotoUrl || "";
+  const strAuthenticatedAvatarUrl = useAuthenticatedAvatar(strAvatarUrl);
+  const strDepartment = objEmployeeProfile
+    ? resolveEmployeeLookupLabel(objEmployeeOptions?.lstDepartments, objEmployeeProfile.intDepartmentID, "")
+    : String(objWelcome.strDepartmentName || "");
+  const strLocation = objEmployeeProfile
+    ? resolveEmployeeLookupLabel(objEmployeeOptions?.lstLocations, objEmployeeProfile.intLocationID, "")
+    : String(objWelcome.strLocationName || "");
+  const objProfileCompleteness = calculateEssProfileCompleteness({
+    objEmployeeProfile,
+    objAddress: objEmployeeAddress,
+    objBank: objEmployeeBank,
+    objStatutory: objEmployeeStatutory,
+    objWelcomePayload: objWelcome,
+    objUserContext,
+    strAvatarUrl,
+    objProfilePayload,
+    lstComplianceChecks,
+  });
+  const decProfilePercent = objProfileCompleteness.intTotalCount > 0
+    ? Math.max(0, Math.min(100, (objProfileCompleteness.intCompletedCount / objProfileCompleteness.intTotalCount) * 100))
+    : 0;
+  const objRights = objOverview?.objRights;
+  const strToday = objOverview?.strToday || getTodayIsoDate();
+  const objTodayDate = parseDashboardDate(strToday) ?? new Date();
+  const strLongToday = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(objTodayDate);
+
+  const lstQuickActions = [
+    objRights?.blnApplyLeave ? { strCode: "apply_leave", strLabel: t("apply_leave", "Apply Leave"), strHref: "/ess/leave?view=apply", objIcon: <EventAvailableRoundedIcon /> } : null,
+    objRights?.blnCompensation ? { strCode: "compensation", strLabel: t("my_compensation", "My Compensation"), strHref: ESS_SHORTCUT_ROUTES.myCompensation, objIcon: <AccountBalanceWalletRoundedIcon /> } : null,
+    objRights?.blnItDeclaration ? { strCode: "it_declaration", strLabel: t("it_declaration", "IT Declaration"), strHref: "/salary/ess-declarations", objIcon: <DescriptionRoundedIcon /> } : null,
+    objRights?.blnReimbursements ? { strCode: "reimbursements", strLabel: t("reimbursements", "Reimbursements"), strHref: ESS_SHORTCUT_ROUTES.reimbursements, objIcon: <ReceiptLongRoundedIcon /> } : null,
+    objRights?.blnLoans ? { strCode: "loans", strLabel: t("loans_advances", "Loans & Advances"), strHref: "/ess/loans-advances", objIcon: <PaymentsRoundedIcon /> } : null,
+  ].filter(Boolean) as Array<{ strCode: string; strLabel: string; strHref: string; objIcon: ReactNode }>;
+
+  const objPayslip = objOverview?.objPayslip ?? null;
+  const strPayslipHref = objPayslip
+    ? (objPayslip.intPayslipID ? `/ess/my-payslips/document/${objPayslip.intPayslipID}` : `/ess/my-payslips/${objPayslip.intResultID}`)
+    : ESS_SHORTCUT_ROUTES.myPayslips;
+
+  const handleToggleAmount = useCallback(() => {
+    if (blnAmountVisible) {
+      setBlnAmountVisible(false);
+      setDecNetPay(null);
+      return;
+    }
+    setBlnAmountLoading(true);
+    setStrAmountError("");
+    authApiService.getEssPayslipAmount()
+      .then((objResult) => {
+        setDecNetPay(objResult.Data?.decNetPay ?? null);
+        setBlnAmountVisible(true);
+      })
+      .catch(() => setStrAmountError(t("amount_unavailable", "Amount is unavailable right now.")))
+      .finally(() => setBlnAmountLoading(false));
+  }, [blnAmountVisible, t]);
+
+  const intDownloadPayslipID = objPayslip?.intPayslipID ?? null;
+  const handleDownload = useCallback(() => {
+    if (!intDownloadPayslipID) {
+      return;
+    }
+    const strPayslipID = String(intDownloadPayslipID);
+    setBlnDownloading(true);
+    payslipService.getDownloadHtml(strPayslipID, "detailed")
+      .then((strHtml) => downloadPayslipHtml(strHtml, buildPayslipFileName("payslip", strPayslipID)))
+      .catch(() => setStrAmountError(t("download_failed", "Download failed. Please try again.")))
+      .finally(() => setBlnDownloading(false));
+  }, [intDownloadPayslipID, t]);
+
+  const renderDayBlock = (objDay: EssDashboardDay, strDateLabel: string) => (
+    <>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+        <Typography sx={{ fontSize: "0.84rem", color: ESS2_COLORS.muted }}>{strDateLabel}</Typography>
+        <Stack direction="row" spacing={0.75}>
+          <Ess2StatusChip strStatus={objDay.strStatus} t={t} />
+          {!objDay.blnFinalized ? <Chip size="small" label={t("provisional", "Provisional")} sx={{ fontWeight: 700, fontSize: "0.72rem", color: "#475569", backgroundColor: "#F1F5F9", borderRadius: "6px" }} /> : null}
+        </Stack>
+      </Stack>
+      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, mt: 1.5 }}>
+        <Box>
+          <Typography sx={{ fontSize: "0.8rem", color: ESS2_COLORS.muted }}>{t("in_time", "In Time")}</Typography>
+          <Typography sx={{ fontWeight: 800, fontSize: "1.15rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strFirstIn)}</Typography>
+        </Box>
+        <Box>
+          <Typography sx={{ fontSize: "0.8rem", color: ESS2_COLORS.muted }}>{t("out_time", "Out Time")}</Typography>
+          <Typography sx={{ fontWeight: 800, fontSize: "1.15rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strLastOut)}</Typography>
+        </Box>
+      </Box>
+    </>
+  );
+
+  const getRequestRow = (objRequest: EssDashboardRequest) => {
+    if (objRequest.strKind === "leave") {
+      const strFrom = ess2FormatDate(objRequest.strFromDate);
+      const strTo = ess2FormatDate(objRequest.strToDate);
+      const strPeriod = objRequest.strToDate && objRequest.strToDate !== objRequest.strFromDate ? `${strFrom} to ${strTo}` : strFrom;
+      const strDays = objRequest.decDays !== null ? ` · ${formatEssBalance(objRequest.decDays)} ${objRequest.decDays === 1 ? t("day", "day") : t("days", "days")}` : "";
+      return { strType: objRequest.strLabel || t("leave", "Leave"), strDetails: `${strPeriod}${strDays}` };
+    }
+    if (objRequest.strKind === "regularization") {
+      return { strType: t("attendance_regularization", "Attendance Regularization"), strDetails: ess2FormatDate(objRequest.strDate) };
+    }
+    if (objRequest.strKind === "reimbursement") {
+      const strType = String(objRequest.strLabel || "").replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (strChar) => strChar.toUpperCase());
+      return { strType: t("reimbursement", "Reimbursement"), strDetails: strType || "-" };
+    }
+    const strLoanType = String(objRequest.strLabel || "").toLowerCase() === "advance" ? t("advance", "Advance") : t("loan", "Loan");
+    return { strType: strLoanType, strDetails: ess2FormatDate(objRequest.strDate) };
+  };
+
+  return (
+    <Stack spacing={2} sx={{ width: "100%", p: { xs: 0.5, md: 1 }, boxSizing: "border-box", backgroundColor: ESS2_COLORS.page, borderRadius: "16px" }}>
+      <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1}>
+        <Typography component="h1" sx={{ fontWeight: 800, fontSize: { xs: "1.5rem", md: "1.85rem" }, color: ESS2_COLORS.text }}>{t("my_dashboard", "My Dashboard")}</Typography>
+        <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.muted }}>{strLongToday}</Typography>
+      </Stack>
+
+      {strOverviewError ? <Alert severity="warning">{t("some_dashboard_data_unavailable", "Some dashboard information is unavailable right now.")}</Alert> : null}
+
+      <Ess2Card sx={{ flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, gap: 2.5 }}>
+        <Stack direction="row" spacing={2.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+          <Avatar src={strAuthenticatedAvatarUrl || undefined} sx={{ width: 76, height: 76, fontSize: "1.6rem", fontWeight: 800, color: ESS2_COLORS.primary, backgroundColor: "#E3ECF8" }}>{getInitials(strEmployeeName)}</Avatar>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.muted }}>{t("welcome_back", "Welcome back")},</Typography>
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: { xs: "1.35rem", md: "1.6rem" }, color: ESS2_COLORS.text, lineHeight: 1.25 }} noWrap title={strEmployeeName}>{strEmployeeName}</Typography>
+            <Typography sx={{ fontSize: "0.9rem", color: ESS2_COLORS.muted }} noWrap>{[strDepartment, strLocation].filter(Boolean).join(" · ") || "-"}</Typography>
+          </Box>
+        </Stack>
+        {objProfileCompleteness.intTotalCount > 0 ? (
+          <Box sx={{ width: { xs: "100%", md: 460 }, pl: { md: 2.5 }, borderLeft: { md: `1px solid ${ESS2_COLORS.border}` } }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 800, fontSize: "0.95rem", color: ESS2_COLORS.text }}>{t("profile_completion", "Profile completion")}</Typography>
+                <Typography sx={{ fontSize: "0.88rem", color: ESS2_COLORS.muted, mt: 0.25 }}>
+                  {objProfileCompleteness.intCompletedCount} {t("of", "of")} {objProfileCompleteness.intTotalCount} {t("details_completed", "details completed")}
+                </Typography>
+                <Box role="progressbar" aria-label={t("profile_completion", "Profile completion")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(decProfilePercent)} sx={{ mt: 1.25, height: 8, borderRadius: 999, backgroundColor: "#E2E8F0", overflow: "hidden" }}>
+                  <Box sx={{ width: `${decProfilePercent}%`, height: "100%", backgroundColor: ESS2_COLORS.primary }} />
+                </Box>
+              </Box>
+              {objRights?.blnProfile ? <Ess2Link strHref={ESS_SHORTCUT_ROUTES.myProfile} strLabel={t("view_profile", "View profile")} /> : null}
+            </Stack>
+          </Box>
+        ) : null}
+      </Ess2Card>
+
+      {lstQuickActions.length ? (
+        <Ess2Card>
+          <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.1rem", color: ESS2_COLORS.text, mb: 1.5 }}>{t("quick_actions", "Quick Actions")}</Typography>
+          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: `repeat(${Math.min(lstQuickActions.length, 5)}, minmax(0, 1fr))` } }}>
+            {lstQuickActions.map((objAction, intIndex) => (
+              <Box
+                key={objAction.strCode}
+                component={Link}
+                href={objAction.strHref}
+                sx={{
+                  display: "flex", alignItems: "center", gap: 1.5, px: 1.75, py: 1.4, borderRadius: "10px", textDecoration: "none",
+                  color: ESS2_COLORS.text, fontWeight: 700, border: `1px solid ${intIndex === 0 ? "#BFD3F5" : ESS2_COLORS.border}`,
+                  backgroundColor: intIndex === 0 ? "#EEF4FE" : "#F8FAFC",
+                  "&:hover": { borderColor: "#93B4EC" }, "&:focus-visible": { outline: `2px solid ${ESS2_COLORS.link}`, outlineOffset: 2 },
+                  "& .MuiSvgIcon-root": { color: ESS2_COLORS.primary },
+                }}
+              >
+                {objAction.objIcon}
+                <Typography sx={{ flex: 1, fontWeight: 700, fontSize: "0.95rem" }} noWrap>{objAction.strLabel}</Typography>
+                <ChevronRightRoundedIcon />
+              </Box>
+            ))}
+          </Box>
+        </Ess2Card>
+      ) : null}
+
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" } }}>
+        <Ess2Card>
+          <Ess2CardTitle strTitle={t("my_attendance", "My Attendance")} objIcon={<AccessTimeRoundedIcon />} strColor={ESS2_COLORS.primary} strBg="#E3ECF8" />
+          {blnOverviewLoading ? <Typography sx={{ color: ESS2_COLORS.muted }}>{t("loading", "Loading...")}</Typography> : !objOverview ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("attendance_not_available", "Attendance not available")}</Typography>
+          ) : objOverview.objAttendanceToday ? (
+            renderDayBlock(objOverview.objAttendanceToday, `${t("today", "Today")}, ${ess2FormatDate(strToday, false)}`)
+          ) : (
+            <>
+              <Typography sx={{ fontSize: "0.84rem", color: ESS2_COLORS.muted }}>{t("today", "Today")}, {ess2FormatDate(strToday, false)}</Typography>
+              <Box sx={{ mt: 0.75 }}><Chip size="small" label={t("awaiting_attendance_update", "Awaiting attendance update")} sx={{ fontWeight: 700, fontSize: "0.76rem", color: "#B45309", backgroundColor: "#FEF3C7", borderRadius: "6px" }} /></Box>
+              {objOverview.objAttendanceLatest ? (
+                <Box sx={{ mt: 1.5, pt: 1, borderTop: `1px solid ${ESS2_COLORS.border}` }}>
+                  {renderDayBlock(objOverview.objAttendanceLatest, `${t("latest_available_record", "Latest available record")} · ${ess2FormatDate(objOverview.objAttendanceLatest.strWorkDate)}`)}
+                </Box>
+              ) : null}
+            </>
+          )}
+          <Box sx={{ mt: "auto", pt: 2, display: "flex", justifyContent: "flex-end" }}>
+            {objRights?.blnAttendance ? <Ess2Link strHref={ESS_SHORTCUT_ROUTES.myAttendance} strLabel={t("view_attendance", "View attendance")} /> : null}
+          </Box>
+        </Ess2Card>
+
+        <Ess2Card>
+          <Ess2CardTitle strTitle={t("leave_balance", "Leave Balance")} objIcon={<EventAvailableRoundedIcon />} strColor="#15803D" strBg="#DCF5E6" />
+          {lstLeaveBalances === null && !blnLeaveBalanceError ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("loading", "Loading...")}</Typography>
+          ) : blnLeaveBalanceError ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("leave_balance_not_available", "Leave balance not available")}</Typography>
+          ) : !lstLeaveBalances?.length ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("no_leave_types_assigned", "No leave types are assigned to you.")}</Typography>
+          ) : (
+            <>
+              <Typography sx={{ fontSize: "0.84rem", color: ESS2_COLORS.muted, mb: 0.5 }}>{t("available_leave_balance_days", "Available leave balance")}</Typography>
+              {lstLeaveBalances.slice(0, 4).map((objBalance) => (
+                <Stack key={objBalance.intLeaveTypeID} direction="row" justifyContent="space-between" alignItems="baseline" sx={{ py: 1, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
+                  <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.text }}>{objBalance.strTypeName || objBalance.strTypeCode}</Typography>
+                  <Typography sx={{ fontWeight: 800, fontSize: "1.15rem", color: ESS2_COLORS.text }}>
+                    {formatEssBalance(objBalance.decAvailable)}
+                    {objBalance.strUnit && !["day", "days"].includes(objBalance.strUnit.toLowerCase()) ? <Typography component="span" sx={{ ml: 0.5, fontSize: "0.75rem", color: ESS2_COLORS.muted }}>{objBalance.strUnit}</Typography> : null}
+                  </Typography>
+                </Stack>
+              ))}
+              {lstLeaveBalances.length > 4 ? <Typography sx={{ fontSize: "0.78rem", color: ESS2_COLORS.muted, mt: 0.75 }}>+{lstLeaveBalances.length - 4} {t("more_leave_types", "more leave types")}</Typography> : null}
+            </>
+          )}
+          <Box sx={{ mt: "auto", pt: 2 }}>
+            {objRights?.blnLeaveBalance ? <Ess2Link strHref="/ess/leave-balance" strLabel={t("view_leave_balance", "View leave balance")} /> : null}
+          </Box>
+        </Ess2Card>
+
+        <Ess2Card>
+          <Ess2CardTitle strTitle={t("latest_payslip", "Latest Payslip")} objIcon={<AccountBalanceWalletRoundedIcon />} strColor="#6D28D9" strBg="#EDE6FB" />
+          {blnOverviewLoading ? <Typography sx={{ color: ESS2_COLORS.muted }}>{t("loading", "Loading...")}</Typography> : !objOverview ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("payslip_not_available", "Payslip information is unavailable right now.")}</Typography>
+          ) : !objPayslip ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{t("no_payslip_available_yet", "No payslip available yet")}</Typography>
+          ) : (
+            <>
+              <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: "#475569" }}>{formatLongMonth(objPayslip.strPayrollMonth || "", t)}</Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+                <Box>
+                  <Typography sx={{ fontWeight: 800, fontSize: "1.6rem", color: ESS2_COLORS.text, letterSpacing: blnAmountVisible ? 0 : "0.12em" }} aria-live="polite">
+                    {blnAmountVisible ? (decNetPay === null ? "-" : formatCurrency(decNetPay)) : "₹ ••••••"}
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{t("net_pay", "Net pay")}</Typography>
+                </Box>
+                <Button variant="outlined" size="small" onClick={handleToggleAmount} disabled={blnAmountLoading} sx={{ textTransform: "none", fontWeight: 700, borderRadius: "8px" }}>
+                  {blnAmountLoading ? t("loading", "Loading...") : blnAmountVisible ? t("hide_amount", "Hide amount") : t("show_amount", "Show amount")}
+                </Button>
+              </Stack>
+              {strAmountError ? <Typography sx={{ fontSize: "0.78rem", color: "#B91C1C", mt: 0.5 }}>{strAmountError}</Typography> : null}
+              <Stack direction="row" spacing={1.25} sx={{ mt: 2, pt: 2, borderTop: `1px solid ${ESS2_COLORS.border}` }}>
+                <Button component={Link} href={strPayslipHref} variant="contained" disableElevation sx={{ textTransform: "none", fontWeight: 700, borderRadius: "8px", backgroundColor: ESS2_COLORS.primary }}>{t("view_payslip", "View payslip")}</Button>
+                {objPayslip.intPayslipID ? (
+                  <Button variant="outlined" onClick={handleDownload} disabled={blnDownloading} sx={{ textTransform: "none", fontWeight: 700, borderRadius: "8px" }}>
+                    {blnDownloading ? t("downloading", "Downloading...") : t("download", "Download")}
+                  </Button>
+                ) : null}
+              </Stack>
+            </>
+          )}
+          <Box sx={{ mt: "auto", pt: 2, display: "flex", justifyContent: "flex-end" }}>
+            {objRights?.blnPayslips ? <Ess2Link strHref={ESS_SHORTCUT_ROUTES.myPayslips} strLabel={t("all_payslips", "All payslips")} /> : null}
+          </Box>
+        </Ess2Card>
+      </Box>
+
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" } }}>
+        <Ess2Card>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.1rem", color: ESS2_COLORS.text }}>{t("my_requests", "My Requests")}</Typography>
+            {objRights?.blnLeaveApplications ? <Ess2Link strHref="/ess/leave?view=applications" strLabel={t("view_leave_requests", "View leave requests")} /> : null}
+          </Stack>
+          {!objOverview?.lstRequests.length ? (
+            <Typography sx={{ color: ESS2_COLORS.muted, py: 1 }}>{blnOverviewLoading ? t("loading", "Loading...") : t("no_recent_requests", "No recent requests.")}</Typography>
+          ) : (
+            <Box sx={{ overflowX: "auto" }} role="region" aria-label={t("my_requests", "My Requests")} tabIndex={0}>
+              <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 520, "& th": { textAlign: "left", fontSize: "0.8rem", fontWeight: 700, color: "#475569", backgroundColor: "#EEF3FA", px: 1.5, py: 1 }, "& td": { px: 1.5, py: 1.2, borderBottom: `1px solid ${ESS2_COLORS.border}`, fontSize: "0.9rem", color: ESS2_COLORS.text } }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ borderRadius: "8px 0 0 8px" }}>{t("submitted_on", "Submitted on")}</th>
+                    <th scope="col">{t("request", "Request")}</th>
+                    <th scope="col">{t("period_details", "Period / Details")}</th>
+                    <th scope="col" style={{ borderRadius: "0 8px 8px 0" }}>{t("status", "Status")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {objOverview.lstRequests.map((objRequest) => {
+                    const objRow = getRequestRow(objRequest);
+                    return (
+                      <tr key={`${objRequest.strKind}-${objRequest.intID}`}>
+                        <td style={{ color: "#475569" }}>{ess2FormatDate(objRequest.strSubmittedOn)}</td>
+                        <td style={{ fontWeight: 700 }}>{objRow.strType}</td>
+                        <td style={{ color: "#475569" }}>{objRow.strDetails}</td>
+                        <td><Ess2StatusChip strStatus={objRequest.strStatus} t={t} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Box>
+            </Box>
+          )}
+        </Ess2Card>
+
+        <Ess2Card>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.1rem", color: ESS2_COLORS.text }}>{t("upcoming_holidays", "Upcoming Holidays")}</Typography>
+            {objRights?.blnCalendar ? <Ess2Link strHref="/ess/calendar" strLabel={t("view_calendar", "View calendar")} /> : null}
+          </Stack>
+          {!objOverview?.lstHolidays.length ? (
+            <Typography sx={{ color: ESS2_COLORS.muted }}>{blnOverviewLoading ? t("loading", "Loading...") : t("no_upcoming_holidays", "No upcoming holidays.")}</Typography>
+          ) : objOverview.lstHolidays.map((objHoliday) => {
+            const objHolidayDate = parseDashboardDate(objHoliday.strDate);
+            return (
+              <Stack key={`${objHoliday.strDate}-${objHoliday.strName}`} direction="row" spacing={1.75} alignItems="center" sx={{ mb: 1.25 }}>
+                <Box sx={{ width: 58, py: 0.75, borderRadius: "10px", backgroundColor: "#EEF3FA", textAlign: "center", flexShrink: 0 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: "1.35rem", lineHeight: 1.1, color: ESS2_COLORS.primary }}>{objHolidayDate ? objHolidayDate.getDate() : "-"}</Typography>
+                  <Typography sx={{ fontWeight: 700, fontSize: "0.7rem", color: ESS2_COLORS.primary, textTransform: "uppercase" }}>{objHolidayDate ? new Intl.DateTimeFormat("en-IN", { month: "short" }).format(objHolidayDate) : ""}</Typography>
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Typography sx={{ fontWeight: 700, fontSize: "0.95rem", color: ESS2_COLORS.text }} noWrap>{objHoliday.strName.replace(/\b\w+/g, (strWord) => strWord.charAt(0).toUpperCase() + strWord.slice(1).toLowerCase())}</Typography>
+                    {objHoliday.blnOptional ? <Chip size="small" label={t("optional", "Optional")} sx={{ height: 20, fontSize: "0.68rem", fontWeight: 700 }} /> : null}
+                  </Stack>
+                  <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{objHolidayDate ? new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(objHolidayDate) : "-"}</Typography>
+                </Box>
+              </Stack>
+            );
+          })}
+          <Box sx={{ mt: 1, pt: 1.5, borderTop: `1px solid ${ESS2_COLORS.border}` }}>
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: "1.1rem", color: ESS2_COLORS.text, mb: 1 }}>{t("announcements", "Announcements")}</Typography>
+            {lstAnnouncements.length ? lstAnnouncements.map((objItem, intIndex) => (
+              <Box key={`${objItem.strTitle}-${intIndex}`} sx={{ mb: 1 }}>
+                <Typography sx={{ fontWeight: 700, fontSize: "0.9rem", color: ESS2_COLORS.text }}>{objItem.strTitle}</Typography>
+                {objItem.strSubtitle ? <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{objItem.strSubtitle}</Typography> : null}
+                {objItem.strRoutePath ? <Ess2Link strHref={objItem.strRoutePath} strLabel={t("view_details", "View details")} /> : null}
+              </Box>
+            )) : <Typography sx={{ color: ESS2_COLORS.muted }}>{t("no_announcements_available", "No announcements available.")}</Typography>}
+          </Box>
+        </Ess2Card>
+      </Box>
+    </Stack>
   );
 }
 
