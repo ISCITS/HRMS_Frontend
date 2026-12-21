@@ -12,6 +12,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, Divider, IconButton, MenuItem, Popover, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import CheckboxMultiSelectFilter, { type CheckboxMultiSelectOption as SelectOption } from "./CheckboxMultiSelectFilter";
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter, { type PayrollRunFilterOption } from "./PayrollRunFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -343,7 +344,7 @@ export default function SalaryRegisterReportPage() {
     };
     const strDefaultStatus = getDefaultSearch().strEmploymentStatus;
     return [
-      { strLabel: "Payroll Run", strValue: fnPicked(objSearch.strPayrollRunID, lstRunOptions) },
+      { strLabel: "Payroll Run", strValue: getRunNameOnly(fnPicked(objSearch.strPayrollRunID, lstRunOptions)) },
       { strLabel: "Employee", strValue: fnPicked(objSearch.strEmployeeIDs, lstEmployeeOptions) },
       { strLabel: "Department", strValue: fnPicked(objSearch.strDepartmentIDs, lstDepartmentOptions) },
       { strLabel: "Allocation Entity", strValue: fnPicked(objSearch.strAllocationEntityIDs, lstAllocationEntityOptions) },

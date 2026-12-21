@@ -101,7 +101,7 @@ export default function ArrearRegisterReport() {
 
   const lstColumns = useMemo<CommonTableColumn<Record<string, ReactNode>>[]>(() => [
     { field: "strPaidMonth", headerName: "Payroll Month", width: 120 },
-    { field: "strRunCode", headerName: "Paid in Run", width: 130 },
+    { field: "strRunName", headerName: "Paid in Run", width: 200 },
     { field: "strEmployeeCode", headerName: "Employee No", width: 120 },
     { field: "strEmployeeName", headerName: "Employee Name", width: 190 },
     { field: "strOriginalMonth", headerName: "Original Month", width: 120 },
@@ -121,7 +121,7 @@ export default function ArrearRegisterReport() {
   const lstDisplayRows = useMemo(() => lstRows.map((dicRow): Record<string, ReactNode> => ({
     __rowid: String(dicRow.intID),
     strPaidMonth: dicRow.strPaidMonth,
-    strRunCode: dicRow.strRunCode,
+    strRunName: dicRow.strRunName || dicRow.strRunCode,
     strEmployeeCode: dicRow.strEmployeeCode,
     strEmployeeName: dicRow.strEmployeeName,
     strOriginalMonth: dicRow.strOriginalMonth,

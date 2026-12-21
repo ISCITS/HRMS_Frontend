@@ -1,5 +1,6 @@
 "use client";
 
+import type { PayrollRunLog, PayrollRunLogFilters, PayrollRunLogRow } from "@/features/payroll-process-logs/types";
 import {
   ApiFieldKey,
   ApiRequestMethod,
@@ -501,28 +502,6 @@ export type TaxRuleSetApiRecord<TRecord> = {
   objRegime: TaxRegimeApiRecord;
   lstRules?: TRecord[];
   lstSlabs?: TRecord[];
-};
-
-export type PayrollProcessLogApiRecord = {
-  intID: number;
-  strRecordUUID: string;
-  intPayrollRunID: number;
-  strPayrollRunRecordUUID: string;
-  intEmployeeID: number | null;
-  strEmployeeCode: string | null;
-  strEmployeeName: string | null;
-  strProcessStage: string;
-  strProcessStatus: string;
-  strMessageText: string;
-  strEntityName: string | null;
-  intEntityID: number | null;
-  dtAddedOn: string;
-};
-
-export type PayrollProcessLogFormOptionsApiRecord = {
-  lstEmployees: EmployeeLookupOptionApiRecord[];
-  lstProcessStages: string[];
-  lstProcessStatuses: string[];
 };
 
 export type VersionLogApiRecord = {
@@ -3339,41 +3318,23 @@ export const masterApiService = {
     });
   },
 
-  getPayrollProcessLogs(objFilters?: {
-    strPayrollRunRecordUUID?: string | null;
-    intEmployeeID?: number | null;
-    strProcessStage?: string | null;
-    strProcessStatus?: string | null;
-    strSearchText?: string | null;
-  }) {
+  getPayrollRunLogs(objFilters: PayrollRunLogFilters) {
     const objParams = new URLSearchParams();
-    if (objFilters?.strPayrollRunRecordUUID) {
-      objParams.set("strPayrollRunRecordUUID", objFilters.strPayrollRunRecordUUID);
-    }
-    if (objFilters?.intEmployeeID) {
-      objParams.set("intEmployeeID", String(objFilters.intEmployeeID));
-    }
-    if (objFilters?.strProcessStage) {
-      objParams.set("strProcessStage", objFilters.strProcessStage);
-    }
-    if (objFilters?.strProcessStatus) {
-      objParams.set("strProcessStatus", objFilters.strProcessStatus);
-    }
-    if (objFilters?.strSearchText) {
-      objParams.set("strSearchText", objFilters.strSearchText);
-    }
-    return requestApi<PayrollProcessLogApiRecord[]>({
-      strPath: buildApiQueryPath(MasterApiResource.PayrollProcessLogs, objParams),
+    if (objFilters.strPayrollMonth) objParams.set("strPayrollMonth", objFilters.strPayrollMonth);
+    if (objFilters.strRunStatus) objParams.set("strRunStatus", objFilters.strRunStatus);
+    if (objFilters.strSearchText.trim()) objParams.set("strSearchText", objFilters.strSearchText.trim());
+    return requestApi<PayrollRunLogRow[]>({
+      strPath: buildApiQueryPath(buildApiPath(MasterApiResource.PayrollProcessLogs, "runs"), objParams),
       strMethod: ApiRequestMethod.Get,
       strMenuAction: MasterMenuAction.PayrollProcessLogList
     });
   },
 
-  getPayrollProcessLogFormOptions() {
-    return requestApi<PayrollProcessLogFormOptionsApiRecord>({
-      strPath: buildApiPath(MasterApiResource.PayrollProcessLogs, MasterApiRouteSegment.FormOptions),
+  getPayrollRunLog(strPayrollRunRecordUUID: string) {
+    return requestApi<PayrollRunLog>({
+      strPath: buildApiPath(MasterApiResource.PayrollProcessLogs, "runs", strPayrollRunRecordUUID),
       strMethod: ApiRequestMethod.Get,
-      strMenuAction: MasterMenuAction.PayrollProcessLogFormOptions
+      strMenuAction: MasterMenuAction.PayrollProcessLogList
     });
   },
 

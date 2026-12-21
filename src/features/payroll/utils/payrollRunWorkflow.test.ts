@@ -107,10 +107,14 @@ describe("loan recovery status", () => {
 describe("report links", () => {
   it("carry the month and run", () => {
     const lstLinks = buildRunReportLinks({ intID: 66, dtPayrollMonth: "2026-10-01", strRunStatus: "PROCESSED" }, false);
-    expect(lstLinks.map((objLink) => objLink.strKey)).toEqual(["salary-register", "payroll-register"]);
+    expect(lstLinks.map((objLink) => objLink.strKey)).toEqual(["salary-register", "payroll-register", "account-entries"]);
     expect(lstLinks[0].strHref).toBe("/reports/salary-register?month=2026-10&run=66");
     const objNamed = buildRunReportLinks({ intID: 66, dtPayrollMonth: "2026-10-01", strRunStatus: "PROCESSED", strRunName: "Oct 2026", strRunCode: "PR-10" }, false);
     expect(objNamed[1].strHref).toBe("/reports/payroll-register?month=2026-10&run=66&runKey=Oct%202026%20(PR-10)");
-    expect(buildRunReportLinks({ intID: 66, dtPayrollMonth: "2026-10-01", strRunStatus: "FINALIZED" }, true)).toHaveLength(5);
+    expect(buildRunReportLinks({ intID: 66, dtPayrollMonth: "2026-10-01", strRunStatus: "FINALIZED" }, true)).toHaveLength(6);
+    // Every report opened from the run knows which run to go back to.
+    const strRunUUID = "3f2b8c1e-5a6d-4e7f-8a9b-0c1d2e3f4a5b";
+    const lstFromRun = buildRunReportLinks({ intID: 66, strRecordUUID: strRunUUID, dtPayrollMonth: "2026-10-01", strRunStatus: "FINALIZED" }, true);
+    expect(lstFromRun.every((objLink) => objLink.strHref.endsWith(`&fromRun=${strRunUUID}`))).toBe(true);
   });
 });

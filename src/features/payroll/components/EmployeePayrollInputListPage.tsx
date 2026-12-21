@@ -50,6 +50,7 @@ import {
   savePayrollInputListSearch,
   type PayrollInputListSearch,
 } from "@/features/payroll/utils/payrollInputListSearch";
+import { buildRunNameLabels } from "@/features/payroll/utils/payrollRunName";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
@@ -172,6 +173,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   const [blnLoading, setBlnLoading] = useState(true);
   const [strError, setStrError] = useState("");
   const [lstPayrollRuns, setLstPayrollRuns] = useState<PayrollRunOption[]>([]);
+  const lstPayrollRunNames = useMemo(() => buildRunNameLabels(lstPayrollRuns.map((dicRun) => `${dicRun.strLabel} (${dicRun.strCode})`)), [lstPayrollRuns]);
   const [blnRunsLoading, setBlnRunsLoading] = useState(true);
   const [lstEmployeeFilterOptions, setLstEmployeeFilterOptions] = useState<EmployeeFilterOption[]>([]);
   const [strRunOptionsError, setStrRunOptionsError] = useState("");
@@ -621,9 +623,9 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                 {t("payroll_run", "Payroll Run")} #{dicSearchDraft.intPayrollRunID}
               </MenuItem>
             ) : null}
-            {lstPayrollRuns.map((dicRun) => (
+            {lstPayrollRuns.map((dicRun, intIndex) => (
               <MenuItem key={dicRun.intID} value={dicRun.intID}>
-                {dicRun.strLabel} ({dicRun.strCode})
+                {lstPayrollRunNames[intIndex]}
               </MenuItem>
             ))}
           </TextField>

@@ -894,7 +894,12 @@ export default function EmployeePayrollInputEditorPage({
           <Autocomplete
             options={objOptions?.lstPayrollRuns ?? []}
             value={(objOptions?.lstPayrollRuns ?? []).find((dicRun) => dicRun.intID === dicForm.intPayrollRunID) ?? null}
-            getOptionLabel={(dicRun) => `${dicRun.strCode} - ${dicRun.strLabel}`}
+            getOptionLabel={(dicRun) =>
+              // The code is added only when another listed run has the same name.
+              (objOptions?.lstPayrollRuns ?? []).some((dicOther) => dicOther.intID !== dicRun.intID && dicOther.strLabel === dicRun.strLabel)
+                ? `${dicRun.strLabel} (${dicRun.strCode})`
+                : dicRun.strLabel || dicRun.strCode}
+            getOptionKey={(dicRun) => dicRun.intID}
             isOptionEqualToValue={(dicA, dicB) => dicA.intID === dicB.intID}
             onChange={(_objEvent, dicRun) => updateField("intPayrollRunID", dicRun ? dicRun.intID : "")}
             // Picking a locked run must not trap the user: the run stays changeable in Add mode.

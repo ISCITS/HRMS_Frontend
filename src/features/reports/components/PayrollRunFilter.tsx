@@ -1,8 +1,10 @@
 "use client";
 
 import { MenuItem, TextField } from "@mui/material";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+
 import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
+import { buildRunNameLabels } from "@/features/payroll/utils/payrollRunName";
 
 export type PayrollRunFilterOption = { strValue: string; strLabel: string };
 
@@ -11,6 +13,7 @@ export type PayrollRunFilterOption = { strValue: string; strLabel: string };
  * month (the caller passes them already narrowed). When the month has exactly one run it is
  * selected on its own (once: the clear (X) button can unselect it and it is not re-selected);
  * a selected run that is not in the month's list any more is cleared.
+ * Only the run name is shown; the code is added only when two listed runs share a name.
  * blnAllowAll adds an "All runs" choice (value ""), which means every run of the month.
  */
 export default function PayrollRunFilter({
@@ -49,6 +52,10 @@ export default function PayrollRunFilter({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blnOptionsReady, strMonth, strOptionsKey, strValue]);
 
+  const dicNameByValue = useMemo(() => {
+    const lstNames = buildRunNameLabels(lstOptions.map((objOption) => objOption.strLabel));
+    return new Map(lstOptions.map((objOption, intIndex) => [objOption.strValue, lstNames[intIndex]]));
+  }, [lstOptions]);
   const blnNoRuns = blnOptionsReady && Boolean(strMonth) && lstOptions.length === 0;
   // Keeps MUI quiet while the value waits to be cleared by the effect above.
   const strShownValue = lstOptions.some((objOption) => objOption.strValue === strValue) ? strValue : "";
@@ -77,7 +84,7 @@ export default function PayrollRunFilter({
         renderValue: (objSelected) => {
           const strSelected = String(objSelected ?? "");
           if (!strSelected) return blnNoRuns ? "No payroll run" : blnAllowAll ? "All runs" : "Select payroll run";
-          return lstOptions.find((objOption) => objOption.strValue === strSelected)?.strLabel ?? strSelected;
+          return dicNameByValue.get(strSelected) ?? strSelected;
         },
       }}
       inputProps={{ "data-controlid": strControlId }}
@@ -85,7 +92,7 @@ export default function PayrollRunFilter({
     >
       {blnAllowAll ? <MenuItem value="">All runs</MenuItem> : null}
       {lstOptions.map((objOption) => (
-        <MenuItem key={objOption.strValue} value={objOption.strValue}>{objOption.strLabel}</MenuItem>
+        <MenuItem key={objOption.strValue} value={objOption.strValue}>{dicNameByValue.get(objOption.strValue)}</MenuItem>
       ))}
     </TextField>
     </>

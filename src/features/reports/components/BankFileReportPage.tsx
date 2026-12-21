@@ -11,6 +11,7 @@ import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLin
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter from "./PayrollRunFilter";
 import { exportRegisterViewCsv, exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
@@ -210,7 +211,7 @@ export default function BankFileReportPage() {
   const strFileStem = `bank-file-${dicAppliedSearch.strPayrollMonth || "report"}`;
   const strSubtitle = [
     dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : "",
-    dicAppliedSearch.strSearchRun ? `Payroll Run: ${dicAppliedSearch.strSearchRun}` : "",
+    dicAppliedSearch.strSearchRun ? `Payroll Run: ${getRunNameOnly(dicAppliedSearch.strSearchRun)}` : "",
   ].filter(Boolean).join(" · ") || undefined;
   const objViewerProps = {
     title: "Bank File",

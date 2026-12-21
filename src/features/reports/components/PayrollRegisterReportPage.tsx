@@ -9,6 +9,7 @@ import { Box, Button } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter from "./PayrollRunFilter";
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import { exportRegisterViewExcel, exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
@@ -314,7 +315,7 @@ export default function PayrollRegisterReportPage() {
     strTitle: dicLabels.strReportTitle,
     strSubtitle: [
       dicAppliedSearch.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicAppliedSearch.strPayrollMonth}-01`)}` : "",
-      dicAppliedSearch.strSearchRun ? `Payroll Run: ${dicAppliedSearch.strSearchRun}` : "",
+      dicAppliedSearch.strSearchRun ? `Payroll Run: ${getRunNameOnly(dicAppliedSearch.strSearchRun)}` : "",
     ].filter(Boolean).join(" · ") || undefined,
     lstColumns: lstTableColumns,
     objView,

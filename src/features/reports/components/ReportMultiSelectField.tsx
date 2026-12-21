@@ -19,6 +19,8 @@ type ReportMultiSelectFieldProps = {
   blnCheckboxDropdown?: boolean;
   /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
   blnAutoSelectSingle?: boolean;
+  /** Text shown for a value when it differs from the value itself (e.g. a run name without its code). */
+  fnGetLabel?: (strOption: string) => string;
 };
 
 function splitValue(strValue: string) {
@@ -49,6 +51,7 @@ export default function ReportMultiSelectField({
   disabled = false,
   blnCheckboxDropdown = false,
   blnAutoSelectSingle = true,
+  fnGetLabel,
 }: ReportMultiSelectFieldProps) {
   // The checkbox variant applies the rule itself (CheckboxMultiSelectFilter).
   useAutoSelectSingleOption(
@@ -62,7 +65,7 @@ export default function ReportMultiSelectField({
       <CheckboxMultiSelectFilter
         strLabel={label ?? ""}
         strValue={value}
-        lstOptions={options.map((option) => ({ strValue: option, strLabel: option }))}
+        lstOptions={options.map((option) => ({ strValue: option, strLabel: fnGetLabel?.(option) ?? option }))}
         fnOnChange={onChange}
         blnDisabled={disabled}
         strPlaceholder={placeholder}
@@ -79,6 +82,7 @@ export default function ReportMultiSelectField({
       size={blnCompact ? "small" : undefined}
       disabled={disabled}
       options={options}
+      getOptionLabel={(strOption) => fnGetLabel?.(strOption) ?? strOption}
       value={splitValue(value)}
       onChange={(_, lstSelected) => onChange(joinValue(lstSelected))}
       renderInput={(objParams) => (

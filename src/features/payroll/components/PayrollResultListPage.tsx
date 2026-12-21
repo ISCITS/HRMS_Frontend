@@ -71,6 +71,7 @@ import {
   hasPayslipSearchCriteria,
   type PayslipFilterLookup,
 } from "@/features/payroll/utils/payslipListFilters";
+import { buildRunNameLabels } from "@/features/payroll/utils/payrollRunName";
 import {
   getLatestResultMonth,
   getResultRunOptions,
@@ -319,6 +320,10 @@ export default function PayrollResultListPage({
   const [lstResultsEmployeeOptions, setLstResultsEmployeeOptions] = useState<string[]>([]);
   const [lstResultsRuns, setLstResultsRuns] = useState<PayrollResultRun[]>([]);
   const lstResultsRunOptions = useMemo(() => getResultRunOptions(lstResultsRuns), [lstResultsRuns]);
+  const dicResultsRunNames = useMemo(() => {
+    const lstNames = buildRunNameLabels(lstResultsRunOptions);
+    return new Map(lstResultsRunOptions.map((strRun, intIndex) => [strRun, lstNames[intIndex]]));
+  }, [lstResultsRunOptions]);
   const lstResultsStatusOptions = useMemo(() => getResultRunStatusOptions(lstResultsRuns), [lstResultsRuns]);
   const strLatestResultsMonth = getLatestResultMonth(lstResultsRuns);
   const blnResultsDeepLink = blnResultsSearchFirst && Boolean(normalizeQueryMonth(objSearchParams.get("month")));
@@ -1012,6 +1017,7 @@ export default function PayrollResultListPage({
               value={dicSearchDraft.strSearchRun}
               onChange={(strValue) => setDicSearchDraft((dicPrevious) => selectResultRuns(dicPrevious, strValue, lstResultsRuns))}
               options={lstResultsRunOptions}
+              fnGetLabel={(strRun) => dicResultsRunNames.get(strRun) ?? strRun}
               placeholder={t("run_select_placeholder", "Select payroll run")}
               controlId="payroll-results.list.run.input"
             />
@@ -1222,7 +1228,7 @@ export default function PayrollResultListPage({
                     {t("payroll_run", "Payroll Run")}
                   </Typography>
                   <Typography sx={{ fontWeight: 700 }}>
-                    {objPreviewRecord.strRunName} ({objPreviewRecord.strRunCode})
+                    {objPreviewRecord.strRunName || objPreviewRecord.strRunCode}
                   </Typography>
                 </Box>
               </Box>
