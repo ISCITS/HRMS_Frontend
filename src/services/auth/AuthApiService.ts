@@ -410,7 +410,7 @@ export const authApiService = {
 
   async getHrDashboard(dicParams: { intEntityID?: number | null; strPayrollMonth?: string | null; strAttendanceDate?: string | null }) {
     return requestApi<HrDashboardResponse>({
-      strPath: "dashboard/hr-overview",
+      strPath: `${ApiRoutePrefix.ApiV1}/dashboard/hr-overview`,
       strMethod: ApiRequestMethod.Get,
       objQueryParams: {
         ...(dicParams.intEntityID ? { entity_id: dicParams.intEntityID } : {}),
@@ -424,7 +424,7 @@ export const authApiService = {
 
   async getEssDashboard() {
     return requestApi<EssDashboardResponse>({
-      strPath: "dashboard/ess-overview",
+      strPath: `${ApiRoutePrefix.ApiV1}/dashboard/ess-overview`,
       strMethod: ApiRequestMethod.Get,
       strMenuAction: "DASHBOARD_VIEW",
       blnUseAuthHeader: true
@@ -433,7 +433,7 @@ export const authApiService = {
 
   async getEssPayslipAmount() {
     return requestApi<{ decNetPay: number | null }>({
-      strPath: "dashboard/ess-overview/payslip-amount",
+      strPath: `${ApiRoutePrefix.ApiV1}/dashboard/ess-overview/payslip-amount`,
       strMethod: ApiRequestMethod.Get,
       strMenuAction: "DASHBOARD_VIEW",
       blnUseAuthHeader: true
