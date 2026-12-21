@@ -25,6 +25,7 @@ import {
   type PortalContextData,
   type CurrentUserContext,
   type DashboardResponse,
+  type HrDashboardResponse,
   type GoogleMfaChallengeData,
   type MenuResponse,
   type LogoutResponseData,
@@ -400,6 +401,20 @@ export const authApiService = {
       objQueryParams: {
         ...(strPayrollMonth ? { payroll_month: strPayrollMonth } : {}),
         ...(intLanguageID ? { language_id: intLanguageID } : {}),
+      },
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getHrDashboard(dicParams: { intEntityID?: number | null; strPayrollMonth?: string | null; strAttendanceDate?: string | null }) {
+    return requestApi<HrDashboardResponse>({
+      strPath: "dashboard/hr-overview",
+      strMethod: ApiRequestMethod.Get,
+      objQueryParams: {
+        ...(dicParams.intEntityID ? { entity_id: dicParams.intEntityID } : {}),
+        ...(dicParams.strPayrollMonth ? { payroll_month: dicParams.strPayrollMonth } : {}),
+        ...(dicParams.strAttendanceDate ? { attendance_date: dicParams.strAttendanceDate } : {}),
       },
       strMenuAction: "DASHBOARD_VIEW",
       blnUseAuthHeader: true

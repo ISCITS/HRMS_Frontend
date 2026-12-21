@@ -255,6 +255,40 @@ export type DashboardResponse = {
   audit?: Record<string, unknown> | null;
 };
 
+export type HrDashboardRun = {
+  intID: number;
+  strRunUUID: string;
+  strRunName: string;
+  strPayrollMonth: string | null;
+  strRunStatus: string;
+  intEmployeeCount: number;
+  strUnitName: string;
+  dtProcessedOn: string | null;
+};
+
+export type HrDashboardResponse = {
+  lstEntities: Array<{ intID: number; strName: string }>;
+  lstPayrollMonths: string[];
+  strPayrollMonth: string | null;
+  strAttendanceDate: string | null;
+  dtSnapshotOn: string;
+  objHeadcount: { intActiveCount: number; intMasterCount: number; intJoinerCount: number; intSeparationCount: number };
+  objAttendance: {
+    intTotalCount: number;
+    intPresentCount: number;
+    intHalfDayCount: number;
+    intLeaveCount: number;
+    intAbsentCount: number;
+    intWeeklyOffCount: number;
+    intMissingPunchCount: number;
+    intLateCount: number;
+    intEarlyCount: number;
+    decOtHours: number;
+  };
+  objAttention: { intDataGapCount: number; intPendingLeaveCount: number; intValidationIssueCount: number };
+  lstRuns: HrDashboardRun[];
+};
+
 export type MenuItem = {
   strModuleCode: string;
   strModuleName: string;
