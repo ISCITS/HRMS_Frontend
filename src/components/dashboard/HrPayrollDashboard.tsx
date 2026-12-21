@@ -15,7 +15,7 @@ import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ReportProblemRoundedIcon from "@mui/icons-material/ReportProblemRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
-import { Alert, Box, Chip, CircularProgress, IconButton, MenuItem, Paper, Skeleton, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Chip, CircularProgress, IconButton, MenuItem, Paper, Stack, TextField, Tooltip, Typography } from "@mui/material";
 
 import type { HrDashboardResponse, HrDashboardRun } from "@/models/AuthModels";
 import { authApiService } from "@/services";
@@ -113,7 +113,7 @@ function IconTile({ objIcon, strColor, strBg, intSize = 40 }: { objIcon: ReactNo
   );
 }
 
-function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkLabel, objIcon, strIconColor, strIconBg, blnLoading }: {
+function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkLabel, objIcon, strIconColor, strIconBg, blnLoading, strLoadingText }: {
   strTitle: string;
   intValue: number | null;
   strNote?: string;
@@ -124,6 +124,7 @@ function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkL
   strIconColor: string;
   strIconBg: string;
   blnLoading: boolean;
+  strLoadingText: string;
 }) {
   return (
     <CardShell sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
@@ -132,8 +133,8 @@ function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkL
         <IconTile objIcon={objIcon} strColor={strIconColor} strBg={strIconBg} />
       </Stack>
       <Stack direction="row" alignItems="baseline" spacing={2} sx={{ mt: -1 }}>
-        {blnLoading ? <Skeleton width={80} height={48} /> : <Typography sx={{ fontWeight: 700, fontSize: "1.75rem", lineHeight: 1.1, color: HR_COLORS.text }}>{intValue === null ? "-" : formatNumber(intValue)}</Typography>}
-        {strNote ? <Typography sx={{ fontSize: "0.8rem", color: HR_COLORS.muted }}>{strNote}</Typography> : null}
+        {blnLoading ? <Typography sx={{ color: HR_COLORS.muted, py: 1 }}>{strLoadingText}</Typography> : <Typography sx={{ fontWeight: 700, fontSize: "1.75rem", lineHeight: 1.1, color: HR_COLORS.text }}>{intValue === null ? "-" : formatNumber(intValue)}</Typography>}
+        {strNote && !blnLoading ? <Typography sx={{ fontSize: "0.8rem", color: HR_COLORS.muted }}>{strNote}</Typography> : null}
       </Stack>
       <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 0.5 }}>
         <Typography sx={{ fontSize: "0.8rem", color: HR_COLORS.muted, minWidth: 0 }} noWrap>{strFooter}</Typography>
@@ -263,6 +264,10 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
   const objRights = objData?.objRights;
   const lstRuns: HrDashboardRun[] = objData?.lstRuns ?? [];
   const blnUnavailable = !objData && !blnLoading;
+  // First load (nothing to show yet): every card shows the same "Loading..." text as the ESS dashboard.
+  const blnInitialLoading = blnLoading && !objData;
+  const strLoadingText = t("loading", "Loading...");
+  const objLoadingText = <Typography sx={{ color: HR_COLORS.muted, py: 1 }}>{strLoadingText}</Typography>;
   // A value is "-" while unavailable (error / not loaded), never a fake zero.
   const getCount = (intValue: number | undefined | null) => (objData && intValue !== undefined && intValue !== null ? intValue : null);
   const strEntityLabel = strEntity === strAllEntities
@@ -384,7 +389,8 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
           objIcon={<GroupsRoundedIcon />}
           strIconColor="var(--app-primary-color)"
           strIconBg="var(--app-primary-soft)"
-          blnLoading={blnLoading && !objData}
+          blnLoading={blnInitialLoading}
+          strLoadingText={strLoadingText}
         />
         <KpiCard
           strTitle={t("new_joiners", "New Joiners")}
@@ -395,7 +401,8 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
           objIcon={<PersonAddAlt1RoundedIcon />}
           strIconColor="#15803D"
           strIconBg="#DCF5E6"
-          blnLoading={blnLoading && !objData}
+          blnLoading={blnInitialLoading}
+          strLoadingText={strLoadingText}
         />
         <KpiCard
           strTitle={t("separations", "Separations")}
@@ -406,7 +413,8 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
           objIcon={<PersonRemoveRoundedIcon />}
           strIconColor="#6D28D9"
           strIconBg="#EDE6FB"
-          blnLoading={blnLoading && !objData}
+          blnLoading={blnInitialLoading}
+          strLoadingText={strLoadingText}
         />
       </Box>
 
@@ -443,7 +451,9 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
             </Stack>
           </Stack>
 
-          {objData && !blnAttendanceHasData ? (
+          {blnInitialLoading ? (
+            <Box sx={{ mt: 2 }}>{objLoadingText}</Box>
+          ) : objData && !blnAttendanceHasData ? (
             <Box sx={{ mt: 3, mb: 2, py: 4, textAlign: "center", borderRadius: "10px", border: `1px dashed ${HR_COLORS.border}`, color: HR_COLORS.muted }}>
               <Typography sx={{ fontWeight: 700, color: HR_COLORS.text }}>{t("no_attendance_data", "No attendance data")}</Typography>
               <Typography sx={{ fontSize: "0.82rem" }}>
@@ -454,7 +464,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
             <>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "150px minmax(0, 1fr)" }, gap: 2.5, mt: 2.5, alignItems: "center" }}>
                 <Box sx={{ borderRight: { md: `1px solid ${HR_COLORS.border}` }, py: 1 }}>
-                  {blnLoading && !objData ? <Skeleton width={90} height={52} /> : <Typography sx={{ fontWeight: 700, fontSize: "1.75rem", lineHeight: 1.1, color: HR_COLORS.text }}>{objData ? formatNumber(intAttendanceTotal) : "-"}</Typography>}
+                  {<Typography sx={{ fontWeight: 700, fontSize: "1.75rem", lineHeight: 1.1, color: HR_COLORS.text }}>{objData ? formatNumber(intAttendanceTotal) : "-"}</Typography>}
                   <Typography sx={{ fontSize: "0.85rem", color: HR_COLORS.muted }}>{t("total_employees", "Total Employees")}</Typography>
                 </Box>
                 <Box sx={{ minWidth: 0 }}>
@@ -499,7 +509,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         <CardShell>
           <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: HR_COLORS.text }}>{t("requires_attention", "Requires Attention")}</Typography>
           <Typography sx={{ fontSize: "0.78rem", color: HR_COLORS.muted, mb: 1 }}>{t("items_to_review_before_payroll", "Items to review before payroll")}</Typography>
-          <Box>
+          {blnInitialLoading ? objLoadingText : <Box>
             <AttentionRow
               strTitle={t("employee_data_gaps", "Employee Data Gaps")}
               strSubtitle={t("employee_data_gaps_hint", "Current master: bank, PAN, UAN or ESI number where applicable")}
@@ -527,7 +537,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
               strColor="#B45309"
               strBg="#FDEFD6"
             />
-          </Box>
+          </Box>}
         </CardShell>
       </Box>
 
@@ -573,7 +583,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                 }) : (
                   <tr>
                     <td colSpan={5} style={{ textAlign: "center", color: HR_COLORS.muted, padding: "24px 8px" }}>
-                      {blnLoading ? t("loading", "Loading...") : blnUnavailable ? t("data_unavailable", "Data unavailable.") : t("no_payroll_runs_for_period", "No payroll runs for this period.")}
+                      {blnLoading ? strLoadingText : blnUnavailable ? t("data_unavailable", "Data unavailable.") : t("no_payroll_runs_for_period", "No payroll runs for this period.")}
                     </td>
                   </tr>
                 )}
