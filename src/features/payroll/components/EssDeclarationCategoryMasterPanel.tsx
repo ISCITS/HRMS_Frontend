@@ -313,8 +313,7 @@ export default function EssDeclarationCategoryMasterPanel({
     requestFailed: t("request_failed", "Unable to complete the request."),
     saveSuccess: t("save_success", "ESS declaration category saved successfully."),
     activateSuccess: t("activate_success", "ESS declaration category activated successfully."),
-    searchNamePlaceholder: t("search_name_placeholder", "Search by description"),
-    searchSectionPlaceholder: t("search_section_placeholder", "Search by section"),
+    searchSectionPlaceholder: t("search_section_or_description", "Section or Description"),
     searchDeclarationKindPlaceholder: t("search_declaration_kind_placeholder", "Category"),
     searchStatusPlaceholder: t("search_status_placeholder", "Status"),
     tableActions: t("table_actions", "Actions"),
@@ -438,11 +437,14 @@ export default function EssDeclarationCategoryMasterPanel({
   const lstFilteredCategories = useMemo(
     () =>
       lstCategories.filter((dicCategory) => {
-        const blnNameMatch = !dicSearchApplied.name || dicCategory.name.toLowerCase().includes(dicSearchApplied.name.toLowerCase());
-        const blnSectionMatch = !dicSearchApplied.section || dicCategory.section.toLowerCase().includes(dicSearchApplied.section.toLowerCase());
+        // One box searches both Section and Description.
+        const strSectionOrName = dicSearchApplied.section.trim().toLowerCase();
+        const blnSectionMatch = !strSectionOrName
+          || dicCategory.section.toLowerCase().includes(strSectionOrName)
+          || dicCategory.name.toLowerCase().includes(strSectionOrName);
         const blnDeclarationKindMatch = dicSearchApplied.declarationKind === "All" || dicCategory.declarationKind === dicSearchApplied.declarationKind;
         const blnStatusMatch = dicSearchApplied.status === "All" || dicCategory.status === dicSearchApplied.status;
-        return blnNameMatch && blnSectionMatch && blnDeclarationKindMatch && blnStatusMatch;
+        return blnSectionMatch && blnDeclarationKindMatch && blnStatusMatch;
       }),
     [dicSearchApplied, lstCategories],
   );
@@ -968,22 +970,12 @@ export default function EssDeclarationCategoryMasterPanel({
           aria-busy={blnLoading || blnRightsLoading}
           onKeyDown={onSearchEnter(applySearch)}
           sx={{
-            gridTemplateColumns: { xs: "1fr", lg: "minmax(240px, 1.4fr) minmax(150px, 0.8fr) minmax(170px, 0.9fr) minmax(140px, 0.7fr) auto auto" },
+            // "&&" outranks the shared laptop-width searchRow rule, so all filters + Search + Clear stay on one row.
+            "&&": { gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1.5fr) minmax(170px, 0.9fr) minmax(110px, 0.5fr) auto auto" } },
             alignItems: "center",
             "& .MuiButton-root": { alignSelf: "center" },
           }}
         >
-          <TextField
-            className="app-mui-text-field"
-            size="small"
-            label={dicLabels.searchNamePlaceholder}
-            inputProps={{ "data-testid": "ess-declaration-category.list.search-name.input" }}
-            value={dicSearchDraft.name}
-            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }))}
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
-            disabled={blnBusy}
-            fullWidth
-          />
           <TextField
             className="app-mui-text-field"
             size="small"

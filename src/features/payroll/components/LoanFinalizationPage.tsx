@@ -141,6 +141,15 @@ export default function LoanFinalizationPage() {
       const objResult = await loanRecoveryService.listEligible(strRunUUID);
       setObjRun(objResult.objRun);
       setLstRows(objResult.lstRows);
+      // A run opened from the Payroll Run page may not be in the dropdown's list (e.g. its loans are
+      // already posted); add it so the locked dropdown still shows which run this is.
+      if (objResult.objRun?.strRecordUUID) {
+        setLstPayrollRuns((lstPrevious) =>
+          lstPrevious.some((objOption) => objOption.strRecordUUID === objResult.objRun.strRecordUUID)
+            ? lstPrevious
+            : [objResult.objRun, ...lstPrevious]
+        );
+      }
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("error_load_eligible", "Unable to load loans due for this payroll run."));
     } finally {
