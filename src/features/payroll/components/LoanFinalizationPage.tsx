@@ -402,18 +402,19 @@ export default function LoanFinalizationPage({ strInitialRunUUID = "" }: { strIn
       </Box>
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {/* Run picker and all buttons (Back/Search/Clear + Post to Payroll) in one row, kept together. */}
         <Box
-          className={styles.searchRow}
           aria-busy={blnLoading || blnRightsLoading || blnLoadingLabels || blnActionLoading}
           sx={{
-            gridTemplateColumns: `minmax(320px, 1fr) ${strReturnRunUUID ? "auto" : "auto auto"}${blnCanPost ? " auto" : ""}`,
+            display: "flex",
+            flexWrap: "wrap",
             alignItems: "center",
+            gap: "10px",
             "& .MuiButton-root": { alignSelf: "center" },
           }}
         >
           <Autocomplete
             size="small"
-            fullWidth
             options={lstPayrollRuns}
             value={lstPayrollRuns.find((objOption) => objOption.strRecordUUID === strDraftRunUUID) ?? null}
             getOptionLabel={(objOption) => `${objOption.strRunName} (${formatPayrollMonth(objOption.dtPayrollMonth)})`}
@@ -422,7 +423,7 @@ export default function LoanFinalizationPage({ strInitialRunUUID = "" }: { strIn
             // Opened from a payroll run: the run is fixed (already loaded, no Search needed).
             disabled={Boolean(strReturnRunUUID)}
             disableClearable={Boolean(strReturnRunUUID)}
-            sx={{ minWidth: 0 }}
+            sx={{ flex: "0 1 480px", minWidth: 280 }}
             renderInput={(params) => (
               <TextField {...params} className="app-mui-text-field" size="small" label={t("field_payroll_run", "Payroll Run")} placeholder={t("select_run_prompt", "Search an open payroll run")} controlId="loan-recovery.select.payroll-run"
                 InputProps={{ ...params.InputProps, startAdornment: (<><InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>{params.InputProps.startAdornment}</>) }} />
