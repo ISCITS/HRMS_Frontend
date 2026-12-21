@@ -458,6 +458,11 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
   const strSelectedWorkedHours = objPunchTimeline.lstRows.length > 0
     ? formatMinutesDuration(objPunchTimeline.intTotalMinutes)
     : formatDuration(objSelectedDay?.decWorkedHours);
+  // The Shift dialog describes the SELECTED date, so prefer the selected-date overview; the
+  // main overview is always loaded for today and would show the wrong shift for other dates.
+  const objShiftPolicy = objSelectedOverview?.dtDate === strSelectedDate
+    ? objSelectedOverview.objPolicy
+    : objOverview?.dtDate === strSelectedDate ? objOverview.objPolicy : null;
   const blnShowOtHours = Boolean(objOverview?.objPolicy?.blnOtEnabled);
   const strMonthlyWorkedHours = useMemo(() => {
     const intTotalMinutes = (objHistory?.lstDays ?? []).reduce((intTotal, objDay) => {
@@ -777,7 +782,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
             onClick={() => setBlnPolicyDialogOpen(true)}
             sx={{ bgcolor: "#fff", borderColor: "var(--app-primary-color)", color: "var(--app-primary-color)", "&:hover": { bgcolor: "rgba(255,255,255,.92)", borderColor: "var(--app-primary-color)" } }}
           >
-            {t("my_attendance_policy", "My Attendance Policy")}
+            {t("my_shift", "My Shift")}
           </Button>
           <Button data-control-id="ess.my-attendance.previous-month.button" variant="outlined" onClick={() => moveMonth(-1)} aria-label={t("previous_month", "Previous month")} sx={{ minWidth: 44, width: 44, px: 0 }}><ChevronLeftRoundedIcon /></Button>
           <TextField
@@ -854,7 +859,7 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
               </Box>
               {blnViewingSelf ? (
                 <Box sx={{ flex: "0 0 auto", minWidth: 0, display: "flex", justifyContent: "flex-end" }}>
-                  {strSelectedDate === strToday ? (
+                  {strSelectedDate === strToday && objOverview?.blnPunchEnabled !== false ? (
                     <Button
                       data-control-id={`ess.my-attendance.punch-${objOverview?.strNextPunchDirection ?? "in"}.button`}
                       size="medium"
@@ -878,8 +883,10 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
               <Alert severity="info" sx={{ mt: 1, py: 0, "& .MuiAlert-message": { py: 0.75 } }}>
                 {t(
                   `unavailable_${objOverview?.strUnavailableReasonCode ?? "unknown"}`,
-                  objOverview?.strUnavailableReasonCode === "ATTENDANCE_POLICY_NOT_FOUND"
-                    ? "No attendance policy applies today."
+                  objOverview?.strUnavailableReasonCode === "PUNCH_DISABLED"
+                    ? "Punch In / Punch Out is not enabled. Attendance is recorded through imports."
+                    : objOverview?.strUnavailableReasonCode === "ATTENDANCE_POLICY_NOT_FOUND"
+                    ? "No shift applies today."
                     : "Attendance punching is unavailable today.",
                 )}
               </Alert>
@@ -1275,24 +1282,24 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
         maxWidth="sm"
         PaperProps={{ sx: { borderRadius: "20px", px: 1, pt: 0.5 } }}
       >
-        <DialogTitle sx={{ pb: 1.5, fontWeight: 800, fontSize: "1.25rem", color: "#0f2f55" }}>{t("my_attendance_policy", "My Attendance Policy")}</DialogTitle>
+        <DialogTitle sx={{ pb: 1.5, fontWeight: 800, fontSize: "1.25rem", color: "#0f2f55" }}>{t("my_shift", "My Shift")}</DialogTitle>
         <DialogContent sx={{ pt: "0 !important" }}>
-          {objOverview?.objPolicy ? (
+          {objShiftPolicy ? (
             <Stack spacing={2.25}>
               <Box sx={{ p: 1.75, borderRadius: "14px", bgcolor: (objThemeArg) => alpha(objThemeArg.palette.primary.main, 0.07), border: "1px solid", borderColor: (objThemeArg) => alpha(objThemeArg.palette.primary.main, 0.2) }}>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
-                  <Typography fontWeight={900} fontSize="1.05rem">{objOverview.objPolicy.strPolicyName}</Typography>
+                  <Typography fontWeight={900} fontSize="1.05rem">{objShiftPolicy.strPolicyName}</Typography>
                   <Chip
                     size="small"
                     color="primary"
-                    label={objOverview.objPolicy.strPolicySource === "EMPLOYEE_ASSIGNMENT"
+                    label={objShiftPolicy.strPolicySource === "EMPLOYEE_ASSIGNMENT"
                       ? t("policy_source_employee_assignment", "Employee Assignment")
                       : t("policy_source_company_default", "Company Default")}
                     sx={{ fontWeight: 700, borderRadius: "999px" }}
                   />
                 </Stack>
                 <Typography variant="caption" color="text.secondary">
-                  {t("policy_effective_for_date", "Effective for")} {formatDisplayDate(strSelectedDate)} · {t("policy_effective_from", "Effective From")} {formatDisplayDate(objOverview.objPolicy.dtEffectiveFrom)}
+                  {t("policy_effective_for_date", "Effective for")} {formatDisplayDate(strSelectedDate)} · {t("policy_effective_from", "Effective From")} {formatDisplayDate(objShiftPolicy.dtEffectiveFrom)}
                 </Typography>
               </Box>
 
@@ -1300,14 +1307,14 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                 <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 0.6, fontWeight: 700, fontSize: "0.7rem" }}>{t("working_hour_rules", "Working Hour Rules")}</Typography>
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" }, gap: 1.25, mt: 0.75 }}>
                   {[
-                    [t("full_day_threshold_short", "Full Day"), `${objOverview.objPolicy.decFullDayThresholdHours} h`],
-                    [t("half_day_threshold_short", "Half Day"), `${objOverview.objPolicy.decHalfDayThresholdHours} h`],
-                    ...(objOverview.objPolicy.strInTime || objOverview.objPolicy.strOutTime
-                      ? [[t("shift_timing", "Shift Timing"), `${objOverview.objPolicy.strInTime?.slice(0, 5) ?? "—"} - ${objOverview.objPolicy.strOutTime?.slice(0, 5) ?? "—"}`]]
+                    [t("full_day_threshold_short", "Full Day"), `${objShiftPolicy.decFullDayThresholdHours} h`],
+                    [t("half_day_threshold_short", "Half Day"), `${objShiftPolicy.decHalfDayThresholdHours} h`],
+                    ...(objShiftPolicy.strInTime || objShiftPolicy.strOutTime
+                      ? [[t("shift_timing", "Shift Timing"), `${objShiftPolicy.strInTime?.slice(0, 5) ?? "—"} - ${objShiftPolicy.strOutTime?.slice(0, 5) ?? "—"}`]]
                       : []),
-                    [t("late_grace", "Late Arrival Grace"), `${objOverview.objPolicy.intLateGraceMinutes} min`],
-                    [t("early_grace", "Early Departure Grace"), `${objOverview.objPolicy.intEarlyDepartureGraceMinutes} min`],
-                    [t("overtime_enabled", "Overtime"), objOverview.objPolicy.blnOtEnabled ? t("yes", "Yes") : t("no", "No")],
+                    [t("late_grace", "Late Arrival Grace"), `${objShiftPolicy.intLateGraceMinutes} min`],
+                    [t("early_grace", "Early Departure Grace"), `${objShiftPolicy.intEarlyDepartureGraceMinutes} min`],
+                    [t("overtime_enabled", "Overtime"), objShiftPolicy.blnOtEnabled ? t("yes", "Yes") : t("no", "No")],
                   ].map(([strLabel, strValue]) => (
                     <Box key={strLabel} sx={{ px: 1.5, py: 1.1, borderRadius: "12px", bgcolor: "#f5f6f8", border: "1px solid #ebedf1" }}>
                       <Typography variant="caption" color="text.secondary" noWrap display="block">{strLabel}</Typography>
@@ -1323,11 +1330,11 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
                   {(() => {
                     const lstOffDays = lstWeekdays.filter((_strDay, intJsIndex) => {
                       const intPatternIndex = (intJsIndex + 6) % 7;
-                      return objOverview.objPolicy?.strWeeklyOffPattern?.[intPatternIndex] === "1";
+                      return objShiftPolicy?.strWeeklyOffPattern?.[intPatternIndex] === "1";
                     });
                     return lstOffDays.length > 0
                       ? lstOffDays.map((strDay) => (
-                        <Chip key={strDay} size="small" color="primary" label={t(`weekday_${strDay}`, strDay)} sx={{ fontWeight: 700, borderRadius: "999px", px: 0.5 }} />
+                        <Chip key={strDay} size="small" color="primary" label={t(`weekday_${strDay.toLowerCase()}`, strDay)} sx={{ fontWeight: 700, borderRadius: "999px", px: 0.5 }} />
                       ))
                       : <Typography variant="body2" color="text.secondary">{t("none", "None")}</Typography>;
                   })()}
@@ -1336,16 +1343,16 @@ export default function EssAttendancePanel({ blnHrMode = false }: { blnHrMode?: 
 
               <Alert severity="info" icon={<InfoOutlinedIcon fontSize="small" />} sx={{ borderRadius: "12px", bgcolor: "#e8f4fb", color: "#0f2f55", "& .MuiAlert-icon": { color: "#2563eb" }, "& .MuiAlert-message": { py: 0.25 } }}>
                 {t("missing_punch_treatment", "Missing Punch")}: {
-                  objOverview.objPolicy.strMissingPunchTreatmentCode === "EXCEPTION"
+                  objShiftPolicy.strMissingPunchTreatmentCode === "EXCEPTION"
                     ? t("missing_punch_treatment_exception", "Missing punch creates an attendance exception")
                     : t(
-                      `missing_punch_treatment_${objOverview.objPolicy.strMissingPunchTreatmentCode?.toLowerCase()}`,
-                      objOverview.objPolicy.strMissingPunchTreatmentCode,
+                      `missing_punch_treatment_${objShiftPolicy.strMissingPunchTreatmentCode?.toLowerCase()}`,
+                      objShiftPolicy.strMissingPunchTreatmentCode,
                     )
                 }
               </Alert>
             </Stack>
-          ) : <Alert severity="info">{t("no_policy", "No attendance policy applies to the selected date. Punching is disabled until a policy is configured.")}</Alert>}
+          ) : <Alert severity="info">{t("no_shift", "No shift applies to the selected date. Punching is disabled until a shift is assigned.")}</Alert>}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button data-control-id="ess.my-attendance.policy-info.close.button" onClick={() => setBlnPolicyDialogOpen(false)}>{t("close", "Close")}</Button>

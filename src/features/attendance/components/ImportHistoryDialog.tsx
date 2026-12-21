@@ -2,41 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
 
+import CommonTable from "@/Common/components/CommonTable";
+import styles from "@/components/master/MasterScreen.module.css";
+import { dicMasterRowSx } from "@/components/master/MasterListUi";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
-import type { ImportFileLogList } from "@/features/attendance/types";
+import type { ImportFileLogItem } from "@/features/attendance/types";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 
-const lstModules: { strCode: string; strLabel: string }[] = [
-  { strCode: "ATTENDANCE", strLabel: "Attendance" },
-  { strCode: "EMPLOYEE", strLabel: "Employee" },
-  { strCode: "MONTHLY_TAX", strLabel: "Monthly Tax" },
-  { strCode: "PAYROLL_ARREAR", strLabel: "Payroll Arrear" },
-  { strCode: "PAYROLL_TDS", strLabel: "Payroll TDS" },
-  { strCode: "PAYROLL_PAYABLE_DAYS", strLabel: "Payroll Payable Days" },
-  { strCode: "VARIABLE_PAY", strLabel: "Variable Pay" },
-  { strCode: "LEAVE", strLabel: "Leave Taken" },
-];
-
-const intPageSize = 50;
+const strAttendanceModule = "ATTENDANCE";
+const intFetchSize = 100; // backend caps a page at 100 rows
 
 function formatSize(intBytes: number | null) {
   if (intBytes === null || intBytes === undefined) return "-";
@@ -45,14 +21,17 @@ function formatSize(intBytes: number | null) {
 
 const show = (intValue: number | null) => (intValue === null || intValue === undefined ? "-" : intValue);
 
+function formatDateTime(strValue: string) {
+  const dtValue = new Date(strValue);
+  return Number.isNaN(dtValue.getTime()) ? strValue : dtValue.toLocaleString();
+}
+
 type ImportHistoryDialogProps = { blnOpen: boolean; onClose: () => void };
 
-/** Every file uploaded to a bulk-import screen: who, when, which module and what came of it. */
+/** Every attendance file uploaded: who, when and what came of it. */
 export default function ImportHistoryDialog({ blnOpen, onClose }: ImportHistoryDialogProps) {
   const { t } = useModuleLabels("attendance", "Unable to load attendance labels.");
-  const [strModule, setStrModule] = useState("");
-  const [intPage, setIntPage] = useState(1);
-  const [objList, setObjList] = useState<ImportFileLogList | null>(null);
+  const [lstItems, setLstItems] = useState<ImportFileLogItem[]>([]);
   const [strError, setStrError] = useState("");
   const [blnLoading, setBlnLoading] = useState(false);
 
@@ -60,99 +39,92 @@ export default function ImportHistoryDialog({ blnOpen, onClose }: ImportHistoryD
     setBlnLoading(true);
     setStrError("");
     try {
-      setObjList(await attendanceService.listImportLog(strModule || undefined, intPage, intPageSize));
+      const objFirst = await attendanceService.listImportLog(strAttendanceModule, 1, intFetchSize);
+      const lstAll = [...objFirst.lstItems];
+      for (let intNext = 2; lstAll.length < objFirst.intTotal && intNext <= 50; intNext += 1) {
+        const objNext = await attendanceService.listImportLog(strAttendanceModule, intNext, intFetchSize);
+        if (objNext.lstItems.length === 0) break;
+        lstAll.push(...objNext.lstItems);
+      }
+      setLstItems(lstAll);
     } catch (objError) {
       setStrError((objError as Error)?.message || t("import_history_failed", "Unable to load import history."));
     } finally {
       setBlnLoading(false);
     }
-  }, [strModule, intPage, t]);
+  }, [t]);
 
   useEffect(() => {
     if (blnOpen) void load();
   }, [blnOpen, load]);
 
-  const intTotalPages = Math.max(1, Math.ceil((objList?.intTotal ?? 0) / intPageSize));
+  const noWrap = { whiteSpace: "nowrap" } as const;
 
   return (
     <Dialog open={blnOpen} onClose={onClose} maxWidth="xl" fullWidth>
       <DialogTitle>{t("import_history", "Import History")}</DialogTitle>
       <DialogContent dividers>
-        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mb: 1.5 }}>
-          <TextField
-            select
-            size="small"
-            sx={{ minWidth: 220 }}
-            label={t("module", "Module")}
-            value={strModule}
-            onChange={(objEvent) => { setStrModule(objEvent.target.value); setIntPage(1); }}
-            inputProps={{ "data-control-id": "attendance.import-history.module.select" }}
-          >
-            <MenuItem value="">{t("all_modules", "All modules")}</MenuItem>
-            {lstModules.map((objModule) => (
-              <MenuItem key={objModule.strCode} value={objModule.strCode}>{objModule.strLabel}</MenuItem>
-            ))}
-          </TextField>
-          <Button onClick={() => void load()} disabled={blnLoading}>{t("refresh", "Refresh")}</Button>
-          <Typography variant="caption" color="text.secondary">
-            {t("total", "Total")}: {objList?.intTotal ?? 0}
-          </Typography>
-        </Box>
         {strError && <Alert severity="error" sx={{ mb: 1 }}>{strError}</Alert>}
-        <Table size="small" stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableCell>{t("uploaded_on", "Uploaded On")}</TableCell>
-              <TableCell>{t("module", "Module")}</TableCell>
-              <TableCell>{t("file_name", "File Name")}</TableCell>
-              <TableCell>{t("size", "Size")}</TableCell>
-              <TableCell>{t("uploaded_by", "Uploaded By")}</TableCell>
-              <TableCell>{t("source", "Source")}</TableCell>
-              <TableCell>{t("status", "Status")}</TableCell>
-              <TableCell align="right">{t("total", "Total")}</TableCell>
-              <TableCell align="right">{t("invalid_rows", "Invalid")}</TableCell>
-              <TableCell align="right">{t("created", "Created")}</TableCell>
-              <TableCell align="right">{t("updated", "Updated")}</TableCell>
-              <TableCell align="right">{t("skipped", "Skipped")}</TableCell>
-              <TableCell>{t("message", "Message")}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {(objList?.lstItems ?? []).map((objItem) => (
-              <TableRow key={objItem.intID}>
-                <TableCell>{new Date(objItem.dtUploadedOn).toLocaleString()}</TableCell>
-                <TableCell>{lstModules.find((objModule) => objModule.strCode === objItem.strModuleCode)?.strLabel ?? objItem.strModuleCode}</TableCell>
-                <TableCell>{objItem.strFileName}</TableCell>
-                <TableCell>{formatSize(objItem.intFileSizeBytes)}</TableCell>
-                <TableCell>{objItem.strUploadedByName ?? "-"}</TableCell>
-                <TableCell>{objItem.strSourceCode}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    color={objItem.strStatusCode === "COMMITTED" ? "success" : objItem.strStatusCode === "FAILED" ? "error" : "default"}
-                    label={objItem.strStatusCode}
-                  />
-                </TableCell>
-                <TableCell align="right">{show(objItem.intTotalRows)}</TableCell>
-                <TableCell align="right">{show(objItem.intInvalidRows)}</TableCell>
-                <TableCell align="right">{show(objItem.intCreatedCount)}</TableCell>
-                <TableCell align="right">{show(objItem.intUpdatedCount)}</TableCell>
-                <TableCell align="right">{show(objItem.intSkippedCount)}</TableCell>
-                <TableCell>{objItem.strMessage ?? ""}</TableCell>
-              </TableRow>
-            ))}
-            {!blnLoading && (objList?.lstItems.length ?? 0) === 0 && (
-              <TableRow>
-                <TableCell colSpan={13}>{t("no_import_history", "No files have been uploaded yet.")}</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        <CommonTable
+          columns={[
+            { field: "uploadedOn", headerName: t("uploaded_on", "Uploaded On"), width: 180, sortAccessor: (objRow) => objRow.uploadedSort },
+            { field: "fileName", headerName: t("file_name", "File Name"), width: 280, sortAccessor: (objRow) => objRow.fileSort },
+            { field: "size", headerName: t("size", "Size"), width: 90 },
+            { field: "uploadedBy", headerName: t("uploaded_by", "Uploaded By"), width: 140 },
+            { field: "source", headerName: t("source", "Source"), width: 110 },
+            { field: "status", headerName: t("status", "Status"), width: 130, sortAccessor: (objRow) => objRow.statusSort },
+            { field: "total", headerName: t("total", "Total"), width: 80, align: "right", sortAccessor: (objRow) => objRow.totalSort },
+            { field: "invalid", headerName: t("invalid_rows", "Invalid"), width: 80, align: "right" },
+            { field: "created", headerName: t("created", "Created"), width: 90, align: "right" },
+            { field: "updated", headerName: t("updated", "Updated"), width: 90, align: "right" },
+            { field: "skipped", headerName: t("skipped", "Skipped"), width: 90, align: "right" },
+            { field: "message", headerName: t("message", "Message"), width: 240 },
+          ]}
+          toolbarLeft={
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+              <Button className={styles.secondaryButton} onClick={() => void load()} disabled={blnLoading}>{t("refresh", "Refresh")}</Button>
+              <Typography variant="caption" color="text.secondary">{t("total", "Total")}: {lstItems.length}</Typography>
+            </Box>
+          }
+          rows={lstItems.map((objItem) => ({
+            intID: objItem.intID,
+            uploadedOn: <Box component="span" sx={noWrap}>{formatDateTime(objItem.dtUploadedOn)}</Box>,
+            uploadedSort: objItem.dtUploadedOn,
+            fileName: objItem.strFileName,
+            fileSort: objItem.strFileName,
+            size: <Box component="span" sx={noWrap}>{formatSize(objItem.intFileSizeBytes)}</Box>,
+            uploadedBy: objItem.strUploadedByName ?? "-",
+            source: objItem.strSourceCode,
+            status: (
+              <Chip
+                size="small"
+                color={objItem.strStatusCode === "COMMITTED" ? "success" : objItem.strStatusCode === "FAILED" ? "error" : "default"}
+                label={objItem.strStatusCode}
+              />
+            ),
+            statusSort: objItem.strStatusCode,
+            total: show(objItem.intTotalRows),
+            totalSort: objItem.intTotalRows ?? -1,
+            invalid: show(objItem.intInvalidRows),
+            created: show(objItem.intCreatedCount),
+            updated: show(objItem.intUpdatedCount),
+            skipped: show(objItem.intSkippedCount),
+            message: objItem.strMessage ?? "",
+          }))}
+          rowIdField="intID"
+          defaultPageSize={10}
+          pageSizeOptions={[10, 25, 50, 100]}
+          showPaginationSummary
+          minTableWidth={1500}
+          persistState={false}
+          emptyMessage={t("no_import_history", "No attendance files have been uploaded yet.")}
+          testIdPrefix="attendance.import-history.list"
+          hideRowClickHint
+          getRowSx={() => dicMasterRowSx}
+          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+        />
       </DialogContent>
       <DialogActions>
-        <Button disabled={intPage <= 1 || blnLoading} onClick={() => setIntPage((intValue) => intValue - 1)}>{t("previous", "Previous")}</Button>
-        <Typography variant="caption">{intPage} / {intTotalPages}</Typography>
-        <Button disabled={intPage >= intTotalPages || blnLoading} onClick={() => setIntPage((intValue) => intValue + 1)}>{t("next", "Next")}</Button>
         <Button onClick={onClose}>{t("close", "Close")}</Button>
       </DialogActions>
     </Dialog>

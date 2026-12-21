@@ -2244,9 +2244,10 @@ function EssDashboard({ objDashboard, objUserContext, t }: RoleBasedDashboardPro
           <SectionHeader strTitle={t("attendance_today", "Attendance Today")} strTone="blue" objIcon={<AccessTimeRoundedIcon />} />
           <div className="ess-summary-content">
             <div className="ess-attendance-status">
-              <Chip className={`badge ${strAttendancePunchIn === "-" ? "pending" : ""}`} size="small" label={strAttendancePunchIn === "-" ? t("not_punched_in", "Not punched in") : resolveStatusLabel(strAttendanceTodayStatus, t)} />
+              {!(strAttendancePunchIn === "-" && objAttendanceOverview?.blnPunchEnabled === false) && <Chip className={`badge ${strAttendancePunchIn === "-" ? "pending" : ""}`} size="small" label={strAttendancePunchIn === "-" ? t("not_punched_in", "Not punched in") : resolveStatusLabel(strAttendanceTodayStatus, t)} />}
               {strAttendancePunchIn !== "-" && <Typography className="ess-punch-times">{t("punch_in", "Punch In")} {strAttendancePunchIn}{strAttendancePunchOut !== "-" && ` · ${t("punch_out", "Punch Out")} ${strAttendancePunchOut}`}</Typography>}
             </div>
+            {objAttendanceOverview?.blnPunchEnabled === false ? null : (
             <Button
               className="primary-button"
               data-control-id="ess.dashboard.punch.button"
@@ -2272,6 +2273,7 @@ function EssDashboard({ objDashboard, objUserContext, t }: RoleBasedDashboardPro
                     ? t("punch_out", "Punch Out")
                     : t("punch_in", "Punch In")}
             </Button>
+            )}
           </div>
           {strPunchError ? (
             <Typography sx={{ mt: 0.5, color: ESS_COLORS.red, fontSize: "0.68rem" }}>{strPunchError}</Typography>
@@ -2281,8 +2283,10 @@ function EssDashboard({ objDashboard, objUserContext, t }: RoleBasedDashboardPro
             <Typography sx={{ mt: 0.5, color: ESS_COLORS.muted, fontSize: "0.68rem" }}>
               {t(
                 `unavailable_${objAttendanceOverview.strUnavailableReasonCode ?? "unknown"}`,
-                objAttendanceOverview.strUnavailableReasonCode === "ATTENDANCE_POLICY_NOT_FOUND"
-                  ? "No attendance policy applies today."
+                objAttendanceOverview.strUnavailableReasonCode === "PUNCH_DISABLED"
+                  ? "Punch In / Punch Out is not enabled. Attendance is recorded through imports."
+                  : objAttendanceOverview.strUnavailableReasonCode === "ATTENDANCE_POLICY_NOT_FOUND"
+                  ? "No shift applies today."
                   : "Attendance punching is unavailable today."
               )}
             </Typography>

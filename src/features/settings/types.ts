@@ -25,6 +25,8 @@ export type LeaveSettingsConfigDto = {
   objPrimaryHrApprover: ApproverSnapshotDto | null;
   objAlternateHrApprover: ApproverSnapshotDto | null;
   // Attendance Regularization Approval Defaults (mirrors the leave approver block).
+  // Web Punch In/Out switch (Attendance tab); null for users without that tab.
+  blnPunchEnabled?: boolean | null;
   strAttendanceDefaultApproverSource: DefaultApproverSource;
   objAttendancePrimaryHrApprover: ApproverSnapshotDto | null;
   objAttendanceAlternateHrApprover: ApproverSnapshotDto | null;
@@ -193,6 +195,7 @@ export type LeaveSettingsSaveRequest = {
   intPrimaryHrApproverEmployeeID?: number | null;
   intAlternateHrApproverEmployeeID?: number | null;
   // Optional: when omitted, the saved attendance approval defaults are left unchanged.
+  blnPunchEnabled?: boolean;
   strAttendanceDefaultApproverSource?: DefaultApproverSource;
   intAttendancePrimaryHrApproverEmployeeID?: number | null;
   intAttendanceAlternateHrApproverEmployeeID?: number | null;

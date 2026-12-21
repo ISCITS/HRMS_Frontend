@@ -212,6 +212,8 @@ export type ImportIssue = {
   intID: number;
   strEmployeeCode: string | null;
   strEmployeeName: string | null;
+  intEmployeeID?: number | null;
+  strFileName?: string | null;
   dtWorkDate: string;
   strStatus: string | null;
   strMessage: string;

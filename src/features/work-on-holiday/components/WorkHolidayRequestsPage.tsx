@@ -338,7 +338,6 @@ export default function WorkHolidayRequestsPage({ blnEssManagerMode = false }: {
             <Grid item xs={12} md={4}>
               <CommonSearchableSelect
                 controlId="work-on-holiday.on-behalf.employee.select"
-                size="medium"
                 fullWidth
                 required
                 label={t("employee", "Employee")}

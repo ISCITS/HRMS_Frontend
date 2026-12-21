@@ -10,6 +10,7 @@ import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded
 import EventBusyRoundedIcon from "@mui/icons-material/EventBusyRounded";
 import HrApplyLeaveOnBehalfDialog from "@/features/leave/components/HrApplyLeaveOnBehalfDialog";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
 import ReportProblemRoundedIcon from "@mui/icons-material/ReportProblemRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 
@@ -69,6 +70,7 @@ import AttendancePolicyRosterWorkspace from "@/features/attendance/components/At
 import ShiftAssignmentImportDialog from "@/features/attendance/components/ShiftAssignmentImportDialog";
 import ShiftAssignmentSearch, { formatShiftAssignmentDate, objDefaultShiftAssignmentFilters, type ShiftAssignmentFilters } from "@/features/attendance/components/ShiftAssignmentSearch";
 import ShiftAssignmentTabs from "@/features/attendance/components/ShiftAssignmentTabs";
+import { friendlyImportReason } from "@/features/attendance/importReviewReason";
 import UnmatchedImportEmployeesPanel from "@/features/attendance/components/UnmatchedImportEmployeesPanel";
 import { LATE_ARRIVAL_BADGE_COLOR } from "@/features/attendance/dto";
 import { useAttendancePoc } from "@/features/attendance/hooks/useAttendancePoc";
@@ -88,6 +90,8 @@ const lstWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // Filter-only pseudo status: rows with exactly one punch (same rule as the Missing Punch card).
 const strMissingPunchFilter = "missing_punch";
 const lstStatuses = ["present", "half_day", "on_leave", "on_duty", "weekly_off", "holiday", "absent", "lwp"];
+// Status filter only offers groups the daily grid/summary cards actually show (On Duty / LWP are folded into On Leave).
+const lstStatusFilterKeys = ["present", "half_day", "on_leave", "weekly_off", "holiday", "absent", strMissingPunchFilter];
 const setPunchlessStatuses = new Set(["on_leave", "lwp", "holiday", "weekly_off"]);
 const strToday = new Date().toISOString().slice(0, 10);
 
@@ -170,7 +174,7 @@ function toSaveRow(objRow: DailyAttendanceRow): DailyAttendanceSaveRow {
 const lstStatusLabels: Record<string, string> = { present: "Present", half_day: "Half Day", on_leave: "On Leave", on_duty: "On Duty", weekly_off: "Weekly Off", holiday: "Holiday", absent: "Absent", lwp: "LWP" };
 
 type DailyKpiKey = "all" | "present" | "half_day" | "on_leave" | "absent" | "off" | "attention" | "late" | "early" | "ot";
-type DailyOptionalColumnKey = "entity" | "shiftTiming" | "location" | "lateMinutes" | "arrivalStatus" | "otHours" | "paidDay" | "remarks";
+type DailyOptionalColumnKey = "entity" | "department" | "shiftTiming" | "location" | "lateMinutes" | "arrivalStatus" | "otHours" | "paidDay" | "remarks";
 // Days with these statuses never need review for punches: nothing is expected from the employee.
 const setNoReviewStatuses = new Set(["weekly_off", "holiday", "on_leave", "lwp", "on_duty"]);
 
@@ -205,6 +209,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   });
   // Shift list and shift assignment/roster only load once the user clicks Search.
   const [blnPolicySearched, setBlnPolicySearched] = useState(false);
+  const [blnShowMonthActions, setBlnShowMonthActions] = useState(false);
   const [blnShiftSearched, setBlnShiftSearched] = useState(false);
   const [strPolicyWorkspace, setStrPolicyWorkspace] = useState<"list" | "editor" | "assignment" | "roster">(strInitialWorkspace ?? "list");
   const [intPolicyID, setIntPolicyID] = useState<number | null>(null);
@@ -260,7 +265,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [blnDetailLoading, setBlnDetailLoading] = useState(false);
   const [strKpiFilter, setStrKpiFilter] = useState<DailyKpiKey>("all");
   // Late Minutes, Arrival Status and OT Hours are on by default; the rest stay opt-in via "Add columns".
-  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>(["entity", "shiftTiming", "lateMinutes", "arrivalStatus", "otHours"]);
+  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>(["entity", "department", "shiftTiming", "lateMinutes", "arrivalStatus", "otHours"]);
   const [intEntity, setIntEntity] = useState<number | "">("");
   const [intStatusFilter, setIntStatusFilter] = useState<number | "">("");
   // Status is filtered client-side, but only takes effect on Search like every other filter.
@@ -280,10 +285,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [lstImportIssues, setLstImportIssues] = useState<ImportIssue[]>([]);
   const [intImportIssueCount, setIntImportIssueCount] = useState(0);
   const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
-  const [strIssueSearch, setStrIssueSearch] = useState("");
-  const [intIssuePage, setIntIssuePage] = useState(0);
   // True while an import is validating/committing, so the grid shows its skeleton instead of a blocking overlay.
   const [blnImportBusy, setBlnImportBusy] = useState(false);
+  const [intPickFileRequest, setIntPickFileRequest] = useState(0);
+  const [objIssueMenu, setObjIssueMenu] = useState<{ intTop: number; intLeft: number; objIssue: ImportIssue } | null>(null);
   const blnActionWorking = blnSaving || blnDetailLoading || blnOverrideSubmitting || blnFinalizeSubmitting || blnFillSubmitting;
   const { control, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<AttendancePolicyFormValues>({ resolver: yupResolver(objPolicySchema) as Resolver<AttendancePolicyFormValues>, defaultValues: getEmptyPolicy() });
   const strPattern = watch("strWeeklyOffPattern"); const blnOtEnabled = watch("blnOtEnabled"); const blnLateDeductionEnabled = watch("blnLateDeductionEnabled");
@@ -321,7 +326,18 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     setLstEntityOptions(Array.from(new Map(lstDailyRows.filter((objRow) => objRow.intEntityID).map((objRow): [number, string] => [objRow.intEntityID as number, objRow.strEntityName ?? ""])).entries()).map(([intID, strLabel]) => ({ intID, strLabel })));
   }, [lstDailyRows]); // eslint-disable-line react-hooks/exhaustive-deps
   async function loadImportReview() {
-    const [objIssues, objUnmatched] = await Promise.allSettled([attendanceService.listImportIssues(1, 100), attendanceService.listUnmatchedImportEmployees("PENDING", undefined, 1, 1)]);
+    // The backend caps a page at 100 rows, so pull every page and let the grid paginate them.
+    const fetchAllIssues = async () => {
+      const objFirst = await attendanceService.listImportIssues(1, 100);
+      const lstAll = [...objFirst.lstItems];
+      for (let intPage = 2; lstAll.length < objFirst.intTotal && intPage <= 50; intPage += 1) {
+        const objNext = await attendanceService.listImportIssues(intPage, 100);
+        if (objNext.lstItems.length === 0) break;
+        lstAll.push(...objNext.lstItems);
+      }
+      return { lstItems: lstAll, intTotal: objFirst.intTotal };
+    };
+    const [objIssues, objUnmatched] = await Promise.allSettled([fetchAllIssues(), attendanceService.listUnmatchedImportEmployees("PENDING", undefined, 1, 1)]);
     if (objIssues.status === "fulfilled") { setLstImportIssues(objIssues.value.lstItems); setIntImportIssueCount(objIssues.value.intTotal); }
     if (objUnmatched.status === "fulfilled") setIntUnmatchedCount(objUnmatched.value.intTotal);
   }
@@ -418,7 +434,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   async function searchDaily(strDateOverride?: string) {
     const strEmployeeCode = lstEmployeeOptions.find((objOption) => objOption.intID === intEmployee)?.strCode ?? "";
     setStrAppliedEmployee(strEmployeeCode);
-    setStrAppliedStatus(intStatusFilter === "" ? "" : [...lstStatuses, strMissingPunchFilter][Number(intStatusFilter) - 1] ?? "");
+    setStrAppliedStatus(intStatusFilter === "" ? "" : lstStatusFilterKeys[Number(intStatusFilter) - 1] ?? "");
     setBlnFiltersApplied(intEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
     setStrKpiFilter("all");
     setBlnDailyRequested(true);
@@ -892,10 +908,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     { strKey: "early", strLabel: t("daily_summary_early_going", "Early Going"), strColor: "#0e7490" },
     { strKey: "ot", strLabel: t("daily_summary_ot_hours", "OT Hours"), strColor: "#0f766e" },
   ];
-  const lstStatusFilterOptions = [...lstStatuses, strMissingPunchFilter].map((strStatus, intIndex) => ({ intID: intIndex + 1, strLabel: strStatus === strMissingPunchFilter ? t("daily_summary_missing_punch", "Missing Punch") : t(`status_${strStatus}`, lstStatusLabels[strStatus] ?? strStatus) }));
+  const lstStatusFilterOptions = lstStatusFilterKeys.map((strStatus, intIndex) => ({ intID: intIndex + 1, strLabel: strStatus === strMissingPunchFilter ? t("daily_summary_missing_punch", "Missing Punch") : t(`status_${strStatus}`, lstStatusLabels[strStatus] ?? strStatus) }));
   const lstVisibleRows = lstEditableRows
     .filter((objRow) => strKpiFilter === "all" || dicKpiMatchers[strKpiFilter](objRow))
-    .filter((objRow) => strAppliedStatus === "" || (strAppliedStatus === strMissingPunchFilter ? getAttentionReason(objRow) !== null : (objRow.strStatus ?? "absent") === strAppliedStatus));
+    .filter((objRow) => strAppliedStatus === "" || (strAppliedStatus === strMissingPunchFilter ? getAttentionReason(objRow) !== null : (strAppliedStatus === "on_leave" ? (objRow.strStatus === "on_leave" || objRow.strStatus === "lwp") : (objRow.strStatus ?? "absent") === strAppliedStatus)));
   const strFilterActive = strKpiFilter !== "all" || strAppliedStatus !== "";
 
   const lstDailyGridRows = lstVisibleRows.map((objRow) => ({
@@ -946,6 +962,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   // Core columns always show; the rest are opt-in through "Add columns" so the grid fits without side-scrolling.
   const lstOptionalDailyColumns: MasterOptionalColumn<DailyOptionalColumnKey>[] = [
     { strKey: "entity", strLabel: t("table_entity", "Entity") },
+    { strKey: "department", strLabel: t("table_department", "Department") },
     { strKey: "shiftTiming", strLabel: t("table_shift_timing", "Shift Timing") },
     { strKey: "location", strLabel: t("table_location", "Location") },
     { strKey: "lateMinutes", strLabel: t("table_late_minutes", "Late Minutes") },
@@ -958,7 +975,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     { field: "employeeCode", headerName: t("table_employee_code", "Employee Code"), width: 130 },
     { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 190, sortAccessor: (objGridRow) => objGridRow.employeeNameSort },
     { field: "entity", headerName: t("table_entity", "Entity"), width: 150, strOptionalKey: "entity" },
-    { field: "department", headerName: t("table_department", "Department"), width: 150 },
+    { field: "department", headerName: t("table_department", "Department"), width: 150, strOptionalKey: "department" },
     { field: "shiftTiming", headerName: t("table_shift_timing", "Shift Timing"), width: 150, strOptionalKey: "shiftTiming", sortAccessor: (objGridRow) => objGridRow.shiftSort },
     { field: "location", headerName: t("table_location", "Location"), width: 150, strOptionalKey: "location" },
     { field: "status", headerName: t("table_status", "Status"), width: 110, sortAccessor: (objGridRow) => objGridRow.statusSort, exportAccessor: (objGridRow) => objGridRow.statusSort },
@@ -978,14 +995,25 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
 
   // Import menu, Generate and Finalize sit together in one action row above the summary cards.
   const intImportReviewTotal = intImportIssueCount + intUnmatchedCount;
+  const nodeDailyRightActions = (
+    <>
+      <Button data-control-id="attendance.daily.month-actions.toggle" className={styles.secondaryButton} aria-pressed={blnShowMonthActions} onClick={() => setBlnShowMonthActions((blnValue) => !blnValue)} sx={blnShowMonthActions ? { borderColor: "#0f4c81 !important", bgcolor: "#e8f1fb !important" } : undefined}>
+        {blnShowMonthActions ? t("hide_month_actions", "Hide Generate / Finalize") : t("show_month_actions", "Show Generate / Finalize")}
+      </Button>
+      {blnShowMonthActions ? (
+        <>
+      {blnCanManage ? <Button data-control-id="attendance.daily.fill-month.button" className={styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
+      <Button data-control-id="attendance.daily.finalize.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnReadOnly || blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{t("finalize_attendance","Finalize Attendance")}</Button>
+        </>
+      ) : null}
+    </>
+  );
   const nodeDailyAttendanceActions = (
     <>
-      <Button data-control-id="attendance.daily.import-review.button" className={styles.secondaryButton} startIcon={<ReportProblemRoundedIcon />} onClick={() => { setIntImportReviewTab(intImportIssueCount === 0 && intUnmatchedCount > 0 ? 1 : 0); setBlnImportReviewOpen(true); void loadImportReview(); }}>
+      <Button data-control-id="attendance.daily.import-review.button" className={styles.secondaryButton} startIcon={<ReportProblemRoundedIcon />} onClick={() => { setIntImportReviewTab(intUnmatchedCount === 0 && intImportIssueCount > 0 ? 1 : 0); setBlnImportReviewOpen(true); void loadImportReview(); }}>
         {t("import_review", "Import Review")}
         {intImportReviewTotal > 0 ? <Chip size="small" label={intImportReviewTotal} sx={{ ml: 1, height: 20, bgcolor: "#fde8e8", color: "#b91c1c", fontWeight: 800 }} /> : null}
       </Button>
-      {blnCanManage ? <Button data-control-id="attendance.daily.fill-month.button" className={styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
-      <Button data-control-id="attendance.daily.finalize.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnReadOnly || blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{t("finalize_attendance","Finalize Attendance")}</Button>
     </>
   );
 
@@ -1065,7 +1093,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
         <AttendanceImportPanel
           blnCanManage={blnCanManage}
           nodeRowEnd={nodeDailyAttendanceActions}
+          nodeRowRight={nodeDailyRightActions}
           onBusyChange={setBlnImportBusy}
+          intPickFileRequest={intPickFileRequest}
           onImported={(strLatestDate) => {
             if (strLatestDate && strLatestDate !== strDate) setStrDate(strLatestDate);
             void loadImportReview();
@@ -1101,37 +1131,79 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     <CommonMasterDialog blnOpen={blnImportReviewOpen} strTitle={t("import_review_title", "Import Review")} nodeContent={
       <Box sx={{ width: "100%", minWidth: 0 }}>
         <Tabs value={intImportReviewTab} onChange={(_objEvent, intValue: number) => setIntImportReviewTab(intValue)} sx={{ mb: 1.5, minHeight: 40 }}>
-          <Tab data-control-id="attendance.daily.import-review.skipped.tab" label={`${t("import_review_skipped", "Skipped rows")}${intImportIssueCount ? ` (${intImportIssueCount})` : ""}`} />
           <Tab data-control-id="attendance.daily.import-review.unmatched.tab" label={`${t("import_review_unmatched", "Employees not found")}${intUnmatchedCount ? ` (${intUnmatchedCount})` : ""}`} />
+          <Tab data-control-id="attendance.daily.import-review.skipped.tab" label={`${t("import_review_skipped", "Skipped rows")}${intImportIssueCount ? ` (${intImportIssueCount})` : ""}`} />
         </Tabs>
         {intImportReviewTab === 0 ? (
+          <UnmatchedImportEmployeesPanel blnCanManage={blnCanManage} onPendingCount={setIntUnmatchedCount} onChanged={() => { void loadImportReview(); void searchDaily(); }} />
+        ) : (
           <Box>
             <Alert severity="info" sx={{ mb: 1.5 }}>{t("import_review_skipped_help", "Rows from attendance imports that could not be applied. Fix the file and import it again, or correct the day with Regularize attendance.")}</Alert>
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 1 }}>
-              <TextField size="small" data-control-id="attendance.daily.import-review.skipped.search.input" label={t("import_review_search", "Search code, name or reason")} value={strIssueSearch} onChange={(objEvent) => { setStrIssueSearch(objEvent.target.value); setIntIssuePage(0); }} sx={{ minWidth: 320 }} />
-              <Typography variant="body2" color="text.secondary">{`${intImportIssueCount} ${t("import_review_rows_open", "row(s) need attention")}${intImportIssueCount > lstImportIssues.length ? ` (${t("import_review_showing_first", "showing first")} ${lstImportIssues.length})` : ""}`}</Typography>
-            </Box>
-            <Table size="small" stickyHeader sx={{ "& .MuiTableCell-head": { fontWeight: 800, bgcolor: "#eef3fa" } }}>
-              <TableHead><TableRow>
-                {[t("table_employee_code", "Employee Code"), t("table_employee_name", "Employee Name"), t("date", "Date"), t("table_status", "Status"), t("import_review_reason", "Reason")].map((strLabel) => <TableCell key={strLabel} sx={{ fontWeight: 800 }}>{strLabel}</TableCell>)}
-              </TableRow></TableHead>
-              <TableBody>
-                {lstImportIssues.filter((objIssue) => { const strNeedle = strIssueSearch.trim().toLowerCase(); return !strNeedle || `${objIssue.strEmployeeCode ?? ""} ${objIssue.strEmployeeName ?? ""} ${objIssue.strMessage}`.toLowerCase().includes(strNeedle); }).slice(intIssuePage * 25, intIssuePage * 25 + 25).map((objIssue) => (
-                  <TableRow key={objIssue.intID} hover>
-                    <TableCell>{objIssue.strEmployeeCode || strEmptyCell}</TableCell>
-                    <TableCell>{objIssue.strEmployeeName || strEmptyCell}</TableCell>
-                    <TableCell>{formatShiftDate(objIssue.dtWorkDate)}</TableCell>
-                    <TableCell>{objIssue.strStatus ? t(`status_${objIssue.strStatus}`, lstStatusLabels[objIssue.strStatus] ?? objIssue.strStatus) : strEmptyCell}</TableCell>
-                    <TableCell sx={{ whiteSpace: "normal", wordBreak: "break-word", minWidth: 360, color: "#b45309" }}>{objIssue.strMessage}</TableCell>
-                  </TableRow>
-                ))}
-                {lstImportIssues.length === 0 ? <TableRow><TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.secondary" }}>{t("import_review_none", "No skipped import rows. Everything imported cleanly.")}</TableCell></TableRow> : null}
-              </TableBody>
-            </Table>
-            <TablePagination component="div" rowsPerPageOptions={[25]} rowsPerPage={25} page={intIssuePage} onPageChange={(_objEvent, intNext) => setIntIssuePage(intNext)} count={lstImportIssues.filter((objIssue) => { const strNeedle = strIssueSearch.trim().toLowerCase(); return !strNeedle || `${objIssue.strEmployeeCode ?? ""} ${objIssue.strEmployeeName ?? ""} ${objIssue.strMessage}`.toLowerCase().includes(strNeedle); }).length} />
+            <CommonTable
+              columns={[
+                { field: "employeeCode", headerName: t("table_employee_code", "Employee Code"), width: 140 },
+                { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 200 },
+                { field: "workDate", headerName: t("date", "Date"), width: 130, sortAccessor: (objGridRow) => objGridRow.workDateSort },
+                { field: "status", headerName: t("table_status", "Status"), width: 110, sortAccessor: (objGridRow) => objGridRow.statusSort },
+                { field: "fileName", headerName: t("import_review_file", "File"), width: 220, sortAccessor: (objGridRow) => objGridRow.fileSort },
+                { field: "reason", headerName: t("import_review_reason", "Reason"), width: 480, sortAccessor: (objGridRow) => objGridRow.reasonSort },
+              ]}
+              rows={lstImportIssues.map((objIssue) => ({
+                intID: objIssue.intID,
+                employeeCode: objIssue.strEmployeeCode || strEmptyCell,
+                employeeName: objIssue.strEmployeeName || strEmptyCell,
+                workDate: formatShiftDate(objIssue.dtWorkDate),
+                workDateSort: objIssue.dtWorkDate,
+                status: objIssue.strStatus ? t(`status_${objIssue.strStatus}`, lstStatusLabels[objIssue.strStatus] ?? objIssue.strStatus) : strEmptyCell,
+                statusSort: objIssue.strStatus ?? "",
+                fileName: objIssue.strFileName || strEmptyCell,
+                fileSort: objIssue.strFileName ?? "",
+                reasonSort: friendlyImportReason(objIssue.strMessage),
+                reason: <Box component="span" sx={{ color: "#b45309", whiteSpace: "normal" }} title={objIssue.strMessage}>{friendlyImportReason(objIssue.strMessage)}</Box>,
+              }))}
+              rowIdField="intID"
+              defaultPageSize={25}
+              pageSizeOptions={[10, 25, 50, 100]}
+              showPaginationSummary
+              minTableWidth={1000}
+              persistState={false}
+              emptyMessage={t("import_review_none", "No skipped import rows. Everything imported cleanly.")}
+              testIdPrefix="attendance.daily.import-review.skipped"
+              hideRowClickHint
+              getRowSx={() => dicMasterRowSx}
+              onRowClick={(objGridRow, objEvent) => { const objIssue = lstImportIssues.find((objSource) => objSource.intID === objGridRow.intID); if (objIssue) setObjIssueMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objIssue }); }}
+              sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+            />
+            <Menu
+              open={objIssueMenu !== null}
+              onClose={() => setObjIssueMenu(null)}
+              anchorReference="anchorPosition"
+              anchorPosition={objIssueMenu ? { top: objIssueMenu.intTop, left: objIssueMenu.intLeft } : undefined}
+              slotProps={{ paper: { sx: { minWidth: 300, borderRadius: "10px" } } }}
+              data-control-id="attendance.daily.import-review.row-menu"
+            >
+              {objIssueMenu ? [
+                <Box key="head" sx={{ px: 2, py: 1 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 14 }}>{objIssueMenu.objIssue.strEmployeeName || objIssueMenu.objIssue.strEmployeeCode || strEmptyCell}</Typography>
+                  <Typography variant="caption" color="text.secondary">{objIssueMenu.objIssue.strEmployeeCode || strEmptyCell} · {formatShiftDate(objIssueMenu.objIssue.dtWorkDate)}</Typography>
+                  <Typography variant="caption" sx={{ display: "block", color: "#b45309", fontWeight: 700 }}>{friendlyImportReason(objIssueMenu.objIssue.strMessage)}</Typography>
+                </Box>,
+                <Divider key="div" />,
+                blnCanManage ? (
+                  <MenuItem key="reimport" data-control-id="attendance.daily.import-review.row-menu.import-again" onClick={() => { setObjIssueMenu(null); setBlnImportReviewOpen(false); setIntPickFileRequest((intValue) => intValue + 1); }}>
+                    <ListItemIcon><UploadFileIcon fontSize="small" /></ListItemIcon>
+                    <ListItemText primary={t("import_file_again", "Import this file again")} secondary={objIssueMenu.objIssue.strFileName ? `${t("import_file_again_hint", "Choose the corrected file")}: ${objIssueMenu.objIssue.strFileName}` : t("import_file_again_hint2", "Choose the corrected file")} />
+                  </MenuItem>
+                ) : null,
+                objIssueMenu.objIssue.intEmployeeID ? (
+                  <MenuItem key="regularize" data-control-id="attendance.daily.import-review.row-menu.regularize" onClick={() => { const objIssue = objIssueMenu.objIssue; setObjIssueMenu(null); setBlnImportReviewOpen(false); router.push(`/attendance/regularization-requests?onBehalf=1&employee=${objIssue.intEmployeeID}&date=${objIssue.dtWorkDate.slice(0, 10)}`); }}>
+                    <ListItemIcon><EditCalendarRoundedIcon fontSize="small" /></ListItemIcon>
+                    <ListItemText primary={t("menu_regularize", "Regularize attendance")} secondary={t("import_review_regularize_hint", "Correct this day without re-importing")} />
+                  </MenuItem>
+                ) : null,
+              ] : null}
+            </Menu>
           </Box>
-        ) : (
-          <UnmatchedImportEmployeesPanel blnCanManage={blnCanManage} onPendingCount={setIntUnmatchedCount} onChanged={() => { void loadImportReview(); void searchDaily(); }} />
         )}
       </Box>
     } strSecondaryLabel={t("close", "Close")} onClose={() => setBlnImportReviewOpen(false)} blnHidePrimary maxWidth={false} paperSx={{ width: "min(1500px, 96vw) !important", maxWidth: "96vw !important", height: "90vh", maxHeight: "90vh" }} rootControlId="attendance.daily.import-review.dialog" cancelButtonControlId="attendance.daily.import-review.dialog.close.button" titleSx={{ px: 2.5, py: 1.5 }} contentSx={{ px: 2.5, py: 1.25 }} />

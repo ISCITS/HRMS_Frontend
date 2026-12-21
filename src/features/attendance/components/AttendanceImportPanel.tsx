@@ -60,8 +60,12 @@ type AttendanceImportPanelProps = {
   nodeRowStart?: ReactNode;
   /** Rendered at the end of the action row, after the Import menu (e.g. Generate / Finalize buttons). */
   nodeRowEnd?: ReactNode;
+  /** Buttons shown at the far right, just before Import History. */
+  nodeRowRight?: ReactNode;
   /** Reports when an import is running so the screen can show its grid skeleton. */
   onBusyChange?: (blnBusy: boolean) => void;
+  /** Bump this number to open the file picker (used by Import Review: "Import file again"). */
+  intPickFileRequest?: number;
 };
 
 /**
@@ -70,7 +74,7 @@ type AttendanceImportPanelProps = {
  * Flow: pick a file -> columns are auto-mapped (or the user aligns them) -> every row that
  * maps cleanly is imported straight away, the rest are reported in a "skipped rows" list.
  */
-export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRowStart, nodeRowEnd, onBusyChange }: AttendanceImportPanelProps) {
+export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRowStart, nodeRowEnd, nodeRowRight, onBusyChange, intPickFileRequest }: AttendanceImportPanelProps) {
   const { t } = useModuleLabels("attendance", "Unable to load attendance labels.");
   const [objImportMenuAnchor, setObjImportMenuAnchor] = useState<HTMLElement | null>(null);
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,6 +90,7 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
   const [objScheduledResult, setObjScheduledResult] = useState<ScheduledImportRunResult | null>(null);
   const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
   useEffect(() => { onBusyChange?.(blnBusy); }, [blnBusy, onBusyChange]);
+  useEffect(() => { if (intPickFileRequest && blnCanManage) objFileInputRef.current?.click(); }, [intPickFileRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleRunScheduledImport() {
     try {
@@ -280,18 +285,20 @@ export default function AttendanceImportPanel({ blnCanManage, onImported, nodeRo
           />
         ) : null}
         {nodeRowEnd}
-        {/* Import History sits at the far right of the action row. */}
-        {blnCanManage ? (
-          <Button
-            data-control-id="attendance.daily.import.history.button"
-            className={styles.secondaryButton}
-            startIcon={<InfoOutlinedIcon />}
-            onClick={() => setBlnHistoryOpen(true)}
-            sx={{ ml: "auto" }}
-          >
-            {t("import_history", "Import History")}
-          </Button>
-        ) : null}
+        {/* Right-aligned group: optional extra actions, then Import History. */}
+        <Box sx={{ ml: "auto", display: "flex", gap: 1.25, flexWrap: "wrap", alignItems: "center" }}>
+          {nodeRowRight}
+          {blnCanManage ? (
+            <Button
+              data-control-id="attendance.daily.import.history.button"
+              className={styles.secondaryButton}
+              startIcon={<InfoOutlinedIcon />}
+              onClick={() => setBlnHistoryOpen(true)}
+            >
+              {t("import_history", "Import History")}
+            </Button>
+          ) : null}
+        </Box>
       </Box>
 
       {strError && (

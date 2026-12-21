@@ -13,7 +13,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import SpaRoundedIcon from "@mui/icons-material/SpaRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
-import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, InputAdornment, Menu, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, FormControlLabel, InputAdornment, Menu, MenuItem, Paper, Stack, Switch, TextField, Typography } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -57,6 +57,7 @@ const lstSearchOptions: SearchOption[] = [
   { strLabel: "Leave Year", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Calendar", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Approver", strCategory: "leave", strAnchor: "settings-section-leave-approval" },
+  { strLabel: "Punch In / Punch Out", strCategory: "attendance", strAnchor: "settings-section-punch" },
   { strLabel: "Regularization", strCategory: "attendance", strAnchor: "settings-section-regularization" },
   { strLabel: "Attendance Approver", strCategory: "attendance", strAnchor: "settings-section-regularization" },
   { strLabel: "Work on Holiday Approver", strCategory: "attendance", strAnchor: "settings-section-work-holiday" },
@@ -100,6 +101,7 @@ export default function LeaveSettingsPanel() {
   const [objAlternate, setObjAlternate] = useState<ApproverEmployeeDto | null>(null);
   const [objPrimarySnapshot, setObjPrimarySnapshot] = useState<ApproverSnapshotDto | null>(null);
   const [objAlternateSnapshot, setObjAlternateSnapshot] = useState<ApproverSnapshotDto | null>(null);
+  const [blnPunchEnabled, setBlnPunchEnabled] = useState(false);
   const [strAttSource, setStrAttSource] = useState<DefaultApproverSource>("REPORTING_MANAGER");
   const [objAttPrimary, setObjAttPrimary] = useState<ApproverEmployeeDto | null>(null);
   const [objAttAlternate, setObjAttAlternate] = useState<ApproverEmployeeDto | null>(null);
@@ -130,6 +132,7 @@ export default function LeaveSettingsPanel() {
     setObjAlternateSnapshot(objConfig.objAlternateHrApprover);
     setObjPrimary(snapshotToOption(objConfig.objPrimaryHrApprover));
     setObjAlternate(snapshotToOption(objConfig.objAlternateHrApprover));
+    setBlnPunchEnabled(objConfig.blnPunchEnabled ?? false);
     setStrAttSource(objConfig.strAttendanceDefaultApproverSource ?? "REPORTING_MANAGER");
     setObjAttPrimarySnapshot(objConfig.objAttendancePrimaryHrApprover);
     setObjAttAlternateSnapshot(objConfig.objAttendanceAlternateHrApprover);
@@ -220,6 +223,7 @@ export default function LeaveSettingsPanel() {
           intAlternateHrApproverEmployeeID: objAlternate?.intEmployeeID ?? null,
         } : {}),
         ...(blnAttendanceTab ? {
+          blnPunchEnabled,
           strAttendanceDefaultApproverSource: strAttSource,
           intAttendancePrimaryHrApproverEmployeeID: objAttPrimary?.intEmployeeID ?? null,
           intAttendanceAlternateHrApproverEmployeeID: objAttAlternate?.intEmployeeID ?? null,
@@ -458,6 +462,16 @@ export default function LeaveSettingsPanel() {
         </>
       ) : strActiveCategory === "attendance" ? (
         <>
+          <Paper id="settings-section-punch" variant="outlined" sx={sxCard}>
+            <Typography sx={sxSubHeading}>Punch In / Punch Out</Typography>
+            <Typography sx={sxSubCaption}>
+              Lets employees record attendance themselves from My Attendance and the dashboard. Keep this off while attendance is loaded through imports. Imports, regularization and existing records are not affected either way.
+            </Typography>
+            <FormControlLabel
+              control={<Switch checked={blnPunchEnabled} onChange={(objEvent) => setBlnPunchEnabled(objEvent.target.checked)} disabled={blnReadOnly} inputProps={{ "data-control-id": "settings.attendance.punch-enabled.switch" } as never} />}
+              label={blnPunchEnabled ? "Punch In / Punch Out is ON" : "Punch In / Punch Out is OFF"}
+            />
+          </Paper>
           <Paper id="settings-section-regularization" variant="outlined" sx={sxCard}>
             <Typography sx={sxSubHeading}>Regularization Approval Flow</Typography>
             <Typography sx={sxSubCaption}>Used when an Attendance Regularization request has no configured approval steps.</Typography>

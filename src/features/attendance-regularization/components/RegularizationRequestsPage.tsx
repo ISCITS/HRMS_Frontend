@@ -367,10 +367,11 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
             <Grid item xs={12} sm={6}>
               <TextField data-control-id="regularization-requests.on-behalf.date.input" fullWidth type="date" required label={t("work_date", "Work Date")} InputLabelProps={{ shrink: true }} value={objOnBehalf.dtWorkDate} onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, dtWorkDate: objEvent.target.value }))} />
             </Grid>
-            <Grid item xs={12} md={blnOnBehalfNeedsTimes ? 4 : 6}>
-              <CommonSearchableSelect controlId="regularization-requests.on-behalf.type.select" fullWidth required label={t("request_type", "Request Type")} value={objOnBehalf.strRequestTypeCode} onChange={(intValue) => setObjOnBehalf((objValue) => ({ ...objValue, strRequestTypeCode: intValue }))} options={lstTypes.map((objOption) => ({ intID: objOption.strValueCode, strLabel: objOption.strDisplayName }))} />
+            <Grid item xs={12} md={4}>
+              <CommonSearchableSelect controlId="regularization-requests.on-behalf.type.select" fullWidth required helperText=" " label={t("request_type", "Request Type")} value={objOnBehalf.strRequestTypeCode} onChange={(intValue) => setObjOnBehalf((objValue) => ({ ...objValue, strRequestTypeCode: intValue }))} options={lstTypes.map((objOption) => ({ intID: objOption.strValueCode, strLabel: objOption.strDisplayName }))} />
             </Grid>
-            {blnOnBehalfNeedsTimes ? (
+            {/* IN/OUT always render (disabled when not applicable) so the row layout never shifts with the request type. */}
+            
               <>
                 <Grid item xs={12} md={4}>
                   <TextField
@@ -380,7 +381,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
                     label={t("proposed_in", "Proposed IN")}
                     InputLabelProps={{ shrink: true }}
                     value={objOnBehalf.tmProposedFirstIn ?? ""}
-                    disabled={blnOnBehalfMissingOutOnly}
+                    disabled={!blnOnBehalfNeedsTimes || blnOnBehalfMissingOutOnly}
                     helperText={blnOnBehalfMissingOutOnly ? t("fetched_from_punch_log", "Fetched from punch log") : " "}
                     onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, tmProposedFirstIn: objEvent.target.value }))}
                   />
@@ -393,11 +394,13 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
                     label={t("proposed_out", "Proposed OUT")}
                     InputLabelProps={{ shrink: true }}
                     value={objOnBehalf.tmProposedLastOut ?? ""}
+                    disabled={!blnOnBehalfNeedsTimes}
+                    helperText=" "
                     onChange={(objEvent) => setObjOnBehalf((objValue) => ({ ...objValue, tmProposedLastOut: objEvent.target.value }))}
                   />
                 </Grid>
               </>
-            ) : null}
+            
             <Grid item xs={12} sm={6}>
               <CommonSearchableSelect
                 controlId="regularization-requests.on-behalf.status.select"
