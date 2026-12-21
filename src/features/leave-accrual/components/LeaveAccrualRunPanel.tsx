@@ -354,8 +354,9 @@ export default function LeaveAccrualRunPanel() {
                   <Skeleton variant="rounded" height={96} />
                 ) : (
                   <>
-                    {/* Fields wrap and stretch to fill the row: the Employee / Leave Type pickers appear only
-                        when "Selected" is chosen, and the others widen so no blank gap is left. */}
+                    {/* Row 1: selections. Fields stretch to fill the row: the Employee / Leave Type pickers appear
+                        only when "Selected" is chosen, and the others widen so no blank gap is left.
+                        Row 2: Remarks (full width) + Accrual Run button on the right. */}
                     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center" }}>
                       <TextField
                         label="Accrue Up To"
@@ -427,13 +428,15 @@ export default function LeaveAccrualRunPanel() {
                           ))}
                         </TextField>
                       ) : null}
+                    </Box>
+                    <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mt: 1.5 }}>
                       <TextField
                         label="Remarks"
                         size="small"
                         value={strRemarks}
                         onChange={(objEvent) => setStrRemarks(objEvent.target.value.slice(0, 500))}
                         inputProps={{ "data-controlid": "leave.accrual-run.remarks.input" }}
-                        sx={objWideFieldSx}
+                        sx={{ flex: "1 1 auto" }}
                       />
                       <Button
                         data-controlid="leave.accrual-run.preview.button"

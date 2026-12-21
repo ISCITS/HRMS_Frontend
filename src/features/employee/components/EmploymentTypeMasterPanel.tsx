@@ -32,12 +32,11 @@ const config: EmployeeAttributeMasterConfig = {
   remove: (ids) => masterApiService.bulkEmploymentTypeDelete(ids),
   hideGridLoadingOverlay: true,
   flags: [
-    { key: "blnCanAvailLeave", label: "Can Avail Leave?", defaultValue: true, helperText: "No: employees of this type cannot apply for leave." },
+    { key: "blnCanAvailLeave", label: "Can Avail Leave?", defaultValue: true },
     {
       key: "blnLeaveAutoApprove",
       label: "On Behalf Approval on Submit?",
       defaultValue: false,
-      helperText: "Yes: when HR applies leave on behalf of an employee (Apply Leave), an HR user who can approve leave is asked \"Do you also want to approve this leave?\" on submit. No: it goes to the normal approvers.",
       visibleWhen: (objFlags) => objFlags.blnCanAvailLeave !== false,
     },
   ],
