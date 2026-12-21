@@ -188,7 +188,7 @@ function AttentionRow({ strTitle, strSubtitle, intCount, strHref, objIcon, strCo
       <IconTile objIcon={objIcon} strColor={strColor} strBg={strBg} intSize={36} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography className="hr-attention-title" sx={{ fontWeight: 700, fontSize: "0.95rem", color: HR_COLORS.text }} noWrap>{strTitle}</Typography>
-        <Typography sx={{ fontSize: "0.8rem", color: HR_COLORS.muted }} noWrap>{strSubtitle}</Typography>
+        <Typography sx={{ fontSize: "0.8rem", color: HR_COLORS.muted, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }} title={strSubtitle}>{strSubtitle}</Typography>
       </Box>
       <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", color: HR_COLORS.heading }}>{intCount === null ? "-" : formatNumber(intCount)}</Typography>
       {strHref ? <ChevronRightRoundedIcon sx={{ color: HR_COLORS.muted }} /> : <Box sx={{ width: 24 }} />}

@@ -109,3 +109,15 @@ a {
     padding-bottom: 16px;
   }
 }
+
+/* DASHCOMPACT01 (2026-12-21): HR and ESS dashboards are scaled to 85% on laptop-size screens
+   (up to 1440 CSS px wide, e.g. a 1366 x 768 laptop at 100% browser zoom), so 100% looks close to
+   the old 75% view. Text, padding, cards and charts shrink together; the layout still fills the
+   full width. Wider screens, or a zoomed-out browser, are unchanged.
+   Revert: delete this block (and the wrapper in app/dashboard/page.tsx), or restore
+   D:/Projects/HRMS/Backups/dashboard_compact_20261221. */
+@media (max-width: 1440px) {
+  .hrms-dashboard-compact {
+    zoom: 0.85;
+  }
+}

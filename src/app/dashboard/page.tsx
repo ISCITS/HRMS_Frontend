@@ -114,16 +114,21 @@ export default function DashboardPage() {
     return null;
   }
 
+  // DASHCOMPACT01 (2026-12-21): "hrms-dashboard-compact" shows the HR and ESS dashboards about 15% more
+  // compact on laptop-size screens (see globals.css). Revert: remove this wrapper Box, or restore
+  // D:/Projects/HRMS/Backups/dashboard_compact_20261221.
   return (
-    <RoleBasedDashboard
-      objDashboard={objDashboard}
-      objUserContext={objUserContext}
-      strSelectedPayrollMonth={strSelectedPayrollMonth}
-      t={t}
-      onPayrollMonthChange={setStrSelectedPayrollMonth}
-      onRefresh={() => setIntReloadKey((intValue) => intValue + 1)}
-      blnRefreshing={blnLoading}
-      strError={strError}
-    />
+    <Box className="hrms-dashboard-compact">
+      <RoleBasedDashboard
+        objDashboard={objDashboard}
+        objUserContext={objUserContext}
+        strSelectedPayrollMonth={strSelectedPayrollMonth}
+        t={t}
+        onPayrollMonthChange={setStrSelectedPayrollMonth}
+        onRefresh={() => setIntReloadKey((intValue) => intValue + 1)}
+        blnRefreshing={blnLoading}
+        strError={strError}
+      />
+    </Box>
   );
 }
