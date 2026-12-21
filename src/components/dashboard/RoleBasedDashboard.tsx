@@ -2537,13 +2537,14 @@ function Ess2StatusChip({ strStatus, t }: { strStatus: string; t: RoleBasedDashb
 }
 
 // White card with an optional pale-blue header strip (title, icon, right-side link) and a padded body.
-function Ess2Card({ children, strTitle, objIcon, strIconColor, strIconBg, objHeaderAction, sx, sxBody }: {
+function Ess2Card({ children, strTitle, objIcon, strIconColor, strIconBg, objHeaderAction, blnCompactHeader, sx, sxBody }: {
   children: ReactNode;
   strTitle?: string;
   objIcon?: ReactNode;
   strIconColor?: string;
   strIconBg?: string;
   objHeaderAction?: ReactNode;
+  blnCompactHeader?: boolean;
   sx?: object;
   sxBody?: object;
 }) {
@@ -2553,7 +2554,7 @@ function Ess2Card({ children, strTitle, objIcon, strIconColor, strIconBg, objHea
       sx={{ borderRadius: "12px", border: `1px solid ${ESS2_COLORS.border}`, boxShadow: "0 1px 3px rgba(16, 63, 136, 0.06)", backgroundColor: "#FFFFFF", minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden", ...sx }}
     >
       {strTitle ? (
-        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ px: 2, py: 1.25, backgroundColor: ESS2_COLORS.headerBg, borderBottom: `1px solid ${ESS2_COLORS.border}`, minHeight: 52 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ px: 2, py: blnCompactHeader ? 0.75 : 1.25, backgroundColor: ESS2_COLORS.headerBg, borderBottom: `1px solid ${ESS2_COLORS.border}`, minHeight: blnCompactHeader ? 0 : 52 }}>
           <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
             {objIcon ? <Box sx={{ width: 32, height: 32, borderRadius: "8px", display: "grid", placeItems: "center", color: strIconColor, backgroundColor: strIconBg, flexShrink: 0, "& .MuiSvgIcon-root": { fontSize: 20 } }}>{objIcon}</Box> : null}
             <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.05rem", color: ESS2_COLORS.heading }} noWrap>{strTitle}</Typography>
@@ -2859,7 +2860,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
       </Box>
 
       {lstQuickActions.length ? (
-        <Ess2Card strTitle={t("quick_actions", "Quick Actions")}>
+        <Ess2Card strTitle={t("quick_actions", "Quick Actions")} blnCompactHeader sxBody={{ py: 1.25 }}>
           <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: `repeat(${Math.min(lstQuickActions.length, 5)}, minmax(0, 1fr))` } }}>
             {lstQuickActions.map((objAction, intIndex) => {
               const blnPrimary = intIndex === 0;
@@ -2869,7 +2870,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
                   component={Link}
                   href={objAction.strHref}
                   sx={{
-                    display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 1.25, minHeight: 50, borderRadius: "8px", textDecoration: "none", fontWeight: 700,
+                    display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 0.75, minHeight: 42, borderRadius: "8px", textDecoration: "none", fontWeight: 700,
                     color: blnPrimary ? ESS2_COLORS.onBlue : ESS2_COLORS.text,
                     background: blnPrimary ? ESS2_COLORS.gradient : ESS2_COLORS.tileBg,
                     border: `1px solid ${blnPrimary ? "transparent" : ESS2_COLORS.border}`,
