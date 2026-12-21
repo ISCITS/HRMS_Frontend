@@ -177,7 +177,6 @@ export default function FlexiDeclarationReviewListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={strWorkflowStatus} objApplied={strAppliedStatus} blnHasResult={blnHasSearched} strControlId="flexi-declaration-review.filters-changed.notice" />
       </Box>
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
@@ -197,7 +196,7 @@ export default function FlexiDeclarationReviewListPage() {
         {blnLoading ? (
           <MasterGridSkeleton strControlId="flexi-declaration-review.list.skeleton" intColumns={7} />
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={strWorkflowStatus} objApplied={strAppliedStatus} blnHasResult={blnHasSearched} strControlId="flexi-declaration-review.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

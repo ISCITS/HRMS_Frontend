@@ -958,7 +958,6 @@ export default function UserMasterPanel() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="user-master.list.filters-changed.notice" />
 
         {!blnSubmitting && lstSelectedIds.length > 0 && !blnReadOnly && (blnCanEdit || blnCanDelete) ? (
           <Box className={styles.bulkBar}>
@@ -978,7 +977,7 @@ export default function UserMasterPanel() {
               <Typography>You do not have permission to view this screen.</Typography>
             </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="user-master.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

@@ -485,7 +485,6 @@ export default function UserGroupMasterScreen() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="security.user-group.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -498,7 +497,7 @@ export default function UserGroupMasterScreen() {
               <Typography sx={{ color: "#64748b", textAlign: "center" }}>{dicLabels.accessUnavailableMessage}</Typography>
             </Box>
           ) : (
-            <CommonTable
+            <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="security.user-group.filters-changed.notice" />}
               columns={lstTableColumns}
               rows={lstTableRows}
               rowIdField="intID"

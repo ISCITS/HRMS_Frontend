@@ -284,7 +284,6 @@ export default function StatutoryRuleListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="statutory-rules.list.filters-changed.notice" />
       </Box>
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -296,7 +295,7 @@ export default function StatutoryRuleListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>{t("access_denied_help", "Contact your administrator if you need statutory rule visibility.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="statutory-rules.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

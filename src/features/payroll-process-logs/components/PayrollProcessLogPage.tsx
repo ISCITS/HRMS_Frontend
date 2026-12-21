@@ -334,7 +334,6 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicFiltersDraft} objApplied={dicFiltersApplied ?? dicInitialFilters} blnHasResult={blnHasSearched} strControlId="payroll-process-logs.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -350,7 +349,7 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFiltersDraft} objApplied={dicFiltersApplied ?? dicInitialFilters} blnHasResult={blnHasSearched} strControlId="payroll-process-logs.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

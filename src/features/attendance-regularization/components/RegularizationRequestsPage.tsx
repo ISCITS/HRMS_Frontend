@@ -330,11 +330,10 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
           <Box className={styles.searchActions}><Button data-control-id="regularization-requests.search.button" className={styles.primaryButton} size="small" startIcon={<SearchRoundedIcon />} onClick={() => applySearch()}>{t("search", "Search")}</Button></Box>
           <Box className={styles.searchActions}><Button data-control-id="regularization-requests.clear.button" className={styles.secondaryButton} size="small" startIcon={<ClearRoundedIcon />} onClick={clearFilters}>{t("clear", "Clear")}</Button></Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={{ strStatus, strFromDate, strToDate }} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="regularization-requests.list.filters-changed.notice" />
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading ? <MasterGridSkeleton strControlId="regularization-requests.list.skeleton" intColumns={5} /> : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={{ strStatus, strFromDate, strToDate }} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="regularization-requests.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

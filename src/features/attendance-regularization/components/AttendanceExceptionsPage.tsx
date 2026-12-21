@@ -649,11 +649,10 @@ export default function AttendanceExceptionsPage() {
             </Stack>
           </Grid>
         </Grid>
-        <ListFiltersChangedNotice objDraft={objFilters} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="attendance-exceptions.filters-changed.notice" />
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", minHeight: "320px !important", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading ? <MasterGridSkeleton strControlId="attendance-exceptions.list.skeleton" intColumns={7} /> : (
-          <CommonDataGrid
+          <CommonDataGrid toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={objFilters} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="attendance-exceptions.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

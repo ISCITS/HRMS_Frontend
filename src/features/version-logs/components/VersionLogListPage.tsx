@@ -246,14 +246,13 @@ export default function VersionLogListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="version-logs.list.filters-changed.notice" />
       </Box>
 
       {blnReadOnly ? <Alert severity="info">{t("read_only_mode", "You have view-only access for Version Logs.")}</Alert> : null}
 
       <Box className={styles.tableCard}>
         <BlockingLoader blnOpen={blnSubmitting} strLabel={t("processing", "Processing version log request...")} />
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="version-logs.list.filters-changed.notice" />}
           columns={lstTableColumns}
           rows={lstTableRows}
           rowIdField="id"

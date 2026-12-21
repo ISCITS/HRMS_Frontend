@@ -1014,7 +1014,6 @@ export default function EssDeclarationCategoryMasterPanel({
           <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>{dicCommonLabels.search}</Button></Box>
           <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.clear.button" className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnBusy}>{dicCommonLabels.clear}</Button></Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult strControlId="ess-declaration-category.list.filters-changed.notice" />
         {blnSubmitting ? (
           <Box className={styles.bulkBar}>
             <DottedLoader intSize={20} />
@@ -1037,7 +1036,7 @@ export default function EssDeclarationCategoryMasterPanel({
             <Typography sx={{ mt: 1, color: "#64748b" }}>{t("access_denied_help", "Contact your administrator if you need this master visibility.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult strControlId="ess-declaration-category.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

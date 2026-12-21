@@ -513,7 +513,6 @@ export default function ReimbursementReviewListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy} controlId="reimbursements.review-list.clear.button">Clear</Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="reimbursements.review-list.filters-changed.notice" />
       </Box>
 
       {strRightsError ? <Alert severity="warning" sx={{ borderRadius: "8px" }}>{strRightsError}</Alert> : null}
@@ -528,7 +527,7 @@ export default function ReimbursementReviewListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>Contact your administrator if you need reimbursement review visibility.</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="reimbursements.review-list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

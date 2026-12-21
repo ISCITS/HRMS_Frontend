@@ -217,7 +217,6 @@ export default function TaxRegimeListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="tax-regimes.list.filters-changed.notice" />
       </Box>
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
@@ -238,7 +237,7 @@ export default function TaxRegimeListPage() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="tax-regimes.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

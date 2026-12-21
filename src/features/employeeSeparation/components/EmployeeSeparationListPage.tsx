@@ -288,7 +288,6 @@ export default function EmployeeSeparationListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); applyFilters(dicEmptyFilters); }} disabled={blnBusy} controlId="employee-separations.clear.button">Clear</Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicApplied} blnHasResult={!blnLoading} strControlId="employee-separations.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -300,7 +299,7 @@ export default function EmployeeSeparationListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>Contact your administrator if you need access.</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFilters} objApplied={dicApplied} blnHasResult={!blnLoading} strControlId="employee-separations.list.filters-changed.notice" />}
             columns={lstColumns}
             rows={lstGridRows}
             loading={blnLoading}

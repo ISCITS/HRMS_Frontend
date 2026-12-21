@@ -383,7 +383,6 @@ export default function EmployeeLeaveAssignmentPanel() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="employee-leave-plan.list.filters-changed.notice" />
         {blnCanManage && lstSelectedIds.length > 0 ? (
           <Box className={styles.bulkBar} data-control-id="employee-leave-plan.list.bulk-actions.bar">
             <Typography className={styles.bulkCount}>{`${lstSelectedIds.length} ${t("bulk_rows_selected", "rows selected")}`}</Typography>
@@ -411,7 +410,7 @@ export default function EmployeeLeaveAssignmentPanel() {
         <Alert severity="warning">{t("access_denied", "Leave assignment access is not available for your user group.")}</Alert>
       ) : (
         <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="employee-leave-plan.list.filters-changed.notice" />}
             columns={lstColumns}
             rows={lstRows}
             rowIdField="id"

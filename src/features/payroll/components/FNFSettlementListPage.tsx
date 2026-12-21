@@ -252,7 +252,6 @@ export default function FNFSettlementListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); setDicAppliedFilters(dicEmptyFilters); setLstRows([]); setBlnHasSearched(false); setStrError(""); }} disabled={blnBusy} controlId="payroll.fnf-settlements.clear.button">Clear</Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="payroll.fnf-settlements.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -264,7 +263,7 @@ export default function FNFSettlementListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>Contact your administrator if you need FNF settlement visibility.</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="payroll.fnf-settlements.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             toolbarLeft={(

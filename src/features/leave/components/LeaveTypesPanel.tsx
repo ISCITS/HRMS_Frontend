@@ -380,14 +380,13 @@ export default function LeaveTypesPanel() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-types.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading || blnRightsLoading ? (
           <LeaveTypeGridSkeleton />
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-types.list.filters-changed.notice" />}
             columns={lstTypeColumns}
             rows={lstTypeRows}
             rowIdField="id"

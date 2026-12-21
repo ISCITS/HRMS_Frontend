@@ -475,7 +475,6 @@ export default function EmployeeSalaryListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearch} objApplied={dicAppliedSearch} blnHasResult={objAppliedSearch !== null} strControlId="employee-salary.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -491,7 +490,7 @@ export default function EmployeeSalaryListPage() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearch} objApplied={dicAppliedSearch} blnHasResult={objAppliedSearch !== null} strControlId="employee-salary.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

@@ -294,14 +294,13 @@ export default function ITDeclarationReviewListPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicFiltersDraft} objApplied={dicFiltersApplied} blnHasResult={blnHasSearched} strControlId="it-declaration.review-list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnBusy ? (
           <MasterGridSkeleton strControlId="it-declaration.review-list.skeleton" intColumns={9} />
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFiltersDraft} objApplied={dicFiltersApplied} blnHasResult={blnHasSearched} strControlId="it-declaration.review-list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

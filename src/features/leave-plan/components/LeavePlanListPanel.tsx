@@ -314,7 +314,6 @@ export default function LeavePlanListPanel() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-plan.list.filters-changed.notice" />
         {blnCanManage && lstSelectedIds.length > 0 ? (
           <Box className={styles.bulkBar} data-control-id="leave-plan.list.bulk-actions.bar">
             <Typography className={styles.bulkCount}>{`${lstSelectedIds.length} ${t("bulk_rows_selected", "rows selected")}`}</Typography>
@@ -333,7 +332,7 @@ export default function LeavePlanListPanel() {
         <Alert severity="warning">{t("access_denied", "Leave Plan access is not available for your user group.")}</Alert>
       ) : (
         <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-plan.list.filters-changed.notice" />}
             columns={lstPlanColumns}
             rows={lstPlanRows}
             rowIdField="id"

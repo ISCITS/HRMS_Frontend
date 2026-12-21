@@ -454,16 +454,10 @@ export default function SalaryEssDeclarationsPage() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice
-          objDraft={{ fy: strSearchFy, regime: strSearchRegime, status: strSearchStatus }}
-          objApplied={dicAppliedFilters}
-          blnHasResult={!blnLoading}
-          strControlId="salary.ess-declarations.filters-changed.notice"
-        />
       </Box>
 
       <Box className={styles.tableCard} sx={dicTableCardSx}>
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={{ fy: strSearchFy, regime: strSearchRegime, status: strSearchStatus }} objApplied={dicAppliedFilters} blnHasResult={!blnLoading} strControlId="salary.ess-declarations.filters-changed.notice" />}
           columns={lstColumns}
           rows={lstGridRows}
           rowIdField={"id"}

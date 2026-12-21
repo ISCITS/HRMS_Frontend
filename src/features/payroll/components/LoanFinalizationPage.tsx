@@ -69,7 +69,7 @@ const dicScheduleStatusFallbackLabels: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
-export default function LoanFinalizationPage() {
+export default function LoanFinalizationPage({ strInitialRunUUID = "" }: { strInitialRunUUID?: string } = {}) {
   const objRouter = useRouter();
   const { t, blnLoadingLabels } = useModuleLabels("loan-recovery");
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstModuleCodes);
@@ -108,11 +108,7 @@ export default function LoanFinalizationPage() {
 
   // Opened from a payroll run (?runId=<run uuid>): that run is picked and its dues listed, with a
   // way back to the run.
-  const [strReturnRunUUID] = useState(() => {
-    if (typeof window === "undefined") return "";
-    const strRunUUID = (new URLSearchParams(window.location.search).get("runId") ?? "").trim();
-    return /^[0-9a-fA-F-]{32,36}$/.test(strRunUUID) ? strRunUUID : "";
-  });
+  const strReturnRunUUID = /^[0-9a-fA-F-]{32,36}$/.test(strInitialRunUUID ?? "") ? (strInitialRunUUID as string) : "";
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;

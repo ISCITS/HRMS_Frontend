@@ -1063,7 +1063,6 @@ export default function PayrollResultListPage({
           </Box>
         )}
         {/* Payroll Results: the Payslips report shows its own indicator in the grid toolbar. */}
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnResultsSearchFirst && blnHasLoadedRows && !blnBusy} strControlId="payroll-results.list.filters-changed.notice" />
       </Box>
 
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} onRefresh={() => { if (!blnResultsSearchFirst || blnHasLoadedRows) void loadResults(); }} blnRefreshing={blnBusy} />
@@ -1124,7 +1123,7 @@ export default function PayrollResultListPage({
             </Typography>
           </Box>
         ) : (
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnResultsSearchFirst && blnHasLoadedRows && !blnBusy} strControlId="payroll-results.list.filters-changed.notice" />}
           className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}

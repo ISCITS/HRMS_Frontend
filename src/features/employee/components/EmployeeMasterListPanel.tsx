@@ -505,7 +505,6 @@ export default function EmployeeMasterListPanel() {
             </Button>
           </Box>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="employee.master-list.filters-changed.notice" />
         <Popover open={Boolean(objMoreFiltersAnchor)} anchorEl={objMoreFiltersAnchor} onClose={closeMoreFilters} anchorOrigin={{ vertical: "bottom", horizontal: "left" }} PaperProps={{ className: styles.employeeMoreFilters, "data-control-id": "employee.master-list.more-filters.popover" }}>
           <Box className={styles.employeeMoreFiltersHeader}>
             <Typography fontWeight={700}>{t("more_filters", "More filters")}</Typography>
@@ -534,7 +533,7 @@ export default function EmployeeMasterListPanel() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="employee.master-list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             minTableWidth={0}

@@ -283,7 +283,6 @@ export default function AccountCodeMappingPanel() {
           <Button className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => void search(dicSearchDraft)} disabled={blnFrozen || !blnCanView} data-controlid="account-code-mapping.search.button">Search</Button>
           <Button className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnFrozen} data-controlid="account-code-mapping.clear.button">Clear</Button>
         </Box>
-        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearch} blnHasResult={dicSearch !== null} strControlId="account-code-mapping.list.filters-changed.notice" />
       </Box>
 
       <Box className="app-master-table-panel app-master-page-relative">
@@ -294,7 +293,7 @@ export default function AccountCodeMappingPanel() {
             <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>Account Code Mapping access is not available for your user group.</Typography>
           </Box>
         ) : (
-          <CommonTable<GridRow>
+          <CommonTable<GridRow> toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearch} blnHasResult={dicSearch !== null} strControlId="account-code-mapping.list.filters-changed.notice" />}
             key={strTab}
             columns={lstColumns}
             rows={lstRows}

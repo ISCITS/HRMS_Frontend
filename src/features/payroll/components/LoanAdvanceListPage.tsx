@@ -511,7 +511,6 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
       </Stack>
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none", overflowX: "auto" }}>
         {objFilters}
-        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicAppliedFilters ?? dicDefaultFilters} blnHasResult={blnHasSearched} strControlId="loans-advances.list.filters-changed.notice" />
         <Popover
           open={Boolean(objMoreFiltersAnchor)}
           anchorEl={objMoreFiltersAnchor}
@@ -545,7 +544,7 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
             <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{blnIsEssMode ? t("ess_no_access", "ESS loans and advances access is not available for your user group.") : t("no_access", "Loans and advances access is not available for your user group.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFilters} objApplied={dicAppliedFilters ?? dicDefaultFilters} blnHasResult={blnHasSearched} strControlId="loans-advances.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
