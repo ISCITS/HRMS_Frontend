@@ -17,7 +17,13 @@ export type ShiftImportRow = {
   lstErrors: string[];
   lstWarnings: string[];
   blnUnknownCode: boolean;
+  blnShiftOverridden: boolean;
 };
+
+export type ShiftImportShiftOption = { intPolicyID: number; strShiftName: string; strTiming: string };
+
+/** Excel row number -> policy id HR picked for that row in the preview. */
+export type ShiftImportOverrides = Record<number, number>;
 
 export type ShiftImportPreview = {
   strFileName: string | null;
@@ -25,6 +31,7 @@ export type ShiftImportPreview = {
   dtEffectiveFrom: string;
   objSummary: { intTotalRows: number; intWillAssign: number; intUnchanged: number; intError: number; intWarning: number };
   lstRows: ShiftImportRow[];
+  lstShiftOptions: ShiftImportShiftOption[];
 };
 
 export type ShiftImportResult = {
@@ -40,24 +47,14 @@ export const SHIFT_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;
 const strBasePath = `${ApiRoutePrefix.ApiV1}/attendance/policies/assignments/import`;
 const ATTENDANCE_MANAGE = "ATTENDANCE_MANAGE";
 
-function saveBlob(objBlob: Blob, strFileName: string) {
-  const strObjectUrl = URL.createObjectURL(objBlob);
-  const objAnchor = document.createElement("a");
-  objAnchor.href = strObjectUrl;
-  objAnchor.download = strFileName;
-  document.body.appendChild(objAnchor);
-  objAnchor.click();
-  document.body.removeChild(objAnchor);
-  URL.revokeObjectURL(strObjectUrl);
-}
-
 // FormData bodies skip JSON payload-encryption (see axiosInstance.ts), so these call axiosInstance
 // directly, the same as attendanceService.previewImport.
 export const shiftAssignmentImportService = {
-  async preview(objFile: File, strEffectiveFrom: string): Promise<ShiftImportPreview> {
+  async preview(objFile: File, strEffectiveFrom: string, dicOverrides: ShiftImportOverrides = {}): Promise<ShiftImportPreview> {
     const objFormData = new FormData();
     objFormData.append("objFile", objFile);
     objFormData.append("effectiveFrom", strEffectiveFrom);
+    objFormData.append("shiftOverrides", JSON.stringify(dicOverrides));
     try {
       const objResponse = await axiosInstance.request<{ Data: ShiftImportPreview }>({
         method: ApiRequestMethod.Post,
@@ -71,10 +68,11 @@ export const shiftAssignmentImportService = {
     }
   },
 
-  async commit(objFile: File, objPreview: ShiftImportPreview): Promise<ShiftImportResult> {
+  async commit(objFile: File, objPreview: ShiftImportPreview, dicOverrides: ShiftImportOverrides = {}): Promise<ShiftImportResult> {
     const objFormData = new FormData();
     objFormData.append("objFile", objFile);
     objFormData.append("effectiveFrom", objPreview.dtEffectiveFrom);
+    objFormData.append("shiftOverrides", JSON.stringify(dicOverrides));
     objFormData.append("fileChecksum", objPreview.strFileChecksum);
     try {
       const objResponse = await axiosInstance.request<{ Data: ShiftImportResult }>({
@@ -87,16 +85,5 @@ export const shiftAssignmentImportService = {
     } catch (objError) {
       throw await createApiRequestError<ShiftImportResult>(objError);
     }
-  },
-
-  downloadErrorRows(objPreview: ShiftImportPreview) {
-    const lstHeader = ["Row", "Employee Code", "Employee Name", "Shift in file", "Problem"];
-    const lstLines = objPreview.lstRows
-      .filter((objRow) => objRow.lstErrors.length > 0)
-      .map((objRow) => [String(objRow.intExcelRowNumber), objRow.strEmployeeCode, objRow.strEmployeeName ?? "", objRow.strShiftInFile, objRow.lstErrors.join(" ")]);
-    const strCsv = [lstHeader, ...lstLines]
-      .map((lstCells) => lstCells.map((strCell) => `"${String(strCell).replace(/"/g, '""')}"`).join(","))
-      .join("\r\n");
-    saveBlob(new Blob([`﻿${strCsv}`], { type: "text/csv;charset=utf-8" }), "shift_assignment_import_errors.csv");
   },
 };

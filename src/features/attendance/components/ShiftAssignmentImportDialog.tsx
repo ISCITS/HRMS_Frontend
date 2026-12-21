@@ -19,6 +19,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  MenuItem,
   TextField,
   Typography,
 } from "@mui/material";
@@ -27,6 +28,7 @@ import BlockingLoader from "@/components/shared/BlockingLoader";
 import {
   SHIFT_IMPORT_MAX_FILE_BYTES,
   shiftAssignmentImportService,
+  type ShiftImportOverrides,
   type ShiftImportPreview,
   type ShiftImportResult,
   type ShiftImportRow,
@@ -65,7 +67,17 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
   const [blnConfirmOpen, setBlnConfirmOpen] = useState(false);
   const [objResult, setObjResult] = useState<ShiftImportResult | null>(null);
 
-  const lstErrorRows = useMemo(() => (objPreview ? objPreview.lstRows.filter((objRow) => objRow.lstErrors.length > 0) : []), [objPreview]);
+  // Shifts HR picked for error rows (Excel row number -> policy id); sent with preview and commit.
+  const [dicOverrides, setDicOverrides] = useState<ShiftImportOverrides>({});
+  const [objResolveRow, setObjResolveRow] = useState<ShiftImportRow | null>(null);
+  const [intPickedPolicyID, setIntPickedPolicyID] = useState<number | "">("");
+
+  // Unknown employee codes are not listed here: they go to Attendance Exceptions > Employees not found.
+  const lstUnknownRows = useMemo(() => (objPreview ? objPreview.lstRows.filter((objRow) => objRow.blnUnknownCode) : []), [objPreview]);
+  const lstErrorRows = useMemo(
+    () => (objPreview ? objPreview.lstRows.filter((objRow) => objRow.lstErrors.length > 0 && !objRow.blnUnknownCode) : []),
+    [objPreview],
+  );
   const intWillAssign = objPreview?.objSummary.intWillAssign ?? 0;
 
   const intUnknownCodes = objPreview?.lstRows.filter((objRow) => objRow.blnUnknownCode).length ?? 0;
@@ -77,7 +89,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
     setBlnBusy(true);
     setStrError("");
     shiftAssignmentImportService
-      .preview(objFile, strEffectiveFrom)
+      .preview(objFile, strEffectiveFrom, dicOverrides)
       .then((objData) => { if (!blnCancelled) setObjPreview(objData); })
       .catch((objError) => {
         if (blnCancelled) return;
@@ -86,7 +98,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
       })
       .finally(() => { if (!blnCancelled) setBlnBusy(false); });
     return () => { blnCancelled = true; };
-  }, [objFile, strEffectiveFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [objFile, strEffectiveFrom, dicOverrides]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function reset() {
     setObjFile(null);
@@ -94,6 +106,8 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
     setStrError("");
     setObjResult(null);
     setBlnConfirmOpen(false);
+    setDicOverrides({});
+    setObjResolveRow(null);
   }
 
   function handleClose() {
@@ -114,6 +128,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
     objEvent.target.value = "";
     if (!objSelected) return;
     setObjPreview(null);
+    setDicOverrides({});
     setStrError("");
     if (!/\.(xlsx|xls)$/i.test(objSelected.name)) {
       setObjFile(null);
@@ -134,12 +149,23 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
     setStrError("");
     try {
       setBlnBusy(true);
-      setObjResult(await shiftAssignmentImportService.commit(objFile, objPreview));
+      setObjResult(await shiftAssignmentImportService.commit(objFile, objPreview, dicOverrides));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("shift_import_failed", "Shift import failed. Nothing was saved."));
     } finally {
       setBlnBusy(false);
     }
+  }
+
+  function openResolve(objRow: ShiftImportRow) {
+    setObjResolveRow(objRow);
+    setIntPickedPolicyID(dicOverrides[objRow.intExcelRowNumber] ?? objRow.intPolicyID ?? "");
+  }
+
+  function applyResolve() {
+    if (!objResolveRow || intPickedPolicyID === "") return;
+    setDicOverrides((dicPrev) => ({ ...dicPrev, [objResolveRow.intExcelRowNumber]: intPickedPolicyID }));
+    setObjResolveRow(null);
   }
 
   function outcomeChip(objRow: ShiftImportRow) {
@@ -216,27 +242,35 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
                     <SummaryCard strLabel={t("shift_import_card_errors", "Errors")} intValue={objSummary.intError} strTone="#dc2626" strHint={t("shift_import_card_errors_hint", "not imported")} />
                   </Box>
 
-                  {lstErrorRows.length > 0 ? (
-                    <Alert
-                      severity="error"
-                      sx={{ mb: 1.5 }}
-                      action={(
-                        <Button color="inherit" size="small" onClick={() => shiftAssignmentImportService.downloadErrorRows(objPreview)} data-control-id="attendance.shift-import.errors.download.button">
-                          {t("shift_import_download_errors", "Download errors")}
-                        </Button>
-                      )}
-                    >
+                  {lstUnknownRows.length > 0 ? (
+                    <Alert severity="warning" sx={{ mb: 1.5 }} data-control-id="attendance.shift-import.unknown.alert">
                       <Typography sx={{ fontWeight: 700, fontSize: "0.88rem" }}>
-                        {lstErrorRows.length} {t("shift_import_error_rows", "row(s) have errors and will be skipped; the rest can still be imported")}:
+                        {lstUnknownRows.length} {t("shift_import_unknown_rows", "employee code(s) were not found in this company")}
                       </Typography>
-                      <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: "0.82rem" }}>
-                        {lstErrorRows.slice(0, 8).map((objRow) => (
+                      <Typography sx={{ fontSize: "0.82rem" }}>
+                        {t("shift_import_unknown_hint", "They are not assigned. On import they are sent to Attendance Exceptions > Employees not found, where you can link or ignore them. Import the file again after that.")}
+                      </Typography>
+                    </Alert>
+                  ) : null}
+
+                  {lstErrorRows.length > 0 ? (
+                    <Alert severity="error" sx={{ mb: 1.5 }} data-control-id="attendance.shift-import.errors.alert">
+                      <Typography sx={{ fontWeight: 700, fontSize: "0.88rem" }}>
+                        {lstErrorRows.length} {t("shift_import_error_rows", "row(s) have errors and will be skipped; the rest can still be imported")}. {t("shift_import_click_to_resolve", "Click a row to resolve it by choosing a shift.")}
+                      </Typography>
+                      <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: "0.82rem", maxHeight: 180, overflowY: "auto" }}>
+                        {lstErrorRows.map((objRow) => (
                           <li key={objRow.intExcelRowNumber}>
-                            {t("shift_import_row", "Row")} {objRow.intExcelRowNumber} · {objRow.strEmployeeCode || "-"}: {objRow.lstErrors.join(" ")}
+                            <Box
+                              component="button" type="button" onClick={() => openResolve(objRow)}
+                              data-control-id={`attendance.shift-import.error.${objRow.intExcelRowNumber}.resolve.button`}
+                              sx={{ all: "unset", cursor: "pointer", color: "inherit", textDecoration: "underline", "&:hover": { color: "#7f1d1d" }, "&:focus-visible": { outline: "2px solid #dc2626" } }}
+                            >
+                              {t("shift_import_row", "Row")} {objRow.intExcelRowNumber} · {objRow.strEmployeeCode || "-"}: {objRow.lstErrors.join(" ")}
+                            </Box>
                           </li>
                         ))}
                       </Box>
-                      {lstErrorRows.length > 8 ? <Typography sx={{ fontSize: "0.8rem" }}>+{lstErrorRows.length - 8} {t("shift_import_more", "more")}</Typography> : null}
                     </Alert>
                   ) : null}
 
@@ -265,6 +299,7 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
                             <TableCell>{objRow.strShiftName ?? "-"}</TableCell>
                             <TableCell sx={{ fontSize: "0.8rem" }}>
                               {outcomeChip(objRow)}
+                              {objRow.blnShiftOverridden ? <Typography sx={{ fontSize: "0.75rem", color: "#0369a1" }}>{t("shift_import_shift_chosen", "Shift chosen here")}</Typography> : null}
                               {objRow.lstErrors.map((strMessage) => <Typography key={strMessage} sx={{ fontSize: "0.75rem", color: "#b91c1c" }}>{strMessage}</Typography>)}
                               {objRow.lstWarnings.map((strMessage) => <Typography key={strMessage} sx={{ fontSize: "0.75rem", color: "#b45309" }}>{strMessage}</Typography>)}
                             </TableCell>
@@ -289,6 +324,45 @@ export default function ShiftAssignmentImportDialog({ blnOpen, t, onClose, onImp
                 : `${t("shift_import_assign", "Assign")} ${objPreview ? `(${intWillAssign})` : ""}`}
             </Button>
           ) : null}
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={objResolveRow !== null} onClose={() => setObjResolveRow(null)} maxWidth="xs" fullWidth data-control-id="attendance.shift-import.resolve.dialog">
+        <DialogTitle>{t("shift_import_resolve_title", "Resolve row")} {objResolveRow?.intExcelRowNumber}</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: "0.9rem", fontWeight: 700 }}>
+            {objResolveRow?.strEmployeeName ?? objResolveRow?.strEmployeeCode}
+            <Typography component="span" sx={{ ml: 1, fontSize: "0.8rem", color: "#64748b" }}>{objResolveRow?.strEmployeeCode}</Typography>
+          </Typography>
+          <Typography sx={{ fontSize: "0.82rem", color: "#64748b", mb: 1 }}>
+            {t("shift_import_col_in_file", "Shift in file")}: {objResolveRow?.strShiftInFile || "-"}
+          </Typography>
+          <Alert severity="error" sx={{ mb: 2 }}>{objResolveRow?.lstErrors.join(" ")}</Alert>
+          <TextField
+            select fullWidth size="small" label={t("shift_import_assign_shift", "Assign this shift")} value={intPickedPolicyID}
+            onChange={(objEvent) => setIntPickedPolicyID(objEvent.target.value === "" ? "" : Number(objEvent.target.value))}
+            InputLabelProps={{ shrink: true }} data-control-id="attendance.shift-import.resolve.shift.select"
+          >
+            {(objPreview?.lstShiftOptions ?? []).map((objShift) => (
+              <MenuItem key={objShift.intPolicyID} value={objShift.intPolicyID}>
+                {objShift.strShiftName}{objShift.strTiming ? ` (${objShift.strTiming})` : ""}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Typography sx={{ fontSize: "0.75rem", color: "#64748b", mt: 1 }}>
+            {t("shift_import_resolve_hint", "The file is checked again with this shift. Problems that are not about the shift (for example an existing later assignment) stay and must be fixed elsewhere.")}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          {objResolveRow && dicOverrides[objResolveRow.intExcelRowNumber] !== undefined ? (
+            <Button color="inherit" onClick={() => { const intRow = objResolveRow.intExcelRowNumber; setDicOverrides((dicPrev) => { const dicNext = { ...dicPrev }; delete dicNext[intRow]; return dicNext; }); setObjResolveRow(null); }}>
+              {t("shift_import_clear_choice", "Use file value")}
+            </Button>
+          ) : null}
+          <Button onClick={() => setObjResolveRow(null)}>{t("cancel", "Cancel")}</Button>
+          <Button variant="contained" disabled={intPickedPolicyID === ""} onClick={applyResolve} data-control-id="attendance.shift-import.resolve.apply.button">
+            {t("shift_import_apply_shift", "Apply shift")}
+          </Button>
         </DialogActions>
       </Dialog>
 
