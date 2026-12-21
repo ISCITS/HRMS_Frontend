@@ -209,7 +209,6 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   });
   // Shift list and shift assignment/roster only load once the user clicks Search.
   const [blnPolicySearched, setBlnPolicySearched] = useState(false);
-  const [blnShowMonthActions, setBlnShowMonthActions] = useState(false);
   const [blnShiftSearched, setBlnShiftSearched] = useState(false);
   const [strPolicyWorkspace, setStrPolicyWorkspace] = useState<"list" | "editor" | "assignment" | "roster">(strInitialWorkspace ?? "list");
   const [intPolicyID, setIntPolicyID] = useState<number | null>(null);
@@ -592,6 +591,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const setManagementActions = new Set(lstManagementActions.map((strAction) => strAction.trim().toLowerCase()));
   const blnCanView = ["view", "read", "list", "attendance_view"].some((strAction) => setManagementActions.has(strAction));
   const blnCanManage = ["manage", "add", "create", "edit", "update", "delete", "save", "attendance_manage"].some((strAction) => setManagementActions.has(strAction));
+  // Generate and Finalize are separate user-group rights, off unless the group is granted them.
+  const blnCanGenerate = ["generate", "attendance_generate"].some((strAction) => setManagementActions.has(strAction));
+  const blnCanFinalize = ["finalize", "attendance_finalize"].some((strAction) => setManagementActions.has(strAction));
   const blnCanOverride = ["override", "attendance_correction"].some((strAction) => setManagementActions.has(strAction));
   if (blnRightsLoading) return <Box className={styles.page}><MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={strView === "policy" ? (strInitialWorkspace === "assignment" ? t("breadcrumb_shift_assignment", "Shift Assignment") : t("breadcrumb_shifts", "Shifts")) : t("breadcrumb_daily_attendance", "Daily Attendance")} /><MasterGridSkeleton strControlId={`attendance.${strView}.list.skeleton`} intColumns={strView === "policy" ? 6 : 8} /></Box>;
   if (!blnCanView) return <Alert severity="warning">{t("permission_denied", "Attendance Management access is not available for your user group. Sign in with an HR or Administrator account.")}</Alert>;
@@ -997,15 +999,8 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const intImportReviewTotal = intImportIssueCount + intUnmatchedCount;
   const nodeDailyRightActions = (
     <>
-      <Button data-control-id="attendance.daily.month-actions.toggle" className={styles.secondaryButton} aria-pressed={blnShowMonthActions} onClick={() => setBlnShowMonthActions((blnValue) => !blnValue)} sx={blnShowMonthActions ? { borderColor: "#0f4c81 !important", bgcolor: "#e8f1fb !important" } : undefined}>
-        {blnShowMonthActions ? t("hide_month_actions", "Hide Generate / Finalize") : t("show_month_actions", "Show Generate / Finalize")}
-      </Button>
-      {blnShowMonthActions ? (
-        <>
-      {blnCanManage ? <Button data-control-id="attendance.daily.fill-month.button" className={styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
-      <Button data-control-id="attendance.daily.finalize.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnReadOnly || blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{t("finalize_attendance","Finalize Attendance")}</Button>
-        </>
-      ) : null}
+      {blnCanGenerate ? <Button data-control-id="attendance.daily.fill-month.button" className={styles.secondaryButton} startIcon={<AddRoundedIcon />} disabled={blnSaving} onClick={openFillDialog}>{t("generate_attendance","Generate Attendance")}</Button> : null}
+      {blnCanFinalize ? <Button data-control-id="attendance.daily.finalize.button" className={styles.primaryButton} startIcon={<SaveRoundedIcon />} disabled={blnSaving} onClick={() => setBlnFinalizeConfirmOpen(true)}>{t("finalize_attendance","Finalize Attendance")}</Button> : null}
     </>
   );
   const nodeDailyAttendanceActions = (
