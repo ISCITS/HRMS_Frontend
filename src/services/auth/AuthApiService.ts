@@ -26,6 +26,7 @@ import {
   type CurrentUserContext,
   type DashboardResponse,
   type HrDashboardResponse,
+  type EssDashboardResponse,
   type GoogleMfaChallengeData,
   type MenuResponse,
   type LogoutResponseData,
@@ -416,6 +417,24 @@ export const authApiService = {
         ...(dicParams.strPayrollMonth ? { payroll_month: dicParams.strPayrollMonth } : {}),
         ...(dicParams.strAttendanceDate ? { attendance_date: dicParams.strAttendanceDate } : {}),
       },
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getEssDashboard() {
+    return requestApi<EssDashboardResponse>({
+      strPath: "dashboard/ess-overview",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getEssPayslipAmount() {
+    return requestApi<{ decNetPay: number | null }>({
+      strPath: "dashboard/ess-overview/payslip-amount",
+      strMethod: ApiRequestMethod.Get,
       strMenuAction: "DASHBOARD_VIEW",
       blnUseAuthHeader: true
     });

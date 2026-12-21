@@ -261,32 +261,94 @@ export type HrDashboardRun = {
   strRunName: string;
   strPayrollMonth: string | null;
   strRunStatus: string;
-  intEmployeeCount: number;
+  intEmployeeCount: number | null;
   strUnitName: string;
+  strScopeCode: "ALL" | "ENTITY" | "EMPLOYEES";
   dtProcessedOn: string | null;
+};
+
+export type HrDashboardAttendance = {
+  strDate: string;
+  blnUserSelected: boolean;
+  blnFallbackToLatest: boolean;
+  blnHasData: boolean;
+  strFinalization: "" | "FINALIZED" | "PARTIAL" | "PROVISIONAL";
+  blnDistributionComplete: boolean;
+  intTotalCount: number;
+  intPresentCount: number;
+  intHalfDayCount: number;
+  intLeaveCount: number;
+  intAbsentCount: number;
+  intWeeklyOffCount: number;
+  intOtherCount: number;
+  intMissingPunchCount: number;
+  intLateCount: number;
+  intEarlyCount: number;
+  decOtHours: number;
 };
 
 export type HrDashboardResponse = {
   lstEntities: Array<{ intID: number; strName: string }>;
   lstPayrollMonths: string[];
   strPayrollMonth: string | null;
-  strAttendanceDate: string | null;
   dtSnapshotOn: string;
-  objHeadcount: { intActiveCount: number; intMasterCount: number; intJoinerCount: number; intSeparationCount: number };
-  objAttendance: {
-    intTotalCount: number;
-    intPresentCount: number;
-    intHalfDayCount: number;
-    intLeaveCount: number;
-    intAbsentCount: number;
-    intWeeklyOffCount: number;
-    intMissingPunchCount: number;
-    intLateCount: number;
-    intEarlyCount: number;
-    decOtHours: number;
+  objRights: {
+    blnEmployees: boolean;
+    blnSeparations: boolean;
+    blnDailyAttendance: boolean;
+    blnLeaveApprovals: boolean;
+    blnPayrollRuns: boolean;
+    blnPayrollInputs: boolean;
+    blnReports: boolean;
+    blnCreatePayrollRun: boolean;
   };
+  objHeadcount: { intActiveCount: number; intMasterCount: number; intJoinerCount: number; intSeparationCount: number };
+  objAttendance: HrDashboardAttendance;
   objAttention: { intDataGapCount: number; intPendingLeaveCount: number; intValidationIssueCount: number };
   lstRuns: HrDashboardRun[];
+};
+
+export type EssDashboardDay = {
+  strWorkDate: string | null;
+  strStatus: string;
+  strFirstIn: string | null;
+  strLastOut: string | null;
+  blnFinalized: boolean;
+};
+
+export type EssDashboardRequest = {
+  strKind: "leave" | "regularization" | "reimbursement" | "loan";
+  intID: number;
+  strSubmittedOn: string | null;
+  strLabel: string;
+  strFromDate: string | null;
+  strToDate: string | null;
+  decDays: number | null;
+  strDate: string | null;
+  strStatus: string;
+};
+
+export type EssDashboardResponse = {
+  strToday: string;
+  objRights: {
+    blnApplyLeave: boolean;
+    blnLeaveApplications: boolean;
+    blnCompensation: boolean;
+    blnItDeclaration: boolean;
+    blnReimbursements: boolean;
+    blnLoans: boolean;
+    blnAttendance: boolean;
+    blnRegularization: boolean;
+    blnLeaveBalance: boolean;
+    blnPayslips: boolean;
+    blnCalendar: boolean;
+    blnProfile: boolean;
+  };
+  objAttendanceToday: EssDashboardDay | null;
+  objAttendanceLatest: EssDashboardDay | null;
+  objPayslip: { strPayrollMonth: string | null; intResultID: number; intPayslipID: number | null } | null;
+  lstRequests: EssDashboardRequest[];
+  lstHolidays: Array<{ strDate: string | null; strName: string; blnOptional: boolean }>;
 };
 
 export type MenuItem = {
