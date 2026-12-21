@@ -1202,6 +1202,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Masters restyled like Department show their name in the breadcrumb, so the header title is hidden.
   const blnDepartmentStyleMasterRoute = [
     "/holidays",
+    "/masters/tax-declaration-component",
     "/leave/holidays",
     "/masters/payroll-groups",
     "/allocation-entity-types",

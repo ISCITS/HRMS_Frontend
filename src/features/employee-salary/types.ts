@@ -15,6 +15,10 @@ export type EmployeeSalaryListRecord = {
   decGrossMonthly: number | null;
   decCtcAnnual: number | null;
   strRevisionReason: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
 };
 
 export type EmployeeSalaryOption = {

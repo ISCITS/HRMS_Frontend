@@ -21,6 +21,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonSearchableMultiSelect from "@/Common/components/CommonSearchableMultiSelect";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import type { TenantOnboardingFormOptions } from "@/models/TenantOnboardingModels";
 import type {
   TenantEditPayload,
@@ -530,19 +531,24 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
       <Stack spacing={2.5}>
         <Typography variant="h6">Authentication & MFA</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
-          <TextField select label="Authentication Mode *" inputProps={{ "controlId": "tenant-admin.editor.auth-mode.select" }} value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intAuthModeTypeID} onSelect={(v) => setField("auth.intAuthModeTypeID", Number(v))} />
+          <TextField select label="Authentication Mode *" inputProps={{ "controlId": "tenant-admin.editor.auth-mode.select" }} value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intAuthModeTypeID, () => setField("auth.intAuthModeTypeID", ""), false, "Authentication Mode") }} fullWidth>
             <MenuItem value="">Select authentication mode</MenuItem>
             {(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
-          <TextField select label="MFA Flag *" inputProps={{ "controlId": "tenant-admin.editor.mfa-flag.select" }} value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaFlagID} onSelect={(v) => setField("auth.intMfaFlagID", Number(v))} />
+          <TextField select label="MFA Flag *" inputProps={{ "controlId": "tenant-admin.editor.mfa-flag.select" }} value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaFlagID, () => setField("auth.intMfaFlagID", ""), false, "MFA Flag") }} fullWidth>
             <MenuItem value="">Select MFA flag</MenuItem>
             {(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
           {blnShowMfaType ? (
-            <TextField select label="MFA Type *" inputProps={{ "controlId": "tenant-admin.editor.mfa-type.select" }} value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} fullWidth>
+            <>
+            <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaTypeID} onSelect={(v) => setField("auth.intMfaTypeID", Number(v))} />
+            <TextField select label="MFA Type *" inputProps={{ "controlId": "tenant-admin.editor.mfa-type.select" }} value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaTypeID, () => setField("auth.intMfaTypeID", ""), false, "MFA Type") }} fullWidth>
               <MenuItem value="">Select MFA type</MenuItem>
               {(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
             </TextField>
+            </>
           ) : null}
         </Box>
         {blnShowSsoSection ? (
@@ -550,6 +556,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
             <Stack spacing={2}>
               <Typography variant="subtitle1" fontWeight={700}>SSO Identity Provider Details</Typography>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+                <AutoSelectSingleOption lstValues={(objFormOptions?.lstSsoProviderTypes ?? []).map((dicOption) => dicOption.strCode)} value={objForm.auth.sso.strProviderType} onSelect={(v) => setField("auth.sso.strProviderType", v)} />
                 <TextField select label="Provider Type *" value={objForm.auth.sso.strProviderType} onChange={(e) => setField("auth.sso.strProviderType", e.target.value)} fullWidth>
                   {(objFormOptions?.lstSsoProviderTypes ?? []).map((dicOption) => <MenuItem key={dicOption.strCode} value={dicOption.strCode}>{dicOption.strLabel}</MenuItem>)}
                 </TextField>
@@ -591,6 +598,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
       <Stack spacing={2.25}>
         <Typography variant="h6">Datastore Configuration</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstDatastoreTypes ?? []).map((dicOption) => dicOption.strCode)} value={objForm.datastore.strStoreType} onSelect={(v) => setField("datastore.strStoreType", v)} />
           <TextField select label="Datastore Type *" inputProps={{ "controlId": "tenant-admin.editor.datastore-type.select" }} value={objForm.datastore.strStoreType} onChange={(e) => setField("datastore.strStoreType", e.target.value)} fullWidth>
             {(objFormOptions?.lstDatastoreTypes ?? []).map((dicOption) => <MenuItem key={dicOption.strCode} value={dicOption.strCode}>{dicOption.strLabel}</MenuItem>)}
           </TextField>

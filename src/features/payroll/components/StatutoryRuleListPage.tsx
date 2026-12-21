@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterStatusPill, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
 import CommonPayrollDialog from "@/features/payroll/components/CommonPayrollDialog";
@@ -283,6 +284,7 @@ export default function StatutoryRuleListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="statutory-rules.list.filters-changed.notice" />
       </Box>
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

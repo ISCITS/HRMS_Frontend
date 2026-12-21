@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -333,6 +334,7 @@ export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicFiltersDraft} objApplied={dicFiltersApplied ?? dicInitialFilters} blnHasResult={blnHasSearched} strControlId="payroll-process-logs.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

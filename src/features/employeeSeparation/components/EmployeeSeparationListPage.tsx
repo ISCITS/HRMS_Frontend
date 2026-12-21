@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -25,6 +26,7 @@ import { employeeSeparationService } from "@/features/employeeSeparation/service
 import type { SeparationDetail, SeparationListQuery, SeparationLookups, SeparationRow } from "@/features/employeeSeparation/types";
 import { formatDisplayDate } from "@/features/employeeSeparation/utils";
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 const STR_ROUTE = "/employee-separations";
 const lstPageSizes = [25, 50, 100];
@@ -254,6 +256,8 @@ export default function EmployeeSeparationListPage() {
             <MenuItem value="">All</MenuItem>
             {(objLookups?.lstFnfStatuses || []).map((objOption) => <MenuItem key={objOption.strCode} value={objOption.strCode}>{objOption.strLabel}</MenuItem>)}
           </TextField>
+          <AutoSelectSingleOption lstValues={(objLookups?.lstDepartments || []).map((objOption) => String(objOption.intID))} value={dicFilters.department_id} onSelect={(v) => setDicFilters((d) => ({ ...d, department_id: v }))} />
+          <AutoSelectSingleOption lstValues={(objLookups?.lstLocations || []).map((objOption) => String(objOption.intID))} value={dicFilters.location_id} onSelect={(v) => setDicFilters((d) => ({ ...d, location_id: v }))} />
           <MasterMoreFilters
             strControlPrefix="employee-separations"
             blnHasActiveFilters={blnMoreActive}
@@ -263,11 +267,11 @@ export default function EmployeeSeparationListPage() {
             onClearAll={() => setDicFilters((d) => { const dicNext = { ...d }; lstMoreFilterKeys.forEach((strKey) => { dicNext[strKey] = ""; }); return dicNext; })}
             onApply={() => applyFilters()}
           >
-            <TextField className="app-mui-text-field" fullWidth size="small" select label="Department" value={dicFilters.department_id} onChange={(e) => setDicFilters((d) => ({ ...d, department_id: e.target.value }))} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} controlId="employee-separations.department.select">
+            <TextField className="app-mui-text-field" fullWidth size="small" select label="Department" value={dicFilters.department_id} onChange={(e) => setDicFilters((d) => ({ ...d, department_id: e.target.value }))} SelectProps={{ displayEmpty: true }} InputProps={{ endAdornment: selectClearAdornment(dicFilters.department_id, () => setDicFilters((d) => ({ ...d, department_id: "" })), false, "Department") }} InputLabelProps={{ shrink: true }} controlId="employee-separations.department.select">
               <MenuItem value="">All</MenuItem>
               {(objLookups?.lstDepartments || []).map((objOption) => <MenuItem key={objOption.intID} value={String(objOption.intID)}>{objOption.strLabel}</MenuItem>)}
             </TextField>
-            <TextField className="app-mui-text-field" fullWidth size="small" select label="Unit" value={dicFilters.location_id} onChange={(e) => setDicFilters((d) => ({ ...d, location_id: e.target.value }))} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} controlId="employee-separations.unit.select">
+            <TextField className="app-mui-text-field" fullWidth size="small" select label="Unit" value={dicFilters.location_id} onChange={(e) => setDicFilters((d) => ({ ...d, location_id: e.target.value }))} SelectProps={{ displayEmpty: true }} InputProps={{ endAdornment: selectClearAdornment(dicFilters.location_id, () => setDicFilters((d) => ({ ...d, location_id: "" })), false, "Unit") }} InputLabelProps={{ shrink: true }} controlId="employee-separations.unit.select">
               <MenuItem value="">All</MenuItem>
               {(objLookups?.lstLocations || []).map((objOption) => <MenuItem key={objOption.intID} value={String(objOption.intID)}>{objOption.strLabel}</MenuItem>)}
             </TextField>
@@ -284,6 +288,7 @@ export default function EmployeeSeparationListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); applyFilters(dicEmptyFilters); }} disabled={blnBusy} controlId="employee-separations.clear.button">Clear</Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicApplied} blnHasResult={!blnLoading} strControlId="employee-separations.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

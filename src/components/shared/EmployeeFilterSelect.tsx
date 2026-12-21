@@ -3,6 +3,7 @@
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, TextField } from "@mui/material";
 import { useMemo } from "react";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 
 export type EmployeeFilterOption = {
   strValue: string;
@@ -21,6 +22,8 @@ type EmployeeFilterSelectProps = {
   blnDisabled?: boolean;
   blnLoading?: boolean;
   intMinWidth?: number;
+  /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
+  blnAutoSelectSingle?: boolean;
 };
 
 function formatOption(objOption: EmployeeFilterOption) {
@@ -38,8 +41,15 @@ export default function EmployeeFilterSelect({
   blnDisabled = false,
   blnLoading = false,
   intMinWidth = 220,
+  blnAutoSelectSingle = true,
 }: EmployeeFilterSelectProps) {
   const objSelected = useMemo(() => lstOptions.find((objOption) => objOption.strValue === strValue) ?? null, [lstOptions, strValue]);
+  useAutoSelectSingleOption(
+    getSingleOptionKey(lstOptions, (objOption) => objOption.strValue),
+    !strValue,
+    blnAutoSelectSingle && !blnDisabled && !blnLoading,
+    () => fnOnChange(lstOptions[0].strValue, lstOptions[0]),
+  );
   return (
     <Autocomplete
       size="small"

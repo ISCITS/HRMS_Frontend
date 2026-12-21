@@ -1,5 +1,6 @@
 "use client";
 
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
@@ -1558,7 +1559,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
         ]}
       >
-        <Button sx={objWorkspaceButtonSx.outline} onClick={() => objRouter.push("/payroll/runs")} data-testid="payroll.run-detail.back-to-list.button">
+        <Button sx={objWorkspaceButtonSx.outline} onClick={() => objRouter.push("/payroll/runs")} data-testid="payroll.run-detail.back-to-list.button" startIcon={<ArrowBackRoundedIcon />}>
           {t("back", "Back")}
         </Button>
         {canShowEditRun(objRunState, blnCanEdit) ? (

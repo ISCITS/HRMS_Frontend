@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import {
   Alert,
   Box,
@@ -359,7 +360,7 @@ export default function WorkHolidayDetailDrawer({
                     <Typography>{t("confirm_action_message", "Review the request before confirming this action.")}</Typography>
                     <TextField data-control-id="work-on-holiday.detail.action.reason.input" fullWidth multiline minRows={3} label={t("reason_remarks", "Reason / Remarks")} value={strReason} onChange={(objEvent) => setStrReason(objEvent.target.value)} required={["reject", "send-back", "reverse"].includes(strAction)} />
                     <Stack direction="row" spacing={1} justifyContent="flex-end">
-                      <Button data-control-id="work-on-holiday.detail.action.back.button" onClick={() => setStrAction(null)} disabled={blnSaving}>{t("back", "Back")}</Button>
+                      <Button data-control-id="work-on-holiday.detail.action.back.button" onClick={() => setStrAction(null)} disabled={blnSaving} startIcon={<ArrowBackRoundedIcon />}>{t("back", "Back")}</Button>
                       <Button data-control-id="work-on-holiday.detail.action.confirm.button" variant="contained" color={strAction === "reverse" || strAction === "reject" ? "error" : "primary"} onClick={() => void runAction()} disabled={blnSaving}>{t("confirm", "Confirm")}</Button>
                     </Stack>
                   </Stack>

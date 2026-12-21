@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { MasterBreadcrumbs } from "@/components/master/MasterListUi";
@@ -410,6 +411,8 @@ export default function LeaveAccrualRunPanel() {
                         <MenuItem value="SELECTED">Selected Leave Type</MenuItem>
                       </TextField>
                       {strLeaveScope === "SELECTED" ? (
+                        <>
+                        <AutoSelectSingleOption lstValues={lstLeaveTypes.map((objType) => objType.intLeaveTypeID)} value={intLeaveTypeID} onSelect={(v) => { setIntLeaveTypeID(Number(v)); fnInputChanged(); }} />
                         <TextField
                           select
                           label="Select Leave Type"
@@ -418,6 +421,7 @@ export default function LeaveAccrualRunPanel() {
                           value={intLeaveTypeID === "" ? "" : String(intLeaveTypeID)}
                           onChange={(objEvent) => { setIntLeaveTypeID(objEvent.target.value === "" ? "" : Number(objEvent.target.value)); fnInputChanged(); }}
                           inputProps={{ "data-controlid": "leave.accrual-run.leave-type.select" }}
+                          InputProps={{ endAdornment: selectClearAdornment(intLeaveTypeID, () => { setIntLeaveTypeID(""); fnInputChanged(); }, false, "Leave Type") }}
                           SelectProps={{ displayEmpty: true }}
                           InputLabelProps={{ shrink: true }}
                           sx={objFieldSx}
@@ -427,6 +431,7 @@ export default function LeaveAccrualRunPanel() {
                             <MenuItem key={objType.intLeaveTypeID} value={String(objType.intLeaveTypeID)}>{`${objType.strLeaveTypeCode} - ${objType.strLeaveTypeName}`}</MenuItem>
                           ))}
                         </TextField>
+                        </>
                       ) : null}
                     </Box>
                     <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mt: 1.5 }}>

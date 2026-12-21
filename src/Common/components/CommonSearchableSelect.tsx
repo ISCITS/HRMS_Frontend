@@ -3,6 +3,7 @@
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, TextField } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 
 type CommonSearchableSelectOption = {
   intID: number | string;
@@ -29,6 +30,8 @@ type CommonSearchableSelectProps<T extends CommonSearchableSelectOption> = {
   className?: string;
   sx?: SxProps<Theme>;
   getOptionLabel?: (option: T) => string;
+  /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
+  autoSelectSingle?: boolean;
 };
 
 // A searchable stand-in for the plain MUI Select/MenuItem pattern, built on
@@ -54,9 +57,16 @@ export default function CommonSearchableSelect<T extends CommonSearchableSelectO
   className,
   sx,
   getOptionLabel,
+  autoSelectSingle = true,
 }: CommonSearchableSelectProps<T>) {
   const resolveLabel = getOptionLabel ?? ((dicOption: T) => (dicOption.strCode ? `${dicOption.strCode} - ${dicOption.strLabel}` : dicOption.strLabel));
   const dicSelected = options.find((dicOption) => String(dicOption.intID) === String(value)) ?? null;
+  useAutoSelectSingleOption(
+    getSingleOptionKey(options, (dicOption) => dicOption.intID),
+    value === "" || value === null || value === undefined,
+    autoSelectSingle && !disabled,
+    () => onChange(options[0].intID),
+  );
 
   return (
     <Autocomplete

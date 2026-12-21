@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, Chip, Link, MenuItem, Stack, TextField } from "@mui/material";
@@ -176,6 +177,7 @@ export default function FlexiDeclarationReviewListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={strWorkflowStatus} objApplied={strAppliedStatus} blnHasResult={blnHasSearched} strControlId="flexi-declaration-review.filters-changed.notice" />
       </Box>
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}

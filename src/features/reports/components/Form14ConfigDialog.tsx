@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import { form14ReportService, type Form14ConfigValue } from "@/features/reports/services/form14ReportService";
 
 type Form14ConfigDialogProps = {
@@ -150,6 +151,7 @@ export default function Form14ConfigDialog({ onClose, onSaved }: Form14ConfigDia
         {blnLoading ? <Typography>Loading configuration…</Typography> : null}
         {dicDraft ? (
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, pt: 1 }}>
+            <AutoSelectSingleOption lstValues={lstRegimes} value={dicDraft.regime} onSelect={(strValue) => setValue("regime", strValue)} blnDisabled={blnSaving} />
             {lstFields.map((dicField) => {
               const strControlId = `reports.form14.config.${dicField.strKey.replace(/_/g, "-")}`;
               if (dicField.strKind === "bool") {
@@ -170,6 +172,7 @@ export default function Form14ConfigDialog({ onClose, onSaved }: Form14ConfigDia
                   size="small"
                   select={dicField.strKind === "select"}
                   SelectProps={dicField.strKind === "select" ? { MenuProps: { sx: { zIndex: 1801 } } } : undefined}
+                  InputProps={dicField.strKind === "select" ? { endAdornment: selectClearAdornment(dicDraft[dicField.strKey], () => setValue(dicField.strKey, ""), blnSaving, dicField.strLabel) } : undefined}
                   type={dicField.strKind === "int" || dicField.strKind === "decimal" ? "number" : "text"}
                   label={dicField.strLabel}
                   value={String(dicDraft[dicField.strKey] ?? "")}

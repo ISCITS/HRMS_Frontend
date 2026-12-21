@@ -32,6 +32,7 @@ import {
   type AllocationEntityTypeApiRecord,
 } from "@/features/allocation-masters/services/allocationMasterService";
 import EntityLogoField, { type EntityLogoChange } from "@/features/allocation-masters/components/EntityLogoField";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 type PanelMode = "add" | "edit" | "view";
 
@@ -403,11 +404,25 @@ export default function AllocationEntityMasterPanel() {
             disabled={blnSearchPanelFrozen}
             fullWidth
           />
+          <AutoSelectSingleOption
+            lstValues={lstEntityTypes.map((dicType) => dicType.intID)}
+            value={dicSearchDraft.intAllocationEntityTypeID}
+            onSelect={(intValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intAllocationEntityTypeID: intValue }))}
+            blnDisabled={blnSearchPanelFrozen}
+          />
           <TextField
             className="app-mui-text-field"
             id="allocation-entity-search-entity-type"
             select
             inputProps={{ controlId: "allocation-entity.list.search-entity-type.select" }}
+            InputProps={{
+              endAdornment: selectClearAdornment(
+                dicSearchDraft.intAllocationEntityTypeID,
+                () => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intAllocationEntityTypeID: "" })),
+                blnSearchPanelFrozen,
+                t("field_entity_type", "Allocation Entity Type"),
+              ),
+            }}
             label={t("field_entity_type", "Allocation Entity Type")}
             value={dicSearchDraft.intAllocationEntityTypeID}
             onChange={(objEvent) =>
@@ -593,10 +608,27 @@ export default function AllocationEntityMasterPanel() {
                   </Typography>
                 </Box>
               ) : null}
+              <AutoSelectSingleOption
+                lstValues={lstActiveEntityTypes.map((dicType) => dicType.intID)}
+                value={dicForm.intAllocationEntityTypeID}
+                onSelect={(intValue) => {
+                  setDicErrors((dicPrevious) => ({ ...dicPrevious, intAllocationEntityTypeID: undefined }));
+                  setDicForm((dicPrevious) => ({ ...dicPrevious, intAllocationEntityTypeID: intValue }));
+                }}
+                blnDisabled={strMode === "view"}
+              />
               <TextField
                 className="app-mui-text-field"
                 ref={objTypeRef}
                 select
+                InputProps={{
+                  endAdornment: selectClearAdornment(
+                    dicForm.intAllocationEntityTypeID,
+                    () => setDicForm((dicPrevious) => ({ ...dicPrevious, intAllocationEntityTypeID: "" })),
+                    strMode === "view",
+                    t("field_entity_type", "Allocation Entity Type"),
+                  ),
+                }}
                 label={t("field_entity_type", "Allocation Entity Type")}
                 size="small"
                 required

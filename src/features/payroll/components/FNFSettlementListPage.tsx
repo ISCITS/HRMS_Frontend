@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
@@ -19,7 +20,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import type { FNFEmployeeOption, FNFSettlementRecord, FNFSettlementStatus } from "@/features/payroll/types";
 import { useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 
 const lstStatuses: Array<"All" | FNFSettlementStatus> = ["All", "draft", "calculated", "under_review", "released", "approved", "locked", "paid", "recovered", "cancelled"];
 const dicEmptyFilters = { employee_code: "", department: "", settlement_month: "", status: "All", exit_type: "", lwd_from: "", lwd_to: "", payable_type: "All" };
@@ -68,6 +69,8 @@ export default function FNFSettlementListPage() {
   const [lstEmployeeOptions, setLstEmployeeOptions] = useState<FNFEmployeeOption[]>([]);
   const [blnLoading, setBlnLoading] = useState(false);
   // Search-first: the grid stays empty until the user clicks Search.
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("fnf-settlements.searchApplied", dicEmptyFilters, ["fnf-settlements.searchDraft", "fnf-settlements.hasSearched"]);
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("fnf-settlements.hasSearched", false);
   const [blnEmployeeOptionsLoading, setBlnEmployeeOptionsLoading] = useState(true);
   const [strError, setStrError] = useState("");
@@ -249,6 +252,7 @@ export default function FNFSettlementListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicFilters(dicEmptyFilters); setDicAppliedFilters(dicEmptyFilters); setLstRows([]); setBlnHasSearched(false); setStrError(""); }} disabled={blnBusy} controlId="payroll.fnf-settlements.clear.button">Clear</Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="payroll.fnf-settlements.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

@@ -26,6 +26,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
@@ -33,6 +34,7 @@ import { useModuleActionAccess } from "@/features/security/hooks/useModuleAction
 import { useSalaryComponentLabels } from "@/features/salary-components/hooks/useSalaryComponentLabels";
 import { salaryComponentService } from "@/features/salary-components/services/salaryComponentService";
 import type { SalaryComponentListRecord } from "@/features/salary-components/types";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 type Status = "Active" | "Inactive";
 type SearchForm = {
@@ -614,10 +616,24 @@ export default function SalaryComponentListPage() {
             disabled={blnLoading || blnRightsLoading || blnSubmitting}
             fullWidth
           />
+          <AutoSelectSingleOption
+            lstValues={lstCategoryFilterOptions}
+            value={dicSearchDraft.category === "All" ? "" : dicSearchDraft.category}
+            onSelect={(strCategory) => setDicSearchDraft((dicPrev) => ({ ...dicPrev, category: strCategory }))}
+            blnDisabled={blnLoading || blnRightsLoading || blnSubmitting}
+          />
           <TextField
             className="app-mui-text-field"
             data-controlid="salary-components.list.search-category.select"
             inputProps={{ "data-controlid": "salary-components.list.search-category.select" }}
+            InputProps={{
+              endAdornment: selectClearAdornment(
+                dicSearchDraft.category === "All" ? "" : dicSearchDraft.category,
+                () => setDicSearchDraft((dicPrev) => ({ ...dicPrev, category: "All" })),
+                blnLoading || blnRightsLoading || blnSubmitting,
+                t("category", "Category"),
+              ),
+            }}
             select
             label={t("category", "Category")}
             value={dicSearchDraft.category}
@@ -666,6 +682,7 @@ export default function SalaryComponentListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="salary-components.list.filters-changed.notice" />
 
         {blnSubmitting ? (
           <Box className={styles.bulkBar} data-controlid="salary-components.list.bulk-processing.state">

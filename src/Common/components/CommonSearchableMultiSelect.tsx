@@ -5,6 +5,7 @@ import CheckBoxOutlineBlankIcon from "@mui/icons-material/CheckBoxOutlineBlank";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, Checkbox, Chip, TextField } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 
 import type { CommonSearchableSelectOption } from "@/Common/components/CommonSearchableSelect";
 
@@ -23,6 +24,8 @@ type CommonSearchableMultiSelectProps<T extends CommonSearchableSelectOption> = 
   className?: string;
   sx?: SxProps<Theme>;
   getOptionLabel?: (option: T) => string;
+  /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
+  autoSelectSingle?: boolean;
 };
 
 const iconUnchecked = <CheckBoxOutlineBlankIcon fontSize="small" />;
@@ -46,9 +49,16 @@ export default function CommonSearchableMultiSelect<T extends CommonSearchableSe
   className,
   sx,
   getOptionLabel,
+  autoSelectSingle = true,
 }: CommonSearchableMultiSelectProps<T>) {
   const resolveLabel = getOptionLabel ?? ((dicOption: T) => (dicOption.strCode ? `${dicOption.strCode} - ${dicOption.strLabel}` : dicOption.strLabel));
   const lstSelected = options.filter((dicOption) => value.includes(dicOption.intID));
+  useAutoSelectSingleOption(
+    getSingleOptionKey(options, (dicOption) => dicOption.intID),
+    value.length === 0,
+    autoSelectSingle && !disabled,
+    () => onChange([options[0].intID]),
+  );
 
   return (
     <Autocomplete

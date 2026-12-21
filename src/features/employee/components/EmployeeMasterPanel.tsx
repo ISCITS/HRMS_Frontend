@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import { handleSingleDialogActionEnter } from "@/Common/utils/dialogKeyboard";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -483,7 +484,8 @@ export default function EmployeeMasterPanel() {
           <Typography className={styles.sectionBar}>Identity & Employment</Typography>
           <Box className={styles.dialogGrid}>
             <TextField controlId="employee.master.dialog.employee-code.input" inputProps={{ "controlId": "employee.master.dialog.employee-code.input" }} label={`${dicConstant.employeeMaster.fields.employeeCode} *`} value={dicForm.strEmployeeCode} disabled={strMode === "view"} onChange={(objEvent) => updateField("strEmployeeCode", objEvent.target.value.toUpperCase())} error={Boolean(dicErrors.strEmployeeCode)} helperText={dicErrors.strEmployeeCode} fullWidth />
-            <TextField controlId="employee.master.dialog.title.select" inputProps={{ "controlId": "employee.master.dialog.title.select" }} select label={dicConstant.employeeMaster.fields.title} value={dicForm.strTitle} disabled={strMode === "view"} onChange={(objEvent) => updateField("strTitle", objEvent.target.value)} fullWidth>
+            <AutoSelectSingleOption lstValues={objFormOptions?.lstTitles ?? []} value={dicForm.strTitle} onSelect={(v) => updateField("strTitle", v)} blnDisabled={strMode === "view"} />
+            <TextField controlId="employee.master.dialog.title.select" inputProps={{ "controlId": "employee.master.dialog.title.select" }} select label={dicConstant.employeeMaster.fields.title} value={dicForm.strTitle} disabled={strMode === "view"} onChange={(objEvent) => updateField("strTitle", objEvent.target.value)} InputProps={{ endAdornment: selectClearAdornment(dicForm.strTitle, () => updateField("strTitle", ""), strMode === "view", dicConstant.employeeMaster.fields.title) }} fullWidth>
               <MenuItem value="">Select</MenuItem>
               {(objFormOptions?.lstTitles ?? []).map((strTitle) => <MenuItem key={strTitle} value={strTitle}>{strTitle}</MenuItem>)}
             </TextField>
@@ -508,7 +510,8 @@ export default function EmployeeMasterPanel() {
             <TextField controlId="employee.master.dialog.work-email.input" inputProps={{ "controlId": "employee.master.dialog.work-email.input" }} label={dicConstant.employeeMaster.fields.workEmail} value={dicForm.strWorkEmail} disabled={strMode === "view"} onChange={(objEvent) => updateField("strWorkEmail", objEvent.target.value)} error={Boolean(dicErrors.strWorkEmail)} helperText={dicErrors.strWorkEmail} fullWidth />
             <TextField controlId="employee.master.dialog.personal-email.input" inputProps={{ "controlId": "employee.master.dialog.personal-email.input" }} label={dicConstant.employeeMaster.fields.personalEmail} value={dicForm.strPersonalEmail} disabled={strMode === "view"} onChange={(objEvent) => updateField("strPersonalEmail", objEvent.target.value)} error={Boolean(dicErrors.strPersonalEmail)} helperText={dicErrors.strPersonalEmail} fullWidth />
             <TextField controlId="employee.master.dialog.mobile-number.input" inputProps={{ "controlId": "employee.master.dialog.mobile-number.input" }} label={dicConstant.employeeMaster.fields.mobileNumber} value={dicForm.strMobileNumber} disabled={strMode === "view"} onChange={(objEvent) => updateField("strMobileNumber", objEvent.target.value)} error={Boolean(dicErrors.strMobileNumber)} helperText={dicErrors.strMobileNumber} fullWidth />
-            <TextField controlId="employee.master.dialog.gender.select" inputProps={{ "controlId": "employee.master.dialog.gender.select" }} select label={dicConstant.employeeMaster.fields.gender} value={dicForm.strGender} disabled={strMode === "view"} onChange={(objEvent) => updateField("strGender", objEvent.target.value)} fullWidth>
+            <AutoSelectSingleOption lstValues={objFormOptions?.lstGenders ?? []} value={dicForm.strGender} onSelect={(v) => updateField("strGender", v)} blnDisabled={strMode === "view"} />
+            <TextField controlId="employee.master.dialog.gender.select" inputProps={{ "controlId": "employee.master.dialog.gender.select" }} select label={dicConstant.employeeMaster.fields.gender} value={dicForm.strGender} disabled={strMode === "view"} onChange={(objEvent) => updateField("strGender", objEvent.target.value)} InputProps={{ endAdornment: selectClearAdornment(dicForm.strGender, () => updateField("strGender", ""), strMode === "view", dicConstant.employeeMaster.fields.gender) }} fullWidth>
               <MenuItem value="">Select</MenuItem>
               {(objFormOptions?.lstGenders ?? []).map((strGender) => <MenuItem key={strGender} value={strGender}>{strGender}</MenuItem>)}
             </TextField>

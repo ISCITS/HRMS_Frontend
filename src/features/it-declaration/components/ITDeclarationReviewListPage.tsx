@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
@@ -24,7 +25,7 @@ import {
   hrItDeclarationReviewService,
   type HrItDeclarationListRecord,
 } from "@/features/it-declaration/services/itDeclarationService";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { buildFinancialYearOptions } from "@/features/payroll/utils/form16Document";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -66,6 +67,8 @@ export default function ITDeclarationReviewListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("it-declaration-review.searchApplied", dicEmptyFilters, ["it-declaration-review.searchDraft", "it-declaration-review.hasSearched"]);
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("it-declaration-review.hasSearched", false);
   const [blnDismissNoPermission, setBlnDismissNoPermission] = useState(false);
   const [dicFiltersDraft, setDicFiltersDraft] = usePersistedListState<ItDeclarationFilters>("it-declaration-review.searchDraft", dicEmptyFilters);
@@ -291,6 +294,7 @@ export default function ITDeclarationReviewListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicFiltersDraft} objApplied={dicFiltersApplied} blnHasResult={blnHasSearched} strControlId="it-declaration.review-list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

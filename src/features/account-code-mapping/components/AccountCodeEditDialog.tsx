@@ -12,6 +12,7 @@ import type {
 } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import { dicActiveSwitchSx } from "@/features/allocation-masters/components/allocationMasterUi";
 import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 /** The record being added (objRecord null) or edited, by tab. */
 export type AccountCodeEdit =
@@ -99,6 +100,8 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
   );
 
   const selectField = (strKey: "strPaymentMode" | "strEmployeeCategory", strLabel: string, lstValues: string[]) => (
+    <>
+    {strKey === "strPaymentMode" ? <AutoSelectSingleOption lstValues={lstValues} value={dicForm[strKey]} onSelect={(v) => set(strKey, v)} blnDisabled={blnReadOnly} /> : null}
     <TextField
       className="app-mui-text-field"
       size="small"
@@ -110,10 +113,12 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
       onChange={(objEvent) => set(strKey, objEvent.target.value)}
       disabled={blnReadOnly}
       inputProps={{ "data-controlid": `account-code-mapping.dialog.${strKey}.select` }}
+      InputProps={strKey === "strPaymentMode" ? { endAdornment: selectClearAdornment(dicForm[strKey], () => set(strKey, ""), blnReadOnly, strLabel) } : undefined}
       {...errorProps(strKey)}
     >
       {[...new Set([...lstValues, ...(dicForm[strKey] ? [dicForm[strKey]] : [])])].map((strValue) => <MenuItem key={strValue} value={strValue}>{strValue}</MenuItem>)}
     </TextField>
+    </>
   );
 
   const pickField = (

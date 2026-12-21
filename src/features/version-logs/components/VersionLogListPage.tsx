@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState } from "@/Common/utils/listState";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -245,6 +246,7 @@ export default function VersionLogListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="version-logs.list.filters-changed.notice" />
       </Box>
 
       {blnReadOnly ? <Alert severity="info">{t("read_only_mode", "You have view-only access for Version Logs.")}</Alert> : null}

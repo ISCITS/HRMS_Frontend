@@ -1,5 +1,6 @@
 "use client";
 
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
@@ -394,6 +395,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
           onClick={() => objRouter.push(blnEditMode ? `/payroll/runs/${strRunID}` : "/payroll/runs")}
           disabled={blnSaving}
           controlId="payroll.run-editor.back.button"
+          startIcon={blnEditMode ? undefined : <ArrowBackRoundedIcon />}
         >
           {blnEditMode ? tCommon("cancel", "Cancel") : t("back", "Back")}
         </Button>

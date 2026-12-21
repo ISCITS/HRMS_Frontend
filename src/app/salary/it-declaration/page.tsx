@@ -2143,7 +2143,7 @@ export default function SalaryEssDeclarationsPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setBlnCompareModalOpen(false)}>{t("back", "Back")}</Button>
+          <Button onClick={() => setBlnCompareModalOpen(false)} startIcon={<ArrowBackRoundedIcon />}>{t("back", "Back")}</Button>
           {!blnLocked && blnDraftLikeActionsAllowed && blnCanSubmitDeclaration ? (
             <Button variant="contained" onClick={() => { setBlnCompareModalOpen(false); setBlnSubmitModalOpen(true); }}>{t("continue_to_submit", "Continue to Submit")}</Button>
           ) : null}

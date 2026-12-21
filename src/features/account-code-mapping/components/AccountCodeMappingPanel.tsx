@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import Snackbar from "@/components/shared/AppSnackbar";
@@ -264,11 +266,13 @@ export default function AccountCodeMappingPanel() {
             sx={{ flex: "1.4 1 240px" }}
           />
           {strTab === "mappings" ? <>
-            <TextField className="app-mui-text-field" size="small" select label="Site" value={dicSearchDraft.strEntityID} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strEntityID: objEvent.target.value }))} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }} inputProps={{ "data-controlid": "account-code-mapping.search.site.select" }} disabled={blnFrozen} sx={{ flex: "1 1 200px" }}>
+            <AutoSelectSingleOption lstValues={dicOptions.lstEntities.map((objEntity) => String(objEntity.intID))} value={dicSearchDraft.strEntityID} onSelect={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strEntityID: strValue }))} blnDisabled={blnFrozen} />
+            <TextField className="app-mui-text-field" size="small" select label="Site" value={dicSearchDraft.strEntityID} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strEntityID: objEvent.target.value }))} InputProps={{ endAdornment: selectClearAdornment(dicSearchDraft.strEntityID, () => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strEntityID: "" })), blnFrozen, "Site") }} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }} inputProps={{ "data-controlid": "account-code-mapping.search.site.select" }} disabled={blnFrozen} sx={{ flex: "1 1 200px" }}>
               <MenuItem value="">All</MenuItem>
               {dicOptions.lstEntities.map((objEntity) => <MenuItem key={objEntity.intID} value={String(objEntity.intID)}>{objEntity.strEntityName}</MenuItem>)}
             </TextField>
-            <TextField className="app-mui-text-field" size="small" select label="Payment Mode" value={dicSearchDraft.strPaymentMode} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPaymentMode: objEvent.target.value }))} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }} inputProps={{ "data-controlid": "account-code-mapping.search.payment-mode.select" }} disabled={blnFrozen} sx={{ flex: "0.8 1 170px" }}>
+            <AutoSelectSingleOption lstValues={dicOptions.lstPaymentModes} value={dicSearchDraft.strPaymentMode} onSelect={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPaymentMode: strValue }))} blnDisabled={blnFrozen} />
+            <TextField className="app-mui-text-field" size="small" select label="Payment Mode" value={dicSearchDraft.strPaymentMode} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPaymentMode: objEvent.target.value }))} InputProps={{ endAdornment: selectClearAdornment(dicSearchDraft.strPaymentMode, () => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strPaymentMode: "" })), blnFrozen, "Payment Mode") }} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }} inputProps={{ "data-controlid": "account-code-mapping.search.payment-mode.select" }} disabled={blnFrozen} sx={{ flex: "0.8 1 170px" }}>
               <MenuItem value="">All</MenuItem>
               {dicOptions.lstPaymentModes.map((strMode) => <MenuItem key={strMode} value={strMode}>{strMode}</MenuItem>)}
             </TextField>
@@ -279,6 +283,7 @@ export default function AccountCodeMappingPanel() {
           <Button className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => void search(dicSearchDraft)} disabled={blnFrozen || !blnCanView} data-controlid="account-code-mapping.search.button">Search</Button>
           <Button className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnFrozen} data-controlid="account-code-mapping.clear.button">Clear</Button>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearch} blnHasResult={dicSearch !== null} strControlId="account-code-mapping.list.filters-changed.notice" />
       </Box>
 
       <Box className="app-master-table-panel app-master-page-relative">

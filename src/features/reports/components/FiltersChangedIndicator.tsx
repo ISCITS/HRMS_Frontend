@@ -6,7 +6,7 @@ import { Box, Typography } from "@mui/material";
 import { strFiltersChangedMessage } from "@/features/reports/hooks/useReportFiltersChanged";
 
 /** Shown in a report viewer's toolbar when the filters changed after the report was generated. */
-export default function FiltersChangedIndicator({ strControlId }: { strControlId?: string }) {
+export default function FiltersChangedIndicator({ strControlId, strMessage = strFiltersChangedMessage }: { strControlId?: string; strMessage?: string }) {
   return (
     <Box
       role="status"
@@ -27,7 +27,7 @@ export default function FiltersChangedIndicator({ strControlId }: { strControlId
     >
       <WarningAmberRoundedIcon sx={{ fontSize: 18, color: "#ed6c02", flexShrink: 0 }} />
       <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.3 }}>
-        {strFiltersChangedMessage}
+        {strMessage}
       </Typography>
     </Box>
   );

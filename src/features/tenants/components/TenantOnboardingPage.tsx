@@ -23,6 +23,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonSearchableMultiSelect from "@/Common/components/CommonSearchableMultiSelect";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import type {
   TenantExistingDatabaseOnboardingRequest,
   TenantOnboardingFormOptions,
@@ -494,16 +495,21 @@ export default function TenantOnboardingPage() {
       <Stack spacing={2.5}>
         <Typography variant="h6">Authentication & MFA</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
-          <TextField controlId="tenant.onboarding.auth.authentication-mode.select" inputProps={{ "controlId": "tenant.onboarding.auth.authentication-mode.select" }} select label="Authentication Mode *" value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intAuthModeTypeID} onSelect={(intValue) => setField("auth.intAuthModeTypeID", intValue)} />
+          <TextField controlId="tenant.onboarding.auth.authentication-mode.select" inputProps={{ "controlId": "tenant.onboarding.auth.authentication-mode.select" }} select label="Authentication Mode *" value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intAuthModeTypeID, () => setField("auth.intAuthModeTypeID", ""), false, "Authentication Mode") }} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} fullWidth>
             <MenuItem value="">Select authentication mode</MenuItem>
             {(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
-          <TextField controlId="tenant.onboarding.auth.mfa-flag.select" inputProps={{ "controlId": "tenant.onboarding.auth.mfa-flag.select" }} select label="MFA Flag *" value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaFlagID} onSelect={(intValue) => setField("auth.intMfaFlagID", intValue)} />
+          <TextField controlId="tenant.onboarding.auth.mfa-flag.select" inputProps={{ "controlId": "tenant.onboarding.auth.mfa-flag.select" }} select label="MFA Flag *" value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaFlagID, () => setField("auth.intMfaFlagID", ""), false, "MFA Flag") }} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} fullWidth>
             <MenuItem value="">Select MFA flag</MenuItem>
             {(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
           {blnShowMfaType ? (
-            <TextField controlId="tenant.onboarding.auth.mfa-type.select" inputProps={{ "controlId": "tenant.onboarding.auth.mfa-type.select" }} select label="MFA Type *" value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} fullWidth>
+            <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaTypeID} onSelect={(intValue) => setField("auth.intMfaTypeID", intValue)} />
+          ) : null}
+          {blnShowMfaType ? (
+            <TextField controlId="tenant.onboarding.auth.mfa-type.select" inputProps={{ "controlId": "tenant.onboarding.auth.mfa-type.select" }} select label="MFA Type *" value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaTypeID, () => setField("auth.intMfaTypeID", ""), false, "MFA Type") }} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} fullWidth>
               <MenuItem value="">Select MFA type</MenuItem>
               {(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
             </TextField>

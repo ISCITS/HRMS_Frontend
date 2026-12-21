@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "r
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -423,6 +424,7 @@ export default function SalaryStructureListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="salary-structures.list.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

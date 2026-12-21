@@ -11,6 +11,7 @@ import { useMemo, useState, type InputHTMLAttributes } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
@@ -313,6 +314,7 @@ export default function LeavePlanListPanel() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-plan.list.filters-changed.notice" />
         {blnCanManage && lstSelectedIds.length > 0 ? (
           <Box className={styles.bulkBar} data-control-id="leave-plan.list.bulk-actions.bar">
             <Typography className={styles.bulkCount}>{`${lstSelectedIds.length} ${t("bulk_rows_selected", "rows selected")}`}</Typography>

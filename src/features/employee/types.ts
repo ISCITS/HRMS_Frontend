@@ -29,6 +29,10 @@ export type EmployeeListRecord = {
   blnIsPartialSave: boolean;
   strLocationName: string | null;
   strManagerName: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
 };
 
 export type EmployeeDetailRecord = {

@@ -554,6 +554,10 @@ export type EmployeeApiRecord = {
   blnIsPartialSave: boolean;
   strLocationName: string | null;
   strManagerName: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
 };
 
 export type EmployeeDetailApiRecord = {
@@ -1348,6 +1352,24 @@ export type EmployeeSalaryListApiRecord = {
   decGrossMonthly: number | null;
   decCtcAnnual: number | null;
   strRevisionReason: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
+};
+
+/** Entity filter option for the Employee / Employee Salary lists. */
+export type AllocationEntityFilterOptionApiRecord = {
+  intID: number;
+  strLabel: string;
+  strTypeName: string | null;
+  blnIsActive: boolean;
+};
+
+/** Employee Salary list filter options: Entity dropdown + Employee Name type-ahead. */
+export type EmployeeSalaryListFilterOptionsApiRecord = {
+  lstEntities: AllocationEntityFilterOptionApiRecord[];
+  lstEmployees: Array<{ strEmployeeCode: string; strEmployeeName: string; strEmploymentStatus: string }>;
 };
 
 export type EmployeeSalaryFormOptionApiRecord = {
@@ -2848,6 +2870,14 @@ export const masterApiService = {
     });
   },
 
+  getEmployeeAllocationEntityOptions() {
+    return requestApi<AllocationEntityFilterOptionApiRecord[]>({
+      strPath: buildApiPath(MasterApiResource.Employee, "allocation-entity-options"),
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeList
+    });
+  },
+
   getEmployeeFormOptions(intLanguageID?: number | null, strMenuAction: MasterMenuAction | string = MasterMenuAction.EmployeeFormOptions) {
     const intResolvedLanguageID = intLanguageID ?? authHelpers.getLanguageID();
     return requestApi<EmployeeFormOptionsApiRecord>({
@@ -3659,6 +3689,14 @@ export const masterApiService = {
   getEmployeeSalaries() {
     return requestApi<EmployeeSalaryListApiRecord[]>({
       strPath: MasterApiResource.EmployeeSalary,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeSalaryList
+    });
+  },
+
+  getEmployeeSalaryListFilterOptions() {
+    return requestApi<EmployeeSalaryListFilterOptionsApiRecord>({
+      strPath: buildApiPath(MasterApiResource.EmployeeSalary, "filter-options"),
       strMethod: ApiRequestMethod.Get,
       strMenuAction: MasterMenuAction.EmployeeSalaryList
     });

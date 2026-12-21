@@ -55,6 +55,8 @@ import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
+import { selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 import { MasterBreadcrumbs, MasterGridSkeleton, onSearchEnter } from "@/components/master/MasterListUi";
 import { useLeaveApprovals } from "@/features/leave/hooks/useLeaveApprovals";
 import { useLeaveWorkflowPermissions } from "@/features/leave/hooks/useLeaveWorkflowPermissions";
@@ -434,6 +436,9 @@ function BackupResourceEditor({ objItem, lstEmployees, blnProcessing, strRule, f
 }) {
   const [intSelection, setIntSelection] = useState<number | "">(objItem.intBackupEmployeeID ?? "");
   useEffect(() => { setIntSelection(objItem.intBackupEmployeeID ?? ""); }, [objItem.intID, objItem.intBackupEmployeeID]);
+  const lstBackupCandidates = lstEmployees.filter((objEmp) => objEmp.intID !== objItem.intEmployeeID);
+  // Rule: a single colleague is pre-selected. Called after the sync effect above so its reset on mount does not undo it.
+  useAutoSelectSingleOption(getSingleOptionKey(lstBackupCandidates, (objEmp) => objEmp.intID), intSelection === "", true, () => setIntSelection(lstBackupCandidates[0].intID));
   // Covering someone else's leave on these sessions makes a replacement backup mandatory, whatever
   // the Leave Type rule says — the server blocks approval until one is assigned.
   const lstCommitments = objItem.lstBackupCommitments ?? [];
@@ -458,9 +463,9 @@ function BackupResourceEditor({ objItem, lstEmployees, blnProcessing, strRule, f
       </Alert>
     ) : null}
     <Stack direction="row" spacing={1} alignItems="center">
-      <TextField select size="small" fullWidth value={intSelection === "" ? "" : String(intSelection)} onChange={(objEvent) => setIntSelection(objEvent.target.value ? Number(objEvent.target.value) : "")} data-controlid="ess.leave.approvals.backup.select">
+      <TextField select size="small" fullWidth value={intSelection === "" ? "" : String(intSelection)} onChange={(objEvent) => setIntSelection(objEvent.target.value ? Number(objEvent.target.value) : "")} InputProps={{ endAdornment: selectClearAdornment(intSelection, () => setIntSelection(""), false, fnLabel("backup_resource", "Backup Resource")) }} data-controlid="ess.leave.approvals.backup.select">
         <MenuItem value="">{fnLabel("backup_none_option", "— Select colleague —")}</MenuItem>
-        {lstEmployees.filter((objEmp) => objEmp.intID !== objItem.intEmployeeID).map((objEmp) => <MenuItem key={objEmp.intID} value={String(objEmp.intID)}>{objEmp.strFullName} ({objEmp.strEmployeeCode})</MenuItem>)}
+        {lstBackupCandidates.map((objEmp) => <MenuItem key={objEmp.intID} value={String(objEmp.intID)}>{objEmp.strFullName} ({objEmp.strEmployeeCode})</MenuItem>)}
       </TextField>
       <Button variant="outlined" size="small" disabled={blnProcessing || intSelection === "" || intSelection === objItem.intBackupEmployeeID} onClick={() => { if (intSelection !== "") fnOnAssignBackup(objItem.intID, Number(intSelection)); }} data-controlid="ess.leave.approvals.backup.save">{fnLabel("save", "Save")}</Button>
     </Stack>

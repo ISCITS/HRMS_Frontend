@@ -193,7 +193,7 @@
   align-items: stretch;
   display: grid;
   gap: 8px;
-  grid-template-columns: minmax(180px, 1fr) minmax(125px, 0.55fr) minmax(105px, 0.45fr) auto auto auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(125px, 0.55fr) minmax(125px, 0.55fr) minmax(105px, 0.45fr) auto auto auto;
 }
 
 .employeeSearchRow > * {

@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -17,7 +18,7 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
@@ -70,6 +71,8 @@ export default function PayrollRunListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("payroll-runs.searchApplied.v2", dicEmptySearch, ["payroll-runs.searchDraft.v2", "payroll-runs.hasSearched"]);
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("payroll-runs.hasSearched", false);
   const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("payroll-runs.searchDraft.v2", dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("payroll-runs.searchApplied.v2", dicEmptySearch);
@@ -314,6 +317,7 @@ export default function PayrollRunListPage() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="payroll-runs.list.filters-changed.notice" />
       </Box>
 
       <Box className={masterStyles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

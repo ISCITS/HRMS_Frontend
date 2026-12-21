@@ -36,6 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DetailPageHeader } from "@/components/master/MasterListUi";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import {
   buildEmployeeSalaryFixedRows,
@@ -1427,19 +1428,22 @@ export default function FlexiPayDeclarationPage() {
 
     if (objQuestion.strAnswerType === "select") {
       const lstOptions = normalizeSelectOptions(objQuestion.objOptionJson);
+      const updateSelectAnswer = (strValue: string) =>
+        setDicEligibilityAnswers((dicPrevious) => ({
+          ...dicPrevious,
+          [strQuestionCode]: strValue || null,
+        }));
       return (
+        <>
+        <AutoSelectSingleOption lstValues={lstOptions.map((objOption) => objOption.strValue).filter((strValue) => strValue !== "")} value={objValue} onSelect={updateSelectAnswer} blnDisabled={blnDisabled} />
         <TextField
           select
           size="small"
           value={objValue == null ? "" : String(objValue)}
           disabled={blnDisabled}
           error={Boolean(strQuestionValidationMessage)}
-          onChange={(objEvent) =>
-            setDicEligibilityAnswers((dicPrevious) => ({
-              ...dicPrevious,
-              [strQuestionCode]: objEvent.target.value || null,
-            }))
-          }
+          onChange={(objEvent) => updateSelectAnswer(objEvent.target.value)}
+          InputProps={{ endAdornment: selectClearAdornment(objValue, () => updateSelectAnswer(""), blnDisabled, "answer") }}
           sx={{ width: 120, ...OBJ_ELIGIBILITY_FIELD_SX }}
         >
           <MenuItem value="">{t("select", "Select")}</MenuItem>
@@ -1449,6 +1453,7 @@ export default function FlexiPayDeclarationPage() {
             </MenuItem>
           ))}
         </TextField>
+        </>
       );
     }
 

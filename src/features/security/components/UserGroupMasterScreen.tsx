@@ -20,6 +20,7 @@ import Snackbar from "@/components/shared/AppSnackbar";
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { runFrontendAction } from "@/Common/utils/apiErrorHandler";
 import UserGroupMasterDialog from "@/features/security/components/UserGroupMasterDialog";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -484,6 +485,7 @@ export default function UserGroupMasterScreen() {
             </Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="security.user-group.filters-changed.notice" />
       </Box>
 
       <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>

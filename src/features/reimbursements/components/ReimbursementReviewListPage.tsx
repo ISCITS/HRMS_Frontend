@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -18,7 +19,7 @@ import { claimHasProofPending } from "@/features/reimbursements/hrRules";
 import { canEditReimbursementClaim } from "@/features/reimbursements/rules";
 import { createInitialPayrollReimbursementFilters, payrollReimbursementService, type PayrollReimbursementFilters } from "@/features/reimbursements/services/payrollReimbursementService";
 import type { ReimbursementClaimDto } from "@/features/reimbursements/types";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 
 const lstClaimStatuses = ["submitted", "resubmitted", "under_review", "approved", "partially_approved", "rejected", "released", "locked", "pushed_to_payroll", "paid"];
@@ -159,6 +160,8 @@ export default function ReimbursementReviewListPage() {
   });
   // Filters survive opening a claim and coming back (one key per screen that uses this list).
   const strListStateKey = blnEmployeeContextAtOpen ? "employee-reimbursements" : "reimbursement-review";
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState(`${strListStateKey}.searchApplied`, buildDefaultFilters(), [`${strListStateKey}.searchDraft`, `${strListStateKey}.hasSearched`]);
   const [dicFilters, setDicFilters] = usePersistedListState<PayrollReimbursementFilters>(`${strListStateKey}.searchDraft`, buildDefaultFilters);
   // Filters actually applied to the grid; set only when the user clicks Search.
   const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState<PayrollReimbursementFilters>(`${strListStateKey}.searchApplied`, buildDefaultFilters);
@@ -510,6 +513,7 @@ export default function ReimbursementReviewListPage() {
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy} controlId="reimbursements.review-list.clear.button">Clear</Button>
           </Box>
         </Box>
+        <ListFiltersChangedNotice objDraft={dicFilters} objApplied={dicAppliedFilters} blnHasResult={blnHasSearched} strControlId="reimbursements.review-list.filters-changed.notice" />
       </Box>
 
       {strRightsError ? <Alert severity="warning" sx={{ borderRadius: "8px" }}>{strRightsError}</Alert> : null}

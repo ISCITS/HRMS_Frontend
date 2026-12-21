@@ -14,7 +14,7 @@ import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementS
 import type { FNFPaymentAdviceRow, FNFRegisterResponse, FNFRegisterRow } from "@/features/payroll/types";
 import { useFNFReportRights, useFNFRights } from "@/features/payroll/hooks/useFNFRights";
 import { buildFNFRegisterColumns, buildFNFRegisterRows, type FNFRegisterGridRow } from "@/features/payroll/utils/fnfRegisterGrid";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 
 const lstStatuses = ["All", "calculated", "under_review", "approved", "locked", "paid", "recovered"];
 // Summary figures above the grid.
@@ -63,6 +63,8 @@ export default function FNFRegisterPage() {
     const { strFrom, strTo } = getMonthBounds();
     return { lwd_from: strFrom, lwd_to: strTo, status: "All" };
   });
+  // A search with no filter selected is not kept: the register opens blank again (see listState.ts).
+  useDropUnfilteredListState("fnf-register.filters", dicDefaultFilters, ["fnf-register.hasSearched"]);
   const [dicFilters, setDicFilters] = usePersistedListState("fnf-register.filters", dicDefaultFilters);
   // Coming back from a settlement page: regenerate the register with the restored filters.
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("fnf-register.hasSearched", false);

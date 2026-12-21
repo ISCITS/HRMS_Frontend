@@ -297,13 +297,6 @@ export default function LoanFinalizationPage() {
                   </IconButton>
                 </Tooltip>
               ) : null}
-              {objRow.blnCanAdjust && blnCanAdjust ? (
-                <Tooltip title={t("adjust_button", "Edit")} arrow>
-                  <IconButton size="small" onClick={() => openAdjustDialog(objRow)} aria-label={t("adjust_button", "Edit")} controlId={`loan-recovery.row.${objRow.intScheduleID}.edit.button`}>
-                    <EditRoundedIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              ) : null}
               {objRow.blnCanSkip && blnCanSkip ? (
                 <Tooltip title={t("skip_button", "Skip")} arrow>
                   <IconButton size="small" onClick={() => openSkipDialog(objRow)} aria-label={t("skip_button", "Skip")} controlId={`loan-recovery.row.${objRow.intScheduleID}.skip.button`}>
@@ -401,16 +394,6 @@ export default function LoanFinalizationPage() {
             {t("breadcrumb_loan_management", "Loan Management")} / {t("page_title", "Loan Recovery")}
           </Typography>
         </Box>
-        {strReturnRunUUID ? (
-          <Button
-            className={styles.secondaryButton}
-            startIcon={<ArrowBackRoundedIcon />}
-            onClick={() => objRouter.push(`/payroll/runs/${strReturnRunUUID}`)}
-            data-testid="loan-recovery.back-to-run.button"
-          >
-            {t("back_to_payroll_run", "Back to Payroll Run")}
-          </Button>
-        ) : null}
       </Box>
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
@@ -418,7 +401,7 @@ export default function LoanFinalizationPage() {
           className={styles.searchRow}
           aria-busy={blnLoading || blnRightsLoading || blnLoadingLabels || blnActionLoading}
           sx={{
-            gridTemplateColumns: blnCanPost ? "minmax(320px, 1fr) auto auto auto" : "minmax(320px, 1fr) auto auto",
+            gridTemplateColumns: `minmax(320px, 1fr) ${strReturnRunUUID ? "auto" : "auto auto"}${blnCanPost ? " auto" : ""}`,
             alignItems: "center",
             "& .MuiButton-root": { alignSelf: "center" },
           }}
@@ -431,22 +414,42 @@ export default function LoanFinalizationPage() {
             getOptionLabel={(objOption) => `${objOption.strRunName} (${formatPayrollMonth(objOption.dtPayrollMonth)})`}
             isOptionEqualToValue={(objA, objB) => objA.strRecordUUID === objB.strRecordUUID}
             onChange={(_e, objOption) => setStrDraftRunUUID(objOption ? objOption.strRecordUUID : "")}
+            // Opened from a payroll run: the run is fixed (already loaded, no Search needed).
+            disabled={Boolean(strReturnRunUUID)}
+            disableClearable={Boolean(strReturnRunUUID)}
             sx={{ minWidth: 0 }}
             renderInput={(params) => (
               <TextField {...params} className="app-mui-text-field" size="small" label={t("field_payroll_run", "Payroll Run")} placeholder={t("select_run_prompt", "Search an open payroll run")} controlId="loan-recovery.select.payroll-run"
                 InputProps={{ ...params.InputProps, startAdornment: (<><InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>{params.InputProps.startAdornment}</>) }} />
             )}
           />
-          <Box className={styles.searchActions}>
-            <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.search.button">
-              {t("search", "Search")}
-            </Button>
-          </Box>
-          <Box className={styles.searchActions}>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.clear.button">
-              {t("clear", "Clear")}
-            </Button>
-          </Box>
+          {strReturnRunUUID ? (
+            <Box className={styles.searchActions}>
+              <Button
+                className={styles.secondaryButton}
+                startIcon={<ArrowBackRoundedIcon />}
+                onClick={() => objRouter.push(`/payroll/runs/${strReturnRunUUID}`)}
+                disabled={blnActionLoading}
+                controlId="loan-recovery.back-to-run.button"
+                data-testid="loan-recovery.back-to-run.button"
+              >
+                {t("back", "Back")}
+              </Button>
+            </Box>
+          ) : (
+            <>
+              <Box className={styles.searchActions}>
+                <Button className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.search.button">
+                  {t("search", "Search")}
+                </Button>
+              </Box>
+              <Box className={styles.searchActions}>
+                <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearSearch} disabled={blnLoading || blnRightsLoading || blnActionLoading} controlId="loan-recovery.clear.button">
+                  {t("clear", "Clear")}
+                </Button>
+              </Box>
+            </>
+          )}
           {blnCanPost ? (
             <Box className={styles.searchActions}>
               <Button
@@ -663,6 +666,22 @@ export default function LoanFinalizationPage() {
           ) : null}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
+          {/* Edit lives here (not as a pencil in the grid): open the row's history, then Edit Installment. */}
+          {objHistoryRow && objHistoryRow.blnCanAdjust && blnCanAdjust ? (
+            <Button
+              className={styles.primaryButton}
+              startIcon={<EditRoundedIcon />}
+              onClick={() => {
+                const objRow = objHistoryRow;
+                setObjHistoryRow(null);
+                openAdjustDialog(objRow);
+              }}
+              disabled={blnActionLoading}
+              controlId="loan-recovery.history.edit.button"
+            >
+              {t("edit_installment", "Edit Installment")}
+            </Button>
+          ) : null}
           <Button className={styles.secondaryButton} onClick={() => setObjHistoryRow(null)} controlId="loan-recovery.history.close.button">
             {t("close", "Close")}
           </Button>

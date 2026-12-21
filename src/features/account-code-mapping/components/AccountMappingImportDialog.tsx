@@ -6,6 +6,7 @@ import {
 } from "@mui/material";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import {
   accountCodeMappingService,
@@ -33,10 +34,13 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClo
 
   useEffect(() => {
     if (!blnOpen) return;
-    setStrEntityID("");
+    // Rule: a single site is pre-selected (done here because this reset runs after the select mounts).
+    setStrEntityID(lstEntities.length === 1 ? String(lstEntities[0].intID) : "");
     setObjFile(null);
     setObjPreview(null);
     setStrError("");
+    // Reset only when the dialog opens; lstEntities is a fresh array on every parent render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blnOpen]);
 
   async function run(fnWork: () => Promise<void>) {
@@ -88,6 +92,7 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClo
       <DialogTitle>Import Account Code Mapping</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: "flex", gap: 2, mb: 2, flexWrap: "wrap", alignItems: "center" }}>
+          <AutoSelectSingleOption lstValues={lstEntities.map((objEntity) => String(objEntity.intID))} value={strEntityID} onSelect={setStrEntityID} blnDisabled={blnBusy} />
           <TextField
             className="app-mui-text-field"
             select
@@ -96,6 +101,7 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClo
             label="Site"
             value={strEntityID}
             onChange={(objEvent) => handleSiteChanged(objEvent.target.value)}
+            InputProps={{ endAdornment: selectClearAdornment(strEntityID, () => { setStrEntityID(""); setObjPreview(null); }, blnBusy, "Site") }}
             disabled={blnBusy}
             inputProps={{ "data-controlid": "account-code-mapping.import.site.select" }}
             sx={{ minWidth: 280 }}

@@ -15,6 +15,7 @@ import { useSeparationRights } from "@/features/employeeSeparation/hooks/useSepa
 import { employeeSeparationService } from "@/features/employeeSeparation/services/employeeSeparationService";
 import type { CodeLabel, SeparationEmployeeOption, SeparationPreview, SeparationRequest } from "@/features/employeeSeparation/types";
 import { formatDisplayDate, todayText } from "@/features/employeeSeparation/utils";
+import { AutoSelectSingleOption } from "@/Common/components/SelectSingleOptionHelpers";
 
 const STR_ROUTE = "/employee-separations";
 
@@ -259,6 +260,7 @@ export default function EmployeeSeparationAddPage() {
             {/* 2. Separation details: dates on one row, reason and remarks on the next */}
             <Section intNumber={2} strTitle="Separation Details" blnDone={blnDetailsDone} strControlId="employee-separations.add.details.section">
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" }, gap: 1.5 }}>
+                <AutoSelectSingleOption lstValues={lstTypes.map((objType) => objType.strCode)} value={dicForm.strSeparationType} onSelect={(v) => update("strSeparationType", v)} />
                 <TextField select size="small" label="Separation type" required value={dicForm.strSeparationType} onChange={(e) => update("strSeparationType", e.target.value)} error={Boolean(fieldError("strSeparationType"))} helperText={fieldError("strSeparationType")} fullWidth controlId="employee-separations.add.type.select">
                   {lstTypes.map((objType) => <MenuItem key={objType.strCode} value={objType.strCode}>{objType.strLabel}</MenuItem>)}
                 </TextField>
