@@ -94,6 +94,7 @@ import { useEmployeeDetailsLabels } from "@/features/employee/hooks/useEmployeeD
 import { rememberSavedEmployee } from "@/features/employee/employeeSaveReturn";
 import { employeeService } from "@/features/employee/services/employeeService";
 import { toNameCase } from "@/Common/utils/textCase";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import type {
@@ -1704,12 +1705,18 @@ export default function EmployeeEditorScreen({
     strControlId?: string,
     strPlaceholder = "Select"
   ) {
+    const lstOptionValues = lstOptions
+      .map((objOption) => (typeof objOption === "string" ? objOption : objOption.intID ?? objOption.strLabel ?? ""))
+      .filter((objOptionValue) => objOptionValue !== "");
     return (
+      <>
+      <AutoSelectSingleOption lstValues={lstOptionValues} value={objValue} onSelect={(objOptionValue) => fnOnChange(objOptionValue as TValue)} blnDisabled={blnDisabled} />
       <TextField
         select
         className="app-mui-text-field"
         data-control-id={strControlId}
         inputProps={strControlId ? { "data-control-id": strControlId } : undefined}
+        InputProps={{ endAdornment: selectClearAdornment(objValue, () => fnOnChange("" as TValue), blnDisabled, typeof objLabel === "string" ? objLabel : undefined) }}
         label={objLabel}
         size="small"
         inputRef={objInputRef}
@@ -1732,6 +1739,7 @@ export default function EmployeeEditorScreen({
           );
         })}
       </TextField>
+      </>
     );
   }
 

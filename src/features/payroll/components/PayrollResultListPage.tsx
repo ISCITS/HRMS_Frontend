@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -78,6 +79,7 @@ import {
   selectResultRuns,
   type PayrollResultRun,
 } from "@/features/payroll/utils/payrollResultFilters";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 type PayrollResultListPageProps = {
   blnPayslipScreen?: boolean;
@@ -1031,6 +1033,7 @@ export default function PayrollResultListPage({
               placeholder={t("employee_search_placeholder", "Search by employee code or name")}
               controlId="payroll-results.list.employee-search.input"
             />
+            <AutoSelectSingleOption lstValues={lstResultsStatusOptions} value={dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus} onSelect={(v) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: v as SearchForm["strStatus"] }))} blnDisabled={blnBusy} />
             <TextField
               className="app-mui-text-field"
               size="small"
@@ -1039,6 +1042,7 @@ export default function PayrollResultListPage({
               value={dicSearchDraft.strStatus}
               onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: objEvent.target.value as SearchForm["strStatus"] }))}
               disabled={blnBusy}
+              InputProps={{ endAdornment: selectClearAdornment(dicSearchDraft.strStatus === "All" ? "" : dicSearchDraft.strStatus, () => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strStatus: "All" as SearchForm["strStatus"] })), blnBusy, t("run_status", "Run Status")) }}
               fullWidth
             >
               <MenuItem value="All">{t("status_all", "All statuses")}</MenuItem>
@@ -1058,6 +1062,7 @@ export default function PayrollResultListPage({
             </Box>
           </Box>
         )}
+        {/* Payroll Results: the Payslips report shows its own indicator in the grid toolbar. */}
       </Box>
 
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} onRefresh={() => { if (!blnResultsSearchFirst || blnHasLoadedRows) void loadResults(); }} blnRefreshing={blnBusy} />
@@ -1118,7 +1123,7 @@ export default function PayrollResultListPage({
             </Typography>
           </Box>
         ) : (
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnResultsSearchFirst && blnHasLoadedRows && !blnBusy} strControlId="payroll-results.list.filters-changed.notice" />}
           className={blnPayslipScreen && !blnEssMode ? reportTableStyles.columnDividers : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}

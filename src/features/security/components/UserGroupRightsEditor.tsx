@@ -24,6 +24,7 @@ import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { normalizeAccessScope } from "@/features/security/utils/accessScope";
 import { authHelpers } from "@/lib/auth";
 import type { SecurityActionRight, SecurityMenuNode, UserGroupRightSaveItem } from "@/models/SecurityModels";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 const objEmptyStateText = {
   en: { title: "No matching rights nodes", subtitle: "Adjust the search filter to continue." },
@@ -391,7 +392,8 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minHeight: 0, height: "100%", overflow: "hidden" }}>
       <Box sx={{ flexShrink: 0, position: "sticky", top: 0, zIndex: 3, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr) minmax(0, 1fr)", sm: "minmax(0, 1fr) 150px auto" }, gap: 1, alignItems: "center", pb: 1 }}>
         <TextField size="small" className="app-mui-text-field" placeholder={dicLabels.searchPlaceholder} value={strSearch} onChange={(objEvent) => setStrSearch(objEvent.target.value)} inputProps={{ controlId: "security.user-group-rights-editor.search.input" }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ color: "#94a3b8", fontSize: 18 }} /></InputAdornment> }} />
-        <TextField select size="small" className="app-mui-text-field" value={strModuleFilter} onChange={(objEvent) => setStrModuleFilter(objEvent.target.value)} inputProps={{ controlId: "security.user-group-rights-editor.module-filter.select" }}>
+        <AutoSelectSingleOption lstValues={lstNodes.map((objNode) => String(objNode.intMenuID))} value={strModuleFilter === "All" ? "" : strModuleFilter} onSelect={(strValue) => setStrModuleFilter(strValue)} />
+        <TextField select size="small" className="app-mui-text-field" value={strModuleFilter} onChange={(objEvent) => setStrModuleFilter(objEvent.target.value)} inputProps={{ controlId: "security.user-group-rights-editor.module-filter.select" }} InputProps={{ endAdornment: selectClearAdornment(strModuleFilter === "All" ? "" : strModuleFilter, () => setStrModuleFilter("All"), false, "module") }}>
           {lstModuleOptions.map((objOption) => (
             <MenuItem key={objOption.intMenuID} value={objOption.intMenuID ? String(objOption.intMenuID) : "All"}>{objOption.intMenuID ? objOption.strLabel : dicLabels.allModules}</MenuItem>
           ))}

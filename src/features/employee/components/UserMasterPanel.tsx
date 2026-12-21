@@ -32,6 +32,7 @@ import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type InputHT
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
@@ -976,7 +977,7 @@ export default function UserMasterPanel() {
               <Typography>You do not have permission to view this screen.</Typography>
             </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="user-master.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

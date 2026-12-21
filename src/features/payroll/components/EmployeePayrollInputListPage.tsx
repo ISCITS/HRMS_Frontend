@@ -51,6 +51,7 @@ import {
   type PayrollInputListSearch,
 } from "@/features/payroll/utils/payrollInputListSearch";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 type SearchForm = PayrollInputListSearch;
 
@@ -596,6 +597,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
+          <AutoSelectSingleOption lstValues={lstPayrollRuns.map((dicRun) => dicRun.intID)} value={dicSearchDraft.intPayrollRunID} onSelect={(v) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intPayrollRunID: v }))} blnDisabled={blnBusy || blnRunsLoading} />
           <TextField
             className="app-mui-text-field"
             size="small"
@@ -610,6 +612,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
               }))
             }
             disabled={blnBusy || blnRunsLoading}
+            InputProps={{ endAdornment: selectClearAdornment(dicSearchDraft.intPayrollRunID, () => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, intPayrollRunID: null })), blnBusy || blnRunsLoading, t("payroll_run", "Payroll Run")) }}
             fullWidth
           >
             <MenuItem value="">{t("all_payroll_runs", "All payroll runs")}</MenuItem>

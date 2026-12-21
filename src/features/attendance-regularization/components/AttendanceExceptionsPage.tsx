@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -24,7 +25,7 @@ import {
 import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 
 import LookupChip, {
   actionLabel,
@@ -72,6 +73,8 @@ export default function AttendanceExceptionsPage() {
   const [objList, setObjList] = useState<ExceptionList | null>(null);
   // Tab and filters are kept for the tab so the queue reopens as left after opening a regularization
   // request page (cleared on side-menu click).
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("attendance-exceptions.searchApplied", { strFromDate: monthStart(), strToDate: todayIso() }, ["attendance-exceptions.searchDraft", "attendance-exceptions.searched"]);
   const [intTab, setIntTab] = usePersistedListState("attendance-exceptions.tab", 0);
   const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
   // Filter controls edit the draft; the queue only reloads from the applied copy (set on Search).
@@ -649,7 +652,7 @@ export default function AttendanceExceptionsPage() {
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", minHeight: "320px !important", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading ? <MasterGridSkeleton strControlId="attendance-exceptions.list.skeleton" intColumns={7} /> : (
-          <CommonDataGrid
+          <CommonDataGrid toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={objFilters} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="attendance-exceptions.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

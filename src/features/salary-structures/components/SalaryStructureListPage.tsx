@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "r
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -434,7 +435,7 @@ export default function SalaryStructureListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>{t("access_denied_help", "Contact your administrator if you need salary structure visibility.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="salary-structures.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

@@ -26,6 +26,7 @@ import {
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import TenantAdminShell from "@/features/tenant-admin/components/TenantAdminShell";
 import type { TenantManagementListItem } from "@/models/TenantAdministrationModels";
@@ -179,6 +180,12 @@ function TenantManagementPageContent() {
               </Button>
             </Stack>
           </Stack>
+          <ListFiltersChangedNotice
+            objDraft={{ strSearch, strStatus, strSort }}
+            objApplied={{ strSearch: dicApplied.strSearch, strStatus: dicApplied.strStatus, strSort: dicApplied.strSort }}
+            blnHasResult={!blnLoading}
+            strControlId="tenant-management.list.filters-changed.notice"
+          />
         </Paper>
 
         {strError ? <Alert severity="error">{strError}</Alert> : null}

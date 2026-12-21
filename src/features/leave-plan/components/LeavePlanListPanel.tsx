@@ -11,6 +11,7 @@ import { useMemo, useState, type InputHTMLAttributes } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState, writeListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
@@ -331,7 +332,7 @@ export default function LeavePlanListPanel() {
         <Alert severity="warning">{t("access_denied", "Leave Plan access is not available for your user group.")}</Alert>
       ) : (
         <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-plan.list.filters-changed.notice" />}
             columns={lstPlanColumns}
             rows={lstPlanRows}
             rowIdField="id"

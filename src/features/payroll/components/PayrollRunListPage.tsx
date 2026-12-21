@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -17,12 +18,13 @@ import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import masterStyles from "@/components/master/MasterScreen.module.css";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
 import type { PayrollRunListRecord } from "@/features/payroll/types";
 import { canShowEditRun } from "@/features/payroll/utils/payrollRunWorkflow";
+import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
@@ -30,7 +32,7 @@ type RunStatusFilter = "All" | "DRAFT" | "VALIDATED" | "PROCESSED" | "LOCKED" | 
 
 type SearchForm = {
   strSearch: string;
-  /** "MMM-YYYY" (e.g. "Dec-2026"), "" = any month. */
+  /** "YYYY-MM" from the month picker, "" = any month. */
   strSearchMonth: string;
   /** Scope label as shown in the Scope column, "All" = all scopes. */
   strScope?: string;
@@ -45,26 +47,6 @@ const dicEmptySearch: SearchForm = {
 };
 
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
-
-/** "Dec 2026" for the grid. */
-function formatGridMonth(strDate: string) {
-  return formatPayrollMonth(strDate).replace("-", " ");
-}
-
-/** Payroll Month filter: the last 24 months and the next 2, newest first; value "MMM-YYYY". */
-function buildMonthOptions(strAll: string) {
-  const objToday = new Date();
-  const lstOptions: Array<{ intID: string; strLabel: string }> = [{ intID: "", strLabel: strAll }];
-  for (let intOffset = 2; intOffset >= -24; intOffset -= 1) {
-    const objMonth = new Date(objToday.getFullYear(), objToday.getMonth() + intOffset, 1);
-    const strIso = `${objMonth.getFullYear()}-${String(objMonth.getMonth() + 1).padStart(2, "0")}-01`;
-    lstOptions.push({
-      intID: formatPayrollMonth(strIso),
-      strLabel: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(objMonth),
-    });
-  }
-  return lstOptions;
-}
 
 /** Scope column: the entity for an Entity run, "Selected Employees", or the payroll group ("All Employees" when none). */
 function getRunScopeLabel(dicRow: PayrollRunListRecord, t: (strKey: string, strFallback: string) => string) {
@@ -89,16 +71,17 @@ export default function PayrollRunListPage() {
   const [blnLoading, setBlnLoading] = useState(false);
   const [strError, setStrError] = useState("");
   // Search-first: the grid stays empty until the user clicks Search.
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("payroll-runs.searchApplied.v2", dicEmptySearch, ["payroll-runs.searchDraft.v2", "payroll-runs.hasSearched"]);
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("payroll-runs.hasSearched", false);
-  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("payroll-runs.searchDraft", dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("payroll-runs.searchApplied", dicEmptySearch);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("payroll-runs.searchDraft.v2", dicEmptySearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("payroll-runs.searchApplied.v2", dicEmptySearch);
   // Coming back from a run page: reload the grid with the restored filters once rights are known.
   const blnRestoreLoadDoneRef = useRef(false);
   const blnCanView = canViewAny() || canDoAny("list");
   const blnCanAdd = canDoAny("add");
   const blnCanExport = canDoAny("export");
   const blnCanEdit = canDoAny("edit");
-  const lstMonthOptions = useMemo(() => buildMonthOptions(t("month_all", "All months")), [t]);
   const lstStatusOptions = useMemo(() => ([
     { intID: "All", strLabel: t("status_all", "All") },
     { intID: "DRAFT", strLabel: t("status_draft", "Draft") },
@@ -158,11 +141,11 @@ export default function PayrollRunListPage() {
 
   const lstFilteredRows = useMemo(() => {
     const strSearch = dicSearchApplied.strSearch.trim().toLowerCase();
-    const strMonth = dicSearchApplied.strSearchMonth.trim().toLowerCase();
+    const strMonth = dicSearchApplied.strSearchMonth;
     const strScope = dicSearchApplied.strScope ?? "All";
     return lstRuns.filter((dicRow) => {
       const blnSearchMatch = !strSearch || dicRow.strRunName.toLowerCase().includes(strSearch);
-      const blnMonthMatch = !strMonth || formatPayrollMonth(dicRow.dtPayrollMonth).toLowerCase() === strMonth;
+      const blnMonthMatch = !strMonth || dicRow.dtPayrollMonth.slice(0, 7) === strMonth;
       const blnScopeMatch = strScope === "All" || getRunScopeLabel(dicRow, t) === strScope;
       const blnStatusMatch = dicSearchApplied.strStatus === "All" || getRunStatusKey(dicRow) === dicSearchApplied.strStatus;
       return blnSearchMatch && blnMonthMatch && blnScopeMatch && blnStatusMatch;
@@ -196,7 +179,7 @@ export default function PayrollRunListPage() {
               {dicRow.strRunName}
             </Link>
           ),
-          dtPayrollMonth: formatGridMonth(dicRow.dtPayrollMonth),
+          dtPayrollMonth: formatPayrollMonth(dicRow.dtPayrollMonth),
           intPayrollMonthSort: payrollMonthSortValue(dicRow.dtPayrollMonth),
           strScope: getRunScopeLabel(dicRow, t),
           intEmployees: intEmployees || "—",
@@ -271,16 +254,12 @@ export default function PayrollRunListPage() {
             "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
-          <CommonSearchableSelect
-            className="app-mui-text-field"
-            controlId="payroll-runs.list.search-month.select"
-            label={t("payroll_month", "Payroll Month")}
-            value={dicSearchDraft.strSearchMonth}
-            options={lstMonthOptions}
-            onChange={(value) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchMonth: String(value || "") }))}
-            size="small"
-            disabled={blnBusy}
-            fullWidth
+          <ReportMonthField
+            strControlId="payroll-runs.list.search-month.input"
+            strLabel={t("payroll_month", "Payroll Month")}
+            strValue={dicSearchDraft.strSearchMonth}
+            fnOnChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, strSearchMonth: strValue }))}
+            blnDisabled={blnBusy}
           />
           <CommonSearchableSelect
             className="app-mui-text-field"
@@ -349,7 +328,7 @@ export default function PayrollRunListPage() {
             <Typography sx={{ mt: 1, color: "#64748b" }}>{t("access_denied_help", "Contact your administrator if you need payroll run visibility.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="payroll-runs.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

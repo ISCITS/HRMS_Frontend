@@ -37,6 +37,7 @@ import {
   strAllEntitiesValue,
 } from "@/features/reports/services/pfEcrReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 const lstRowsPerPageOptions = [20, 50, 100];
 
@@ -347,6 +348,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
           />
         </Box>
         <Box className={styles.reportSearchField}>
+          <AutoSelectSingleOption lstValues={lstEntities.filter((dicEntity) => dicEntity.strValue !== strAllEntitiesValue).map((dicEntity) => dicEntity.strValue)} value={strEntity === strAllEntitiesValue ? "" : strEntity} onSelect={(v) => handleEntityChange(v)} blnDisabled={blnBusy || !blnCanView} />
           <TextField
             className="app-mui-text-field"
             size="small"
@@ -358,6 +360,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
             fullWidth
             required
             InputLabelProps={{ shrink: true }}
+            InputProps={{ endAdornment: selectClearAdornment(strEntity === strAllEntitiesValue ? "" : strEntity, () => handleEntityChange(strAllEntitiesValue), blnBusy || !blnCanView, "Entity") }}
             SelectProps={{ displayEmpty: true }}
             controlId={`${strControlPrefix}.entity.select`}
           >

@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import { MasterBreadcrumbs } from "@/components/master/MasterListUi";
@@ -124,12 +125,12 @@ const lstLineColumns: CommonTableColumn<LineRow>[] = [
 const objFieldSx = { flex: "1 1 190px", minWidth: 170 };
 const objWideFieldSx = { flex: "2 1 260px", minWidth: 220 };
 
-function SummaryTile({ strLabel, strValue, strColor }: { strLabel: string; strValue: string; strColor?: string }) {
+// Small bold "Label: value" shown on the leave-year line after a preview (replaced the big summary tiles).
+function SummaryText({ strLabel, strValue, strColor }: { strLabel: string; strValue: string; strColor?: string }) {
   return (
-    <Paper elevation={0} sx={{ p: 1.5, borderRadius: "14px", border: "1px solid #e2e8f0", minWidth: 150, flex: 1 }}>
-      <Typography sx={{ fontSize: ".72rem", color: "#64748b" }}>{strLabel}</Typography>
-      <Typography sx={{ fontSize: "1.3rem", fontWeight: 800, color: strColor ?? "#0f172a" }}>{strValue}</Typography>
-    </Paper>
+    <Typography component="span" sx={{ fontSize: ".78rem", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
+      {strLabel}: <Box component="span" sx={{ fontWeight: 800, color: strColor ?? "#0f172a" }}>{strValue}</Box>
+    </Typography>
   );
 }
 
@@ -354,8 +355,9 @@ export default function LeaveAccrualRunPanel() {
                   <Skeleton variant="rounded" height={96} />
                 ) : (
                   <>
-                    {/* Fields wrap and stretch to fill the row: the Employee / Leave Type pickers appear only
-                        when "Selected" is chosen, and the others widen so no blank gap is left. */}
+                    {/* Row 1: selections. Fields stretch to fill the row: the Employee / Leave Type pickers appear
+                        only when "Selected" is chosen, and the others widen so no blank gap is left.
+                        Row 2: Remarks (full width) + Accrual Run button on the right. */}
                     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center" }}>
                       <TextField
                         label="Accrue Up To"
@@ -409,6 +411,8 @@ export default function LeaveAccrualRunPanel() {
                         <MenuItem value="SELECTED">Selected Leave Type</MenuItem>
                       </TextField>
                       {strLeaveScope === "SELECTED" ? (
+                        <>
+                        <AutoSelectSingleOption lstValues={lstLeaveTypes.map((objType) => objType.intLeaveTypeID)} value={intLeaveTypeID} onSelect={(v) => { setIntLeaveTypeID(Number(v)); fnInputChanged(); }} />
                         <TextField
                           select
                           label="Select Leave Type"
@@ -417,6 +421,7 @@ export default function LeaveAccrualRunPanel() {
                           value={intLeaveTypeID === "" ? "" : String(intLeaveTypeID)}
                           onChange={(objEvent) => { setIntLeaveTypeID(objEvent.target.value === "" ? "" : Number(objEvent.target.value)); fnInputChanged(); }}
                           inputProps={{ "data-controlid": "leave.accrual-run.leave-type.select" }}
+                          InputProps={{ endAdornment: selectClearAdornment(intLeaveTypeID, () => { setIntLeaveTypeID(""); fnInputChanged(); }, false, "Leave Type") }}
                           SelectProps={{ displayEmpty: true }}
                           InputLabelProps={{ shrink: true }}
                           sx={objFieldSx}
@@ -426,14 +431,17 @@ export default function LeaveAccrualRunPanel() {
                             <MenuItem key={objType.intLeaveTypeID} value={String(objType.intLeaveTypeID)}>{`${objType.strLeaveTypeCode} - ${objType.strLeaveTypeName}`}</MenuItem>
                           ))}
                         </TextField>
+                        </>
                       ) : null}
+                    </Box>
+                    <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mt: 1.5 }}>
                       <TextField
                         label="Remarks"
                         size="small"
                         value={strRemarks}
                         onChange={(objEvent) => setStrRemarks(objEvent.target.value.slice(0, 500))}
                         inputProps={{ "data-controlid": "leave.accrual-run.remarks.input" }}
-                        sx={objWideFieldSx}
+                        sx={{ flex: "1 1 auto" }}
                       />
                       <Button
                         data-controlid="leave.accrual-run.preview.button"
@@ -464,6 +472,16 @@ export default function LeaveAccrualRunPanel() {
                           }
                         />
                       ))}
+                      {/* Preview totals sit on the same line as the leave-year rules (small, bold) instead of separate tiles. */}
+                      {objPreview && !blnPreviewing ? (
+                        <Stack direction="row" spacing={1.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ ml: { md: "auto" } }} data-controlid="leave.accrual-run.summary.text">
+                          <SummaryText strLabel="Employees Checked" strValue={String(objPreview.intEmployeeCount)} />
+                          <SummaryText strLabel="With a Change" strValue={String(objPreview.intMovingEmployeeCount)} />
+                          <SummaryText strLabel="Days to Credit" strValue={fmtNum(objPreview.decCreditDays)} strColor="#15803d" />
+                          <SummaryText strLabel="Days to Reverse" strValue={fmtNum(objPreview.decReversalDays)} strColor={objPreview.decReversalDays ? "#b91c1c" : undefined} />
+                          <SummaryText strLabel="Not Credited (Cap)" strValue={fmtNum(objPreview.decForfeitedDays)} strColor={objPreview.decForfeitedDays ? "#b45309" : undefined} />
+                        </Stack>
+                      ) : null}
                     </Stack>
                   </>
                 )}
@@ -482,14 +500,6 @@ export default function LeaveAccrualRunPanel() {
                 </Box>
               ) : objPreview ? (
                 <>
-                  <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
-                    <SummaryTile strLabel="Employees Checked" strValue={String(objPreview.intEmployeeCount)} />
-                    <SummaryTile strLabel="Employees with a Change" strValue={String(objPreview.intMovingEmployeeCount)} />
-                    <SummaryTile strLabel="Days to Credit" strValue={fmtNum(objPreview.decCreditDays)} strColor="#15803d" />
-                    <SummaryTile strLabel="Days to Reverse" strValue={fmtNum(objPreview.decReversalDays)} strColor={objPreview.decReversalDays ? "#b91c1c" : undefined} />
-                    <SummaryTile strLabel="Not Credited (Cap)" strValue={fmtNum(objPreview.decForfeitedDays)} strColor={objPreview.decForfeitedDays ? "#b45309" : undefined} />
-                  </Stack>
-
                   <Paper elevation={0} sx={{ borderRadius: "18px", border: "1px solid #e2e8f0", overflow: "hidden" }}>
                     <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ md: "center" }} sx={{ px: 2, pt: 2 }} spacing={1}>
                       <Typography component="h2" sx={{ fontWeight: 800 }}>

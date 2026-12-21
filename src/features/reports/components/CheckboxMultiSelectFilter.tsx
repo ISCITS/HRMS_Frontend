@@ -1,7 +1,9 @@
 "use client";
 
-import { Box, Checkbox, ListItemText, ListSubheader, MenuItem, TextField, type SelectChangeEvent } from "@mui/material";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import { Box, Checkbox, IconButton, InputAdornment, ListItemText, ListSubheader, MenuItem, TextField, type SelectChangeEvent } from "@mui/material";
 import { useMemo, useState, type ChangeEventHandler, type HTMLAttributes } from "react";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 
 export type CheckboxMultiSelectOption = { strValue: string; strLabel: string };
 
@@ -22,11 +24,19 @@ export default function CheckboxMultiSelectFilter(objProps: {
   strHelperText?: string;
   blnError?: boolean;
   menuZIndex?: number;
+  /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
+  blnAutoSelectSingle?: boolean;
 }) {
   const [strSearch, setStrSearch] = useState("");
   const lstSelectedValues = useMemo(() => (objProps.strValue ? objProps.strValue.split(",").map((value) => value.trim()).filter(Boolean) : []), [objProps.strValue]);
   const mapLabelByValue = useMemo(() => new Map(objProps.lstOptions.map((objOption) => [objOption.strValue, objOption.strLabel])), [objProps.lstOptions]);
   const setSelectedValues = useMemo(() => new Set(lstSelectedValues), [lstSelectedValues]);
+  useAutoSelectSingleOption(
+    getSingleOptionKey(objProps.lstOptions, (objOption) => objOption.strValue),
+    lstSelectedValues.length === 0,
+    objProps.blnAutoSelectSingle !== false && !objProps.blnDisabled,
+    () => objProps.fnOnChange(objProps.lstOptions[0].strValue),
+  );
   const lstUnavailableSelections = lstSelectedValues
     .filter((strValue) => !mapLabelByValue.has(strValue))
     .map((strValue) => ({ strValue, strLabel: strValue }));
@@ -63,6 +73,22 @@ export default function CheckboxMultiSelectFilter(objProps: {
       helperText={objProps.strHelperText}
       fullWidth
       InputLabelProps={{ shrink: true }}
+      InputProps={lstSelectedValues.length && !objProps.blnDisabled ? {
+        endAdornment: (
+          <InputAdornment position="end" sx={{ mr: 2.5 }}>
+            <IconButton
+              size="small"
+              aria-label={`Clear ${objProps.strLabel}`}
+              data-controlid={objProps.strControlId ? `${objProps.strControlId}.clear` : undefined}
+              onMouseDown={(objEvent) => objEvent.stopPropagation()}
+              onClick={(objEvent) => { objEvent.stopPropagation(); objProps.fnOnChange(""); }}
+              sx={{ p: 0.25 }}
+            >
+              <ClearRoundedIcon sx={{ fontSize: 18 }} />
+            </IconButton>
+          </InputAdornment>
+        ),
+      } : undefined}
       SelectProps={{
         multiple: true,
         onClose: () => setStrSearch(""),

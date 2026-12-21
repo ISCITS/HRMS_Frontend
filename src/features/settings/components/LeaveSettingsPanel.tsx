@@ -3,8 +3,6 @@
 import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
-import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
-import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
@@ -13,7 +11,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import SpaRoundedIcon from "@mui/icons-material/SpaRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
-import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, FormControlLabel, InputAdornment, Menu, MenuItem, Paper, Stack, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, FormControlLabel, InputAdornment, MenuItem, Paper, Stack, Switch, TextField, Typography } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -90,7 +88,6 @@ export default function LeaveSettingsPanel() {
   const objActiveCategory = lstAllowedCategories.find((objCategory) => objCategory.strKey === strPickedCategory) ?? lstAllowedCategories[0] ?? null;
   const strActiveCategory = objActiveCategory?.strKey ?? null;
   const [strPayrollTab, setStrPayrollTab] = useState<PayrollSettingsTabCode>("payslip-format");
-  const [elMoreAnchor, setElMoreAnchor] = useState<HTMLElement | null>(null);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -201,8 +198,7 @@ export default function LeaveSettingsPanel() {
   const intMaxDay = lstDaysInMonth[intMonth - 1] ?? 31;
   const lstDayOptions = useMemo(() => Array.from({ length: intMaxDay }, (_, i) => i + 1), [intMaxDay]);
   const strYearStartPreview = `${String(Math.min(intDay, intMaxDay)).padStart(2, "0")} ${lstMonths[intMonth - 1]}`;
-  const lstVisibleCategories = lstAllowedCategories.slice(0, 6);
-  const lstOverflowCategories = lstAllowedCategories.slice(6);
+  const lstVisibleCategories = lstAllowedCategories;
   const lstAllowedSearchOptions = lstSearchOptions.filter((objOption) => lstAllowedCategories.some((objCategory) => objCategory.strKey === objOption.strCategory));
   const blnConfigTab = strActiveCategory === "leave" || strActiveCategory === "attendance";
   const blnBusy = blnRightsLoading || (blnLoading && blnConfigTab);
@@ -332,7 +328,7 @@ export default function LeaveSettingsPanel() {
 
       {lstVisibleCategories.length ? (
       <Paper variant="outlined" sx={{ display: "flex", flexWrap: { xs: "wrap", lg: "nowrap" }, alignItems: "stretch", ...settingsTabBarSx }}>
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(3, minmax(92px, 1fr))", md: `repeat(${lstVisibleCategories.length + 1}, 138px)` }, flex: "0 1 auto", width: { xs: "100%", lg: "auto" } }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(3, minmax(92px, 1fr))", md: `repeat(${lstVisibleCategories.length}, minmax(108px, 138px))` }, flex: "0 1 auto", width: { xs: "100%", lg: "auto" } }}>
           {lstVisibleCategories.map((objCategory) => {
             const blnActive = objCategory.strKey === strActiveCategory;
             return (
@@ -347,51 +343,6 @@ export default function LeaveSettingsPanel() {
               </Button>
             );
           })}
-          <Button
-            onClick={(objEvent) => setElMoreAnchor(objEvent.currentTarget)}
-            controlId="settings.category-more.button"
-            sx={{
-              position: "relative",
-              minHeight: 64,
-              borderRadius: 0,
-              borderRight: "1px solid #dce8f6",
-              color: "#2f4a73",
-              textTransform: "none",
-              fontWeight: 700,
-              flexDirection: "column",
-              gap: 0.25,
-              overflow: "hidden",
-              transition: "color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease",
-              "& svg": { fontSize: 23, color: "var(--app-primary-color, #1d5d96)", transition: "transform 180ms ease" },
-              "&::after": {
-                content: '""',
-                position: "absolute",
-                left: "50%",
-                right: "50%",
-                bottom: 0,
-                height: 3,
-                borderRadius: "999px 999px 0 0",
-                backgroundColor: "var(--app-primary-color, #1d5d96)",
-                opacity: 0,
-                transition: "left 260ms cubic-bezier(0.4, 0, 0.2, 1), right 260ms cubic-bezier(0.4, 0, 0.2, 1), opacity 190ms ease",
-              },
-              "&:hover": {
-                color: "var(--app-primary-color, #1d5d96)",
-                backgroundColor: "#f3f4f6",
-                boxShadow: "inset 0 -1px 0 #d1d5db",
-                transform: "translateY(-1px)",
-                "& svg": { transform: "translateY(-1px)" },
-                "&::after": { left: "50%", right: "50%", opacity: 0 },
-              },
-              "&:focus-visible": {
-                outline: "2px solid var(--app-primary-color, #1d5d96)",
-                outlineOffset: -2,
-              },
-            }}
-          >
-            <MoreHorizRoundedIcon />
-            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", fontSize: "0.78rem" }}>More <KeyboardArrowDownRoundedIcon sx={{ fontSize: 16 }} /></Box>
-          </Button>
         </Box>
         <Divider orientation="vertical" flexItem sx={{ mx: { xs: 0, lg: 2 }, display: { xs: "none", lg: "block" } }} />
         <Box sx={{ flex: 1, minWidth: { xs: "100%", lg: 280 }, display: "flex", alignItems: "center", px: { xs: 1.25, md: 2 }, py: 1 }}>
@@ -415,11 +366,6 @@ export default function LeaveSettingsPanel() {
       </Paper>
       ) : null}
 
-      <Menu anchorEl={elMoreAnchor} open={Boolean(elMoreAnchor)} onClose={() => setElMoreAnchor(null)}>
-        {lstOverflowCategories.length ? lstOverflowCategories.map((objCategory) => (
-          <MenuItem key={objCategory.strKey} onClick={() => { setStrActiveCategory(objCategory.strKey); setElMoreAnchor(null); }}>{objCategory.strLabel}</MenuItem>
-        )) : <MenuItem disabled>No additional categories</MenuItem>}
-      </Menu>
 
       {objActiveCategory ? (
       <Paper variant="outlined" sx={{ ...sxCard, display: "flex", alignItems: "center", gap: 1.75, py: 1.5 }}>

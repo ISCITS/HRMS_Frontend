@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState } from "@/Common/utils/listState";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -385,7 +386,7 @@ export default function LeaveTypesPanel() {
         {blnLoading || blnRightsLoading ? (
           <LeaveTypeGridSkeleton />
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="leave-types.list.filters-changed.notice" />}
             columns={lstTypeColumns}
             rows={lstTypeRows}
             rowIdField="id"

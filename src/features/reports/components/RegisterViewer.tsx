@@ -106,6 +106,8 @@ type Props<Row> = {
   defaultHiddenKeys?: string[];
   /** Temporarily close the full-screen presentation while a parent view covers the register. */
   suspendFullscreen?: boolean;
+  /** Rows that need attention are shown on a warning background. */
+  highlightRow?: (row: Row) => boolean;
 };
 
 export default function RegisterViewer<Row>(props: Props<Row>) {
@@ -317,6 +319,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
               <TableRow
                 key={props.rowKey(row)}
                 hover
+                className={props.highlightRow?.(row) ? tableStyles.highlightedRow : undefined}
                 onClick={props.onRowClick && (() => props.onRowClick?.(row))}
                 sx={props.onRowClick ? { cursor: "pointer" } : undefined}
               >

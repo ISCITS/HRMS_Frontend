@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { CheckEmployeeList, PreCheckRow, STR_RUN_INK, STR_RUN_MUTED, objOutlineButtonSx, objRunLinkSx } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import type { AttendanceValidateRunResult, PayrollRunPreLockReview } from "@/features/payroll/types";
+import { formatPayrollMonth } from "@/lib/payrollMonth";
 
 type Translate = (strKey: string, strFallback: string) => string;
 
@@ -29,11 +30,7 @@ function formatMoney(strValue: string | null | undefined) {
 }
 
 function formatMonth(strDate: string | null | undefined) {
-  if (!strDate) return "—";
-  const objDate = new Date(`${strDate.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(objDate.getTime())
-    ? strDate
-    : `${objDate.toLocaleDateString("en-GB", { month: "short" })}-${objDate.getFullYear()}`;
+  return formatPayrollMonth(strDate, "—");
 }
 
 export function FetchAttendanceResultDialog({

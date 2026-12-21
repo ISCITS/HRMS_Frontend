@@ -26,6 +26,7 @@ import {
 import { fmtDays } from "@/features/reports/utils/form12Grid";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 
 type TabKey = "register" | "payable";
@@ -216,8 +217,10 @@ export default function Form12ReportPage() {
             />
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 180px", minWidth: 160 }}>
+            <AutoSelectSingleOption lstValues={(objOptions?.lstDepartments ?? []).map((dicDepartment) => String(dicDepartment.intID))} value={strDepartmentID} onSelect={(v) => setStrDepartmentID(v)} blnDisabled={blnBusy || !blnCanView} />
             <TextField className="app-mui-text-field" size="small" select label="Department" value={strDepartmentID} fullWidth InputLabelProps={{ shrink: true }}
               SelectProps={{ displayEmpty: true }}
+              InputProps={{ endAdornment: selectClearAdornment(strDepartmentID, () => setStrDepartmentID(""), blnBusy || !blnCanView, "Department") }}
               onChange={(objEvent) => { setStrDepartmentID(objEvent.target.value); }} disabled={blnBusy || !blnCanView} controlId="reports.form12.department.select">
               <MenuItem value="">All departments</MenuItem>
               {(objOptions?.lstDepartments ?? []).map((dicDepartment) => <MenuItem key={dicDepartment.intID} value={String(dicDepartment.intID)}>{dicDepartment.strName}</MenuItem>)}

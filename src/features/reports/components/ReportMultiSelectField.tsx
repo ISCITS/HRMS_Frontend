@@ -4,6 +4,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Autocomplete, TextField } from "@mui/material";
 
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
 
 type ReportMultiSelectFieldProps = {
   label?: string;
@@ -16,6 +17,8 @@ type ReportMultiSelectFieldProps = {
   blnCompact?: boolean;
   disabled?: boolean;
   blnCheckboxDropdown?: boolean;
+  /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
+  blnAutoSelectSingle?: boolean;
 };
 
 function splitValue(strValue: string) {
@@ -45,7 +48,15 @@ export default function ReportMultiSelectField({
   blnCompact = false,
   disabled = false,
   blnCheckboxDropdown = false,
+  blnAutoSelectSingle = true,
 }: ReportMultiSelectFieldProps) {
+  // The checkbox variant applies the rule itself (CheckboxMultiSelectFilter).
+  useAutoSelectSingleOption(
+    blnCheckboxDropdown ? null : getSingleOptionKey(options, (strOption) => strOption),
+    splitValue(value).length === 0,
+    blnAutoSelectSingle && !disabled,
+    () => onChange(joinValue([options[0]])),
+  );
   if (blnCheckboxDropdown) {
     return (
       <CheckboxMultiSelectFilter

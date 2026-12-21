@@ -20,6 +20,7 @@ import Snackbar from "@/components/shared/AppSnackbar";
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { runFrontendAction } from "@/Common/utils/apiErrorHandler";
 import UserGroupMasterDialog from "@/features/security/components/UserGroupMasterDialog";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -496,7 +497,7 @@ export default function UserGroupMasterScreen() {
               <Typography sx={{ color: "#64748b", textAlign: "center" }}>{dicLabels.accessUnavailableMessage}</Typography>
             </Box>
           ) : (
-            <CommonTable
+            <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={objAppliedSearch !== null} strControlId="security.user-group.filters-changed.notice" />}
               columns={lstTableColumns}
               rows={lstTableRows}
               rowIdField="intID"

@@ -1,5 +1,6 @@
 "use client";
 
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
@@ -1153,11 +1154,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       : !objRun.strRunTypeCode || objRun.strRunTypeCode === "REGULAR"
         ? t("run_type_regular_payroll", "Regular Payroll")
         : objRun.strRunTypeCode.charAt(0) + objRun.strRunTypeCode.slice(1).toLowerCase().replaceAll("_", " ");
-  const strLongMonth = (() => {
-    const objDate = new Date(`${String(objRun.dtPayrollMonth || "").slice(0, 10)}T00:00:00`);
-    return Number.isNaN(objDate.getTime()) ? formatMonth(objRun.dtPayrollMonth) : new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(objDate);
-  })();
-  const strRunSubtitle = [objRun.strRunCode, strLongMonth, strRunTypeLabel, strScopeLabel].filter(Boolean).join(" · ");
+  const strRunSubtitle = [objRun.strRunCode, formatMonth(objRun.dtPayrollMonth), strRunTypeLabel, strScopeLabel].filter(Boolean).join(" · ");
   const blnRunLocked = objRun.strRunStatus === "PROCESSED" && blnIsLocked;
   // Locked shows only Back / Unlock / Finalize (mockup 20); every other state has the ⋮ menu.
   const blnShowMoreActions = !blnRunLocked;
@@ -1562,7 +1559,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           { strKey: "success", strSeverity: "success", objMessage: strSuccess, fnDismiss: () => setStrSuccess("") },
         ]}
       >
-        <Button sx={objWorkspaceButtonSx.outline} onClick={() => objRouter.push("/payroll/runs")} data-testid="payroll.run-detail.back-to-list.button">
+        <Button sx={objWorkspaceButtonSx.outline} onClick={() => objRouter.push("/payroll/runs")} data-testid="payroll.run-detail.back-to-list.button" startIcon={<ArrowBackRoundedIcon />}>
           {t("back", "Back")}
         </Button>
         {canShowEditRun(objRunState, blnCanEdit) ? (

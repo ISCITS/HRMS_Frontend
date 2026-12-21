@@ -5,18 +5,19 @@ import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import ListAltRoundedIcon from "@mui/icons-material/ListAltRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Alert, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, FormHelperText, FormLabel, InputAdornment, Link, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
-import { type InputHTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type InputHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
-import CommonRowActions from "@/components/master/CommonRowActions";
+import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSxAnyColumn, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
@@ -312,8 +313,7 @@ export default function EssDeclarationCategoryMasterPanel({
     requestFailed: t("request_failed", "Unable to complete the request."),
     saveSuccess: t("save_success", "ESS declaration category saved successfully."),
     activateSuccess: t("activate_success", "ESS declaration category activated successfully."),
-    searchNamePlaceholder: t("search_name_placeholder", "Search by description"),
-    searchSectionPlaceholder: t("search_section_placeholder", "Search by section"),
+    searchSectionPlaceholder: t("search_section_or_description", "Section or Description"),
     searchDeclarationKindPlaceholder: t("search_declaration_kind_placeholder", "Category"),
     searchStatusPlaceholder: t("search_status_placeholder", "Status"),
     tableActions: t("table_actions", "Actions"),
@@ -420,6 +420,10 @@ export default function EssDeclarationCategoryMasterPanel({
   }, [blnDialogOpen, strMode]);
 
   const blnCanAdd = canDoAny("add");
+  const blnBusy = blnLoading || blnRightsLoading || blnSubmitting;
+  function applySearch() {
+    setDicSearchApplied(dicSearchDraft);
+  }
   const blnCanEdit = canDoAny("edit");
   const blnCanExport = canDoAny("export");
   const blnCanChangeStatus = blnCanEdit;
@@ -433,11 +437,14 @@ export default function EssDeclarationCategoryMasterPanel({
   const lstFilteredCategories = useMemo(
     () =>
       lstCategories.filter((dicCategory) => {
-        const blnNameMatch = !dicSearchApplied.name || dicCategory.name.toLowerCase().includes(dicSearchApplied.name.toLowerCase());
-        const blnSectionMatch = !dicSearchApplied.section || dicCategory.section.toLowerCase().includes(dicSearchApplied.section.toLowerCase());
+        // One box searches both Section and Description.
+        const strSectionOrName = dicSearchApplied.section.trim().toLowerCase();
+        const blnSectionMatch = !strSectionOrName
+          || dicCategory.section.toLowerCase().includes(strSectionOrName)
+          || dicCategory.name.toLowerCase().includes(strSectionOrName);
         const blnDeclarationKindMatch = dicSearchApplied.declarationKind === "All" || dicCategory.declarationKind === dicSearchApplied.declarationKind;
         const blnStatusMatch = dicSearchApplied.status === "All" || dicCategory.status === dicSearchApplied.status;
-        return blnNameMatch && blnSectionMatch && blnDeclarationKindMatch && blnStatusMatch;
+        return blnSectionMatch && blnDeclarationKindMatch && blnStatusMatch;
       }),
     [dicSearchApplied, lstCategories],
   );
@@ -457,32 +464,20 @@ export default function EssDeclarationCategoryMasterPanel({
             inputProps={{ "data-testid": "ess-declaration-category.list.row.select.checkbox", "data-row-key": dicCategory.id } as InputHTMLAttributes<HTMLInputElement>}
           />
         ),
-        action: (
-          <Box sx={{ display: "flex", alignItems: "center" }}>
-            <CommonRowActions
-              testIdPrefix="ess-declaration-category.list.row"
-              rowKey={dicCategory.id}
-              blnCanView={blnCanView}
-              blnCanEdit={blnCanEdit}
-              onView={() => openDialog("view", dicCategory)}
-              onEdit={() => openDialog("edit", dicCategory)}
-            />
-            {blnCanEdit ? (
-              <Tooltip title={dicCategory.section ? "Manage investment options" : "No matching IT Declaration section - investment options aren't shown to employees for this component"}>
-                <span>
-                  <IconButton
-                    size="small"
-                    disabled={!dicCategory.section}
-                    onClick={() => setObjInvestmentOptionsTarget({ id: Number(dicCategory.id), code: dicCategory.section, name: dicCategory.name })}
-                  >
-                    <ListAltRoundedIcon fontSize="small" sx={{ color: dicCategory.section ? "var(--app-primary-color)" : "#cbd5e1" }} />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            ) : null}
-          </Box>
+        nameSort: dicCategory.name,
+        name: (
+          <Link
+            className="app-master-first-column-link"
+            component="button"
+            type="button"
+            underline="none"
+            data-testid="ess-declaration-category.list.row.name.link"
+            data-row-key={dicCategory.id}
+            onClick={(objEvent: MouseEvent<HTMLElement>) => { objEvent.stopPropagation(); openDialog(blnCanEdit ? "edit" : "view", dicCategory); }}
+          >
+            {dicCategory.name}
+          </Link>
         ),
-        name: dicCategory.name,
         section: dicCategory.section || "-",
         declarationKind: dicDeclarationKindNameByCode[dicCategory.declarationKind] || dicCategory.declarationKind,
         applicableRegime: formatApplicableRegime(dicCategory.applicableRegime),
@@ -518,9 +513,8 @@ export default function EssDeclarationCategoryMasterPanel({
         exportable: false,
         width: 56
       },
-      { field: "action", headerName: dicLabels.tableActions, sortable: false, filterable: false, exportable: false, width: 90 },
-      { field: "section", headerName: dicLabels.tableSection, width: 95 },
-      { field: "name", headerName: dicLabels.tableDescription, width: 190, blnWrapText: true },
+      { field: "name", headerName: dicLabels.tableDescription, width: 240, blnWrapText: true, sortAccessor: (dicRow) => String(dicRow.nameSort), exportAccessor: (dicRow) => String(dicRow.nameSort) },
+      { field: "section", headerName: dicLabels.tableSection, width: 110 },
       { field: "declarationKind", headerName: dicLabels.tableCategory, width: 110 },
       { field: "applicableRegime", headerName: dicLabels.tableApplicableRegime, width: 130 },
       { field: "maxLimitAmount", headerName: dicLabels.tableMaxLimitAmount, align: "right", width: 100 },
@@ -966,36 +960,59 @@ export default function EssDeclarationCategoryMasterPanel({
       <Box className={styles.topBar}>
         <Button data-testid="ess-declaration-category.list.back.button" className={styles.backButton} startIcon={<ArrowBackRoundedIcon />} onClick={() => objRouter.back()}>{dicLabels.backButton}</Button>
       </Box>
-      <Box className="app-master-search-panel">
-        {strRightsError ? <Typography sx={{ mt: 1, color: "#b45309", fontSize: "0.85rem" }}>{strRightsError}</Typography> : null}
-        {!blnRightsLoading && blnCanView && blnReadOnly ? <Typography sx={{ mt: 1, color: "#1d4ed8", fontSize: "0.85rem", fontWeight: 700 }}>{t("read_only_mode", `You have view-only access for ${strEntityLabel}.`)}</Typography> : null}
+      <MasterBreadcrumbs strSection={t("breadcrumb_section", "Payroll")} strTitle={dicLabels.pageTitle} />
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {strRightsError ? <Typography sx={{ mb: 1, color: "#b45309", fontSize: "0.85rem" }}>{strRightsError}</Typography> : null}
+        {!blnRightsLoading && blnCanView && blnReadOnly ? <Typography sx={{ mb: 1, color: "#1d4ed8", fontSize: "0.85rem", fontWeight: 700 }}>{t("read_only_mode", `You have view-only access for ${strEntityLabel}.`)}</Typography> : null}
         <Typography sx={{ display: "none" }}>{strLoadDiagnostics}</Typography>
         <Box
+          className={styles.searchRow}
+          aria-busy={blnLoading || blnRightsLoading}
+          onKeyDown={onSearchEnter(applySearch)}
           sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "repeat(4, minmax(120px, 1fr)) auto auto" },
-            gap: 1,
-            mt: 1,
-            alignItems: "stretch",
+            // "&&" outranks the shared laptop-width searchRow rule, so all filters + Search + Clear stay on one row.
+            "&&": { gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1.5fr) minmax(170px, 0.9fr) minmax(110px, 0.5fr) auto auto" } },
+            alignItems: "center",
+            "& .MuiButton-root": { alignSelf: "center" },
           }}
         >
-          <TextField size="small" inputProps={{ "data-testid": "ess-declaration-category.list.search-name.input" }} value={dicSearchDraft.name} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }))} placeholder={dicLabels.searchNamePlaceholder} fullWidth />
-          <TextField size="small" inputProps={{ "data-testid": "ess-declaration-category.list.search-section.input" }} value={dicSearchDraft.section} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, section: objEvent.target.value }))} placeholder={dicLabels.searchSectionPlaceholder} fullWidth />
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            label={dicLabels.searchSectionPlaceholder}
+            inputProps={{ "data-testid": "ess-declaration-category.list.search-section.input" }}
+            value={dicSearchDraft.section}
+            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, section: objEvent.target.value }))}
+            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
+            disabled={blnBusy}
+            fullWidth
+          />
           <CommonSearchableSelect
             controlId="ess-declaration-category.list.search-kind.select"
             label={dicLabels.searchDeclarationKindPlaceholder}
             value={dicSearchDraft.declarationKind}
             options={[{ intID: "All", strLabel: dicCommonLabels.all }, ...lstDeclarationKindTypes.map((dicKind) => ({ intID: dicKind.strKindCode, strLabel: dicKind.strKindName }))]}
             onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, declarationKind: strValue ? String(strValue) : "All" }))}
+            disabled={blnBusy}
             fullWidth
           />
-          <TextField size="small" inputProps={{ "data-testid": "ess-declaration-category.list.search-status.select" }} select label={dicLabels.searchStatusPlaceholder} value={dicSearchDraft.status} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, status: objEvent.target.value as SearchForm["status"] }))} fullWidth>
+          <TextField
+            className="app-mui-text-field"
+            size="small"
+            select
+            label={dicLabels.searchStatusPlaceholder}
+            inputProps={{ "data-testid": "ess-declaration-category.list.search-status.select" }}
+            value={dicSearchDraft.status}
+            onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, status: objEvent.target.value as SearchForm["status"] }))}
+            disabled={blnBusy}
+            fullWidth
+          >
             <MenuItem data-testid="ess-declaration-category.list.search-status.all.option" value="All">{dicCommonLabels.all}</MenuItem>
             <MenuItem data-testid="ess-declaration-category.list.search-status.active.option" value="Active">{dicCommonLabels.statusActive}</MenuItem>
             <MenuItem data-testid="ess-declaration-category.list.search-status.inactive.option" value="Inactive">{dicCommonLabels.statusInactive}</MenuItem>
           </TextField>
-          <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.search.button" className="app-btn app-btn-primary" startIcon={<SearchRoundedIcon />} onClick={() => { setDicSearchApplied(dicSearchDraft); }} disabled={blnLoading || blnSubmitting}>{dicCommonLabels.search}</Button></Box>
-          <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.clear.button" className="app-btn app-btn-outline" startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnLoading || blnSubmitting}>{dicCommonLabels.clear}</Button></Box>
+          <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy}>{dicCommonLabels.search}</Button></Box>
+          <Box className={styles.searchActions}><Button data-testid="ess-declaration-category.list.clear.button" className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }} disabled={blnBusy}>{dicCommonLabels.clear}</Button></Box>
         </Box>
         {blnSubmitting ? (
           <Box className={styles.bulkBar}>
@@ -1005,23 +1022,25 @@ export default function EssDeclarationCategoryMasterPanel({
         ) : lstSelectedIds.length > 0 && !blnReadOnly && blnCanChangeStatus ? (
           <Box className={styles.bulkBar}>
             <Typography className={styles.bulkCount}>{lstSelectedIds.length} {dicLabels.bulkRowsSelected}</Typography>
-            {blnCanChangeStatus ? <Button data-testid="ess-declaration-category.list.bulk-activate.button" className={styles.bulkActivate} onClick={() => bulkUpdateStatus("Active")} disabled={blnSubmitting}>{dicLabels.bulkActivate}</Button> : null}
-            {blnCanChangeStatus ? <Button data-testid="ess-declaration-category.list.bulk-deactivate.button" className={styles.bulkDeactivate} onClick={() => bulkUpdateStatus("Inactive")} disabled={blnSubmitting}>{dicLabels.bulkDeactivate}</Button> : null}
+            <Button data-testid="ess-declaration-category.list.bulk-activate.button" className={styles.bulkActivate} onClick={() => bulkUpdateStatus("Active")} disabled={blnSubmitting}>{dicLabels.bulkActivate}</Button>
+            <Button data-testid="ess-declaration-category.list.bulk-deactivate.button" className={styles.bulkDeactivate} onClick={() => bulkUpdateStatus("Inactive")} disabled={blnSubmitting}>{dicLabels.bulkDeactivate}</Button>
           </Box>
         ) : null}
       </Box>
-      <Box className="app-master-table-panel">
-        {!blnCanView ? (
+      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {blnLoading || blnRightsLoading ? (
+          <MasterGridSkeleton strControlId="ess-declaration-category.list.skeleton" intColumns={8} />
+        ) : !blnCanView ? (
           <Box className={styles.emptyState}>
             <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{t("access_denied", `${strEntityLabel} access is not available for your user group.`)}</Typography>
             <Typography sx={{ mt: 1, color: "#64748b" }}>{t("access_denied_help", "Contact your administrator if you need this master visibility.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult strControlId="ess-declaration-category.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            exportFileName="ess-declaration-categories"
+            exportFileName="tax-declaration-components"
             showExportOptions={blnCanExport}
             showPaginationSummary
             emptyMessage={dicLabels.emptyMessage}
@@ -1030,17 +1049,23 @@ export default function EssDeclarationCategoryMasterPanel({
             toolbarLeft={blnCanAdd ? (
               <Button
                 data-testid="ess-declaration-category.list.add.button"
-                className="app-btn app-btn-primary"
+                className={styles.primaryButton}
                 startIcon={<AddRoundedIcon />}
                 onClick={() => openDialog("add")}
-                disabled={blnLoading || blnSubmitting || blnRightsLoading}
+                disabled={blnBusy}
               >
                 {dicLabels.addButton}
               </Button>
             ) : null}
-            withPaper={false}
-            getRowSx={(objRow) => objRow.blnSelected ? { backgroundColor: "rgba(219, 234, 254, 0.45)" } : {}}
-            className="app-master-common-table-reset"
+            onRowClick={(dicRow) => {
+              const dicCategory = lstCategories.find((dicItem) => dicItem.id === dicRow.id);
+              if (!dicCategory || blnSubmitting) return;
+              openDialog(blnCanEdit ? "edit" : "view", dicCategory);
+            }}
+            hideRowClickHint
+            minTableWidth={1100}
+            getRowSx={(objRow) => (objRow.blnSelected ? { ...dicMasterRowSxAnyColumn, backgroundColor: "rgba(37, 99, 235, 0.08)" } : dicMasterRowSxAnyColumn)}
+            sx={{ p: 0, boxShadow: "none", background: "transparent" }}
           />
         )}
       </Box>
@@ -1109,7 +1134,7 @@ export default function EssDeclarationCategoryMasterPanel({
         strSectionName={objInvestmentOptionsTarget?.name ?? ""}
         onClose={() => setObjInvestmentOptionsTarget(null)}
       />
-      <BlockingLoader blnOpen={blnSubmitting || ((blnLoading || blnRightsLoading) && !blnDialogOpen)} strLabel={blnLoading || blnRightsLoading ? dicCommonLabels.loading : dicCommonLabels.processing} intZIndex={1400} />
+      <BlockingLoader blnOpen={blnSubmitting} strLabel={dicCommonLabels.processing} intZIndex={1400} blnLocal />
       <Snackbar open={objToast.blnOpen} autoHideDuration={3500} onClose={closeToast} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert onClose={closeToast} severity={objToast.strSeverity} variant="filled" className="app-master-toast-alert">
           {objToast.strMessage}

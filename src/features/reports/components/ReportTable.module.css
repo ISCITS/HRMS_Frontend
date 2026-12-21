@@ -1,4 +1,4 @@
-﻿/* Tabular report presentation: grouped headings, frozen identity columns and totals. */
+/* Tabular report presentation: grouped headings, frozen identity columns and totals. */
 .reportTable {
   --report-header-background: #edf3f9;
   --report-group-background: #dfe9f6;
@@ -78,6 +78,7 @@
   z-index: 6;
   border-right: 2px solid var(--app-grid-border-color);
 }
+.reportTable tbody tr.highlightedRow.highlightedRow.highlightedRow td { background: #fff4e5; }
 .reportTable .pendingCell { color: var(--app-muted-color, #697586); }
 
 .reportTable tfoot td {

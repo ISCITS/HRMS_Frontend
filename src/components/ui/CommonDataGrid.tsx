@@ -62,6 +62,8 @@ export type CommonDataGridProps<T extends Record<string, ReactNode>> = {
   rows: T[];
   toolbarLeft?: ReactNode;
   toolbarAfterExport?: ReactNode;
+  /** Status notice shown at the end of the toolbar's left group, e.g. "Filters changed. Click Search to refresh." */
+  toolbarNotice?: ReactNode;
   /** Optional content rendered immediately before the rows-per-page/pagination controls. */
   paginationLeftSlot?: ReactNode;
   footerContent?: ReactNode;
@@ -107,6 +109,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
   rows,
   toolbarLeft,
   toolbarAfterExport,
+  toolbarNotice,
   paginationLeftSlot,
   footerContent,
   hideToolbar = false,
@@ -459,6 +462,7 @@ export default function CommonDataGrid<T extends Record<string, ReactNode>>({
                 </Typography>
               </Stack>
             ) : null}
+            {toolbarNotice ? <Box sx={{ display: "flex", alignItems: "center", minHeight: 40 }}>{toolbarNotice}</Box> : null}
           </Stack>
           {showPaginationSummary ? (
             <Stack

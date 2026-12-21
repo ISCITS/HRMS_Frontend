@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
@@ -12,7 +13,7 @@ import { Autocomplete, Box, Breadcrumbs, Button, Checkbox, IconButton, Link, Men
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { MenuItem as AuthMenuItem } from "@/models/AuthModels";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import PageNotices from "@/Common/components/PageNotices";
@@ -155,6 +156,8 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
     date_from: "",
     date_to: "",
   };
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState(`${strListStateKey}.searchApplied`, dicDefaultFilters, [`${strListStateKey}.searchDraft`]);
   const [dicFilters, setDicFilters] = usePersistedListState(`${strListStateKey}.searchDraft`, dicDefaultFilters);
   // Filters of the last Search (null = not searched yet); used to reload the grid on return.
   const [dicAppliedFilters, setDicAppliedFilters] = usePersistedListState<typeof dicDefaultFilters | null>(`${strListStateKey}.searchApplied`, null);
@@ -541,7 +544,7 @@ export default function LoanAdvanceListPage({ strMode = "payroll" }: { strMode?:
             <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>{blnIsEssMode ? t("ess_no_access", "ESS loans and advances access is not available for your user group.") : t("no_access", "Loans and advances access is not available for your user group.")}</Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicFilters} objApplied={dicAppliedFilters ?? dicDefaultFilters} blnHasResult={blnHasSearched} strControlId="loans-advances.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

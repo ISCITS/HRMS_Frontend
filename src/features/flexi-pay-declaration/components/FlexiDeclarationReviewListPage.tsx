@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Alert, Box, Button, Chip, Link, MenuItem, Stack, TextField } from "@mui/material";
@@ -195,7 +196,7 @@ export default function FlexiDeclarationReviewListPage() {
         {blnLoading ? (
           <MasterGridSkeleton strControlId="flexi-declaration-review.list.skeleton" intColumns={7} />
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={strWorkflowStatus} objApplied={strAppliedStatus} blnHasResult={blnHasSearched} strControlId="flexi-declaration-review.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

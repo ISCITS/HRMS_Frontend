@@ -38,6 +38,7 @@ import {
 } from "@/features/reports/services/form14ReportService";
 import { fmtNum, form14Months } from "@/features/reports/utils/form14Grid";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 const lstRowsPerPageOptions = [20, 50, 100];
 
@@ -283,6 +284,7 @@ export default function Form14ReportPage() {
             </TextField>
           </Box>
           <Box className={styles.reportSearchField} sx={{ flex: "1 1 200px", minWidth: 180 }}>
+            <AutoSelectSingleOption lstValues={(objOptions?.lstDepartments ?? []).map((dicDepartment) => String(dicDepartment.intID))} value={strDepartmentID} onSelect={(v) => setStrDepartmentID(v)} blnDisabled={blnBusy || !blnCanView} />
             <TextField
               className="app-mui-text-field"
               size="small"
@@ -294,6 +296,7 @@ export default function Form14ReportPage() {
               fullWidth
               InputLabelProps={{ shrink: true }}
               SelectProps={{ displayEmpty: true }}
+              InputProps={{ endAdornment: selectClearAdornment(strDepartmentID, () => setStrDepartmentID(""), blnBusy || !blnCanView, "Department") }}
               controlId="reports.form14.department.select"
             >
               <MenuItem value="">All departments</MenuItem>

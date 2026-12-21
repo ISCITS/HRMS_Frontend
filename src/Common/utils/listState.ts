@@ -202,3 +202,51 @@ export function usePersistedListState<T>(
 
   return [objValue, setPersistedValue];
 }
+
+function isBlankFilterValue(objValue: unknown): boolean {
+  if (objValue === null || objValue === undefined) return true;
+  if (typeof objValue === "string") return objValue.trim() === "";
+  if (Array.isArray(objValue)) return objValue.length === 0;
+  return false;
+}
+
+function sameFilterValue(objA: unknown, objB: unknown): boolean {
+  if (isBlankFilterValue(objA) && isBlankFilterValue(objB)) return true;
+  return JSON.stringify(objA) === JSON.stringify(objB);
+}
+
+/**
+ * True when at least one filter differs from the screen's cleared (default) filters.
+ * A null / undefined applied value means "never searched" and counts as no filter.
+ */
+export function hasAnyFilterSelected(objApplied: unknown, objEmpty: unknown): boolean {
+  if (objApplied === null || objApplied === undefined) return false;
+  if (typeof objApplied !== "object" || Array.isArray(objApplied)) {
+    return !sameFilterValue(objApplied, objEmpty);
+  }
+  const dicApplied = objApplied as Record<string, unknown>;
+  const dicEmpty = (objEmpty && typeof objEmpty === "object" ? objEmpty : {}) as Record<string, unknown>;
+  return Object.keys(dicApplied).some((strKey) => !sameFilterValue(dicApplied[strKey], dicEmpty[strKey]));
+}
+
+/*
+Filter retention rule: a list comes back with its last search only when that search had at least one
+filter selected. A search run with no filter (just the Search button) is not kept, so the grid opens
+blank again. Call it once, BEFORE the screen's usePersistedListState hooks, through
+useDropUnfilteredListState (it must run before those hooks read their saved values).
+  strAppliedKey: key of the applied-filter state; objEmpty: the screen's cleared filters;
+  lstKeysToReset: every other saved key of the screen to forget (draft, searched flag, page, ...).
+*/
+export function dropUnfilteredListState(strAppliedKey: string, objEmpty: unknown, lstKeysToReset: string[]): void {
+  const objApplied = readListState<unknown>(strAppliedKey);
+  if (objApplied === undefined || hasAnyFilterSelected(objApplied, objEmpty)) return;
+  [strAppliedKey, ...lstKeysToReset].forEach((strKey) => writeListState(strKey, undefined));
+}
+
+export function useDropUnfilteredListState(strAppliedKey: string, objEmpty: unknown, lstKeysToReset: string[]): void {
+  // Lazy useState initialiser: runs once on mount, before the hooks declared after it read storage.
+  useState(() => {
+    dropUnfilteredListState(strAppliedKey, objEmpty, lstKeysToReset);
+    return true;
+  });
+}

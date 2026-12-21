@@ -14,6 +14,7 @@ import ITDeclarationStatusBadge from "@/features/it-declaration/components/ITDec
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import styles from "@/components/master/MasterScreen.module.css";
 
 type OptionalColumnKey = "approved" | "lastUpdated";
@@ -456,7 +457,7 @@ export default function SalaryEssDeclarationsPage() {
       </Box>
 
       <Box className={styles.tableCard} sx={dicTableCardSx}>
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={{ fy: strSearchFy, regime: strSearchRegime, status: strSearchStatus }} objApplied={dicAppliedFilters} blnHasResult={!blnLoading} strControlId="salary.ess-declarations.filters-changed.notice" />}
           columns={lstColumns}
           rows={lstGridRows}
           rowIdField={"id"}

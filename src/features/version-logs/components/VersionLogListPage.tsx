@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import { usePersistedListState } from "@/Common/utils/listState";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -251,7 +252,7 @@ export default function VersionLogListPage() {
 
       <Box className={styles.tableCard}>
         <BlockingLoader blnOpen={blnSubmitting} strLabel={t("processing", "Processing version log request...")} />
-        <CommonTable
+        <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={!blnLoading} strControlId="version-logs.list.filters-changed.notice" />}
           columns={lstTableColumns}
           rows={lstTableRows}
           rowIdField="id"

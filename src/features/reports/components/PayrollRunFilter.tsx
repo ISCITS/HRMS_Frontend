@@ -2,13 +2,15 @@
 
 import { MenuItem, TextField } from "@mui/material";
 import { useEffect } from "react";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 export type PayrollRunFilterOption = { strValue: string; strLabel: string };
 
 /**
  * "Payroll Run" dropdown for the payroll report screens. It lists the runs of the picked payroll
  * month (the caller passes them already narrowed). When the month has exactly one run it is
- * selected on its own; a selected run that is not in the month's list any more is cleared.
+ * selected on its own (once: the clear (X) button can unselect it and it is not re-selected);
+ * a selected run that is not in the month's list any more is cleared.
  * blnAllowAll adds an "All runs" choice (value ""), which means every run of the month.
  */
 export default function PayrollRunFilter({
@@ -40,10 +42,6 @@ export default function PayrollRunFilter({
 
   useEffect(() => {
     if (!blnOptionsReady) return;
-    if (strMonth && lstOptions.length === 1) {
-      if (strValue !== lstOptions[0].strValue) fnOnChange(lstOptions[0].strValue);
-      return;
-    }
     if (strValue && !lstOptions.some((objOption) => objOption.strValue === strValue)) {
       fnOnChange("");
     }
@@ -56,6 +54,13 @@ export default function PayrollRunFilter({
   const strShownValue = lstOptions.some((objOption) => objOption.strValue === strValue) ? strValue : "";
 
   return (
+    <>
+    <AutoSelectSingleOption
+      lstValues={lstOptions.map((objOption) => objOption.strValue)}
+      value={strShownValue}
+      onSelect={(strRunValue) => fnOnChange(strRunValue)}
+      blnDisabled={!blnOptionsReady || !strMonth || blnDisabled}
+    />
     <TextField
       className="app-mui-text-field"
       size="small"
@@ -76,11 +81,13 @@ export default function PayrollRunFilter({
         },
       }}
       inputProps={{ "data-controlid": strControlId }}
+      InputProps={{ endAdornment: selectClearAdornment(strShownValue, () => fnOnChange(""), blnDisabled || blnNoRuns, strLabel) }}
     >
       {blnAllowAll ? <MenuItem value="">All runs</MenuItem> : null}
       {lstOptions.map((objOption) => (
         <MenuItem key={objOption.strValue} value={objOption.strValue}>{objOption.strLabel}</MenuItem>
       ))}
     </TextField>
+    </>
   );
 }

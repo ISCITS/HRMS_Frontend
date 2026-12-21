@@ -10,6 +10,7 @@ export const catalog: Report[] = [
   { href: "/reports/salary-statement", title: "Salary Statement", description: "Employee yearly salary components with April–March month totals.", category: "Payroll" },
   { href: "/reports/variable-pay-register", title: "Variable Pay Register", description: "Employee-wise variable pay, tax and net pay for a selected period.", category: "Payroll" },
   { href: "/reports/bank-file", title: "Bank Transfer File", description: "Salary payment file for upload to the bank.", category: "Payroll" },
+  { href: "/reports/account-entries", title: "Account Entries", description: "Monthly salary debit and credit entries by site, pay code and employee category for the accounts team.", category: "Payroll" },
   { href: "/reports/statutory", title: "Statutory Reports", description: "Employee-wise statutory summary, PF and ESI contributions for a payroll month.", category: "Statutory" },
   { href: "/reports/pf-ecr", title: "PF ECR Report", description: "Employee-wise EPFO ECR values, validation and Excel / TXT export.", category: "Statutory" },
   { href: "/reports/esi-contribution", title: "ESI Contribution Report", description: "Employee-wise ESIC contribution values, validation and ECR / MC template export.", category: "Statutory" },

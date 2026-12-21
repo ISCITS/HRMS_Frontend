@@ -13,6 +13,7 @@ import { useSearchParams } from "next/navigation";
 
 import LookupChip, { actionLabel, lookupLabel } from "@/features/attendance-regularization/components/LookupChip";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSx, MasterBreadcrumbs, MasterGridSkeleton } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -332,7 +333,7 @@ export default function RegularizationRequestsPage({ blnEssManagerMode = false }
       </Box>
       <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
         {blnLoading ? <MasterGridSkeleton strControlId="regularization-requests.list.skeleton" intColumns={5} /> : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={{ strStatus, strFromDate, strToDate }} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="regularization-requests.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

@@ -58,6 +58,7 @@ import type {
   SalaryComponentTextFormValue
 } from "@/features/salary-components/types";
 import { AppToast } from "@/components/shared/AppToast";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 type SalaryComponentEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -2015,7 +2016,15 @@ export default function SalaryComponentEditorPage({
                         </TextField>
                       ) : null}
                       {blnSelectQuestion ? (
-                        <TextField select={lstSelectOptions.length > 0} label={t("required_answer", "Required Answer")} value={dicRule.strExpectedValue} onChange={(objEvent) => updateFlexiEligibilityRule(dicRule.strRowID, "strExpectedValue", objEvent.target.value)} disabled={blnFieldDisabled} fullWidth data-controlid="salary-components.editor.flexi-eligibility.select-answer.input" inputProps={{ ...buildInputTestIdProps("salary-components.editor.flexi-eligibility.select-answer.input"), "data-row-key": dicRule.strRowID }}>
+                        <AutoSelectSingleOption
+                          lstValues={lstSelectOptions.map((objOption) => (typeof objOption === "string" ? objOption : String((objOption as { value?: string; label?: string }).value ?? (objOption as { label?: string }).label ?? ""))).filter((strValue) => strValue !== "")}
+                          value={dicRule.strExpectedValue}
+                          onSelect={(strValue) => updateFlexiEligibilityRule(dicRule.strRowID, "strExpectedValue", strValue)}
+                          blnDisabled={blnFieldDisabled}
+                        />
+                      ) : null}
+                      {blnSelectQuestion ? (
+                        <TextField select={lstSelectOptions.length > 0} label={t("required_answer", "Required Answer")} value={dicRule.strExpectedValue} onChange={(objEvent) => updateFlexiEligibilityRule(dicRule.strRowID, "strExpectedValue", objEvent.target.value)} disabled={blnFieldDisabled} fullWidth InputProps={{ endAdornment: lstSelectOptions.length > 0 ? selectClearAdornment(dicRule.strExpectedValue, () => updateFlexiEligibilityRule(dicRule.strRowID, "strExpectedValue", ""), blnFieldDisabled, t("required_answer", "Required Answer")) : undefined }} data-controlid="salary-components.editor.flexi-eligibility.select-answer.input" inputProps={{ ...buildInputTestIdProps("salary-components.editor.flexi-eligibility.select-answer.input"), "data-row-key": dicRule.strRowID }}>
                           {lstSelectOptions.length > 0 ? <MenuItem value="" data-controlid="salary-components.editor.flexi-eligibility.select-answer.select.option">{t("select", "Select")}</MenuItem> : null}
                           {lstSelectOptions.map((objOption) => {
                             const strOptionLabel = typeof objOption === "string" ? objOption : String((objOption as { label?: string; value?: string }).label ?? (objOption as { value?: string }).value ?? "");

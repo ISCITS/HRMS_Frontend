@@ -7,6 +7,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import {
   Alert,
+  Autocomplete,
   Box,
   Breadcrumbs,
   Button,
@@ -22,6 +23,9 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "r
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { masterApiService } from "@/services/master/MasterApiService";
 import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -35,7 +39,13 @@ type SearchForm = {
   strName: string;
   strCode: string;
   strStatus: "All" | "Assigned" | "Unassigned";
+  /** Entity id as text, "" for all, or strNoEntityValue for employees with no entity. */
+  strEntity: string;
 };
+
+type EmployeeNameOption = { strEmployeeCode: string; strEmployeeName: string };
+
+const strNoEntityValue = "__NONE__";
 
 type ToastState = {
   blnOpen: boolean;
@@ -65,7 +75,7 @@ function formatDate(strDate: string | null) {
   }).format(new Date(strDate));
 }
 
-const dicEmptySearch: SearchForm = { strName: "", strCode: "", strStatus: "All" };
+const dicEmptySearch: SearchForm = { strName: "", strCode: "", strStatus: "All", strEntity: "" };
 const lstEmployeeSalaryModuleCodes = ["EMPLOYEE_SALARY", "EMPLOYEE-SALARY", "EMPLOYEE_SALARIES"];
 const intEmployeeSalarySkeletonRows = 8;
 
@@ -162,6 +172,8 @@ export default function EmployeeSalaryListPage() {
   }
 
   function handleSearchInputKeyDown(objEvent: KeyboardEvent<HTMLInputElement>) {
+    // In the Employee Name type-ahead, Enter on a highlighted suggestion picks it instead of searching.
+    if (objEvent.key === "Enter" && objEvent.currentTarget.getAttribute("aria-activedescendant")) return;
     if (objEvent.key === "Enter") {
       objEvent.preventDefault();
       applySearch();
@@ -224,12 +236,39 @@ export default function EmployeeSalaryListPage() {
     loadImportStatus().catch(() => undefined);
   }, [blnRightsLoading, blnCanMutate]);
 
+  // Entity dropdown + Employee Name suggestions. The list is search-first, so these come from
+  // their own endpoint rather than the loaded rows.
+  const [lstEntityOptions, setLstEntityOptions] = useState<Array<{ intID: string; strLabel: string }>>([]);
+  const [lstEmployeeNameOptions, setLstEmployeeNameOptions] = useState<EmployeeNameOption[]>([]);
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+    let blnActive = true;
+    masterApiService.getEmployeeSalaryListFilterOptions()
+      .then(({ Data }) => {
+        if (!blnActive) return;
+        setLstEntityOptions([
+          ...(Data?.lstEntities ?? []).map((dicEntity) => ({ intID: String(dicEntity.intID), strLabel: dicEntity.strLabel })),
+          { intID: strNoEntityValue, strLabel: t("employee_salary_entity_not_assigned", "Not Assigned") },
+        ]);
+        setLstEmployeeNameOptions(Data?.lstEmployees ?? []);
+      })
+      .catch(() => {
+        if (!blnActive) return;
+        setLstEntityOptions([]);
+        setLstEmployeeNameOptions([]);
+      });
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading, t]);
+
   const lstFilteredRows = useMemo(() => {
     return lstEmployeeSalaries.filter((dicRow) => {
       const blnNameMatch = !dicAppliedSearch.strName || dicRow.strEmployeeName.toLowerCase().includes(dicAppliedSearch.strName.toLowerCase());
       const blnCodeMatch = !dicAppliedSearch.strCode || dicRow.strEmployeeCode.toLowerCase().includes(dicAppliedSearch.strCode.toLowerCase());
       const blnStatusMatch = dicAppliedSearch.strStatus === "All" || dicRow.strSalaryStatus === dicAppliedSearch.strStatus;
-      return blnNameMatch && blnCodeMatch && blnStatusMatch;
+      const strEntityFilter = dicAppliedSearch.strEntity ?? "";
+      const blnEntityMatch = !strEntityFilter
+        || (strEntityFilter === strNoEntityValue ? !dicRow.intAllocationEntityID : String(dicRow.intAllocationEntityID ?? "") === strEntityFilter);
+      return blnNameMatch && blnCodeMatch && blnStatusMatch && blnEntityMatch;
     });
   }, [dicAppliedSearch, lstEmployeeSalaries]);
 
@@ -263,6 +302,7 @@ export default function EmployeeSalaryListPage() {
         strSalaryStatusSort: dicRow.strSalaryStatus === "Assigned"
           ? t("employee_salary_status_assigned", "Assigned")
           : t("employee_salary_status_unassigned", "Unassigned"),
+        strEntity: dicRow.strAllocationEntityName || "-",
         strAssignedStructure: dicRow.strStructureName ?? t("employee_salary_not_assigned", "Not assigned"),
         dtEffectiveFrom: formatDate(dicRow.dtEffectiveFrom),
         strEffectiveFromSort: dicRow.dtEffectiveFrom ?? "",
@@ -278,6 +318,7 @@ export default function EmployeeSalaryListPage() {
     () => [
       { field: "strEmployeeName", headerName: t("employee_salary_employee_name", "Employee Name"), width: 210, sortAccessor: (dicRow) => String(dicRow.strEmployeeNameSort) },
       { field: "strEmployeeCode", headerName: t("employee_salary_employee_code", "Employee Code"), width: 150 },
+      { field: "strEntity", headerName: t("employee_salary_entity", "Entity"), width: 140 },
       { field: "strAssignedStructure", headerName: t("employee_salary_assigned_structure", "Assigned Structure") },
       { field: "dtEffectiveFrom", headerName: t("employee_salary_effective_from", "Effective From"), sortAccessor: (dicRow) => dicRow.strEffectiveFromSort },
       { field: "decCtcAnnual", headerName: t("employee_salary_ctc_annual", "CTC Annual"), align: "right", sortAccessor: (dicRow) => dicRow.decCtcAnnualSort },
@@ -308,21 +349,58 @@ export default function EmployeeSalaryListPage() {
           sx={{
             alignItems: "center",
             "& .MuiButton-root": { alignSelf: "center" },
+            "&&": { gridTemplateColumns: { md: "minmax(220px, 1.2fr) minmax(180px, 1fr) minmax(170px, 0.9fr) minmax(150px, 0.7fr) auto auto" } },
           }}
         >
-          <TextField
-            className="app-mui-text-field"
-            data-controlid="employee-salary.list.search-name.input"
-            inputProps={{ "data-controlid": "employee-salary.list.search-name.input" }}
-            label={t("employee_salary_employee_name", "Employee Name")}
-            value={dicSearch.strName}
-            onChange={(objEvent) => setDicSearch((dicPrev) => ({ ...dicPrev, strName: objEvent.target.value }))}
-            onKeyDown={handleSearchInputKeyDown}
-            placeholder={t("employee_salary_search_employee_name", "Search employee name")}
-            size="small"
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
+          {/* Type-ahead: type any part of a name, or pick an employee from the suggestions. */}
+          <Autocomplete<EmployeeNameOption, false, false, true>
+            freeSolo
+            options={lstEmployeeNameOptions}
+            inputValue={dicSearch.strName}
+            onInputChange={(_objEvent, strValue, strReason) => {
+              if (strReason === "reset" && !strValue && dicSearch.strName) return;
+              setDicSearch((dicPrev) => ({ ...dicPrev, strName: strValue }));
+            }}
+            getOptionLabel={(objOption) => (typeof objOption === "string" ? objOption : objOption.strEmployeeName)}
+            filterOptions={(lstOptions, { inputValue }) => {
+              const strNeedle = inputValue.trim().toLowerCase();
+              if (!strNeedle) return lstOptions.slice(0, 50);
+              return lstOptions
+                .filter((objOption) => objOption.strEmployeeName.toLowerCase().includes(strNeedle) || objOption.strEmployeeCode.toLowerCase().includes(strNeedle))
+                .slice(0, 50);
+            }}
+            renderOption={(objProps, objOption) => {
+              const { key, ...objRest } = objProps as typeof objProps & { key?: string };
+              return (
+                <li key={key ?? objOption.strEmployeeCode} {...objRest}>
+                  {`${objOption.strEmployeeCode} - ${objOption.strEmployeeName}`}
+                </li>
+              );
+            }}
             disabled={blnLoading || blnRightsLoading}
             fullWidth
+            size="small"
+            renderInput={(objParams) => (
+              <TextField
+                {...objParams}
+                className="app-mui-text-field"
+                data-controlid="employee-salary.list.search-name.input"
+                inputProps={{ ...objParams.inputProps, "data-controlid": "employee-salary.list.search-name.input" }}
+                label={t("employee_salary_employee_name", "Employee Name")}
+                onKeyDown={handleSearchInputKeyDown}
+                placeholder={t("employee_salary_search_employee_name", "Search employee name")}
+                size="small"
+                InputProps={{
+                  ...objParams.InputProps,
+                  startAdornment: (
+                    <>
+                      <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>
+                      {objParams.InputProps.startAdornment}
+                    </>
+                  ),
+                }}
+              />
+            )}
           />
 
           <TextField
@@ -334,6 +412,19 @@ export default function EmployeeSalaryListPage() {
             onChange={(objEvent) => setDicSearch((dicPrev) => ({ ...dicPrev, strCode: objEvent.target.value.toUpperCase() }))}
             onKeyDown={handleSearchInputKeyDown}
             placeholder={t("employee_salary_search_employee_code", "Search employee code")}
+            size="small"
+            disabled={blnLoading || blnRightsLoading}
+            fullWidth
+          />
+
+          <CommonSearchableSelect
+            className="app-mui-text-field"
+            controlId="employee-salary.list.search-entity.select"
+            label={t("employee_salary_entity", "Entity")}
+            value={dicSearch.strEntity ?? ""}
+            options={lstEntityOptions}
+            onChange={(strValue) => setDicSearch((dicPrev) => ({ ...dicPrev, strEntity: String(strValue) }))}
+            placeholder={t("all", "All")}
             size="small"
             disabled={blnLoading || blnRightsLoading}
             fullWidth
@@ -399,7 +490,7 @@ export default function EmployeeSalaryListPage() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearch} objApplied={dicAppliedSearch} blnHasResult={objAppliedSearch !== null} strControlId="employee-salary.list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"

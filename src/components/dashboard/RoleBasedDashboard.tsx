@@ -45,6 +45,7 @@ import WbTwilightRoundedIcon from "@mui/icons-material/WbTwilightRounded";
 import NightsStayRoundedIcon from "@mui/icons-material/NightsStayRounded";
 import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, Menu, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography, useMediaQuery } from "@mui/material";
 
+import HrPayrollDashboard from "@/components/dashboard/HrPayrollDashboard";
 import { useMyAttendance } from "@/features/attendance/hooks/useMyAttendance";
 import { useSetEssDashboardHeaderMode } from "@/components/layout/DashboardHeaderModeContext";
 import {
@@ -327,7 +328,9 @@ export default function RoleBasedDashboard({ objDashboard, objUserContext, strSe
     return <WelcomeDashboard objUserContext={objUserContext} t={t} />;
   }
   if (objDashboard.strDashboardType === "PAYROLL") {
-    return <PayrollDashboard objDashboard={objDashboard} objUserContext={objUserContext} strSelectedPayrollMonth={strSelectedPayrollMonth} t={t} onPayrollMonthChange={onPayrollMonthChange} onRefresh={onRefresh} blnRefreshing={blnRefreshing} strError={strError} />;
+    // HR & Payroll dashboard (redesigned 2026-12-21). The previous layout is kept below as PayrollDashboard;
+    // file backup: HRMS_Frontend/backups/dashboard_20261221/RoleBasedDashboard.tsx.bak
+    return <HrPayrollDashboard t={t} lstQuickActions={objDashboard.lstQuickActions || []} strReloadToken={objDashboard.dtGeneratedOn} />;
   }
   if (objDashboard.strDashboardType === "ESS") {
     return <EssDashboard objDashboard={objDashboard} objUserContext={objUserContext} t={t} />;
@@ -577,6 +580,7 @@ function calculateEssProfileCompleteness({
   };
 }
 
+// Previous HR dashboard layout, no longer rendered (replaced by HrPayrollDashboard).
 function PayrollDashboard({ objDashboard, strSelectedPayrollMonth, t, onPayrollMonthChange, onRefresh, blnRefreshing, strError }: RoleBasedDashboardProps) {
   const setHiddenPayrollWidgetCodes = new Set<string>([]);
   const lstWidgets = objDashboard.lstWidgets

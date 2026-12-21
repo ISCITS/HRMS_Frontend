@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
@@ -17,7 +18,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 
 import AlertDialog from "@/Common/components/AlertDialog";
-import { usePersistedListState } from "@/Common/utils/listState";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -33,13 +34,18 @@ import { masterApiService } from "@/services/master/MasterApiService";
 type SearchForm = {
   name: string;
   department: string;
+  /** Entity id as text, "All", or strNoEntityValue for employees with no entity. */
+  entity: string;
   designation: string;
   status: "All" | EmployeeStatus;
 };
 
+const strNoEntityValue = "__NONE__";
+
 const dicEmptySearch: SearchForm = {
   name: "",
   department: "All",
+  entity: "All",
   designation: "All",
   status: "All",
 };
@@ -63,6 +69,7 @@ type EmployeeTableRow = {
   workEmail: string;
   mobileNumber: string;
   department: string;
+  entity: string;
   designation: string;
   joiningDate: string;
   joiningDateSortValue: number;
@@ -166,6 +173,9 @@ export default function EmployeeMasterListPanel() {
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDo, canViewModule, isReadOnlyModule } = useActionRights();
   const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
   const [lstDepartmentNames, setLstDepartmentNames] = useState<string[]>([]);
+  const [lstEntityOptions, setLstEntityOptions] = useState<Array<{ intID: string; strLabel: string }>>([]);
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("employee-master.searchApplied", dicEmptySearch, ["employee-master.searchDraft", "employee-master.hasSearched"]);
   const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("employee-master.searchDraft", dicEmptySearch);
   const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("employee-master.searchApplied", dicEmptySearch);
   const [blnHasSearched, setBlnHasSearched] = usePersistedListState("employee-master.hasSearched", false);
@@ -335,6 +345,25 @@ export default function EmployeeMasterListPanel() {
     return () => { blnActive = false; };
   }, [blnCanView, blnRightsLoading]);
 
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+
+    let blnActive = true;
+    masterApiService.getEmployeeAllocationEntityOptions()
+      .then(({ Data }) => {
+        if (!blnActive) return;
+        setLstEntityOptions([
+          ...(Data ?? []).map((dicEntity) => ({ intID: String(dicEntity.intID), strLabel: dicEntity.strLabel })),
+          { intID: strNoEntityValue, strLabel: t("entity_not_assigned", "Not Assigned") },
+        ]);
+      })
+      .catch(() => {
+        if (blnActive) setLstEntityOptions([]);
+      });
+
+    return () => { blnActive = false; };
+  }, [blnCanView, blnRightsLoading, t]);
+
   const blnCanAdd = canDo("EMPLOYEE", "add");
   const blnCanEdit = canDo("EMPLOYEE", "edit");
   const blnCanExport = canDo("EMPLOYEE", "export");
@@ -368,9 +397,13 @@ export default function EmployeeMasterListPanel() {
     const strSearch = dicSearchApplied.name.trim().toLowerCase();
     const blnNameMatch = !strSearch || dicEmployee.strFullName.toLowerCase().includes(strSearch) || dicEmployee.strEmployeeCode.toLowerCase().includes(strSearch);
     const blnDepartmentMatch = dicSearchApplied.department === "All" || dicEmployee.strDepartmentName?.trim() === dicSearchApplied.department;
+    // Filters saved before the Entity filter existed have no entity key: treat as All.
+    const strEntityFilter = dicSearchApplied.entity ?? "All";
+    const blnEntityMatch = strEntityFilter === "All"
+      || (strEntityFilter === strNoEntityValue ? !dicEmployee.intAllocationEntityID : String(dicEmployee.intAllocationEntityID ?? "") === strEntityFilter);
     const blnDesignationMatch = dicSearchApplied.designation === "All" || dicEmployee.strDesignationName?.trim() === dicSearchApplied.designation;
     const blnStatusMatch = dicSearchApplied.status === "All" || dicEmployee.strEmploymentStatus === dicSearchApplied.status;
-    return blnNameMatch && blnDepartmentMatch && blnDesignationMatch && blnStatusMatch;
+    return blnNameMatch && blnDepartmentMatch && blnEntityMatch && blnDesignationMatch && blnStatusMatch;
   }), [blnHasSearched, dicSearchApplied, intPinnedEmployeeID, lstEmployees]);
   const lstTableRows = useMemo<EmployeeTableRow[]>(() => lstFilteredEmployees.map((dicEmployee) => {
     const strDisplayName = formatEmployeeName(dicEmployee);
@@ -383,6 +416,7 @@ export default function EmployeeMasterListPanel() {
       workEmail: dicEmployee.strWorkEmail || "-",
       mobileNumber: dicEmployee.strMobileNumber || "-",
       department: dicEmployee.strDepartmentName || "-",
+      entity: dicEmployee.strAllocationEntityName || "-",
       designation: dicEmployee.strDesignationName || "-",
       joiningDate: formatDisplayDate(dicEmployee.dtDateOfJoining),
       joiningDateSortValue: dicEmployee.dtDateOfJoining ? new Date(dicEmployee.dtDateOfJoining).getTime() : 0,
@@ -397,6 +431,7 @@ export default function EmployeeMasterListPanel() {
   const lstTableColumns = useMemo<CommonTableColumn<EmployeeTableRow>[]>(() => [
     { field: "fullName", headerName: t("grid_employee_name", "Employee Name"), width: 200, sortAccessor: (dicRow) => dicRow.fullNameSortValue },
     { field: "employeeCode", headerName: t("grid_employee_code", dicConstant.employeeMaster.grid.employeeCode), width: 130 },
+    { field: "entity", headerName: t("grid_entity", "Entity"), width: 130 },
     { field: "department", headerName: t("grid_department", dicConstant.employeeMaster.grid.department), width: 130 },
     { field: "designation", headerName: t("grid_designation", dicConstant.employeeMaster.grid.designation), width: 130 },
     {
@@ -439,6 +474,9 @@ export default function EmployeeMasterListPanel() {
         <Box className={styles.employeeSearchRow} aria-busy={blnSearchPanelFrozen} sx={{ alignItems: "end", "& .MuiOutlinedInput-root": { borderRadius: "6px", backgroundColor: "#fff" }, "& .MuiOutlinedInput-notchedOutline": { borderColor: "#cbd5e1" }, "& .MuiButton-root": { height: "36px !important", minHeight: "36px !important", alignSelf: "flex-end" } }}>
           <Box className={styles.employeeSearchField}>
             <TextField className="app-mui-text-field" aria-label={t("search_name_code", "Search by name or code...")} data-control-id="employee.master-list.search.name.input" inputProps={{ "data-control-id": "employee.master-list.search.name.input" }} value={dicSearchDraft.name} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, name: objEvent.target.value }))} placeholder={t("search_name_code", "Search by name or code...")} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }} disabled={blnSearchPanelFrozen} fullWidth size="small" />
+          </Box>
+          <Box className={styles.employeeSearchField}>
+            <CommonSearchableSelect className="app-mui-text-field" controlId="employee.master-list.search.entity.select" label={t("grid_entity", "Entity")} value={(dicSearchDraft.entity ?? "All") === "All" ? "" : dicSearchDraft.entity} options={lstEntityOptions} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, entity: strValue === "" ? "All" : strValue }))} placeholder={t("all", "All")} size="small" disabled={blnSearchPanelFrozen} fullWidth />
           </Box>
           <Box className={styles.employeeSearchField}>
             <CommonSearchableSelect className="app-mui-text-field" controlId="employee.master-list.search.department.select" label={t("grid_department", dicConstant.employeeMaster.grid.department)} value={dicSearchDraft.department === "All" ? "" : dicSearchDraft.department} options={lstDepartmentSelectOptions} onChange={(strValue) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, department: strValue === "" ? "All" : strValue }))} placeholder={t("all", "All")} size="small" disabled={blnSearchPanelFrozen} fullWidth />
@@ -495,7 +533,7 @@ export default function EmployeeMasterListPanel() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="employee.master-list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             minTableWidth={0}
