@@ -27,8 +27,9 @@ import {
 import { useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/master/MasterScreen.module.css";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { attendanceService } from "@/features/attendance/services/attendanceService";
-import type { UnmatchedImportEmployee, UnmatchedImportEmployeeList } from "@/features/attendance/types";
+import type { AttendancePolicyAssignmentEmployee, UnmatchedImportEmployee, UnmatchedImportEmployeeList } from "@/features/attendance/types";
 
 const PAGE_SIZE = 50;
 const DEFAULT_STATUS = "PENDING";
@@ -60,6 +61,12 @@ export default function UnmatchedImportEmployeesPanel(props: {
   const [blnWorking, setBlnWorking] = useState(false);
   const [objIgnoreTarget, setObjIgnoreTarget] = useState<UnmatchedImportEmployee | null>(null);
   const [strReason, setStrReason] = useState("");
+  // Link dialog: by default the employee already carrying this code; HR can pick a different one
+  // (the usual case when the machine code differs from the HRMS employee code).
+  const [objLinkTarget, setObjLinkTarget] = useState<UnmatchedImportEmployee | null>(null);
+  const [intLinkEmployeeID, setIntLinkEmployeeID] = useState<number | "">("");
+  const [strLinkError, setStrLinkError] = useState("");
+  const [lstEmployees, setLstEmployees] = useState<AttendancePolicyAssignmentEmployee[]>([]);
 
   const load = useCallback(async () => {
     const { strStatus: strAppliedStatus, strSearch: strAppliedSearch } = objApplied;
@@ -92,22 +99,34 @@ export default function UnmatchedImportEmployeesPanel(props: {
     setObjApplied({ strStatus: strNextStatus, strSearch: strNextSearch });
   };
 
-  const link = async (objItem: UnmatchedImportEmployee) => {
+  const openLinkDialog = (objItem: UnmatchedImportEmployee) => {
+    setObjLinkTarget(objItem);
+    setIntLinkEmployeeID("");
+    setStrLinkError("");
+    if (lstEmployees.length === 0) {
+      attendanceService.listPolicyAssignmentEmployees({}).then(setLstEmployees).catch(() => setStrLinkError("Unable to load the employee list. You can still link by matching employee code."));
+    }
+  };
+
+  const link = async () => {
+    if (!objLinkTarget) return;
+    const objItem = objLinkTarget;
     setBlnWorking(true);
-    setStrError("");
+    setStrLinkError("");
     setStrInfo("");
     try {
-      const objResult = await attendanceService.linkUnmatchedImportEmployee(objItem.intID);
+      const objResult = await attendanceService.linkUnmatchedImportEmployee(objItem.intID, intLinkEmployeeID === "" ? undefined : intLinkEmployeeID);
       setStrInfo(
         objResult.intRowsFound === 0
           ? `${objItem.strEmployeeCode}: linked. No attendance rows were held; for a shift import, import the file again.`
           : `${objItem.strEmployeeCode}: ${objResult.intRowsApplied} of ${objResult.intRowsFound} held row(s) applied` +
-            (objResult.intRowsNotApplied ? `; ${objResult.intRowsNotApplied} remain as exceptions.` : "."),
+            (objResult.intRowsNotApplied ? `; ${objResult.intRowsNotApplied} remain as exceptions (${objResult.lstNotApplied.slice(0, 3).map((objRow) => objRow.strMessage).join(" | ")}).` : "."),
       );
+      setObjLinkTarget(null);
       await load();
       props.onChanged?.();
     } catch (objError) {
-      setStrError(objError instanceof Error ? objError.message : "Unable to link this employee code.");
+      setStrLinkError(objError instanceof Error ? objError.message : "Unable to link this employee code.");
     } finally {
       setBlnWorking(false);
     }
@@ -134,9 +153,9 @@ export default function UnmatchedImportEmployeesPanel(props: {
     <Paper variant="outlined" sx={{ p: 2, borderRadius: "10px", display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }} data-control-id="attendance-unmatched.panel">
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }} justifyContent="space-between" mb={1.5}>
         <Box>
-          <Typography variant="subtitle1" fontWeight={600}>Employees in import files not found in HRMS</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>Employees in import files not found in HRMS</Typography>
           <Typography variant="body2" color="text.secondary">
-            Add the employee in HRMS, then use Link &amp; apply to bring their held attendance in. Ignore codes that are not staff.
+            Attendance for these codes is held safely from every file imported. Linking a code applies all held days across all files at once.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
@@ -177,10 +196,13 @@ export default function UnmatchedImportEmployeesPanel(props: {
           </Box>
         </Stack>
       </Stack>
+      <Alert severity="info" sx={{ mb: 1.5 }}>
+        <b>How to resolve:</b> (1) Employee is new? Add them in HRMS first. (2) Click <b>Link &amp; apply</b> — it uses the employee with the same code, or you can choose a different employee if the machine code differs. (3) Not a staff member (visitor, old badge)? Click <b>Ignore</b>.
+      </Alert>
       {strError ? <Alert severity="error" sx={{ mb: 1 }}>{strError}</Alert> : null}
       {strInfo ? <Alert severity="info" sx={{ mb: 1 }}>{strInfo}</Alert> : null}
       <TableContainer sx={{ flex: "1 1 auto", minHeight: 160, overflow: "auto", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
-      <Table size="small" stickyHeader>
+      <Table size="small" stickyHeader sx={{ "& .MuiTableCell-head": { fontWeight: 800, bgcolor: "#eef3fa" } }}>
         <TableHead>
           <TableRow>
             <TableCell>Employee code</TableCell>
@@ -194,7 +216,7 @@ export default function UnmatchedImportEmployeesPanel(props: {
         <TableBody>
           {(objList?.lstItems ?? []).map((objItem) => (
             <TableRow key={objItem.intID}>
-              <TableCell>{objItem.strEmployeeCode}</TableCell>
+              <TableCell sx={{ fontWeight: 700 }}>{objItem.strEmployeeCode}</TableCell>
               <TableCell><Chip size="small" label={objItem.strStatus} color={arrStatusColor[objItem.strStatus]} /></TableCell>
               <TableCell align="right">{objItem.intOpenRowCount}</TableCell>
               <TableCell>{formatRange(objItem.dtFirstWorkDate, objItem.dtLastWorkDate)}</TableCell>
@@ -202,15 +224,15 @@ export default function UnmatchedImportEmployeesPanel(props: {
               <TableCell align="right">
                 {props.blnCanManage && objItem.strStatus === "PENDING" ? (
                   <Stack direction="row" spacing={1} justifyContent="flex-end">
-                    <Button size="small" variant="contained" disabled={blnWorking} onClick={() => void link(objItem)}>Link &amp; apply</Button>
-                    <Button size="small" variant="outlined" disabled={blnWorking} onClick={() => setObjIgnoreTarget(objItem)}>Ignore</Button>
+                    <Button size="small" className={styles.primaryButton} disabled={blnWorking} onClick={() => openLinkDialog(objItem)} data-control-id={`attendance-unmatched.${objItem.intID}.link.button`}>Link &amp; apply</Button>
+                    <Button size="small" className={styles.secondaryButton} disabled={blnWorking} onClick={() => setObjIgnoreTarget(objItem)} data-control-id={`attendance-unmatched.${objItem.intID}.ignore.button`}>Ignore</Button>
                   </Stack>
                 ) : objItem.strResolutionRemarks ?? ""}
               </TableCell>
             </TableRow>
           ))}
           {objList && objList.lstItems.length === 0 ? (
-            <TableRow><TableCell colSpan={6} align="center">No employee codes in this list.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: "text.secondary" }}>No employee codes in this list. Everything imported is matched.</TableCell></TableRow>
           ) : null}
         </TableBody>
       </Table>
@@ -224,6 +246,30 @@ export default function UnmatchedImportEmployeesPanel(props: {
         onPageChange={(_objEvent, intNext) => setIntPage(intNext)}
         sx={{ flex: "0 0 auto" }}
       />
+
+      <Dialog open={objLinkTarget !== null} onClose={() => !blnWorking && setObjLinkTarget(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Link {objLinkTarget?.strEmployeeCode}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            {objLinkTarget?.intOpenRowCount ?? 0} held attendance row(s)
+            {objLinkTarget?.dtFirstWorkDate ? ` (${formatRange(objLinkTarget.dtFirstWorkDate, objLinkTarget.dtLastWorkDate)})` : ""} will be applied to the employee you choose.
+          </Typography>
+          {strLinkError ? <Alert severity="error" sx={{ mb: 1.5 }}>{strLinkError}</Alert> : null}
+          <CommonSearchableSelect
+            className="app-mui-text-field" controlId="attendance-unmatched.link.employee.select"
+            label="Employee" value={intLinkEmployeeID} onChange={(intValue) => setIntLinkEmployeeID(intValue === "" ? "" : Number(intValue))}
+            placeholder={`Same code (${objLinkTarget?.strEmployeeCode ?? ""}) — or search to choose another`} showSearchIcon={false} fullWidth
+            options={lstEmployees.map((objEmployee) => ({ intID: objEmployee.intEmployeeID, strLabel: `${objEmployee.strEmployeeCode} - ${objEmployee.strEmployeeName}` }))}
+          />
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            Leave empty to use the employee whose HRMS code is exactly {objLinkTarget?.strEmployeeCode}.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setObjLinkTarget(null)} disabled={blnWorking}>Cancel</Button>
+          <Button variant="contained" disabled={blnWorking} onClick={() => void link()} data-control-id="attendance-unmatched.link.confirm.button">{blnWorking ? "Applying..." : "Link & apply"}</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={objIgnoreTarget !== null} onClose={() => setObjIgnoreTarget(null)} fullWidth maxWidth="xs">
         <DialogTitle>Ignore {objIgnoreTarget?.strEmployeeCode}</DialogTitle>

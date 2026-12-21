@@ -46,6 +46,7 @@ import {
   TableHead,
   TableRow,
   Tabs,
+  TablePagination,
   TextField,
   Typography
 } from "@mui/material";
@@ -84,6 +85,8 @@ const lstWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // Recommended visible order per the stabilization guide. "Exception" is intentionally not a
 // selectable status here - clsAttendanceStatus (backend) has no EXCEPTION value; exceptions are
 // a separate tblattendance_exception record, not a tblattendance_day status - see completion report.
+// Filter-only pseudo status: rows with exactly one punch (same rule as the Missing Punch card).
+const strMissingPunchFilter = "missing_punch";
 const lstStatuses = ["present", "half_day", "on_leave", "on_duty", "weekly_off", "holiday", "absent", "lwp"];
 const setPunchlessStatuses = new Set(["on_leave", "lwp", "holiday", "weekly_off"]);
 const strToday = new Date().toISOString().slice(0, 10);
@@ -167,7 +170,7 @@ function toSaveRow(objRow: DailyAttendanceRow): DailyAttendanceSaveRow {
 const lstStatusLabels: Record<string, string> = { present: "Present", half_day: "Half Day", on_leave: "On Leave", on_duty: "On Duty", weekly_off: "Weekly Off", holiday: "Holiday", absent: "Absent", lwp: "LWP" };
 
 type DailyKpiKey = "all" | "present" | "half_day" | "on_leave" | "absent" | "off" | "attention" | "late" | "early" | "ot";
-type DailyOptionalColumnKey = "location" | "lateMinutes" | "arrivalStatus" | "otHours" | "paidDay" | "remarks";
+type DailyOptionalColumnKey = "entity" | "shiftTiming" | "location" | "lateMinutes" | "arrivalStatus" | "otHours" | "paidDay" | "remarks";
 // Days with these statuses never need review for punches: nothing is expected from the employee.
 const setNoReviewStatuses = new Set(["weekly_off", "holiday", "on_leave", "lwp", "on_duty"]);
 
@@ -257,7 +260,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [blnDetailLoading, setBlnDetailLoading] = useState(false);
   const [strKpiFilter, setStrKpiFilter] = useState<DailyKpiKey>("all");
   // Late Minutes, Arrival Status and OT Hours are on by default; the rest stay opt-in via "Add columns".
-  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>(["lateMinutes", "arrivalStatus", "otHours"]);
+  const [lstVisibleDailyColumns, setLstVisibleDailyColumns] = useState<DailyOptionalColumnKey[]>(["entity", "shiftTiming", "lateMinutes", "arrivalStatus", "otHours"]);
   const [intEntity, setIntEntity] = useState<number | "">("");
   const [intStatusFilter, setIntStatusFilter] = useState<number | "">("");
   // Status is filtered client-side, but only takes effect on Search like every other filter.
@@ -277,6 +280,8 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const [lstImportIssues, setLstImportIssues] = useState<ImportIssue[]>([]);
   const [intImportIssueCount, setIntImportIssueCount] = useState(0);
   const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
+  const [strIssueSearch, setStrIssueSearch] = useState("");
+  const [intIssuePage, setIntIssuePage] = useState(0);
   // True while an import is validating/committing, so the grid shows its skeleton instead of a blocking overlay.
   const [blnImportBusy, setBlnImportBusy] = useState(false);
   const blnActionWorking = blnSaving || blnDetailLoading || blnOverrideSubmitting || blnFinalizeSubmitting || blnFillSubmitting;
@@ -413,7 +418,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   async function searchDaily(strDateOverride?: string) {
     const strEmployeeCode = lstEmployeeOptions.find((objOption) => objOption.intID === intEmployee)?.strCode ?? "";
     setStrAppliedEmployee(strEmployeeCode);
-    setStrAppliedStatus(intStatusFilter === "" ? "" : lstStatuses[Number(intStatusFilter) - 1] ?? "");
+    setStrAppliedStatus(intStatusFilter === "" ? "" : [...lstStatuses, strMissingPunchFilter][Number(intStatusFilter) - 1] ?? "");
     setBlnFiltersApplied(intEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
     setStrKpiFilter("all");
     setBlnDailyRequested(true);
@@ -887,10 +892,10 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     { strKey: "early", strLabel: t("daily_summary_early_going", "Early Going"), strColor: "#0e7490" },
     { strKey: "ot", strLabel: t("daily_summary_ot_hours", "OT Hours"), strColor: "#0f766e" },
   ];
-  const lstStatusFilterOptions = lstStatuses.map((strStatus, intIndex) => ({ intID: intIndex + 1, strLabel: t(`status_${strStatus}`, lstStatusLabels[strStatus] ?? strStatus) }));
+  const lstStatusFilterOptions = [...lstStatuses, strMissingPunchFilter].map((strStatus, intIndex) => ({ intID: intIndex + 1, strLabel: strStatus === strMissingPunchFilter ? t("daily_summary_missing_punch", "Missing Punch") : t(`status_${strStatus}`, lstStatusLabels[strStatus] ?? strStatus) }));
   const lstVisibleRows = lstEditableRows
     .filter((objRow) => strKpiFilter === "all" || dicKpiMatchers[strKpiFilter](objRow))
-    .filter((objRow) => strAppliedStatus === "" || (objRow.strStatus ?? "absent") === strAppliedStatus);
+    .filter((objRow) => strAppliedStatus === "" || (strAppliedStatus === strMissingPunchFilter ? getAttentionReason(objRow) !== null : (objRow.strStatus ?? "absent") === strAppliedStatus));
   const strFilterActive = strKpiFilter !== "all" || strAppliedStatus !== "";
 
   const lstDailyGridRows = lstVisibleRows.map((objRow) => ({
@@ -912,6 +917,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     employeeCode: objRow.strEmployeeCode,
     employeeName: <Link component="button" type="button" underline="none" className="app-master-first-column-link" data-control-id={`attendance.daily.${objRow.intEmployeeID}.employee.link`} onClick={(objEvent: React.MouseEvent<HTMLElement>) => { objEvent.stopPropagation(); setObjRowMenu({ intTop: objEvent.clientY, intLeft: objEvent.clientX, objRow }); }} sx={dicMasterNameLinkSx}>{objRow.strEmployeeName || strEmptyCell}</Link>,
     employeeNameSort: objRow.strEmployeeName ?? "",
+    entity: objRow.strEntityName || strEmptyCell,
+    shiftTiming: objRow.strShiftStart && objRow.strShiftEnd ? <Box component="span" title={objRow.strShiftName ?? undefined}>{`${formatTimeWithoutSeconds(objRow.strShiftStart)} - ${formatTimeWithoutSeconds(objRow.strShiftEnd)}`}</Box> : strEmptyCell,
+    shiftSort: objRow.strShiftStart ?? "",
     department: objRow.strDepartmentName || strEmptyCell,
     location: objRow.strLocationName || strEmptyCell,
     status: <Chip size="small" data-control-id={`attendance.daily.${objRow.intEmployeeID}.status.value`} label={t(`status_${objRow.strStatus ?? "absent"}`, lstStatusLabels[objRow.strStatus ?? "absent"] ?? "Absent")} />,
@@ -937,6 +945,8 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   }));
   // Core columns always show; the rest are opt-in through "Add columns" so the grid fits without side-scrolling.
   const lstOptionalDailyColumns: MasterOptionalColumn<DailyOptionalColumnKey>[] = [
+    { strKey: "entity", strLabel: t("table_entity", "Entity") },
+    { strKey: "shiftTiming", strLabel: t("table_shift_timing", "Shift Timing") },
     { strKey: "location", strLabel: t("table_location", "Location") },
     { strKey: "lateMinutes", strLabel: t("table_late_minutes", "Late Minutes") },
     { strKey: "arrivalStatus", strLabel: t("table_arrival_status", "Arrival Status") },
@@ -947,7 +957,9 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
   const lstAllDailyColumns: Array<CommonTableColumn<(typeof lstDailyGridRows)[number]> & { strOptionalKey?: DailyOptionalColumnKey }> = [
     { field: "employeeCode", headerName: t("table_employee_code", "Employee Code"), width: 130 },
     { field: "employeeName", headerName: t("table_employee_name", "Employee Name"), width: 190, sortAccessor: (objGridRow) => objGridRow.employeeNameSort },
+    { field: "entity", headerName: t("table_entity", "Entity"), width: 150, strOptionalKey: "entity" },
     { field: "department", headerName: t("table_department", "Department"), width: 150 },
+    { field: "shiftTiming", headerName: t("table_shift_timing", "Shift Timing"), width: 150, strOptionalKey: "shiftTiming", sortAccessor: (objGridRow) => objGridRow.shiftSort },
     { field: "location", headerName: t("table_location", "Location"), width: 150, strOptionalKey: "location" },
     { field: "status", headerName: t("table_status", "Status"), width: 110, sortAccessor: (objGridRow) => objGridRow.statusSort, exportAccessor: (objGridRow) => objGridRow.statusSort },
     { field: "firstIn", headerName: t("table_first_in", "First In"), width: 100, sortAccessor: (objGridRow) => objGridRow.firstInSort },
@@ -1095,12 +1107,16 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
         {intImportReviewTab === 0 ? (
           <Box>
             <Alert severity="info" sx={{ mb: 1.5 }}>{t("import_review_skipped_help", "Rows from attendance imports that could not be applied. Fix the file and import it again, or correct the day with Regularize attendance.")}</Alert>
-            <Table size="small" stickyHeader>
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 1 }}>
+              <TextField size="small" data-control-id="attendance.daily.import-review.skipped.search.input" label={t("import_review_search", "Search code, name or reason")} value={strIssueSearch} onChange={(objEvent) => { setStrIssueSearch(objEvent.target.value); setIntIssuePage(0); }} sx={{ minWidth: 320 }} />
+              <Typography variant="body2" color="text.secondary">{`${intImportIssueCount} ${t("import_review_rows_open", "row(s) need attention")}${intImportIssueCount > lstImportIssues.length ? ` (${t("import_review_showing_first", "showing first")} ${lstImportIssues.length})` : ""}`}</Typography>
+            </Box>
+            <Table size="small" stickyHeader sx={{ "& .MuiTableCell-head": { fontWeight: 800, bgcolor: "#eef3fa" } }}>
               <TableHead><TableRow>
                 {[t("table_employee_code", "Employee Code"), t("table_employee_name", "Employee Name"), t("date", "Date"), t("table_status", "Status"), t("import_review_reason", "Reason")].map((strLabel) => <TableCell key={strLabel} sx={{ fontWeight: 800 }}>{strLabel}</TableCell>)}
               </TableRow></TableHead>
               <TableBody>
-                {lstImportIssues.map((objIssue) => (
+                {lstImportIssues.filter((objIssue) => { const strNeedle = strIssueSearch.trim().toLowerCase(); return !strNeedle || `${objIssue.strEmployeeCode ?? ""} ${objIssue.strEmployeeName ?? ""} ${objIssue.strMessage}`.toLowerCase().includes(strNeedle); }).slice(intIssuePage * 25, intIssuePage * 25 + 25).map((objIssue) => (
                   <TableRow key={objIssue.intID} hover>
                     <TableCell>{objIssue.strEmployeeCode || strEmptyCell}</TableCell>
                     <TableCell>{objIssue.strEmployeeName || strEmptyCell}</TableCell>
@@ -1112,6 +1128,7 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
                 {lstImportIssues.length === 0 ? <TableRow><TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.secondary" }}>{t("import_review_none", "No skipped import rows. Everything imported cleanly.")}</TableCell></TableRow> : null}
               </TableBody>
             </Table>
+            <TablePagination component="div" rowsPerPageOptions={[25]} rowsPerPage={25} page={intIssuePage} onPageChange={(_objEvent, intNext) => setIntIssuePage(intNext)} count={lstImportIssues.filter((objIssue) => { const strNeedle = strIssueSearch.trim().toLowerCase(); return !strNeedle || `${objIssue.strEmployeeCode ?? ""} ${objIssue.strEmployeeName ?? ""} ${objIssue.strMessage}`.toLowerCase().includes(strNeedle); }).length} />
           </Box>
         ) : (
           <UnmatchedImportEmployeesPanel blnCanManage={blnCanManage} onPendingCount={setIntUnmatchedCount} onChanged={() => { void loadImportReview(); void searchDaily(); }} />
