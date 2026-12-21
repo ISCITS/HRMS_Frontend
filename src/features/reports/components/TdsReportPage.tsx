@@ -25,6 +25,7 @@ import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter from "./PayrollRunFilter";
 import RegisterViewer, { registerColumnsFor, type RegisterExportView } from "./RegisterViewer";
 import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
@@ -376,7 +377,7 @@ export default function TdsReportPage() {
               strTitle: "TDS Register",
               strSubtitle: [
                 objAppliedFilters?.strPayrollMonth ? `Payroll Month: ${formatMonth(`${objAppliedFilters.strPayrollMonth}-01`)}` : "",
-                objAppliedFilters?.strSearchRun ? `Payroll Run: ${objAppliedFilters.strSearchRun}` : "",
+                objAppliedFilters?.strSearchRun ? `Payroll Run: ${getRunNameOnly(objAppliedFilters.strSearchRun)}` : "",
               ].filter(Boolean).join(" · ") || undefined,
               lstColumns: lstTableColumns,
               objView,

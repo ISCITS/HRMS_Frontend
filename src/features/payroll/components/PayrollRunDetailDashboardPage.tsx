@@ -55,6 +55,7 @@ import PayrollRunArrearsPanel from "@/features/payroll/components/PayrollRunArre
 import { FetchAttendanceResultDialog, PreLockReview } from "@/features/payroll/components/PayrollRunCheckDialogs";
 import {
   objCardTitleSx,
+  objFillColumnSx,
   objRunLinkSx,
   objWorkspaceButtonSx,
   objWorkspaceCardSx,
@@ -1625,7 +1626,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
       {objRun.strRunStatus !== "CANCELLED" ? <RunStepIndicator objRun={objRunState} t={t} /> : null}
 
-      <Box>
+      {/* Validation Summary fills the page height, so only its grid scrolls under a fixed header. */}
+      <Box sx={strActiveTab === "valid" ? objFillColumnSx : undefined}>
         <Tabs
           value={
             (strActiveTab === "review" && !blnShowReviewResults) ||
@@ -1677,7 +1679,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           ) : null}
         </Tabs>
 
-        <Box sx={{ pt: 1.5 }}>
+        <Box sx={{ pt: 1.5, ...(strActiveTab === "valid" ? objFillColumnSx : {}) }}>
         {strActiveTab === "run" ? (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }} id="payroll-run-summary">
             {blnPreparing ? (
@@ -1793,7 +1795,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         ) : null}
 
         {strActiveTab === "valid" ? (
-        <Box id="payroll-run-validation-summary" tabIndex={-1} sx={{ outline: "none", scrollMarginTop: 88 }}>
+        <Box id="payroll-run-validation-summary" tabIndex={-1} sx={{ outline: "none", scrollMarginTop: 88, ...objFillColumnSx }}>
           <RunValidationSummaryCard
             strState={strValidationState}
             intEmployeesValidated={strValidationState === "processed" ? objRun.intEmployeeCount || objRun.intProcessedEmployeeCount : intEmployeesValidated}
@@ -1832,6 +1834,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                     </Link>
                   ) : null}
                 </Box>
+                <Box sx={{ display: "flex", flex: "1 0 340px", flexDirection: "column", minHeight: 0, overflow: "hidden", "&& > *": { flex: "1 1 0", height: "auto", minHeight: 0 } }}>
                 <CommonTable
                   key={strEffectiveIssueFilter}
                   columns={lstValidationTableColumns}
@@ -1851,6 +1854,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
                     : t("validation_empty", "No recent validations to show.")}
                   testIdPrefix="payroll.run-detail.validation"
                 />
+                </Box>
               </>
             ) : null}
           </RunValidationSummaryCard>

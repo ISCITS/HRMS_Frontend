@@ -4,7 +4,7 @@ import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, Button, IconButton, InputAdornment, TextField, Typography } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import PageNotices from "@/Common/components/PageNotices";
 import PayrollDataChangedNotice from "@/features/payroll/components/PayrollDataChangedNotice";
@@ -25,6 +25,7 @@ import {
 } from "@/features/reports/services/accountEntriesReportService";
 import { exportAccountEntriesExcel, sumAccountEntries } from "@/features/reports/utils/accountEntriesExcel";
 import { exportRegisterViewPdf } from "@/features/reports/utils/registerViewExport";
+import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLink";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 
@@ -131,6 +132,17 @@ export default function AccountEntriesReportPage() {
     void loadReport(objFilters);
   }
 
+  // Opened from a payroll run (?month=&run=): that month and run, generated at once.
+  const blnDeepLinkLoadedRef = useRef(false);
+  useEffect(() => {
+    if (blnDeepLinkLoadedRef.current || blnRightsLoading || !blnCanView) return;
+    blnDeepLinkLoadedRef.current = true;
+    const objDeepLink = readReportRunDeepLink();
+    if (!objDeepLink) return;
+    applyFilters({ ...dicEmptyFilters, strPayrollMonth: objDeepLink.strMonth, strPayrollRun: objDeepLink.strRunID });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading, blnCanView]);
+
   function clearFilters() {
     setDicDraft({ ...dicEmptyFilters, strPayrollMonth: dicOptions.strLatestMonth });
     setDicApplied(dicEmptyFilters);
@@ -220,6 +232,7 @@ export default function AccountEntriesReportPage() {
                 strKey: "unmapped", strSeverity: "warning", strTitle: "Rows without account mapping", blnToast: true,
                 objMessage: `${objReport.intUnmappedCount} row(s), amount ${money(objReport.decUnmappedTotal)}. They are highlighted; add them in Masters > Account Code Mapping.`,
               } : null,
+              objReport?.blnDefaultMapping ? { strKey: "default-mapping", strSeverity: "info", strTitle: "Sample account codes", objMessage: "No account mapping is set up yet, so every site shows the codes of the client's Pay Code vs Account Code sheet. Import each site's own mapping in Masters > Account Code Mapping before posting these entries." } : null,
               objReport?.intHeldEmployees ? { strKey: "held", strSeverity: "info", objMessage: `${objReport.intHeldEmployees} employee(s) on payment hold are not included. Release the hold and click Generate to include them.` } : null,
               objReport?.intFnfNotInRun ? { strKey: "fnf-run", strSeverity: "info", objMessage: `${objReport.intFnfNotInRun} F&F settlement(s) of this month are not included because one payroll run is selected. Choose All runs to include them.` } : null,
               objReport?.intFnfNotApproved ? { strKey: "fnf-pending", strSeverity: "info", objMessage: `${objReport.intFnfNotApproved} F&F settlement(s) of this month are not approved yet, so they are not included.` } : null,

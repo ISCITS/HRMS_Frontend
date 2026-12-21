@@ -23,6 +23,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter from "./PayrollRunFilter";
 import styles from "@/features/payroll/components/PayrollScreen.module.css";
 import {
@@ -397,7 +398,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
         <RegisterViewer
           title={objPage.strTitle}
-          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${objReport.dicSummary.strRunLabel}` : undefined}
+          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${getRunNameOnly(objReport.dicSummary.strRunLabel)}` : undefined}
           columns={lstTableColumns}
           rows={lstTableRows}
           groups={lstColumnGroups}

@@ -25,6 +25,8 @@ export type AccountEntryRow = {
 
 export type AccountEntriesReport = {
   strMonth: string;
+  /** No mapping is saved yet: the account codes come from the client's sample sheet. */
+  blnDefaultMapping: boolean;
   lstItems: AccountEntryRow[];
   decTotal: number;
   intUnmappedCount: number;

@@ -164,9 +164,9 @@ export function summarizeLoanRecovery(lstRows: Array<{ intPayrollPostingStatus: 
 
 export type RunReportLink = { strKey: string; strLabel: string; strHref: string };
 
-/** Report links that open a report already filtered to this run (new tab). */
+/** Report links that open a report already filtered to this run; fromRun gives the report its "Back to Payroll Run" button. */
 export function buildRunReportLinks(
-  objRun: { intID: number; dtPayrollMonth: string; strRunStatus: string; strRunName?: string | null; strRunCode?: string | null },
+  objRun: { intID: number; strRecordUUID?: string | null; dtPayrollMonth: string; strRunStatus: string; strRunName?: string | null; strRunCode?: string | null },
   blnIncludePaymentReports: boolean
 ): RunReportLink[] {
   const strMonth = String(objRun.dtPayrollMonth || "").slice(0, 7);
@@ -174,10 +174,12 @@ export function buildRunReportLinks(
   const strName = String(objRun.strRunName ?? "").trim();
   const strCode = String(objRun.strRunCode ?? "").trim();
   const strRunKey = strName && strCode ? `${strName} (${strCode})` : strName || strCode;
-  const strQuery = `?month=${encodeURIComponent(strMonth)}&run=${encodeURIComponent(String(objRun.intID))}${strRunKey ? `&runKey=${encodeURIComponent(strRunKey)}` : ""}`;
+  const strFromRun = String(objRun.strRecordUUID ?? "").trim();
+  const strQuery = `?month=${encodeURIComponent(strMonth)}&run=${encodeURIComponent(String(objRun.intID))}${strRunKey ? `&runKey=${encodeURIComponent(strRunKey)}` : ""}${strFromRun ? `&fromRun=${encodeURIComponent(strFromRun)}` : ""}`;
   const lstLinks: RunReportLink[] = [
     { strKey: "salary-register", strLabel: "Salary Register", strHref: `/reports/salary-register${strQuery}` },
     { strKey: "payroll-register", strLabel: "Payroll Register", strHref: `/reports/payroll-register${strQuery}` },
+    { strKey: "account-entries", strLabel: "Account Entries", strHref: `/reports/account-entries${strQuery}` },
   ];
   if (blnIncludePaymentReports) {
     lstLinks.push(

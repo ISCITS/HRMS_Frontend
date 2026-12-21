@@ -826,6 +826,7 @@ export type FNFRegularPayslipRecord = {
   strPayslipStatus: string;
   dtPayrollMonth: string;
   strRunCode: string;
+  strRunName?: string;
   decGrossAmount: number;
   decNetPayAmount: number;
   dtGeneratedOn: string | null;
@@ -1360,6 +1361,7 @@ export type ArrearLineRecord = {
 /** One row of the Arrear Register (GET /payroll/arrear-register?format=json). */
 export type ArrearRegisterRow = Omit<ArrearLineRecord, "strStatus"> & {
   strRunCode: string;
+  strRunName?: string;
   /** "Oct 2026": the payroll month the arrear is paid in. */
   strPaidMonth: string;
   strEmployeeCode: string;

@@ -8,9 +8,10 @@
  * Payroll Totals + Reports). Display only: every figure comes from the run and existing services.
  */
 
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
-import { Box, Breadcrumbs, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, Typography } from "@mui/material";
+import { Box, Breadcrumbs, Button, ButtonBase, Checkbox, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, Typography } from "@mui/material";
 import NextLink from "next/link";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
@@ -45,6 +46,9 @@ export const objWorkspaceCardSx = {
   minWidth: 0,
   p: { xs: 1.5, md: 2 },
 };
+
+/** A column that takes the free height of its flex parent and never shrinks below its content. */
+export const objFillColumnSx = { display: "flex", flex: "1 0 auto", flexDirection: "column", minWidth: 0 } as const;
 
 export const objCardTitleSx = { color: STR_RUN_INK, fontSize: "1.15rem", fontWeight: 800, lineHeight: 1.3 };
 
@@ -805,8 +809,9 @@ export function RunTotalsCard({ objRun, t }: { objRun: PayrollRunDetailRecord; t
 }
 
 /**
- * Reports of the run, opened in a new browser tab already filtered to its month and run: Salary
- * Register and Payroll Register once processed; Bank File, PF ECR and ESIC added once finalized.
+ * Reports of the run, opened in the same tab already filtered to its month and run, with a "Back to
+ * Payroll Run" button: Salary Register, Payroll Register and Account Entries once processed; Bank
+ * File, PF ECR and ESIC added once finalized.
  * View Payroll Inputs on the right while the run can still be corrected (Processed, unlocked).
  */
 export function RunReportsCard({ objRun, onViewPayrollInputs, t }: { objRun: PayrollRunDetailRecord; onViewPayrollInputs?: () => void; t: Translate }) {
@@ -818,7 +823,7 @@ export function RunReportsCard({ objRun, onViewPayrollInputs, t }: { objRun: Pay
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.25, justifyContent: "space-between", mt: 1.25 }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25 }}>
           {lstLinks.map((objLink) => (
-            <Button key={objLink.strKey} sx={{ ...objOutlineButtonSx, height: 40 }} component="a" href={objLink.strHref} target="_blank" rel="noopener"
+            <Button key={objLink.strKey} sx={{ ...objOutlineButtonSx, height: 40 }} component={NextLink} href={objLink.strHref}
               data-testid={`payroll.run-detail.reports.${objLink.strKey}.link`}>
               {t(`report_${objLink.strKey.replaceAll("-", "_")}`, objLink.strLabel)}
             </Button>
@@ -862,6 +867,7 @@ export function RunValidationSummaryCard({
     issues: { strText: t("validation_issues_banner", "Validation found errors. Correct the issues and validate again."), bg: "#fdeee4", fg: "#a63a1f" },
     processed: { strText: t("validation_processed_banner", "Validation completed and payroll has been processed."), bg: "#e9f6ee", fg: "#17603a" },
   };
+  const [blnStepsOpen, setBlnStepsOpen] = useState(false);
   const objBanner = dicBanner[strState];
   const lstStats: Array<[string, number, string]> = [
     strState === "issues"
@@ -871,7 +877,7 @@ export function RunValidationSummaryCard({
     [t("warnings_not_blocking", "Warnings (do not block)"), intWarnings, intWarnings > 0 ? "#94600b" : STR_GREEN],
   ];
   return (
-    <Box sx={objWorkspaceCardSx} data-testid="payroll.run-detail.validation-summary">
+    <Box sx={{ ...objWorkspaceCardSx, ...objFillColumnSx }} data-testid="payroll.run-detail.validation-summary">
       <Typography sx={objCardTitleSx}>{t("validation_summary", "Validation Summary")}</Typography>
       <Box sx={{ background: objBanner.bg, borderRadius: "8px", color: objBanner.fg, fontSize: "0.98rem", mt: 1.25, px: 2, py: 1.4 }}>{objBanner.strText}</Box>
       {strState !== "not_run" ? (
@@ -885,16 +891,26 @@ export function RunValidationSummaryCard({
         </Box>
       ) : null}
       {strState === "issues" ? (
-        <Box sx={{ background: "#f7f9fc", border: "1px solid #e3e9f1", borderRadius: "8px", color: STR_RUN_INK, mt: 1.5, px: 2, py: 1.25 }} data-testid="payroll.run-detail.validation-summary.next-steps">
-          <Typography sx={{ fontSize: "0.95rem", fontWeight: 800 }}>{t("validation_next_steps", "Next steps")}</Typography>
-          <Box component="ol" sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", m: 0, mt: 0.5, pl: 2.5, "& li": { py: 0.15 } }}>
+        <Box sx={{ background: "#f7f9fc", border: "1px solid #e3e9f1", borderRadius: "8px", color: STR_RUN_INK, mt: 1.5 }} data-testid="payroll.run-detail.validation-summary.next-steps">
+          <ButtonBase
+            onClick={() => setBlnStepsOpen((blnOpen) => !blnOpen)}
+            aria-expanded={blnStepsOpen}
+            sx={{ borderRadius: "8px", justifyContent: "space-between", px: 2, py: 1, width: "100%" }}
+            data-controlid="payroll.run-detail.validation-summary.next-steps.toggle"
+          >
+            <Typography component="span" sx={{ fontSize: "0.95rem", fontWeight: 800 }}>{t("validation_next_steps", "Next steps")}</Typography>
+            <ExpandMoreRoundedIcon sx={{ transform: blnStepsOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
+          </ButtonBase>
+          <Collapse in={blnStepsOpen}>
+          <Box component="ol" sx={{ color: STR_RUN_MUTED, fontSize: "0.92rem", m: 0, pb: 1.25, pl: 4.5, pr: 2, "& li": { py: 0.15 } }}>
             <li>{t("validation_step_errors", "Fix every Error below: the link in each row opens the page where it is corrected. Errors stop processing.")}</li>
             <li>{t("validation_step_warnings", "Review the Warnings. They do not stop processing, but check that the salary will be right.")}</li>
             <li>{t("validation_step_again", "Click Validate again. When no errors are left, Process becomes available.")}</li>
           </Box>
+          </Collapse>
         </Box>
       ) : null}
-      {children ? <Box sx={{ mt: 1.5 }}>{children}</Box> : null}
+      {children ? <Box sx={{ mt: 1.5, ...objFillColumnSx }}>{children}</Box> : null}
     </Box>
   );
 }

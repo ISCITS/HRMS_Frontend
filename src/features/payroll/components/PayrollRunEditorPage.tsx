@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -38,6 +38,7 @@ import type {
   PayrollRunFormValues,
 } from "@/features/payroll/types";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { getNextRunName } from "@/features/payroll/utils/payrollRunName";
 import { formatPayrollMonth, payrollRunMonthRange } from "@/lib/payrollMonth";
 
 const lstPayrollRunModuleCodes = ["PAYROLL_RUN", "PAYROLL_RUNS", "PAYROLL_PROCESS", "PAYROLL_PROCESSES"];
@@ -90,6 +91,8 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
   const [blnLoadingOptions, setBlnLoadingOptions] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
   const [strError, setStrError] = useState("");
+  // The name and month last suggested, so a later month / entity change can update the run name.
+  const objNameSuggestionRef = useRef({ strName: "", strMonth: "" });
   const [strSuccess, setStrSuccess] = useState("");
   const [objEntityPreview, setObjEntityPreview] = useState<PayrollRunEntityPreview | null>(null);
   const [blnLoadingEntityPreview, setBlnLoadingEntityPreview] = useState(false);
@@ -114,7 +117,8 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
   function buildSuggestedRunName(
     strPayrollMonth: string,
     intPayrollCycleID: number | "",
-    strProcessFor: PayrollRunFormValues["strProcessFor"]
+    strProcessFor: PayrollRunFormValues["strProcessFor"],
+    intEntityID: number | ""
   ) {
     const strMonthLabel = formatPayrollMonthLabel(strPayrollMonth);
     if (!strMonthLabel) {
@@ -123,6 +127,11 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
     const dicCycle = objOptions?.lstPayrollCycles.find(
       (dicItem) => dicItem.intID === intPayrollCycleID
     );
+    // Entity run: "Nov-2026 Sec 58 Payroll".
+    const strEntityName = strProcessFor === "Entity"
+      ? objOptions?.lstAllocationEntities?.find((dicEntity) => dicEntity.intID === intEntityID)?.strLabel?.trim()
+      : "";
+    if (strEntityName) return `${strMonthLabel} ${strEntityName} Payroll`;
     const strCycleLabel = dicCycle?.strLabel?.trim() ?? "";
     const blnUseCycleLabel =
       strProcessFor === "PayrollGroup" &&
@@ -201,6 +210,8 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
         setDicForm((dicPrevious) => ({
           ...dicPrevious,
           intPayrollCycleID: intMonthlyCycleID,
+          // Regular Payroll is the usual run; Separate Payroll is picked when needed.
+          intRunTypeID: dicOptions.lstPayrollRunTypeLookups?.find((dicType) => dicType.strValueCode === "REGULAR")?.intID ?? "",
         }));
       })
       .catch((objError) => {
@@ -222,22 +233,27 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
     };
   }, [blnRightsLoading, blnCanLoad, strRunID]);
 
+  // The run name follows the month and entity / schedule while it is the suggested one. A name the
+  // user typed is kept; only the month inside it moves to the new month.
   useEffect(() => {
-    setDicForm((dicPrevious) => {
-      const strSuggestedName = buildSuggestedRunName(
-        dicPrevious.dtPayrollMonth,
-        dicPrevious.intPayrollCycleID,
-        dicPrevious.strProcessFor
-      );
-      if (!strSuggestedName) {
-        return dicPrevious;
-      }
-      if (!dicPrevious.strRunName.trim() || dicPrevious.strRunName === strSuggestedName) {
-        return { ...dicPrevious, strRunName: strSuggestedName };
-      }
-      return dicPrevious;
-    });
-  }, [dicForm.dtPayrollMonth, dicForm.intPayrollCycleID, dicForm.strProcessFor, objOptions]);
+    if (!objOptions) return;
+    const strSuggested = buildSuggestedRunName(
+      dicForm.dtPayrollMonth,
+      dicForm.intPayrollCycleID,
+      dicForm.strProcessFor,
+      dicForm.intScopedAllocationEntityID
+    );
+    if (!strSuggested) return;
+    const { strName: strLastName, strMonth: strLastMonth } = objNameSuggestionRef.current;
+    const strMonth = formatPayrollMonthLabel(dicForm.dtPayrollMonth);
+    objNameSuggestionRef.current = { strName: strSuggested, strMonth };
+    // Edit: the saved name is only changed by a later change on this form.
+    if (blnEditMode && !strLastName) return;
+    const strNextName = getNextRunName(dicForm.strRunName, strSuggested, strLastName, strMonth, strLastMonth);
+    if (strNextName !== dicForm.strRunName) updateField("strRunName", strNextName);
+    // Only a change of the month, schedule, scope or entity updates the name, not typing in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dicForm.dtPayrollMonth, dicForm.intPayrollCycleID, dicForm.strProcessFor, dicForm.intScopedAllocationEntityID, objOptions]);
 
   // Process For = Entity: count of the entity's employees this run would pay, refreshed when the
   // schedule, month, run type or entity changes.
@@ -511,10 +527,10 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
               disabled={blnStructuralDisabled}
               fullWidth
             >
+              <MenuItem value="Entity">{t("scope_entity", "Entity")}</MenuItem>
               <MenuItem value="PayrollGroup">{t("scope_payroll_group", "Payroll Group")}</MenuItem>
               <MenuItem value="AllEmployees">{t("scope_all", "All Employees")}</MenuItem>
               <MenuItem value="SelectedEmployees">{t("scope_selected_employee", "Selected Employees")}</MenuItem>
-              <MenuItem value="Entity">{t("scope_entity", "Entity")}</MenuItem>
             </TextField>
             {dicForm.strProcessFor === "Entity" ? (
               <CommonSearchableSelect
@@ -584,7 +600,7 @@ export default function PayrollRunEditorPage({ strRunID }: PayrollRunEditorPageP
               onChange={(objEvent) => updateField("strRunName", toNameCase(objEvent.target.value))}
               disabled={blnFieldDisabled}
               controlId="payroll.run-editor.run-name.input"
-              helperText={t("run_name_help", "Leave blank to auto-generate from the payroll month and schedule.")}
+              helperText={t("run_name_help", "Filled from the payroll month and entity or schedule. You can change it.")}
               fullWidth
             />
             <TextField

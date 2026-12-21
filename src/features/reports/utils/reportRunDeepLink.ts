@@ -4,6 +4,12 @@
  */
 export type ReportRunDeepLink = { strMonth: string; strRunID: string; strRunKey: string };
 
+/** Page of the payroll run the report was opened from (`&fromRun=<run uuid>`), or null when it was opened another way. */
+export function getFromRunHref(strFromRun: string | null | undefined): string | null {
+  const strRunUUID = (strFromRun ?? "").trim();
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(strRunUUID) ? `/payroll/runs/${strRunUUID}` : null;
+}
+
 export function readReportRunDeepLink(strSearch?: string): ReportRunDeepLink | null {
   const strQuery = strSearch ?? (typeof window === "undefined" ? "" : window.location.search);
   if (!strQuery) return null;

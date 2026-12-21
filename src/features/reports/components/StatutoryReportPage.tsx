@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import RegisterViewer, { registerColumnsFor, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import CheckboxMultiSelectFilter from "./CheckboxMultiSelectFilter";
+import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
 import PayrollRunFilter from "./PayrollRunFilter";
 import { exportRegisterViewExcel, registerCellValue } from "@/features/reports/utils/registerViewExport";
 import PageNotices from "@/Common/components/PageNotices";
@@ -197,7 +198,7 @@ export default function StatutoryReportPage() {
     strTitle: dicReportMeta.strLabel,
     strSubtitle: [
       dicSearchApplied.strPayrollMonth ? `Payroll Month: ${formatMonth(`${dicSearchApplied.strPayrollMonth}-01`)}` : "",
-      dicSearchApplied.strSearchRun ? `Payroll Run: ${dicSearchApplied.strSearchRun}` : "",
+      dicSearchApplied.strSearchRun ? `Payroll Run: ${getRunNameOnly(dicSearchApplied.strSearchRun)}` : "",
     ].filter(Boolean).join(" · ") || undefined,
     lstColumns: lstActiveColumns,
     objView,
