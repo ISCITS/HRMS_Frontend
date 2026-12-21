@@ -326,6 +326,8 @@ export default function EmployeeLeavePlanDetailPage({ strEmployeeID }: { strEmpl
         <Typography><strong>{t("effective_from", "Effective From")}:</strong> {formatDate(objCurrent.dtEffectiveFrom)}</Typography>
         <Typography><strong>{t("effective_to", "Effective To")}:</strong> {formatDate(objCurrent.dtEffectiveTo)}</Typography>
         <Typography><strong>{t("assignment_status", "Assignment Status")}:</strong> {objCurrent.strAssignmentStatus}</Typography>
+        {/* ACCRUAL01: latest Leave Accrual date that covered this employee. */}
+        <Typography data-control-id="employee-leave-plan.last-accrual-till.text"><strong>{t("last_accrual_till", "Last Accrual Till")}:</strong> {objOverview?.dtLastAccrualTill ? formatDate(objOverview.dtLastAccrualTill) : t("last_accrual_not_run", "Not run yet")}</Typography>
       </Box> : <Typography color="text.secondary">{t("no_current_plan", "No current Leave Plan is assigned.")}</Typography>}
     </SectionCard>
 

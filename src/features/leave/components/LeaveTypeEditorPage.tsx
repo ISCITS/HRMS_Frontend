@@ -828,7 +828,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
               {blnWorkedDays ? (
                 <Box sx={objFullCellSx}>
                   <Alert severity="info" sx={{ borderRadius: "12px" }}>
-                    Leave is earned at 1 day for every {Number(objPolicy.decWorkedDaysPerCredit) > 0 ? Number(objPolicy.decWorkedDaysPerCredit) : "N"} days worked (present 1, half day 0.5, on duty 1), whole days only, up to the Annual Entitlement in a leave year. Nothing is credited at plan assignment: run Leave Management &gt; Accrual Run to credit it. Earning counts from the Leave Eligibility date, and not before the Accrual Start Date. A Max balance cap stops further earning.
+                    Leave is earned at 1 day for every {Number(objPolicy.decWorkedDaysPerCredit) > 0 ? Number(objPolicy.decWorkedDaysPerCredit) : "N"} days worked (present 1, half day 0.5, on duty 1), whole days only, up to the Annual Entitlement in a leave year. Nothing is credited at plan assignment: run Leave Management &gt; Leave Accrual to credit it. Earning counts from the Leave Eligibility date, and not before the Accrual Start Date. A Max balance cap stops further earning.
                   </Alert>
                 </Box>
               ) : null}

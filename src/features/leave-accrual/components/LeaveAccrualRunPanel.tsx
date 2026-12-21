@@ -32,6 +32,7 @@ import type { AccrualLine, AccrualPreview, AccrualRun, AccrualRunOptions, Accrua
 
 type ToastState = { strMessage: string; strSeverity: "success" | "error" } | null;
 type ScopeCode = "ALL" | "EMPLOYEE";
+type LeaveScopeCode = "ALL" | "SELECTED";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -119,6 +120,10 @@ const lstLineColumns: CommonTableColumn<LineRow>[] = [
   { field: "note", headerName: "Note", blnWrapText: true },
 ];
 
+// Input row sizing: every field grows to share the free width; Employee / Remarks get a larger share.
+const objFieldSx = { flex: "1 1 190px", minWidth: 170 };
+const objWideFieldSx = { flex: "2 1 260px", minWidth: 220 };
+
 function SummaryTile({ strLabel, strValue, strColor }: { strLabel: string; strValue: string; strColor?: string }) {
   return (
     <Paper elevation={0} sx={{ p: 1.5, borderRadius: "14px", border: "1px solid #e2e8f0", minWidth: 150, flex: 1 }}>
@@ -128,7 +133,7 @@ function SummaryTile({ strLabel, strValue, strColor }: { strLabel: string; strVa
   );
 }
 
-// ACCRUAL01 - Leave Management > Accrual Run: HR picks an "accrue up to" date and all employees or
+// ACCRUAL01 - Leave Management > Leave Accrual (menu renamed from "Accrual Run" 2026-12-21): HR picks an "accrue up to" date and all employees or
 // one, previews what each employee earned from days worked, then submits to credit the balances.
 export default function LeaveAccrualRunPanel() {
   const [intTab, setIntTab] = useState(0);
@@ -139,6 +144,7 @@ export default function LeaveAccrualRunPanel() {
   const [dtAccrueUpTo, setDtAccrueUpTo] = useState(todayISO());
   const [strScope, setStrScope] = useState<ScopeCode>("ALL");
   const [intEmployeeID, setIntEmployeeID] = useState<number | "">("");
+  const [strLeaveScope, setStrLeaveScope] = useState<LeaveScopeCode>("ALL");
   const [intLeaveTypeID, setIntLeaveTypeID] = useState<number | "">("");
   const [strRemarks, setStrRemarks] = useState("");
   const [strFormError, setStrFormError] = useState("");
@@ -214,10 +220,14 @@ export default function LeaveAccrualRunPanel() {
       setStrFormError("Select the employee.");
       return null;
     }
+    if (strLeaveScope === "SELECTED" && !intLeaveTypeID) {
+      setStrFormError("Select the leave type.");
+      return null;
+    }
     return {
       dtAccrueUpTo,
       intEmployeeID: strScope === "EMPLOYEE" && intEmployeeID ? Number(intEmployeeID) : null,
-      intLeaveTypeID: intLeaveTypeID ? Number(intLeaveTypeID) : null,
+      intLeaveTypeID: strLeaveScope === "SELECTED" && intLeaveTypeID ? Number(intLeaveTypeID) : null,
       strRemarks: strRemarks.trim() || null,
     };
   }
@@ -326,7 +336,7 @@ export default function LeaveAccrualRunPanel() {
 
   return (
     <Stack spacing={2}>
-      <MasterBreadcrumbs strSection="Leave" strTitle="Accrual Run" />
+      <MasterBreadcrumbs strSection="Leave" strTitle="Leave Accrual" />
 
       {strAccessError ? (
         <Alert severity="error" sx={{ borderRadius: "12px" }}>{strAccessError}</Alert>
@@ -344,7 +354,9 @@ export default function LeaveAccrualRunPanel() {
                   <Skeleton variant="rounded" height={96} />
                 ) : (
                   <>
-                    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(4, minmax(0, 1fr))" } }}>
+                    {/* Fields wrap and stretch to fill the row: the Employee / Leave Type pickers appear only
+                        when "Selected" is chosen, and the others widen so no blank gap is left. */}
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center" }}>
                       <TextField
                         label="Accrue Up To"
                         type="date"
@@ -354,73 +366,86 @@ export default function LeaveAccrualRunPanel() {
                         onChange={(objEvent) => { setDtAccrueUpTo(objEvent.target.value); fnInputChanged(); }}
                         InputLabelProps={{ shrink: true }}
                         inputProps={{ max: strToday, "data-controlid": "leave.accrual-run.date.input" }}
-                        fullWidth
+                        sx={objFieldSx}
                       />
                       <TextField
                         select
                         label="Run For"
                         size="small"
                         value={strScope}
-                        onChange={(objEvent) => { setStrScope(objEvent.target.value as ScopeCode); fnInputChanged(); }}
+                        onChange={(objEvent) => { setStrScope(objEvent.target.value as ScopeCode); setIntEmployeeID(""); fnInputChanged(); }}
                         inputProps={{ "data-controlid": "leave.accrual-run.scope.select" }}
-                        fullWidth
+                        sx={objFieldSx}
                       >
                         <MenuItem value="ALL">All Employees</MenuItem>
-                        <MenuItem value="EMPLOYEE">One Employee</MenuItem>
+                        <MenuItem value="EMPLOYEE">Selected Employee</MenuItem>
                       </TextField>
                       {strScope === "EMPLOYEE" ? (
-                        <CommonSearchableSelect
-                          controlId="leave.accrual-run.employee.select"
-                          label="Employee"
-                          required
-                          value={intEmployeeID}
-                          options={lstEmployeeOptions}
-                          onChange={(objValue) => { setIntEmployeeID(objValue === "" ? "" : Number(objValue)); fnInputChanged(); }}
-                          placeholder="- Select Employee -"
-                          searchPlaceholder="Search by name or code"
-                          size="small"
-                          fullWidth
-                        />
-                      ) : (
-                        <Box />
-                      )}
+                        <Box sx={objWideFieldSx}>
+                          <CommonSearchableSelect
+                            controlId="leave.accrual-run.employee.select"
+                            label="Employee"
+                            required
+                            value={intEmployeeID}
+                            options={lstEmployeeOptions}
+                            onChange={(objValue) => { setIntEmployeeID(objValue === "" ? "" : Number(objValue)); fnInputChanged(); }}
+                            placeholder="- Select Employee -"
+                            searchPlaceholder="Search by name or code"
+                            size="small"
+                            fullWidth
+                          />
+                        </Box>
+                      ) : null}
                       <TextField
                         select
                         label="Leave Type"
                         size="small"
-                        value={intLeaveTypeID === "" ? "" : String(intLeaveTypeID)}
-                        onChange={(objEvent) => { setIntLeaveTypeID(objEvent.target.value === "" ? "" : Number(objEvent.target.value)); fnInputChanged(); }}
-                        inputProps={{ "data-controlid": "leave.accrual-run.leave-type.select" }}
-                        SelectProps={{ displayEmpty: true }}
-                        InputLabelProps={{ shrink: true }}
-                        fullWidth
+                        value={strLeaveScope}
+                        onChange={(objEvent) => { setStrLeaveScope(objEvent.target.value as LeaveScopeCode); setIntLeaveTypeID(""); fnInputChanged(); }}
+                        inputProps={{ "data-controlid": "leave.accrual-run.leave-scope.select" }}
+                        sx={objFieldSx}
                       >
-                        <MenuItem value="">All Leave Types</MenuItem>
-                        {lstLeaveTypes.map((objType) => (
-                          <MenuItem key={objType.intLeaveTypeID} value={String(objType.intLeaveTypeID)}>{`${objType.strLeaveTypeCode} - ${objType.strLeaveTypeName}`}</MenuItem>
-                        ))}
+                        <MenuItem value="ALL">All Leave Types</MenuItem>
+                        <MenuItem value="SELECTED">Selected Leave Type</MenuItem>
                       </TextField>
+                      {strLeaveScope === "SELECTED" ? (
+                        <TextField
+                          select
+                          label="Select Leave Type"
+                          size="small"
+                          required
+                          value={intLeaveTypeID === "" ? "" : String(intLeaveTypeID)}
+                          onChange={(objEvent) => { setIntLeaveTypeID(objEvent.target.value === "" ? "" : Number(objEvent.target.value)); fnInputChanged(); }}
+                          inputProps={{ "data-controlid": "leave.accrual-run.leave-type.select" }}
+                          SelectProps={{ displayEmpty: true }}
+                          InputLabelProps={{ shrink: true }}
+                          sx={objFieldSx}
+                        >
+                          <MenuItem value="">- Select Leave Type -</MenuItem>
+                          {lstLeaveTypes.map((objType) => (
+                            <MenuItem key={objType.intLeaveTypeID} value={String(objType.intLeaveTypeID)}>{`${objType.strLeaveTypeCode} - ${objType.strLeaveTypeName}`}</MenuItem>
+                          ))}
+                        </TextField>
+                      ) : null}
                       <TextField
                         label="Remarks"
                         size="small"
                         value={strRemarks}
                         onChange={(objEvent) => setStrRemarks(objEvent.target.value.slice(0, 500))}
                         inputProps={{ "data-controlid": "leave.accrual-run.remarks.input" }}
-                        sx={{ gridColumn: { md: "1 / span 3" } }}
-                        fullWidth
+                        sx={objWideFieldSx}
                       />
-                      <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center">
-                        <Button
-                          data-controlid="leave.accrual-run.preview.button"
-                          className="app-btn app-btn-primary"
-                          variant="contained"
-                          startIcon={<PlayArrowRoundedIcon />}
-                          disabled={blnPreviewing || !lstLeaveTypes.length}
-                          onClick={() => void fnPreview()}
-                        >
-                          Accrual Run
-                        </Button>
-                      </Stack>
+                      <Button
+                        data-controlid="leave.accrual-run.preview.button"
+                        className="app-btn app-btn-primary"
+                        variant="contained"
+                        startIcon={<PlayArrowRoundedIcon />}
+                        disabled={blnPreviewing || !lstLeaveTypes.length}
+                        onClick={() => void fnPreview()}
+                        sx={{ flex: "0 0 auto", whiteSpace: "nowrap" }}
+                      >
+                        Accrual Run
+                      </Button>
                     </Box>
 
                     <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.5, pt: 1.5, borderTop: "1px solid #eef2f7" }} alignItems="center">
@@ -563,7 +588,7 @@ export default function LeaveAccrualRunPanel() {
 
       <CommonConfirmDialog
         blnOpen={blnConfirmOpen}
-        strTitle="Submit Accrual Run"
+        strTitle="Submit Leave Accrual"
         nodeMessage={
           objPreview ? (
             <Typography component="span">

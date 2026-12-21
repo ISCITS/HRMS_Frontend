@@ -189,7 +189,7 @@ function getPageTitle(strPathname: string) {
     return "Edit Leave Plan";
   }
   if (strPathname === "/leave/accrual-runs") {
-    return "Accrual Run";
+    return "Leave Accrual";
   }
   if (strPathname === "/leave/plan-assignments") {
     return "Employee Leave Plan Assignment";

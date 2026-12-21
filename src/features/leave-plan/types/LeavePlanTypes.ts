@@ -87,7 +87,8 @@ export type LeavePlanLanguages = { lstLanguages: LanguageOption[]; intDefaultLan
 export type LeavePlanFilters = { strSearch?: string; blnIsActive?: boolean; dtEffectiveOn?: string };
 
 /** One row of the company-wide "current plan per employee" lookup used by the assignment list. */
-export type EmployeeCurrentPlan = { intEmployeeID: number; intLeavePlanID: number; strPlanCode: string; strPlanName: string };
+// dtLastAccrualTill (ACCRUAL01): latest Leave Accrual date that covered the employee, null = never accrued.
+export type EmployeeCurrentPlan = { intEmployeeID: number; intLeavePlanID: number; strPlanCode: string; strPlanName: string; dtLastAccrualTill?: string | null };
 
 export type EmployeeLeavePlanAssignment = {
   intID: number;
@@ -156,6 +157,8 @@ export type EmployeeLeavePlanOverview = {
   lstAssignments: EmployeeLeavePlanAssignment[];
   lstBalances: EmployeeLeaveBalance[];
   objReplacementImpact?: ReplacementImpact;
+  // ACCRUAL01: latest Leave Accrual date that covered the employee, null = never accrued.
+  dtLastAccrualTill?: string | null;
 };
 
 export type ReplacementPreviewRequest = { intLeavePlanID: number; intLeaveYear: number; dtEffectiveFrom: string };

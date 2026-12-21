@@ -5,18 +5,18 @@ import { masterApiService } from "@/services/master/MasterApiService";
 
 type EmploymentTypeForm = { code: string; name: string; status: string; flags: Record<string, boolean> };
 
-// LEAVEAPPLY01/02: Can Avail Leave? -> Leave Applied By (Own / On Behalf) -> Approve on Submit?
-// Each later flag is shown, and sent as set, only while the one before allows it.
+// LEAVEAPPLY01/02: Can Avail Leave? -> On Behalf Approval on Submit?
+// Employees always apply in ESS themselves; HR can also apply on their behalf (Apply Leave).
+// "Leave Applied By" was removed (2026-12-21): strLeaveApplyMode is always sent as OWN.
 function buildBody(form: EmploymentTypeForm) {
   const blnCanAvailLeave = form.flags.blnCanAvailLeave !== false;
-  const blnOnBehalf = blnCanAvailLeave && form.flags.blnLeaveOnBehalf === true;
   return {
     strEmploymentTypeCode: form.code,
     strEmploymentTypeName: form.name,
     blnIsActive: form.status === "Active",
     blnCanAvailLeave,
-    strLeaveApplyMode: blnOnBehalf ? "ON_BEHALF" : "OWN",
-    blnLeaveAutoApprove: blnOnBehalf && form.flags.blnLeaveAutoApprove === true,
+    strLeaveApplyMode: "OWN",
+    blnLeaveAutoApprove: blnCanAvailLeave && form.flags.blnLeaveAutoApprove === true,
   } as const;
 }
 
@@ -34,21 +34,11 @@ const config: EmployeeAttributeMasterConfig = {
   flags: [
     { key: "blnCanAvailLeave", label: "Can Avail Leave?", defaultValue: true, helperText: "No: employees of this type cannot apply for leave." },
     {
-      key: "blnLeaveOnBehalf",
-      label: "Leave Applied By",
-      defaultValue: false,
-      yesLabel: "On Behalf",
-      noLabel: "Own",
-      helperText: "Own: employee applies in ESS. On Behalf: only HR applies (Apply Leave).",
-      read: (objSource) => (objSource.strLeaveApplyMode === undefined ? undefined : objSource.strLeaveApplyMode === "ON_BEHALF"),
-      visibleWhen: (objFlags) => objFlags.blnCanAvailLeave !== false,
-    },
-    {
       key: "blnLeaveAutoApprove",
-      label: "Approve on Submit?",
+      label: "On Behalf Approval on Submit?",
       defaultValue: false,
-      helperText: "Yes: HR users who can approve leave are asked \"Do you also want to approve this leave?\" on submit. No: it always goes to the normal approvers.",
-      visibleWhen: (objFlags) => objFlags.blnCanAvailLeave !== false && objFlags.blnLeaveOnBehalf === true,
+      helperText: "Yes: when HR applies leave on behalf of an employee (Apply Leave), an HR user who can approve leave is asked \"Do you also want to approve this leave?\" on submit. No: it goes to the normal approvers.",
+      visibleWhen: (objFlags) => objFlags.blnCanAvailLeave !== false,
     },
   ],
 };

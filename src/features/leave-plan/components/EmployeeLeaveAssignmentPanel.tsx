@@ -42,6 +42,13 @@ const intCurrentYear = new Date().getFullYear();
 const objBulkDefaults: BulkAssignState = { blnOpen: false, intLeavePlanID: 0, dtEffectiveFrom: strToday, intLeaveYear: intCurrentYear, strReason: "", blnReplace: false };
 const dicEmptySearch: SearchForm = { code: "", name: "", planCode: "", department: "all" };
 
+// ACCRUAL01 "Last Accrual Till": dd-Mon-yyyy, "-" when the employee was never accrued.
+function formatAccrualDate(strValue?: string | null): string {
+  if (!strValue) return "-";
+  const objDate = new Date(`${strValue.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(objDate.getTime()) ? strValue : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(objDate).replaceAll(" ", "-");
+}
+
 function StatusPill({ strStatus }: { strStatus: string }) {
   const blnActive = (strStatus || "").trim().toLowerCase() === "active";
   return <span className={`app-master-status-pill ${blnActive ? "app-master-status-active" : "app-master-status-inactive"}`}>{strStatus || "—"}</span>;
@@ -102,6 +109,10 @@ export default function EmployeeLeaveAssignmentPanel() {
 
   const dicPlanCodeByEmployee = useMemo(
     () => new Map(lstCurrentPlans.map((objCurrent) => [objCurrent.intEmployeeID, objCurrent.strPlanCode])),
+    [lstCurrentPlans],
+  );
+  const dicLastAccrualByEmployee = useMemo(
+    () => new Map(lstCurrentPlans.map((objCurrent) => [objCurrent.intEmployeeID, objCurrent.dtLastAccrualTill ?? null])),
     [lstCurrentPlans],
   );
 
@@ -258,10 +269,12 @@ export default function EmployeeLeaveAssignmentPanel() {
         // "?" (not "—") while the lookup is unavailable, so an unassigned employee is never confused
         // with one whose plan could not be loaded.
         strPlanCode: dicPlanCodeByEmployee.get(objEmployee.intID) ?? (strPlanLookupError ? "?" : "—"),
+        strLastAccrualTill: formatAccrualDate(dicLastAccrualByEmployee.get(objEmployee.intID)),
+        strLastAccrualSort: dicLastAccrualByEmployee.get(objEmployee.intID) ?? "",
         blnStatus: <StatusPill strStatus={objEmployee.strEmploymentStatus} />,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lstFiltered, blnCanManage, lstSelectedIds, dicPlanCodeByEmployee, strPlanLookupError],
+    [lstFiltered, blnCanManage, lstSelectedIds, dicPlanCodeByEmployee, dicLastAccrualByEmployee, strPlanLookupError],
   );
 
   const lstColumns = useMemo<CommonTableColumn<(typeof lstRows)[number]>[]>(
@@ -287,6 +300,7 @@ export default function EmployeeLeaveAssignmentPanel() {
       { field: "strDepartmentName", headerName: t("table_department", "Department"), width: 180 },
       { field: "strDesignationName", headerName: t("table_designation", "Designation"), width: 170 },
       { field: "strPlanCode", headerName: t("table_leave_plan_code", "Leave Plan Code"), width: 160 },
+      { field: "strLastAccrualTill", headerName: t("table_last_accrual_till", "Last Accrual Till"), width: 150, sortAccessor: (dicRow) => String(dicRow.strLastAccrualSort) },
       { field: "blnStatus", headerName: t("table_employee_status", "Employee Status"), filterable: false, width: 140, sortAccessor: (dicRow) => String(dicRow.strStatusText) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
