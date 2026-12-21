@@ -2554,15 +2554,15 @@ function Ess2Card({ children, strTitle, objIcon, strIconColor, strIconBg, objHea
       sx={{ borderRadius: "12px", border: `1px solid ${ESS2_COLORS.border}`, boxShadow: "0 1px 3px rgba(16, 63, 136, 0.06)", backgroundColor: "#FFFFFF", minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden", ...sx }}
     >
       {strTitle ? (
-        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ px: 2, py: blnCompactHeader ? 0.75 : 1.25, backgroundColor: ESS2_COLORS.headerBg, borderBottom: `1px solid ${ESS2_COLORS.border}`, minHeight: blnCompactHeader ? 0 : 52 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ px: 1.75, py: blnCompactHeader ? 0.6 : 0.75, backgroundColor: ESS2_COLORS.headerBg, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
           <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
-            {objIcon ? <Box sx={{ width: 32, height: 32, borderRadius: "8px", display: "grid", placeItems: "center", color: strIconColor, backgroundColor: strIconBg, flexShrink: 0, "& .MuiSvgIcon-root": { fontSize: 20 } }}>{objIcon}</Box> : null}
-            <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.05rem", color: ESS2_COLORS.heading }} noWrap>{strTitle}</Typography>
+            {objIcon ? <Box sx={{ width: 28, height: 28, borderRadius: "8px", display: "grid", placeItems: "center", color: strIconColor, backgroundColor: strIconBg, flexShrink: 0, "& .MuiSvgIcon-root": { fontSize: 20 } }}>{objIcon}</Box> : null}
+            <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.heading }} noWrap>{strTitle}</Typography>
           </Stack>
           {objHeaderAction}
         </Stack>
       ) : null}
-      <Box sx={{ p: 2, flex: 1, display: "flex", flexDirection: "column", minWidth: 0, ...sxBody }}>{children}</Box>
+      <Box sx={{ px: 1.75, py: 1.25, flex: 1, display: "flex", flexDirection: "column", minWidth: 0, ...sxBody }}>{children}</Box>
     </Paper>
   );
 }
@@ -2812,10 +2812,10 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
   const objMutedText = (strText: string) => <Typography sx={{ color: ESS2_COLORS.muted, fontSize: "0.92rem" }}>{strText}</Typography>;
   const lstLeavePreview = (lstLeaveBalances ?? []).slice(0, ESS2_LEAVE_PREVIEW_COUNT);
   const intMoreLeaveTypes = Math.max(0, (lstLeaveBalances?.length ?? 0) - lstLeavePreview.length);
-  const objFooterSx = { mt: "auto", pt: 1.5, minHeight: 36, display: "flex", alignItems: "center", gap: 1 };
+  const objFooterSx = { mt: "auto", pt: 1, minHeight: 28, display: "flex", alignItems: "center", gap: 1 };
 
   return (
-    <Stack spacing={2} sx={{ width: "100%", p: { xs: 1, md: 2 }, boxSizing: "border-box", backgroundColor: ESS2_COLORS.canvas, borderRadius: "12px", fontFamily: "var(--app-font-family)", color: ESS2_COLORS.text }}>
+    <Stack spacing={1.25} sx={{ width: "100%", p: { xs: 0.75, md: 1.25 }, boxSizing: "border-box", backgroundColor: ESS2_COLORS.canvas, borderRadius: "12px", fontFamily: "var(--app-font-family)", color: ESS2_COLORS.text }}>
       <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1}>
         <Typography component="h1" sx={{ fontWeight: "var(--app-page-heading-weight)", fontSize: "var(--app-page-heading-size)", color: ESS2_COLORS.heading, lineHeight: 1.2 }}>{t("my_dashboard", "My Dashboard")}</Typography>
         <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.muted }}>{strLongToday}</Typography>
@@ -2826,7 +2826,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
       <Box
         sx={{
           position: "relative", overflow: "hidden", borderRadius: "12px", background: ESS2_COLORS.gradient, color: ESS2_COLORS.onBlue,
-          px: { xs: 2, md: 3 }, py: { xs: 2, md: 2.5 }, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, gap: 2.5,
+          px: { xs: 1.75, md: 2.5 }, py: { xs: 1.5, md: 1.5 }, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, gap: 2,
           // Decorative curved accents (CSS only, non-interactive), echoing the login page.
           "&::before, &::after": { content: '""', position: "absolute", borderRadius: "50%", border: "36px solid rgba(255, 255, 255, 0.06)", pointerEvents: "none" },
           "&::before": { width: 420, height: 420, right: 120, top: -150 },
@@ -2834,10 +2834,10 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
         }}
       >
         <Stack direction="row" spacing={2.5} alignItems="center" sx={{ flex: 1, minWidth: 0, position: "relative", zIndex: 1 }}>
-          <Avatar src={strAuthenticatedAvatarUrl || undefined} sx={{ width: 76, height: 76, fontSize: "1.5rem", fontWeight: 700, color: "#103F88", backgroundColor: "#FFFFFF", border: "3px solid rgba(255, 255, 255, 0.35)" }}>{getInitials(strEmployeeName)}</Avatar>
+          <Avatar src={strAuthenticatedAvatarUrl || undefined} sx={{ width: 60, height: 60, fontSize: "1.3rem", fontWeight: 700, color: "#103F88", backgroundColor: "#FFFFFF", border: "3px solid rgba(255, 255, 255, 0.35)" }}>{getInitials(strEmployeeName)}</Avatar>
           <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.onBlueSoft }}>{t("welcome_back", "Welcome back")},</Typography>
-            <Typography component="h2" sx={{ fontWeight: 700, fontSize: { xs: "1.35rem", md: "1.65rem" }, color: ESS2_COLORS.onBlue, lineHeight: 1.25 }} noWrap title={strEmployeeName}>{strEmployeeName}</Typography>
+            <Typography component="h2" sx={{ fontWeight: 700, fontSize: { xs: "1.3rem", md: "1.5rem" }, color: ESS2_COLORS.onBlue, lineHeight: 1.2 }} noWrap title={strEmployeeName}>{strEmployeeName}</Typography>
             <Typography sx={{ fontSize: "0.9rem", color: ESS2_COLORS.onBlueSoft }} noWrap>{[strDepartment, strLocation].filter(Boolean).join(" · ") || "-"}</Typography>
           </Box>
         </Stack>
@@ -2852,7 +2852,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
               </Box>
               {objRights?.blnProfile ? <Ess2Link strHref={ESS_SHORTCUT_ROUTES.myProfile} strLabel={t("view_profile", "View Profile")} strColor={ESS2_COLORS.onBlue} /> : null}
             </Stack>
-            <Box role="progressbar" aria-label={t("profile_completion", "Profile completion")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(decProfilePercent)} sx={{ mt: 1.5, height: 8, borderRadius: 999, backgroundColor: "rgba(255, 255, 255, 0.3)", overflow: "hidden" }}>
+            <Box role="progressbar" aria-label={t("profile_completion", "Profile completion")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(decProfilePercent)} sx={{ mt: 1, height: 8, borderRadius: 999, backgroundColor: "rgba(255, 255, 255, 0.3)", overflow: "hidden" }}>
               <Box sx={{ width: `${decProfilePercent}%`, height: "100%", backgroundColor: "#FFFFFF", borderRadius: 999 }} />
             </Box>
           </Box>
@@ -2860,8 +2860,8 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
       </Box>
 
       {lstQuickActions.length ? (
-        <Ess2Card strTitle={t("quick_actions", "Quick Actions")} blnCompactHeader sxBody={{ py: 1.25 }}>
-          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: `repeat(${Math.min(lstQuickActions.length, 5)}, minmax(0, 1fr))` } }}>
+        <Ess2Card strTitle={t("quick_actions", "Quick Actions")} blnCompactHeader sxBody={{ py: 1 }}>
+          <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: `repeat(${Math.min(lstQuickActions.length, 5)}, minmax(0, 1fr))` } }}>
             {lstQuickActions.map((objAction, intIndex) => {
               const blnPrimary = intIndex === 0;
               return (
@@ -2889,7 +2889,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
         </Ess2Card>
       ) : null}
 
-      <Box sx={{ display: "grid", gap: 2, alignItems: "stretch", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" } }}>
+      <Box sx={{ display: "grid", gap: 1.25, alignItems: "stretch", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" } }}>
         <Ess2Card strTitle={t("my_attendance", "My Attendance")} objIcon={<AccessTimeRoundedIcon />} strIconColor={ESS2_COLORS.primary} strIconBg="#DCEBFB">
           {blnOverviewLoading ? objMutedText(t("loading", "Loading...")) : !objOverview ? (
             objMutedText(t("attendance_not_available", "Attendance not available"))
@@ -2897,9 +2897,9 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
             renderDayBlock(objOverview.objAttendanceToday, `${t("today", "Today")}, ${ess2FormatDate(strToday, false)}`)
           ) : (
             <>
-              <Box sx={{ borderRadius: "10px", border: `1px solid ${ESS2_COLORS.border}`, backgroundColor: ESS2_COLORS.innerPanel, px: 2, py: 1.5, textAlign: "center" }}>
+              <Box sx={{ borderRadius: "10px", border: `1px solid ${ESS2_COLORS.border}`, backgroundColor: ESS2_COLORS.innerPanel, px: 2, py: 1, textAlign: "center" }}>
                 <Typography sx={{ fontSize: "0.88rem", color: ESS2_COLORS.muted }}>{t("today", "Today")}, {ess2FormatDate(strToday, false)}</Typography>
-                <Box sx={{ width: 36, height: 36, mx: "auto", my: 1, borderRadius: "8px", display: "grid", placeItems: "center", color: ESS2_COLORS.primary, backgroundColor: "#DCEBFB" }}>
+                <Box sx={{ width: 32, height: 32, mx: "auto", my: 0.75, borderRadius: "8px", display: "grid", placeItems: "center", color: ESS2_COLORS.primary, backgroundColor: "#DCEBFB" }}>
                   <EventAvailableRoundedIcon sx={{ fontSize: 20 }} />
                 </Box>
                 <Chip size="small" label={t("awaiting_attendance_update", "Awaiting attendance update")} color="warning" />
@@ -2927,7 +2927,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
             <>
               <Typography sx={{ fontSize: "0.86rem", color: ESS2_COLORS.muted, mb: 0.25 }}>{t("available_leave_balance_days", "Available leave balance")}</Typography>
               {lstLeavePreview.map((objBalance) => (
-                <Stack key={objBalance.intLeaveTypeID} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ py: 0.9, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
+                <Stack key={objBalance.intLeaveTypeID} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ py: 0.6, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
                   <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.text, minWidth: 0 }} noWrap title={objBalance.strTypeName || objBalance.strTypeCode}>{objBalance.strTypeName || objBalance.strTypeCode}</Typography>
                   <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", color: ESS2_COLORS.text, flexShrink: 0 }}>
                     {formatEssBalance(objBalance.decAvailable)}
@@ -2963,7 +2963,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
                 </Button>
               </Stack>
               {strAmountError ? <Typography sx={{ fontSize: "0.78rem", color: "#B91C1C", mt: 0.5 }}>{strAmountError}</Typography> : null}
-              <Stack direction="row" spacing={1.25} sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${ESS2_COLORS.border}`, flexWrap: "wrap", rowGap: 1 }}>
+              <Stack direction="row" spacing={1.25} sx={{ mt: 1, pt: 1, borderTop: `1px solid ${ESS2_COLORS.border}`, flexWrap: "wrap", rowGap: 1 }}>
                 <Button component={Link} href={strPayslipHref} variant="contained" disableElevation>{t("view_payslip", "View payslip")}</Button>
                 {objPayslip.intPayslipID ? (
                   <Button variant="outlined" onClick={handleDownload} disabled={blnDownloading}>
@@ -2979,7 +2979,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
         </Ess2Card>
       </Box>
 
-      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" } }}>
+      <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" } }}>
         <Ess2Card
           strTitle={t("my_requests", "My Requests")}
           objHeaderAction={objRights?.blnLeaveApplications ? <Ess2Link strHref="/ess/leave?view=applications" strLabel={t("view_leave_requests", "View leave requests")} /> : null}
@@ -2988,7 +2988,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
             <Box sx={{ py: 0.5 }}>{objMutedText(blnOverviewLoading ? t("loading", "Loading...") : t("no_recent_requests", "No recent requests."))}</Box>
           ) : (
             <Box sx={{ overflowX: "auto" }} role="region" aria-label={t("my_requests", "My Requests")} tabIndex={0}>
-              <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 520, "& th": { textAlign: "left", fontSize: "0.84rem", fontWeight: 700, color: ESS2_COLORS.heading, backgroundColor: "#F2F8FF", borderBottom: `1px solid ${ESS2_COLORS.border}`, px: 1.5, py: 1 }, "& td": { px: 1.5, py: 1, height: 48, borderBottom: `1px solid ${ESS2_COLORS.border}`, fontSize: "0.92rem", color: ESS2_COLORS.text, backgroundColor: "#FFFFFF" } }}>
+              <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 520, "& th": { textAlign: "left", fontSize: "0.84rem", fontWeight: 700, color: ESS2_COLORS.heading, backgroundColor: "#F2F8FF", borderBottom: `1px solid ${ESS2_COLORS.border}`, px: 1.5, py: 1 }, "& td": { px: 1.5, py: 0.6, height: 40, borderBottom: `1px solid ${ESS2_COLORS.border}`, fontSize: "0.92rem", color: ESS2_COLORS.text, backgroundColor: "#FFFFFF" } }}>
                 <thead>
                   <tr>
                     <th scope="col">{t("submitted_on", "Submitted on")}</th>
@@ -3024,8 +3024,8 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
           ) : objOverview.lstHolidays.map((objHoliday) => {
             const objHolidayDate = parseDashboardDate(objHoliday.strDate);
             return (
-              <Stack key={`${objHoliday.strDate}-${objHoliday.strName}`} direction="row" spacing={1.75} alignItems="center" sx={{ mb: 1.25 }}>
-                <Box sx={{ width: 58, py: 0.75, borderRadius: "8px", backgroundColor: ESS2_COLORS.headerBg, border: `1px solid ${ESS2_COLORS.border}`, textAlign: "center", flexShrink: 0 }}>
+              <Stack key={`${objHoliday.strDate}-${objHoliday.strName}`} direction="row" spacing={1.5} alignItems="center" sx={{ mb: 0.75 }}>
+                <Box sx={{ width: 52, py: 0.5, borderRadius: "8px", backgroundColor: ESS2_COLORS.headerBg, border: `1px solid ${ESS2_COLORS.border}`, textAlign: "center", flexShrink: 0 }}>
                   <Typography sx={{ fontWeight: 700, fontSize: "1.25rem", lineHeight: 1.1, color: ESS2_COLORS.primary }}>{objHolidayDate ? objHolidayDate.getDate() : "-"}</Typography>
                   <Typography sx={{ fontWeight: 700, fontSize: "0.7rem", color: ESS2_COLORS.heading, textTransform: "uppercase" }}>{objHolidayDate ? new Intl.DateTimeFormat("en-IN", { month: "short" }).format(objHolidayDate) : ""}</Typography>
                 </Box>
@@ -3039,8 +3039,8 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
               </Stack>
             );
           })}
-          <Box sx={{ mt: 1, pt: 1.5, borderTop: `1px solid ${ESS2_COLORS.border}` }}>
-            <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.05rem", color: ESS2_COLORS.heading, mb: 0.75 }}>{t("announcements", "Announcements")}</Typography>
+          <Box sx={{ mt: 0.5, pt: 1, borderTop: `1px solid ${ESS2_COLORS.border}` }}>
+            <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.heading, mb: 0.5 }}>{t("announcements", "Announcements")}</Typography>
             {lstAnnouncements.length ? lstAnnouncements.map((objItem, intIndex) => (
               <Box key={`${objItem.strTitle}-${intIndex}`} sx={{ mb: 1 }}>
                 <Typography sx={{ fontWeight: 700, fontSize: "0.9rem", color: ESS2_COLORS.text }}>{objItem.strTitle}</Typography>

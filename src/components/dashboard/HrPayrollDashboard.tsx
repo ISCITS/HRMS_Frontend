@@ -110,10 +110,10 @@ function CardShell({ children, strTitle, strSubtitle, objTitleExtra, objHeaderAc
       sx={{ borderRadius: "12px", border: `1px solid ${HR_COLORS.border}`, boxShadow: "0 1px 3px rgba(16, 63, 136, 0.06)", backgroundColor: "#FFFFFF", minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden", ...sx }}
     >
       {strTitle ? (
-        <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1} sx={{ px: 2, py: 1.25, backgroundColor: HR_COLORS.headerBg, borderBottom: `1px solid ${HR_COLORS.border}`, minHeight: 56 }}>
+        <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1} sx={{ px: 1.75, py: 0.75, backgroundColor: HR_COLORS.headerBg, borderBottom: `1px solid ${HR_COLORS.border}` }}>
           <Box sx={{ minWidth: 0 }}>
             <Stack direction="row" spacing={1} alignItems="center">
-              <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.1rem", color: HR_COLORS.heading }} noWrap>{strTitle}</Typography>
+              <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.02rem", color: HR_COLORS.heading }} noWrap>{strTitle}</Typography>
               {objTitleExtra}
             </Stack>
             {strSubtitle ? <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }} noWrap>{strSubtitle}</Typography> : null}
@@ -121,7 +121,7 @@ function CardShell({ children, strTitle, strSubtitle, objTitleExtra, objHeaderAc
           {objHeaderAction}
         </Stack>
       ) : null}
-      <Box sx={{ p: 2, flex: 1, display: "flex", flexDirection: "column", minWidth: 0, ...sxBody }}>{children}</Box>
+      <Box sx={{ px: 1.75, py: 1.25, flex: 1, display: "flex", flexDirection: "column", minWidth: 0, ...sxBody }}>{children}</Box>
     </Paper>
   );
 }
@@ -162,16 +162,16 @@ function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkL
   strLoadingText: string;
 }) {
   return (
-    <CardShell sx={{ borderTop: `4px solid ${strAccent}` }} sxBody={{ gap: 0.5 }}>
+    <CardShell sx={{ borderTop: `4px solid ${strAccent}` }} sxBody={{ gap: 0.25, py: 1 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
         <Typography component="h2" sx={{ fontWeight: 700, fontSize: "1.02rem", color: HR_COLORS.text }}>{strTitle}</Typography>
         <IconTile objIcon={objIcon} strColor={strIconColor} strBg={strIconBg} />
       </Stack>
-      <Stack direction="row" alignItems="baseline" spacing={2} sx={{ mt: -1 }}>
-        {blnLoading ? <Typography sx={{ color: HR_COLORS.muted, py: 1 }}>{strLoadingText}</Typography> : <Typography sx={{ fontWeight: 700, fontSize: "2rem", lineHeight: 1.1, color: HR_COLORS.heading }}>{intValue === null ? "-" : formatNumber(intValue)}</Typography>}
+      <Stack direction="row" alignItems="baseline" spacing={2} sx={{ mt: -1.25 }}>
+        {blnLoading ? <Typography sx={{ color: HR_COLORS.muted, py: 1 }}>{strLoadingText}</Typography> : <Typography sx={{ fontWeight: 700, fontSize: "1.75rem", lineHeight: 1.1, color: HR_COLORS.heading }}>{intValue === null ? "-" : formatNumber(intValue)}</Typography>}
         {strNote && !blnLoading ? <Typography sx={{ fontSize: "0.86rem", color: HR_COLORS.muted }}>{strNote}</Typography> : null}
       </Stack>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: "auto", pt: 0.5 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: "auto", pt: 0.25 }}>
         <Typography sx={{ fontSize: "0.84rem", color: HR_COLORS.muted, minWidth: 0 }} noWrap>{strFooter}</Typography>
         {strLinkHref ? <ViewLink strHref={strLinkHref} strLabel={strLinkLabel} /> : null}
       </Stack>
@@ -195,7 +195,7 @@ function AttentionRow({ strTitle, strSubtitle, intCount, strHref, objIcon, strCo
   return (
     <Box
       {...(strHref ? { component: Link, href: strHref } : {})}
-      sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.4, textDecoration: "none", color: "inherit", borderTop: `1px solid ${HR_COLORS.border}`, "&:first-of-type": { borderTop: "none", pt: 0.5 }, "&:hover .hr-attention-title": { color: HR_COLORS.link }, "&:focus-visible": { outline: `2px solid ${HR_COLORS.link}`, outlineOffset: 2 } }}
+      sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.9, textDecoration: "none", color: "inherit", borderTop: `1px solid ${HR_COLORS.border}`, "&:first-of-type": { borderTop: "none", pt: 0.5 }, "&:hover .hr-attention-title": { color: HR_COLORS.link }, "&:focus-visible": { outline: `2px solid ${HR_COLORS.link}`, outlineOffset: 2 } }}
     >
       <IconTile objIcon={objIcon} strColor={strColor} strBg={strBg} intSize={36} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -218,7 +218,7 @@ function QuickActionRow({ strTitle, strSubtitle, strHref, objIcon, blnPrimary }:
         alignItems: "center",
         gap: 1.5,
         px: 1.5,
-        py: 1,
+        py: 0.6,
         borderRadius: "8px",
         textDecoration: "none",
         color: blnPrimary ? HR_COLORS.onBlue : HR_COLORS.text,
@@ -351,11 +351,11 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
     : (objRun.strUnitName || t("all_units", "All Units"));
 
   return (
-    <Stack spacing={2} sx={{ width: "100%", p: { xs: 1, md: 2 }, boxSizing: "border-box", backgroundColor: HR_COLORS.canvas, borderRadius: "12px", fontFamily: "var(--app-font-family)", color: HR_COLORS.text }}>
+    <Stack spacing={1.25} sx={{ width: "100%", p: { xs: 0.75, md: 1.25 }, boxSizing: "border-box", backgroundColor: HR_COLORS.canvas, borderRadius: "12px", fontFamily: "var(--app-font-family)", color: HR_COLORS.text }}>
       <Box
         sx={{
           position: "relative", overflow: "hidden", borderRadius: "12px", background: HR_COLORS.gradient, color: HR_COLORS.onBlue,
-          px: { xs: 2, md: 2.5 }, py: { xs: 2, md: 2.25 }, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { xs: "flex-start", md: "center" }, justifyContent: "space-between", gap: 2,
+          px: { xs: 1.75, md: 2 }, py: { xs: 1.5, md: 1.25 }, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { xs: "flex-start", md: "center" }, justifyContent: "space-between", gap: 2,
           // Decorative curved accents (CSS only, non-interactive), echoing the login page.
           "&::before, &::after": { content: '""', position: "absolute", borderRadius: "50%", border: "36px solid rgba(255, 255, 255, 0.06)", pointerEvents: "none" },
           "&::before": { width: 420, height: 420, right: 520, top: -150 },
@@ -363,7 +363,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         }}
       >
         <Stack direction="row" spacing={2} alignItems="center" sx={{ minWidth: 0, position: "relative", zIndex: 1 }}>
-          <Box sx={{ width: 56, height: 56, borderRadius: "10px", display: { xs: "none", sm: "grid" }, placeItems: "center", backgroundColor: "rgba(255, 255, 255, 0.16)", flexShrink: 0 }}>
+          <Box sx={{ width: 48, height: 48, borderRadius: "10px", display: { xs: "none", sm: "grid" }, placeItems: "center", backgroundColor: "rgba(255, 255, 255, 0.16)", flexShrink: 0 }}>
             <GridViewRoundedIcon sx={{ fontSize: 30, color: HR_COLORS.onBlue }} />
           </Box>
           <Box sx={{ minWidth: 0 }}>
@@ -421,7 +421,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                 aria-label={t("refresh", "Refresh")}
                 onClick={() => loadData(strEntity, strPayrollMonth, strAttendanceDate)}
                 disabled={blnLoading}
-                sx={{ width: 48, height: 48, borderRadius: "8px", border: `1px solid ${HR_COLORS.border}`, backgroundColor: "#FFFFFF", color: HR_COLORS.primary, "&:hover": { backgroundColor: "#F2F8FF" }, "&.Mui-disabled": { backgroundColor: "rgba(255, 255, 255, 0.85)" } }}
+                sx={{ width: 44, height: 44, borderRadius: "8px", border: `1px solid ${HR_COLORS.border}`, backgroundColor: "#FFFFFF", color: HR_COLORS.primary, "&:hover": { backgroundColor: "#F2F8FF" }, "&.Mui-disabled": { backgroundColor: "rgba(255, 255, 255, 0.85)" } }}
               >
                 {blnLoading ? <CircularProgress size={20} /> : <RefreshRoundedIcon />}
               </IconButton>
@@ -439,7 +439,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         </Alert>
       ) : null}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" }, gap: 2 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" }, gap: 1.25 }}>
         <KpiCard
           strTitle={t("active_employees", "Active Employees")}
           intValue={getCount(objHeadcount?.intActiveCount)}
@@ -482,7 +482,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         />
       </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" }, gap: 2 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" }, gap: 1.25 }}>
         <CardShell
           strTitle={t("daily_attendance", "Daily Attendance")}
           strSubtitle={`${strEntityLabel}${objData && strShownAttendanceDate ? ` · ${strAttendanceDateLabel}` : ""}${objAttendance?.blnFallbackToLatest ? ` · ${t("latest_available_date", "latest available date")}` : ""}`}
@@ -510,7 +510,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
           {blnInitialLoading ? (
             objLoadingText
           ) : objData && !blnAttendanceHasData ? (
-            <Box sx={{ flex: 1, minHeight: 200, py: 4, px: 2, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", borderRadius: "10px", border: `1px solid ${HR_COLORS.border}`, backgroundColor: HR_COLORS.innerPanel }}>
+            <Box sx={{ flex: 1, minHeight: 140, py: 2.5, px: 2, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", borderRadius: "10px", border: `1px solid ${HR_COLORS.border}`, backgroundColor: HR_COLORS.innerPanel }}>
               <IconTile objIcon={<EventAvailableRoundedIcon />} strColor={HR_COLORS.primary} strBg="#DCEBFB" intSize={44} />
               <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", color: HR_COLORS.heading, mt: 1.5 }}>{t("no_attendance_data", "No attendance data")}</Typography>
               <Typography sx={{ fontSize: "0.9rem", color: HR_COLORS.muted, mt: 0.5 }}>
@@ -519,8 +519,8 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
             </Box>
           ) : (
             <>
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "150px minmax(0, 1fr)" }, gap: 2.5, alignItems: "center" }}>
-                <Box sx={{ borderRight: { md: `1px solid ${HR_COLORS.border}` }, py: 1 }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "150px minmax(0, 1fr)" }, gap: 2, alignItems: "center" }}>
+                <Box sx={{ borderRight: { md: `1px solid ${HR_COLORS.border}` }, py: 0.5 }}>
                   <Typography sx={{ fontWeight: 700, fontSize: "2rem", lineHeight: 1.1, color: HR_COLORS.heading }}>{objData ? formatNumber(intAttendanceTotal) : "-"}</Typography>
                   <Typography sx={{ fontSize: "0.88rem", color: HR_COLORS.muted }}>{t("total_employees", "Total Employees")}</Typography>
                 </Box>
@@ -534,7 +534,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                       ))}
                     </Box>
                   ) : null}
-                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(5, minmax(0, 1fr))" }, gap: 1.5, mt: 2 }}>
+                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(5, minmax(0, 1fr))" }, gap: 1.5, mt: 1.25 }}>
                     {lstAttendanceSegments.map((objSegment) => (
                       <Box key={objSegment.strCode} sx={{ minWidth: 0 }}>
                         <Stack direction="row" spacing={0.75} alignItems="center">
@@ -553,7 +553,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                 </Box>
               </Box>
 
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: { xs: 1.5, md: 0 }, mt: 2.5, pt: 2, borderTop: `1px solid ${HR_COLORS.border}` }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: { xs: 1.5, md: 0 }, mt: 1.5, pt: 1.25, borderTop: `1px solid ${HR_COLORS.border}` }}>
                 <AttendanceMiniStat strLabel={t("missing_punch", "Missing Punch")} intValue={objData ? formatNumber(objAttendance?.intMissingPunchCount ?? 0) : "-"} objIcon={<WarningAmberRoundedIcon sx={{ fontSize: 18 }} />} strColor="#B91C1C" strBg="#FDE2E2" />
                 <AttendanceMiniStat strLabel={t("late_coming", "Late Coming")} intValue={objData ? formatNumber(objAttendance?.intLateCount ?? 0) : "-"} objIcon={<ScheduleRoundedIcon sx={{ fontSize: 18 }} />} strColor="#B45309" strBg="#FDEFD6" />
                 <AttendanceMiniStat strLabel={t("early_going", "Early Going")} intValue={objData ? formatNumber(objAttendance?.intEarlyCount ?? 0) : "-"} objIcon={<ScheduleRoundedIcon sx={{ fontSize: 18 }} />} strColor="#0F766E" strBg="#D5F1EE" />
@@ -596,14 +596,14 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         </CardShell>
       </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: lstQuickActionRows.length ? "minmax(0, 2fr) minmax(0, 1fr)" : "1fr" }, gap: 2 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: lstQuickActionRows.length ? "minmax(0, 2fr) minmax(0, 1fr)" : "1fr" }, gap: 1.25 }}>
         <CardShell
           strTitle={t("recent_payroll_runs", "Recent Payroll Runs")}
           strSubtitle={`${strMonthLabel || "-"} · ${strEntityLabel}`}
           objHeaderAction={objRights?.blnPayrollRuns ? <ViewLink strHref="/payroll/runs" strLabel={t("view_all_payroll_runs", "View all payroll runs")} /> : null}
         >
           <Box sx={{ overflowX: "auto" }}>
-            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 560, "& th": { textAlign: "left", fontSize: "0.84rem", fontWeight: 700, color: HR_COLORS.heading, backgroundColor: HR_COLORS.tableHeader, borderBottom: `1px solid ${HR_COLORS.border}`, px: 1.5, py: 1 }, "& td": { px: 1.5, py: 1, height: 52, borderBottom: `1px solid ${HR_COLORS.border}`, fontSize: "0.92rem", color: HR_COLORS.text, verticalAlign: "middle" } }}>
+            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 560, "& th": { textAlign: "left", fontSize: "0.84rem", fontWeight: 700, color: HR_COLORS.heading, backgroundColor: HR_COLORS.tableHeader, borderBottom: `1px solid ${HR_COLORS.border}`, px: 1.5, py: 1 }, "& td": { px: 1.5, py: 0.75, height: 44, borderBottom: `1px solid ${HR_COLORS.border}`, fontSize: "0.92rem", color: HR_COLORS.text, verticalAlign: "middle" } }}>
               <thead>
                 <tr>
                   <th>{t("payroll_run", "Payroll Run")}</th>
@@ -642,7 +642,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
               </tbody>
             </Box>
           </Box>
-          <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.25 }}>
+          <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
             <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }}>
               {lstRuns.length} {t("payroll_runs_lower", "payroll runs")} · {intFinalizedCount} {t("finalized_lower", "finalized")}
             </Typography>
@@ -652,7 +652,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
 
         {lstQuickActionRows.length ? (
           <CardShell strTitle={t("quick_actions", "Quick Actions")}>
-            <Stack spacing={1.25}>
+            <Stack spacing={1}>
               {lstQuickActionRows.map((objAction) => (
                 <QuickActionRow key={objAction.strCode} strTitle={objAction.strTitle} strSubtitle={objAction.strSubtitle} strHref={objAction.strHref} objIcon={objAction.objIcon} blnPrimary={objAction.blnPrimary} />
               ))}
