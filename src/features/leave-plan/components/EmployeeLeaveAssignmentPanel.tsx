@@ -21,6 +21,7 @@ import Snackbar from "@/components/shared/AppSnackbar";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 
+import CommonEmployeeSearchField, { matchesEmployeeSearch } from "@/Common/components/CommonEmployeeSearchField";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
@@ -136,14 +137,19 @@ export default function EmployeeLeaveAssignmentPanel() {
     [lstDepartmentOptions, t],
   );
 
+  // Suggestions for the combined Employee filter ("CODE - Name").
+  const lstEmployeeSearchOptions = useMemo(
+    () => lstEmployees.map((objEmployee) => ({ strEmployeeCode: objEmployee.strEmployeeCode, strEmployeeName: objEmployee.strFullName })),
+    [lstEmployees],
+  );
+
   const lstFiltered = useMemo(() => {
     const strCode = dicSearchApplied.code.trim().toLowerCase();
-    const strName = dicSearchApplied.name.trim().toLowerCase();
     const strPlanCode = dicSearchApplied.planCode.trim().toLowerCase();
     const strDepartment = dicSearchApplied.department;
     return lstEmployees.filter((objEmployee) => {
       const blnCode = !strCode || objEmployee.strEmployeeCode.toLowerCase().includes(strCode);
-      const blnName = !strName || objEmployee.strFullName.toLowerCase().includes(strName);
+      const blnName = matchesEmployeeSearch(dicSearchApplied.name, objEmployee.strEmployeeCode, objEmployee.strFullName);
       const blnPlanCode = !strPlanCode || (dicPlanCodeByEmployee.get(objEmployee.intID) ?? "").toLowerCase().includes(strPlanCode);
       const blnDepartment = strDepartment === "all" || (objEmployee.strDepartmentName ?? "") === strDepartment;
       return blnCode && blnName && blnPlanCode && blnDepartment;
@@ -315,39 +321,24 @@ export default function EmployeeLeaveAssignmentPanel() {
       <MasterBreadcrumbs strSection={t("breadcrumb_leave", "Leave Management")} strTitle={t("breadcrumb_plan_assignments", "Employee Leave Assignment")} />
       {/* Search / filter card */}
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        {/* Employee Name, Employee Code, Leave Plan Code and Department share one row with the buttons. */}
+        {/* Employee (name or code), Leave Plan Code and Department share one row with the buttons. */}
         <Box
           className={styles.searchRow}
           aria-busy={blnLoading || blnRightsLoading}
           sx={{
             alignItems: "center",
-            "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(180px, 1.2fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(170px, 1fr) auto auto 1fr" } },
+            "&&": { gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(260px, 1.4fr) minmax(150px, 1fr) minmax(170px, 1fr) auto auto 1fr" } },
             "& .MuiButton-root": { alignSelf: "center" },
           }}
         >
-          <TextField
-            className="app-mui-text-field"
-            size="small"
-            label={t("table_employee_name", "Employee Name")}
-            value={dicSearchDraft.name}
-            onChange={(objEvent) => setDicSearchDraft((dicPrev) => ({ ...dicPrev, name: objEvent.target.value }))}
-            placeholder={t("employee_name_search", "Search employee name")}
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
-            inputProps={{ "data-control-id": "employee-leave-plan.list.search-name.input" }}
-            disabled={blnLoading || blnRightsLoading}
-            fullWidth
-          />
-          <TextField
-            className="app-mui-text-field"
-            size="small"
-            label={t("table_employee_code", "Employee Code")}
-            value={dicSearchDraft.code}
-            onChange={(objEvent) => setDicSearchDraft((dicPrev) => ({ ...dicPrev, code: objEvent.target.value }))}
-            placeholder={t("employee_code_search", "Search employee code")}
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment> }}
-            inputProps={{ "data-control-id": "employee-leave-plan.list.search-code.input" }}
-            disabled={blnLoading || blnRightsLoading}
-            fullWidth
+          <CommonEmployeeSearchField
+            strValue={dicSearchDraft.name}
+            fnOnChange={(strValue) => setDicSearchDraft((dicPrev) => ({ ...dicPrev, name: strValue, code: "" }))}
+            lstOptions={lstEmployeeSearchOptions}
+            strLabel={t("employee", "Employee")}
+            strPlaceholder={t("search_employee_name_or_code", "Search employee name or code")}
+            strControlId="employee-leave-plan.list.search-employee.input"
+            blnDisabled={blnLoading || blnRightsLoading}
           />
           <TextField
             className="app-mui-text-field"

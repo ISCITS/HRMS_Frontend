@@ -24,6 +24,7 @@ import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
+import CommonEmployeeSearchField, { matchesEmployeeSearch, type EmployeeSearchOption } from "@/Common/components/CommonEmployeeSearchField";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { masterApiService } from "@/services/master/MasterApiService";
 import { createListSearchReturnState } from "@/components/master/listSearchReturnState";
@@ -43,7 +44,7 @@ type SearchForm = {
   strEntity: string;
 };
 
-type EmployeeNameOption = { strEmployeeCode: string; strEmployeeName: string };
+type EmployeeNameOption = EmployeeSearchOption;
 
 const strNoEntityValue = "__NONE__";
 
@@ -262,7 +263,7 @@ export default function EmployeeSalaryListPage() {
 
   const lstFilteredRows = useMemo(() => {
     return lstEmployeeSalaries.filter((dicRow) => {
-      const blnNameMatch = !dicAppliedSearch.strName || dicRow.strEmployeeName.toLowerCase().includes(dicAppliedSearch.strName.toLowerCase());
+      const blnNameMatch = matchesEmployeeSearch(dicAppliedSearch.strName, dicRow.strEmployeeCode, dicRow.strEmployeeName);
       const blnCodeMatch = !dicAppliedSearch.strCode || dicRow.strEmployeeCode.toLowerCase().includes(dicAppliedSearch.strCode.toLowerCase());
       const blnStatusMatch = dicAppliedSearch.strStatus === "All" || dicRow.strSalaryStatus === dicAppliedSearch.strStatus;
       const strEntityFilter = dicAppliedSearch.strEntity ?? "";
@@ -349,72 +350,19 @@ export default function EmployeeSalaryListPage() {
           sx={{
             alignItems: "center",
             "& .MuiButton-root": { alignSelf: "center" },
-            "&&": { gridTemplateColumns: { md: "minmax(220px, 1.2fr) minmax(180px, 1fr) minmax(170px, 0.9fr) minmax(150px, 0.7fr) auto auto" } },
+            "&&": { gridTemplateColumns: { md: "minmax(260px, 1.4fr) minmax(170px, 0.9fr) minmax(150px, 0.7fr) auto auto" } },
           }}
         >
-          {/* Type-ahead: type any part of a name, or pick an employee from the suggestions. */}
-          <Autocomplete<EmployeeNameOption, false, false, true>
-            freeSolo
-            options={lstEmployeeNameOptions}
-            inputValue={dicSearch.strName}
-            onInputChange={(_objEvent, strValue, strReason) => {
-              if (strReason === "reset" && !strValue && dicSearch.strName) return;
-              setDicSearch((dicPrev) => ({ ...dicPrev, strName: strValue }));
-            }}
-            getOptionLabel={(objOption) => (typeof objOption === "string" ? objOption : objOption.strEmployeeName)}
-            filterOptions={(lstOptions, { inputValue }) => {
-              const strNeedle = inputValue.trim().toLowerCase();
-              if (!strNeedle) return lstOptions.slice(0, 50);
-              return lstOptions
-                .filter((objOption) => objOption.strEmployeeName.toLowerCase().includes(strNeedle) || objOption.strEmployeeCode.toLowerCase().includes(strNeedle))
-                .slice(0, 50);
-            }}
-            renderOption={(objProps, objOption) => {
-              const { key, ...objRest } = objProps as typeof objProps & { key?: string };
-              return (
-                <li key={key ?? objOption.strEmployeeCode} {...objRest}>
-                  {`${objOption.strEmployeeCode} - ${objOption.strEmployeeName}`}
-                </li>
-              );
-            }}
-            disabled={blnLoading || blnRightsLoading}
-            fullWidth
-            size="small"
-            renderInput={(objParams) => (
-              <TextField
-                {...objParams}
-                className="app-mui-text-field"
-                data-controlid="employee-salary.list.search-name.input"
-                inputProps={{ ...objParams.inputProps, "data-controlid": "employee-salary.list.search-name.input" }}
-                label={t("employee_salary_employee_name", "Employee Name")}
-                onKeyDown={handleSearchInputKeyDown}
-                placeholder={t("employee_salary_search_employee_name", "Search employee name")}
-                size="small"
-                InputProps={{
-                  ...objParams.InputProps,
-                  startAdornment: (
-                    <>
-                      <InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>
-                      {objParams.InputProps.startAdornment}
-                    </>
-                  ),
-                }}
-              />
-            )}
-          />
-
-          <TextField
-            className="app-mui-text-field"
-            data-controlid="employee-salary.list.search-code.input"
-            inputProps={{ "data-controlid": "employee-salary.list.search-code.input" }}
-            label={t("employee_salary_employee_code", "Employee Code")}
-            value={dicSearch.strCode}
-            onChange={(objEvent) => setDicSearch((dicPrev) => ({ ...dicPrev, strCode: objEvent.target.value.toUpperCase() }))}
-            onKeyDown={handleSearchInputKeyDown}
-            placeholder={t("employee_salary_search_employee_code", "Search employee code")}
-            size="small"
-            disabled={blnLoading || blnRightsLoading}
-            fullWidth
+          {/* One Employee filter: type any part of a name or code, or pick "CODE - Name". */}
+          <CommonEmployeeSearchField
+            strValue={dicSearch.strName}
+            fnOnChange={(strValue) => setDicSearch((dicPrev) => ({ ...dicPrev, strName: strValue, strCode: "" }))}
+            lstOptions={lstEmployeeNameOptions}
+            strLabel={t("employee", "Employee")}
+            strPlaceholder={t("search_employee_name_or_code", "Search employee name or code")}
+            strControlId="employee-salary.list.search-employee.input"
+            blnDisabled={blnLoading || blnRightsLoading}
+            fnOnKeyDown={handleSearchInputKeyDown}
           />
 
           <CommonSearchableSelect

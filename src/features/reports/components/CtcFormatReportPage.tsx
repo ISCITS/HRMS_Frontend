@@ -197,7 +197,7 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
                 getOptionLabel={row => `${row.strEmployeeCode} - ${row.strFullName}`}
                 onChange={(_, value) => { setSelected(value); setError(null); if (value) setShowRequired(false); }}
                 noOptionsText={employees.length === 0 ? "No employees available for your access scope." : "No matching employees."}
-                renderInput={params => <TextField {...params} className="app-mui-text-field" size="small" InputLabelProps={{ shrink: true }} label="Employee Name" required error={showRequired && !selected} helperText={showRequired && !selected ? "Select an employee" : undefined} placeholder={binding ? "Loading employees..." : "Search employee..."} data-testid="ctc.filter.employee"
+                renderInput={params => <TextField {...params} className="app-mui-text-field" size="small" InputLabelProps={{ shrink: true }} label="Employee" required error={showRequired && !selected} helperText={showRequired && !selected ? "Select an employee" : undefined} placeholder={binding ? "Loading employees..." : "Search employee..."} data-testid="ctc.filter.employee"
                   InputProps={{ ...params.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{params.InputProps.startAdornment}</>) }} />} />
             </Box>
             <TextField className="app-mui-text-field" fullWidth select size="small" label="PF / ESIC with 0 value" value={zeroStatutory ? "Show" : "Hide"} disabled={busy || binding} onChange={event => { setZeroStatutory(event.target.value === "Show"); setError(null); }} data-testid="ctc.filter.zeroStatutory">

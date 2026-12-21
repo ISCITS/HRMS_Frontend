@@ -213,7 +213,7 @@ export default function FNFSettlementListPage() {
             getOptionLabel={(objOption) => objOption?.strLabel || ""}
             isOptionEqualToValue={(objOption, objValue) => objOption.strEmployeeCode === objValue.strEmployeeCode}
             onChange={(_, objValue) => setDicFilters((d) => ({ ...d, employee_code: objValue?.strEmployeeCode || "" }))}
-            renderInput={(params) => <TextField {...params} className="app-mui-text-field" label="Employee Code" placeholder="Search employee..." inputProps={{ ...params.inputProps, "controlId": "payroll.fnf-settlements.employee-code.input" }} controlId="payroll.fnf-settlements.employee-code.input"
+            renderInput={(params) => <TextField {...params} className="app-mui-text-field" label="Employee" placeholder="Search employee name or code" inputProps={{ ...params.inputProps, "controlId": "payroll.fnf-settlements.employee-code.input" }} controlId="payroll.fnf-settlements.employee-code.input"
               InputProps={{ ...params.InputProps, startAdornment: (<><InputAdornment position="start"><SearchRoundedIcon sx={{ fontSize: 18, color: "#94a3b8" }} /></InputAdornment>{params.InputProps.startAdornment}</>) }} />}
           />
           <CommonSearchableSelect
