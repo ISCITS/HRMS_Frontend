@@ -179,18 +179,6 @@ function KpiCard({ strTitle, intValue, strNote, strFooter, strLinkHref, strLinkL
   );
 }
 
-function AttendanceMiniStat({ strLabel, intValue, objIcon, strColor, strBg, blnLast }: { strLabel: string; intValue: number | string; objIcon: ReactNode; strColor: string; strBg: string; blnLast?: boolean }) {
-  return (
-    <Stack direction="row" spacing={1.25} alignItems="flex-start" sx={{ px: { xs: 0, md: 1.5 }, py: 0.5, borderRight: { md: blnLast ? "none" : `1px solid ${HR_COLORS.border}` } }}>
-      <IconTile objIcon={objIcon} strColor={strColor} strBg={strBg} intSize={34} />
-      <Box>
-        <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", lineHeight: 1.1, color: strColor }}>{intValue}</Typography>
-        <Typography sx={{ fontSize: "0.84rem", color: HR_COLORS.muted }}>{strLabel}</Typography>
-      </Box>
-    </Stack>
-  );
-}
-
 function AttentionRow({ strTitle, strSubtitle, intCount, strHref, objIcon, strColor, strBg }: { strTitle: string; strSubtitle: string; intCount: number | null; strHref?: string; objIcon: ReactNode; strColor: string; strBg: string }) {
   return (
     <Box
@@ -330,16 +318,18 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
     { strCode: "half_day", strLabel: t("half_day", "Half Day"), intValue: objAttendance?.intHalfDayCount ?? 0, strColor: HR_COLORS.halfDay },
     { strCode: "leave", strLabel: t("leave", "Leave"), intValue: objAttendance?.intLeaveCount ?? 0, strColor: HR_COLORS.leave },
     { strCode: "absent", strLabel: t("absent", "Absent"), intValue: objAttendance?.intAbsentCount ?? 0, strColor: HR_COLORS.absent },
-    { strCode: "weekly_off", strLabel: t("weekly_off_holiday", "Weekly Off / Holiday"), intValue: objAttendance?.intWeeklyOffCount ?? 0, strColor: HR_COLORS.weeklyOff },
   ];
   const intSegmentTotal = lstAttendanceSegments.reduce((intSum, objSegment) => intSum + objSegment.intValue, 0);
   const strShownAttendanceDate = strAttendanceDate || strResolvedAttendanceDate;
   const strAttendanceDateLabel = formatShortDate(parseIsoDate(strShownAttendanceDate));
-  const objFinalizationChip = !blnAttendanceHasData ? null : objAttendance?.strFinalization === "FINALIZED"
-    ? { strLabel: t("finalized", "Finalized"), strChipColor: "success" as const }
-    : objAttendance?.strFinalization === "PARTIAL"
-      ? { strLabel: t("partly_finalized", "Partly finalized"), strChipColor: "warning" as const }
-      : { strLabel: t("provisional", "Provisional"), strChipColor: "warning" as const };
+  // Daily Attendance link opens the same date (and unit) on the Daily Attendance screen.
+  const strDailyAttendanceHref = `/attendance/daily${strShownAttendanceDate ? `?date=${strShownAttendanceDate}${strEntity !== strAllEntities ? `&entity=${strEntity}` : ""}` : ""}`;
+  const lstAttendanceStats = [
+    { strCode: "missing_punch", strLabel: t("missing_punch", "Missing Punch"), intValue: objAttendance?.intMissingPunchCount ?? 0, strColor: "#B91C1C", objIcon: <WarningAmberRoundedIcon sx={{ fontSize: 16 }} /> },
+    { strCode: "late", strLabel: t("late_coming", "Late Coming"), intValue: objAttendance?.intLateCount ?? 0, strColor: "#B45309", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
+    { strCode: "early", strLabel: t("early_going", "Early Going"), intValue: objAttendance?.intEarlyCount ?? 0, strColor: "#0F766E", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
+    { strCode: "ot", strLabel: t("ot_hours", "OT Hours"), intValue: objAttendance?.decOtHours ?? 0, strColor: "#0F766E", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
+  ];
   const lstQuickActionRows = [
     objRights?.blnCreatePayrollRun ? { strCode: "create_run", strTitle: t("create_payroll_run", "Create Payroll Run"), strSubtitle: t("start_monthly_payroll", "Start monthly payroll"), strHref: "/payroll/runs/new", objIcon: <AddCircleOutlineRoundedIcon sx={{ fontSize: 20 }} />, blnPrimary: true } : null,
     objRights?.blnPayrollInputs ? { strCode: "payroll_inputs", strTitle: t("payroll_inputs", "Payroll Inputs"), strSubtitle: t("payable_days_adjustments", "Payable days and adjustments"), strHref: "/payroll/inputs", objIcon: <AssignmentRoundedIcon sx={{ fontSize: 20 }} />, blnPrimary: !objRights?.blnCreatePayrollRun } : null,
@@ -486,7 +476,6 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         <CardShell
           strTitle={t("daily_attendance", "Daily Attendance")}
           strSubtitle={`${strEntityLabel}${objData && strShownAttendanceDate ? ` · ${strAttendanceDateLabel}` : ""}${objAttendance?.blnFallbackToLatest ? ` · ${t("latest_available_date", "latest available date")}` : ""}`}
-          objTitleExtra={objFinalizationChip ? <Chip size="small" label={objFinalizationChip.strLabel} color={objFinalizationChip.strChipColor} /> : null}
           objHeaderAction={(
             <Stack direction="row" spacing={2} alignItems="center">
               <TextField
@@ -503,7 +492,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                 inputProps={{ "aria-label": t("attendance_date", "Attendance date") }}
                 sx={{ width: 170, "& .MuiOutlinedInput-root": { backgroundColor: "#FFFFFF", borderRadius: "8px" }, "& input": { fontWeight: 700, color: HR_COLORS.text } }}
               />
-              {objRights?.blnDailyAttendance ? <ViewLink strHref="/attendance/daily" strLabel={t("view_daily_attendance", "View daily attendance")} /> : null}
+              {objRights?.blnDailyAttendance ? <ViewLink strHref={strDailyAttendanceHref} strLabel={t("view_daily_attendance", "View daily attendance")} /> : null}
             </Stack>
           )}
         >
@@ -518,48 +507,53 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
               </Typography>
             </Box>
           ) : (
-            <>
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "150px minmax(0, 1fr)" }, gap: 2, alignItems: "center" }}>
-                <Box sx={{ borderRight: { md: `1px solid ${HR_COLORS.border}` }, py: 0.5 }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: "2rem", lineHeight: 1.1, color: HR_COLORS.heading }}>{objData ? formatNumber(intAttendanceTotal) : "-"}</Typography>
-                  <Typography sx={{ fontSize: "0.88rem", color: HR_COLORS.muted }}>{t("total_employees", "Total Employees")}</Typography>
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  {objAttendance?.blnDistributionComplete && intSegmentTotal > 0 ? (
-                    <Box sx={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", backgroundColor: "#E5EDF6" }}>
-                      {lstAttendanceSegments.filter((objSegment) => objSegment.intValue > 0).map((objSegment) => (
-                        <Tooltip key={objSegment.strCode} title={`${objSegment.strLabel}: ${formatNumber(objSegment.intValue)}`}>
-                          <Box sx={{ width: `${(objSegment.intValue / intSegmentTotal) * 100}%`, backgroundColor: objSegment.strColor }} />
-                        </Tooltip>
-                      ))}
-                    </Box>
-                  ) : null}
-                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(5, minmax(0, 1fr))" }, gap: 1.5, mt: 1.25 }}>
-                    {lstAttendanceSegments.map((objSegment) => (
-                      <Box key={objSegment.strCode} sx={{ minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
-                          <Box sx={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: objSegment.strColor, flexShrink: 0 }} />
-                          <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }} noWrap>{objSegment.strLabel}</Typography>
-                        </Stack>
-                        <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", color: HR_COLORS.heading, mt: 0.5 }}>{objData ? formatNumber(objSegment.intValue) : "-"}</Typography>
-                      </Box>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "160px minmax(0, 1fr)" }, gap: 2, alignItems: "stretch" }}>
+              <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", borderRight: { md: `1px solid ${HR_COLORS.border}` }, py: 1 }}>
+                <Typography sx={{ fontWeight: 700, fontSize: "2.1rem", lineHeight: 1.1, color: HR_COLORS.heading }}>{objData ? formatNumber(intAttendanceTotal) : "-"}</Typography>
+                <Typography sx={{ fontSize: "0.88rem", color: HR_COLORS.muted }}>{t("total_employees", "Total Employees")}</Typography>
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                {objAttendance?.blnDistributionComplete && intSegmentTotal > 0 ? (
+                  <Box sx={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", backgroundColor: "#E5EDF6", mb: 1.25 }}>
+                    {lstAttendanceSegments.filter((objSegment) => objSegment.intValue > 0).map((objSegment) => (
+                      <Tooltip key={objSegment.strCode} title={`${objSegment.strLabel}: ${formatNumber(objSegment.intValue)}`}>
+                        <Box sx={{ width: `${(objSegment.intValue / intSegmentTotal) * 100}%`, backgroundColor: objSegment.strColor }} />
+                      </Tooltip>
                     ))}
                   </Box>
-                  {objAttendance && objAttendance.intOtherCount > 0 ? (
-                    <Typography sx={{ fontSize: "0.78rem", color: HR_COLORS.muted, mt: 1 }}>
-                      {formatNumber(objAttendance.intOtherCount)} {t("other_attendance_statuses", "with other statuses (for example On Duty)")}
-                    </Typography>
-                  ) : null}
+                ) : null}
+                {/* Both rows share one 4-column grid so the columns line up exactly. */}
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", columnGap: 2, rowGap: 1.25 }}>
+                  {lstAttendanceSegments.map((objSegment) => (
+                    <Box key={objSegment.strCode} sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ height: 20 }}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: objSegment.strColor, flexShrink: 0, mx: "4px" }} />
+                        <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }} noWrap>{objSegment.strLabel}</Typography>
+                      </Stack>
+                      <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", lineHeight: 1.2, color: HR_COLORS.heading }}>{objData ? formatNumber(objSegment.intValue) : "-"}</Typography>
+                    </Box>
+                  ))}
+                  <Box sx={{ gridColumn: "1 / -1", borderTop: `1px solid ${HR_COLORS.border}` }} />
+                  {lstAttendanceStats.map((objStat) => (
+                    <Box key={objStat.strCode} sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ height: 20, color: objStat.strColor }}>
+                        {objStat.objIcon}
+                        <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }} noWrap>{objStat.strLabel}</Typography>
+                      </Stack>
+                      <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", lineHeight: 1.2, color: objStat.strColor }}>{objData ? formatNumber(objStat.intValue) : "-"}</Typography>
+                    </Box>
+                  ))}
                 </Box>
+                {objAttendance && (objAttendance.intOtherCount > 0 || objAttendance.intWeeklyOffCount > 0) ? (
+                  <Typography sx={{ fontSize: "0.78rem", color: HR_COLORS.muted, mt: 1 }}>
+                    {[
+                      objAttendance.intWeeklyOffCount > 0 ? `${formatNumber(objAttendance.intWeeklyOffCount)} ${t("on_weekly_off_or_holiday", "on weekly off or holiday")}` : "",
+                      objAttendance.intOtherCount > 0 ? `${formatNumber(objAttendance.intOtherCount)} ${t("other_attendance_statuses", "with other statuses (for example On Duty)")}` : "",
+                    ].filter(Boolean).join(" · ")}
+                  </Typography>
+                ) : null}
               </Box>
-
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: { xs: 1.5, md: 0 }, mt: 1.5, pt: 1.25, borderTop: `1px solid ${HR_COLORS.border}` }}>
-                <AttendanceMiniStat strLabel={t("missing_punch", "Missing Punch")} intValue={objData ? formatNumber(objAttendance?.intMissingPunchCount ?? 0) : "-"} objIcon={<WarningAmberRoundedIcon sx={{ fontSize: 18 }} />} strColor="#B91C1C" strBg="#FDE2E2" />
-                <AttendanceMiniStat strLabel={t("late_coming", "Late Coming")} intValue={objData ? formatNumber(objAttendance?.intLateCount ?? 0) : "-"} objIcon={<ScheduleRoundedIcon sx={{ fontSize: 18 }} />} strColor="#B45309" strBg="#FDEFD6" />
-                <AttendanceMiniStat strLabel={t("early_going", "Early Going")} intValue={objData ? formatNumber(objAttendance?.intEarlyCount ?? 0) : "-"} objIcon={<ScheduleRoundedIcon sx={{ fontSize: 18 }} />} strColor="#0F766E" strBg="#D5F1EE" />
-                <AttendanceMiniStat strLabel={t("ot_hours", "OT Hours")} intValue={objData ? formatNumber(objAttendance?.decOtHours ?? 0) : "-"} objIcon={<ScheduleRoundedIcon sx={{ fontSize: 18 }} />} strColor="#0F766E" strBg="#D5F1EE" blnLast />
-              </Box>
-            </>
+            </Box>
           )}
         </CardShell>
 

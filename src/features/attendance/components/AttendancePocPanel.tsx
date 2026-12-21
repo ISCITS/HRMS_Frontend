@@ -313,7 +313,21 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
 
   useEffect(() => { setLstEditableRows(blnDailySearched ? lstDailyRows : []); }, [lstDailyRows, blnDailySearched]);
   // Load once when the daily view opens; later filter changes (date, department, ...) only apply on Search.
-  useEffect(() => { if (strView === "daily") void loadDaily({ strDate }); }, [loadDaily, strView]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A link with ?date=YYYY-MM-DD (and optional &entity=ID), e.g. from the HR dashboard, opens and searches that date directly.
+  useEffect(() => {
+    if (strView !== "daily") return;
+    const objParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const strLinkDate = objParams?.get("date") ?? "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(strLinkDate)) {
+      const intLinkEntity = Number(objParams?.get("entity") || 0);
+      const intEntityValue: number | "" = Number.isInteger(intLinkEntity) && intLinkEntity > 0 ? intLinkEntity : "";
+      setStrDate(strLinkDate);
+      setIntEntity(intEntityValue);
+      void searchDaily(strLinkDate, intEntityValue);
+      return;
+    }
+    void loadDaily({ strDate });
+  }, [loadDaily, strView]); // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the employee dropdown complete: only refresh its options from rows that were not narrowed by an employee filter.
   useEffect(() => {
     if (strAppliedEmployee !== "") return;
@@ -430,14 +444,15 @@ export default function AttendancePocPanel({ strView, strInitialWorkspace }: Att
     }
   }
   async function searchPolicies() { setBlnPolicySearched(true); await loadPolicies({ strSearch: strPolicySearch, blnIsActive: strPolicyStatus === "" ? undefined : strPolicyStatus === "active", intPage: 1, intPageSize: 200 }); }
-  async function searchDaily(strDateOverride?: string) {
+  async function searchDaily(strDateOverride?: string, intEntityOverride?: number | "") {
+    const intSearchEntity = intEntityOverride !== undefined ? intEntityOverride : intEntity;
     const strEmployeeCode = lstEmployeeOptions.find((objOption) => objOption.intID === intEmployee)?.strCode ?? "";
     setStrAppliedEmployee(strEmployeeCode);
     setStrAppliedStatus(intStatusFilter === "" ? "" : lstStatusFilterKeys[Number(intStatusFilter) - 1] ?? "");
-    setBlnFiltersApplied(intEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
+    setBlnFiltersApplied(intSearchEntity !== "" || intDepartment !== "" || intLocation !== "" || strEmployeeCode !== "");
     setStrKpiFilter("all");
     setBlnDailyRequested(true);
-    await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, intEntityID: intEntity === "" ? undefined : intEntity, strSearch: strEmployeeCode });
+    await loadDaily({ strDate: strDateOverride ?? strDate, intDepartmentID: intDepartment === "" ? undefined : intDepartment, intLocationID: intLocation === "" ? undefined : intLocation, intEntityID: intSearchEntity === "" ? undefined : intSearchEntity, strSearch: strEmployeeCode });
     setBlnDailySearched(true);
   }
   async function clearPolicySearch() {

@@ -2777,15 +2777,15 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
           {!objDay.blnFinalized ? <Chip size="small" label={t("provisional", "Provisional")} color="warning" /> : null}
         </Stack>
       </Stack>
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, mt: 1.25 }}>
-        <Box>
-          <Typography sx={{ fontSize: "0.8rem", color: ESS2_COLORS.muted }}>{t("in_time", "In Time")}</Typography>
-          <Typography sx={{ fontWeight: 700, fontSize: "1.15rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strFirstIn)}</Typography>
-        </Box>
-        <Box>
-          <Typography sx={{ fontSize: "0.8rem", color: ESS2_COLORS.muted }}>{t("out_time", "Out Time")}</Typography>
-          <Typography sx={{ fontWeight: 700, fontSize: "1.15rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strLastOut)}</Typography>
-        </Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, mt: 0.5 }}>
+        <Stack direction="row" spacing={0.75} alignItems="baseline">
+          <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{t("in_time", "In Time")}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strFirstIn)}</Typography>
+        </Stack>
+        <Stack direction="row" spacing={0.75} alignItems="baseline">
+          <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{t("out_time", "Out Time")}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.text }}>{ess2FormatTime(objDay.strLastOut)}</Typography>
+        </Stack>
       </Box>
     </>
   );
@@ -2812,7 +2812,7 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
   const objMutedText = (strText: string) => <Typography sx={{ color: ESS2_COLORS.muted, fontSize: "0.92rem" }}>{strText}</Typography>;
   const lstLeavePreview = (lstLeaveBalances ?? []).slice(0, ESS2_LEAVE_PREVIEW_COUNT);
   const intMoreLeaveTypes = Math.max(0, (lstLeaveBalances?.length ?? 0) - lstLeavePreview.length);
-  const objFooterSx = { mt: "auto", pt: 1, minHeight: 28, display: "flex", alignItems: "center", gap: 1 };
+  const objFooterSx = { mt: "auto", pt: 0.5, minHeight: 24, display: "flex", alignItems: "center", gap: 1 };
 
   return (
     <Stack spacing={1.25} sx={{ width: "100%", p: { xs: 0.75, md: 1.25 }, boxSizing: "border-box", backgroundColor: ESS2_COLORS.canvas, borderRadius: "12px", fontFamily: "var(--app-font-family)", color: ESS2_COLORS.text }}>
@@ -2897,15 +2897,15 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
             renderDayBlock(objOverview.objAttendanceToday, `${t("today", "Today")}, ${ess2FormatDate(strToday, false)}`)
           ) : (
             <>
-              <Box sx={{ borderRadius: "10px", border: `1px solid ${ESS2_COLORS.border}`, backgroundColor: ESS2_COLORS.innerPanel, px: 2, py: 1, textAlign: "center" }}>
-                <Typography sx={{ fontSize: "0.88rem", color: ESS2_COLORS.muted }}>{t("today", "Today")}, {ess2FormatDate(strToday, false)}</Typography>
-                <Box sx={{ width: 32, height: 32, mx: "auto", my: 0.75, borderRadius: "8px", display: "grid", placeItems: "center", color: ESS2_COLORS.primary, backgroundColor: "#DCEBFB" }}>
-                  <EventAvailableRoundedIcon sx={{ fontSize: 20 }} />
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ borderRadius: "8px", border: `1px solid ${ESS2_COLORS.border}`, backgroundColor: ESS2_COLORS.innerPanel, px: 1.25, py: 0.6, flexWrap: "wrap", rowGap: 0.5 }}>
+                <Box sx={{ width: 26, height: 26, borderRadius: "6px", display: "grid", placeItems: "center", color: ESS2_COLORS.primary, backgroundColor: "#DCEBFB", flexShrink: 0 }}>
+                  <EventAvailableRoundedIcon sx={{ fontSize: 17 }} />
                 </Box>
-                <Chip size="small" label={t("awaiting_attendance_update", "Awaiting attendance update")} color="warning" />
-              </Box>
+                <Typography sx={{ fontSize: "0.86rem", color: ESS2_COLORS.text, fontWeight: 700 }}>{t("today", "Today")}, {ess2FormatDate(strToday, false)}</Typography>
+                <Chip size="small" label={t("awaiting_attendance_update", "Awaiting attendance update")} color="warning" sx={{ ml: "auto !important" }} />
+              </Stack>
               {objOverview.objAttendanceLatest ? (
-                <Box sx={{ mt: 1.5 }}>
+                <Box sx={{ mt: 1 }}>
                   {renderDayBlock(objOverview.objAttendanceLatest, `${t("latest_available_record", "Latest available record")} · ${ess2FormatDate(objOverview.objAttendanceLatest.strWorkDate)}`)}
                 </Box>
               ) : null}
@@ -2925,11 +2925,11 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
             objMutedText(t("no_leave_types_assigned", "No leave types are assigned to you."))
           ) : (
             <>
-              <Typography sx={{ fontSize: "0.86rem", color: ESS2_COLORS.muted, mb: 0.25 }}>{t("available_leave_balance_days", "Available leave balance")}</Typography>
+              <Typography sx={{ fontSize: "0.84rem", color: ESS2_COLORS.muted }}>{t("available_leave_balance_days", "Available leave balance")}</Typography>
               {lstLeavePreview.map((objBalance) => (
-                <Stack key={objBalance.intLeaveTypeID} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ py: 0.6, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
+                <Stack key={objBalance.intLeaveTypeID} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ py: 0.4, borderBottom: `1px solid ${ESS2_COLORS.border}` }}>
                   <Typography sx={{ fontSize: "0.95rem", color: ESS2_COLORS.text, minWidth: 0 }} noWrap title={objBalance.strTypeName || objBalance.strTypeCode}>{objBalance.strTypeName || objBalance.strTypeCode}</Typography>
-                  <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", color: ESS2_COLORS.text, flexShrink: 0 }}>
+                  <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.text, flexShrink: 0 }}>
                     {formatEssBalance(objBalance.decAvailable)}
                     {objBalance.strUnit && !["day", "days"].includes(objBalance.strUnit.toLowerCase()) ? <Typography component="span" sx={{ ml: 0.5, fontSize: "0.75rem", color: ESS2_COLORS.muted }}>{objBalance.strUnit}</Typography> : null}
                   </Typography>
@@ -2951,9 +2951,9 @@ function EssDashboardV2({ objDashboard, objUserContext, t }: RoleBasedDashboardP
           ) : (
             <>
               <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: ESS2_COLORS.heading }}>{formatLongMonth(objPayslip.strPayrollMonth || "", t)}</Typography>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 0.75 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 0.25 }}>
                 <Box>
-                  <Typography sx={{ fontWeight: 700, fontSize: "1.5rem", color: ESS2_COLORS.text, letterSpacing: blnAmountVisible ? 0 : "0.12em" }} aria-live="polite">
+                  <Typography sx={{ fontWeight: 700, fontSize: "1.3rem", color: ESS2_COLORS.text, letterSpacing: blnAmountVisible ? 0 : "0.12em" }} aria-live="polite">
                     {blnAmountVisible ? (decNetPay === null ? "-" : formatCurrency(decNetPay)) : "₹ ••••••"}
                   </Typography>
                   <Typography sx={{ fontSize: "0.82rem", color: ESS2_COLORS.muted }}>{t("net_pay", "Net pay")}</Typography>
