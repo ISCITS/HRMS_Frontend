@@ -10,6 +10,7 @@ import FNFReportHeader from "@/features/payroll/components/FNFReportHeader";
 import reportStyles from "@/features/payroll/components/PayrollScreen.module.css";
 import styles from "@/components/master/MasterScreen.module.css";
 import { formatCurrency } from "@/features/payroll/components/FNFSettlementPanels";
+import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
 import { fnfSettlementService } from "@/features/payroll/services/fnfSettlementService";
 import type { FNFPaymentAdviceRow, FNFRegisterResponse, FNFRegisterRow } from "@/features/payroll/types";
 import { useFNFReportRights, useFNFRights } from "@/features/payroll/hooks/useFNFRights";
@@ -61,7 +62,7 @@ export default function FNFRegisterPage() {
   const blnRightsLoading = blnReportRightsLoading || objSettlementRights.blnLoading;
   const [dicDefaultFilters] = useState(() => {
     const { strFrom, strTo } = getMonthBounds();
-    return { lwd_from: strFrom, lwd_to: strTo, status: "All" };
+    return { lwd_from: strFrom, lwd_to: strTo, status: "All", employee_codes: "" };
   });
   // A search with no filter selected is not kept: the register opens blank again (see listState.ts).
   useDropUnfilteredListState("fnf-register.filters", dicDefaultFilters, ["fnf-register.hasSearched"]);
@@ -76,13 +77,27 @@ export default function FNFRegisterPage() {
   const blnCanView = canView();
   const blnCanDownloadAdvice = objSettlementRights.can("mark_paid");
   const blnCanExport = can("export");
+  // Employee filter: one entry per employee code, the same multi-select as the other reports.
+  const [lstEmployeeOptions, setLstEmployeeOptions] = useState<{ strValue: string; strLabel: string }[]>([]);
+  const [strLookupError, setStrLookupError] = useState("");
+  useEffect(() => {
+    if (blnRightsLoading || !blnCanView) return;
+    let blnActive = true;
+    fnfSettlementService.getRegisterFilterOptions()
+      .then((dicOptions) => {
+        if (!blnActive) return;
+        setLstEmployeeOptions(dicOptions.lstEmployees.map((dicEmployee) => ({ strValue: dicEmployee.strEmployeeCode, strLabel: `${dicEmployee.strEmployeeCode} - ${dicEmployee.strEmployeeName}` })));
+      })
+      .catch((objError) => { if (blnActive) setStrLookupError(objError instanceof Error ? objError.message : "Unable to load the employee list."); });
+    return () => { blnActive = false; };
+  }, [blnRightsLoading, blnCanView]);
 
   async function loadRegister() {
     setBlnLoading(true);
     setStrError("");
     setBlnHasSearched(true);
     try {
-      setObjRegister(await fnfSettlementService.getRegister(dicFilters));
+      setObjRegister(await fnfSettlementService.getRegister({ ...dicFilters, employee_codes: dicFilters.employee_codes ?? "" }));
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : "Unable to load the F&F register.");
     } finally {
@@ -137,6 +152,7 @@ export default function FNFRegisterPage() {
         lstFilters={[
           <TextField key="from" className="app-mui-text-field" size="small" fullWidth type="date" label="LWD From" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_from} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_from: e.target.value }))} controlId="payroll.fnf-register.lwd-from.input" />,
           <TextField key="to" className="app-mui-text-field" size="small" fullWidth type="date" label="LWD To" InputLabelProps={{ shrink: true }} value={dicFilters.lwd_to} onChange={(e) => setDicFilters((d) => ({ ...d, lwd_to: e.target.value }))} controlId="payroll.fnf-register.lwd-to.input" />,
+          <CheckboxMultiSelectFilter key="employee" strLabel="Employee" strValue={dicFilters.employee_codes ?? ""} fnOnChange={(strValue) => setDicFilters((d) => ({ ...d, employee_codes: strValue }))} lstOptions={lstEmployeeOptions} strPlaceholder="All employees" strControlId="payroll.fnf-register.employee.select" blnDisabled={blnLoading || blnRightsLoading} />,
           <TextField key="status" className="app-mui-text-field" size="small" fullWidth select label="Status" value={dicFilters.status} onChange={(e) => setDicFilters((d) => ({ ...d, status: e.target.value }))} controlId="payroll.fnf-register.status.select">
             {lstStatuses.map((strStatus) => <MenuItem key={strStatus} value={strStatus}>{formatStatus(strStatus)}</MenuItem>)}
           </TextField>,
@@ -147,6 +163,7 @@ export default function FNFRegisterPage() {
         lstNotices={[
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "info", strSeverity: "info", objMessage: strInfo },
+          { strKey: "lookup-error", strSeverity: "error", objMessage: strLookupError, fnDismiss: () => setStrLookupError("") },
         ]}
       >
         {objRegister && lstRows.length ? (

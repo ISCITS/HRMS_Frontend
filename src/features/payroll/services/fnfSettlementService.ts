@@ -1,4 +1,4 @@
-﻿import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
+import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import type {
   FNFAdjustmentFormRow,
@@ -248,7 +248,17 @@ export const fnfSettlementService = {
     });
     return objResult.Data;
   },
-  async getRegister(objFilters: { lwd_from?: string; lwd_to?: string; status?: string }): Promise<FNFRegisterResponse> {
+  /** Employee filter of the F&F register: employees with a settlement that is not cancelled. */
+  async getRegisterFilterOptions(): Promise<{ lstEmployees: { strEmployeeCode: string; strEmployeeName: string }[] }> {
+    const objResult = await requestApi<{ lstEmployees: { strEmployeeCode: string; strEmployeeName: string }[] }>({
+      strPath: "/payroll/fnf-settlements/register/filter-options",
+      strMethod: "GET",
+      strMenuAction: "PAYROLL_FNF_VIEW",
+    });
+    return objResult.Data;
+  },
+  /** employee_codes: comma-separated employee codes (empty = everyone). */
+  async getRegister(objFilters: { lwd_from?: string; lwd_to?: string; status?: string; employee_codes?: string }): Promise<FNFRegisterResponse> {
     const objParams = new URLSearchParams();
     Object.entries(objFilters).forEach(([strKey, strValue]) => {
       if (strValue && strValue !== "All") objParams.set(strKey, strValue);
