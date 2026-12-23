@@ -3,6 +3,7 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded";
+import EventRepeatRoundedIcon from "@mui/icons-material/EventRepeatRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import {
@@ -28,6 +29,7 @@ import { withBasePath } from "@/lib/basePath";
 import EmployeeFilterSelect, { type EmployeeFilterOption } from "@/components/shared/EmployeeFilterSelect";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import BlockingLoader from "@/components/shared/BlockingLoader";
+import PayrollInputAttendanceArrearDialog from "@/features/payroll/components/PayrollInputAttendanceArrearDialog";
 import PayrollInputPayableDaysImportDialog from "@/features/payroll/components/PayrollInputPayableDaysImportDialog";
 import PayrollInputTdsImportDialog from "@/features/payroll/components/PayrollInputTdsImportDialog";
 import { FetchAttendanceResultDialog } from "@/features/payroll/components/PayrollRunCheckDialogs";
@@ -205,7 +207,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   const [objPayableDaysStatus, setObjPayableDaysStatus] = useState<PayableDaysImportStatus | null>(null);
   const [dicRunPermissions, setDicRunPermissions] = useState<PayrollRunPermissions | null>(null);
   const [blnVariablePayRun, setBlnVariablePayRun] = useState(false);
-  const [strOpenImport, setStrOpenImport] = useState<"payableDays" | "tds" | null>(null);
+  const [strOpenImport, setStrOpenImport] = useState<"payableDays" | "tds" | "attendanceArrear" | null>(null);
 
   const loadImportStatuses = useCallback(async (intRunID: number | null) => {
     if (!intRunID || !blnCanView) {
@@ -447,6 +449,18 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
   const blnShowTdsImport = Boolean(
     objSelectedRun && dicRunPermissions?.import_tds && !blnVariablePayRun && objTdsStatus?.strTdsMode === "CLIENT_PROVIDED",
   );
+  // Missed days of an earlier finalized month, paid in this run (same right as Import Arrears).
+  const blnShowAttendanceArrear = Boolean(
+    objSelectedRun && dicRunPermissions?.import_arrears && !blnVariablePayRun && !["FINALIZED", "CANCELLED"].includes(strSelectedRunStatus),
+  );
+
+  function closeAttendanceArrear(blnChanged: boolean) {
+    if (blnChanged) {
+      finishImport(t("attendance_arrear_reprocess", "Attendance arrears saved. Reprocess these employees to pay them."));
+    } else {
+      setStrOpenImport(null);
+    }
+  }
 
   function finishImport(strMessage: string) {
     setStrOpenImport(null);
@@ -758,7 +772,7 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
             emptyMessage={t("empty_message", "No payroll inputs found for the current filters.")}
             searchPromptMessage={blnHasSearched ? undefined : t("select_criteria_message", strInputCriteriaMessage)}
             testIdPrefix="employee-payroll-input.list"
-            toolbarLeft={blnCanAdd || blnShowTdsImport || blnShowPayableDaysImport || blnShowFetchAttendance || (!objSelectedRun && objTdsStatus) ? (
+            toolbarLeft={blnCanAdd || blnShowTdsImport || blnShowPayableDaysImport || blnShowFetchAttendance || blnShowAttendanceArrear || (!objSelectedRun && objTdsStatus) ? (
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                 {blnCanAdd ? (
                   <Button
@@ -796,6 +810,21 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
                     </span>
                   </Tooltip>
                 ) : null}
+                {blnShowAttendanceArrear ? (
+                  <Tooltip title={blnSelectedRunLocked ? strRunLockedWarning : ""}>
+                    <span>
+                      <Button
+                        controlId="employee-payroll-input.list.attendance-arrear.button"
+                        className={styles.secondaryButton}
+                        startIcon={<EventRepeatRoundedIcon />}
+                        onClick={() => setStrOpenImport("attendanceArrear")}
+                        disabled={blnSelectedRunLocked}
+                      >
+                        {t("attendance_arrear_button", "Attendance Arrear")}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                ) : null}
                 {blnShowTdsImport ? (
                   <Tooltip title={objTdsStatus?.blnImportEnabled === false ? objTdsStatus.strImportDisabledReason ?? "" : ""}>
                     <span>
@@ -829,6 +858,10 @@ function EmployeePayrollInputList({ intInitialRunID }: { intInitialRunID: number
       {objSelectedRun && blnShowTdsImport && strOpenImport === "tds" ? (
         <PayrollInputTdsImportDialog blnOpen intPayrollRunID={objSelectedRun.intID} strRunLabel={objSelectedRun.strLabel} objStatus={objTdsStatus} t={t}
           onClose={() => setStrOpenImport(null)} onImported={finishImport} />
+      ) : null}
+
+      {objSelectedRun && blnShowAttendanceArrear && strOpenImport === "attendanceArrear" ? (
+        <PayrollInputAttendanceArrearDialog intPayrollRunID={objSelectedRun.intID} strRunLabel={objSelectedRun.strLabel} t={t} onClose={closeAttendanceArrear} />
       ) : null}
 
       <FetchAttendanceResultDialog objResult={objFetchResult} onClose={() => setObjFetchResult(null)} t={t} />
