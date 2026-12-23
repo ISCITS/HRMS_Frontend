@@ -713,6 +713,8 @@ export type EmployeeAddressApiRecord = {
   intStateID: number | null;
   strPostalCode: string | null;
   intCountryID: number | null;
+  // EMPSET01 (3.6): every saved address (Current and Permanent).
+  lstAddresses?: EmployeeAddressApiRecord[];
 };
 
 export type EmployeeBankApiRecord = {
@@ -740,6 +742,7 @@ export type EmployeeStatutoryApiRecord = {
   intID: number | null;
   strPanNumber: string | null;
   strUanNumber: string | null;
+  strAadhaarNumber?: string | null;
   strEsiNumber: string | null;
   strPfNumber: string | null;
   strTaxRegimeCode: string | null;

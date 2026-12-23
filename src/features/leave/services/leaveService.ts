@@ -424,6 +424,40 @@ export const leaveService = {
     return objResult.Data ?? [];
   },
 
+  async getOnBehalfRestrictedHolidays(intEmployeeID: number): Promise<RestrictedHolidayDto[]> {
+    const objResult = await requestApi<RestrictedHolidayDto[]>({
+      strPath: `/leave/on-behalf/employees/${intEmployeeID}/restricted-holidays`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "LEAVE_OVERRIDE",
+    });
+    return objResult.Data ?? [];
+  },
+
+  // HR Apply Leave with attachments: same body as applyLeaveOnBehalf, sent as multipart with the files.
+  async applyLeaveOnBehalfWithFiles(intEmployeeID: number, objPayload: LeaveApplyRequest, lstFiles: File[], blnApproveOnSubmit = false, fnOnProgress?: FileUploadProgressHandler): Promise<LeaveApplicationDto> {
+    const objFormData = new FormData();
+    objFormData.append("payload", JSON.stringify(objPayload));
+    lstFiles.forEach((objFile) => objFormData.append("files", objFile));
+    try {
+      const objResponse = await axiosInstance.request<LeaveApplicationDto | { Data: LeaveApplicationDto }>({
+        method: ApiRequestMethod.Post,
+        url: `${ApiRoutePrefix.ApiV1}/leave/on-behalf/employees/${intEmployeeID}/apply-with-files${blnApproveOnSubmit ? "?approve_on_submit=true" : ""}`,
+        data: objFormData,
+        csrfMenuAction: "LEAVE_OVERRIDE",
+        onUploadProgress: fnOnProgress
+          ? (objProgressEvent) => {
+              if (objProgressEvent.total) {
+                fnOnProgress(Math.min(100, Math.round((objProgressEvent.loaded * 100) / objProgressEvent.total)));
+              }
+            }
+          : undefined,
+      } as ApiRequestConfig);
+      return "Data" in objResponse.data ? objResponse.data.Data : objResponse.data;
+    } catch (objError) {
+      throw await createApiRequestError<LeaveApplicationDto>(objError);
+    }
+  },
+
   async getOnBehalfLeaveBalances(intEmployeeID: number, intLeaveYear: number): Promise<LeaveBalanceDto[]> {
     const objResult = await requestApi<LeaveBalanceDto[]>({
       strPath: `/leave/on-behalf/employees/${intEmployeeID}/balances?leave_year=${intLeaveYear}`,

@@ -27,6 +27,7 @@ import { getSettingsTabSx, settingsTabBarSx } from "./settingsTabStyles";
 import { settingsService } from "@/features/settings/services/settingsService";
 import type { ApproverEmployeeDto, ApproverSnapshotDto, DefaultApproverSource, LeaveSettingsConfigDto } from "@/features/settings/types";
 import GeneralSettingsPanel from "@/features/settings/components/GeneralSettingsPanel";
+import EmployeeSettingsPanel from "@/features/settings/components/EmployeeSettingsPanel";
 
 type ToastState = { blnOpen: boolean; strMessage: string; strSeverity: "success" | "error" };
 type SettingsCategoryKey = "general" | "leave" | "attendance" | "payroll" | "employee" | "security" | "notifications";
@@ -46,7 +47,7 @@ const lstCategories: { strKey: SettingsCategoryKey; strRight: string; strLabel: 
   { strKey: "payroll", strRight: "settings_tab_payroll", strLabel: "Payroll", objIcon: <PaymentsRoundedIcon />, strSubtitle: "Payslip, F&F report and CTC formats, payslip header, arrears and F&F rules." },
   { strKey: "attendance", strRight: "settings_tab_attendance", strLabel: "Attendance", objIcon: <CalendarMonthRoundedIcon />, strSubtitle: "Configure default approval behaviour for attendance related requests." },
   { strKey: "leave", strRight: "settings_tab_leave", strLabel: "Leave", objIcon: <SpaRoundedIcon />, strSubtitle: "Configure leave calendar and default approval behaviour." },
-  { strKey: "employee", strRight: "settings_tab_employee", strLabel: "Employee", objIcon: <GroupsRoundedIcon />, strSubtitle: "Employee settings will appear here when enabled." },
+  { strKey: "employee", strRight: "settings_tab_employee", strLabel: "Employee", objIcon: <GroupsRoundedIcon />, strSubtitle: "Employee Master rules: mandatory and hidden fields, employee code format, probation period." },
   { strKey: "security", strRight: "settings_tab_security", strLabel: "Security", objIcon: <SecurityRoundedIcon />, strSubtitle: "Security settings will appear here when enabled." },
   { strKey: "notifications", strRight: "settings_tab_notifications", strLabel: "Notifications", objIcon: <NotificationsRoundedIcon />, strSubtitle: "Notification settings will appear here when enabled." },
 ];
@@ -59,6 +60,10 @@ const lstSearchOptions: SearchOption[] = [
   { strLabel: "Regularization", strCategory: "attendance", strAnchor: "settings-section-regularization" },
   { strLabel: "Attendance Approver", strCategory: "attendance", strAnchor: "settings-section-regularization" },
   { strLabel: "Work on Holiday Approver", strCategory: "attendance", strAnchor: "settings-section-work-holiday" },
+  { strLabel: "Employee Code Format", strCategory: "employee", strAnchor: "settings-section-employee-code" },
+  { strLabel: "Probation Period", strCategory: "employee", strAnchor: "settings-section-employee-code" },
+  { strLabel: "Mandatory Employee Fields", strCategory: "employee", strAnchor: "settings-section-employee-fields" },
+  { strLabel: "Statutory Placeholder (A_F)", strCategory: "employee", strAnchor: "settings-section-employee-statutory" },
   ...LST_PAYROLL_SETTINGS_TABS.map((objTab) => ({ strLabel: objTab.strLabel, strCategory: "payroll" as const, strAnchor: `settings-payroll-panel-${objTab.strCode}`, strPayrollTab: objTab.strCode })),
 ];
 
@@ -441,6 +446,8 @@ export default function LeaveSettingsPanel() {
             </Box>
           </Paper>
         </>
+      ) : strActiveCategory === "employee" ? (
+        <EmployeeSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
       ) : strActiveCategory === "payroll" ? (
         <>
           <PayrollSettingsTabs strActive={strPayrollTab} onChange={setStrPayrollTab} />

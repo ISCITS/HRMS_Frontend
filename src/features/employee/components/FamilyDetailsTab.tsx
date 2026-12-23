@@ -36,6 +36,8 @@ type FamilyDetailsTabProps = {
   fnShowAlert: (strSeverity: "success" | "error", strMessage: string) => void;
   fnOnRowsChange: (lstRows: EmployeeFamilyDetailRecord[]) => void;
   fnTranslate: (strKey: string, strFallback?: string) => string;
+  /** EMPSET01 (3.15): names already entered on Personal & Identification, offered when adding a member. */
+  lstPrefillMembers?: Array<Pick<EmployeeFamilyDetailFormValues, "strName" | "strRelationship" | "strGender" | "strOccupation">>;
 };
 
 function validateFamilyForm(
@@ -86,7 +88,8 @@ export default function FamilyDetailsTab({
   fnEnsureEmployeeRecordForTabSave,
   fnShowAlert,
   fnOnRowsChange,
-  fnTranslate
+  fnTranslate,
+  lstPrefillMembers = []
 }: FamilyDetailsTabProps) {
   const t = fnTranslate;
   const objEmployeeRequestOptions = strMenuActionOverride ? { strMenuAction: strMenuActionOverride } : undefined;
@@ -117,10 +120,27 @@ export default function FamilyDetailsTab({
     fnOnRowsChange(lstNextRows);
   }
 
+  /** The first Personal-tab family name that is not yet a family row (matched by relationship + name). */
+  function buildPrefilledForm(lstExisting: EmployeeFamilyDetailRecord[]): EmployeeFamilyDetailFormValues {
+    const objMember = lstPrefillMembers.find((objItem) => objItem.strName.trim() && !lstExisting.some(
+      (objRow) => objRow.strRelationship === objItem.strRelationship
+        || objRow.strName.trim().toLowerCase() === objItem.strName.trim().toLowerCase()
+    ));
+    return objMember ? { ...dicEmptyEmployeeFamilyDetailForm, ...objMember } : dicEmptyEmployeeFamilyDetailForm;
+  }
+
+  // The add row opens on load; pre-fill it once the saved rows and the Personal-tab names are known.
+  useEffect(() => {
+    if (strMode === "add" && !dicForm.strName && !dicForm.strRelationship) {
+      setDicForm(buildPrefilledForm(lstInitialRows));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lstInitialRows, lstPrefillMembers.length]);
+
   function openAddDialog() {
     setStrMode("add");
     setIntEditingFamilyID(null);
-    setDicForm(dicEmptyEmployeeFamilyDetailForm);
+    setDicForm(buildPrefilledForm(lstRows));
     setDicErrors({});
     setBlnDialogOpen(true);
   }

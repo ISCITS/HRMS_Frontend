@@ -254,6 +254,10 @@ export type EmployeeFormOptions = {
   lstEmploymentStatuses: EmployeeStatus[];
   lstAddressTypes: string[];
   lstTaxRegimeCodes: string[];
+  // EMPSET01 (3.10): regime name for the dropdown + the tenant default regime.
+  lstTaxRegimes?: Array<{ strCode: string; strLabel: string; blnIsDefault: boolean }>;
+  // EMPSET01 (3.14): Settings > Employee rules.
+  objEmployeeSettings?: EmployeeMasterSettings;
   lstMotherTongues: EmployeeLookupOption[];
   lstNationalities: EmployeeLookupOption[];
   lstBloodGroups: EmployeeLookupOption[];
@@ -278,6 +282,20 @@ export type EmployeeAddressRecord = {
   intStateID: number | null;
   strPostalCode: string | null;
   intCountryID: number | null;
+  // EMPSET01 (3.6): every saved address (Current and Permanent).
+  lstAddresses?: EmployeeAddressRecord[];
+};
+
+/** EMPSET01: Settings > Employee (tblapplication_setting EMPLOYEE / EMPLOYEE_MASTER_CONFIG). */
+export type EmployeeMasterSettings = {
+  strEmployeeCodeFormat: "NUMERIC" | "ALPHANUMERIC";
+  intEmployeeCodeMaxLength: number;
+  blnAutoProbationDates: boolean;
+  intProbationMonths: number;
+  lstMandatoryFields: string[];
+  lstHiddenFields: string[];
+  strStatutoryPlaceholder: string;
+  blnProtectStatutoryNumbers: boolean;
 };
 
 export type EmployeeAddressFormValues = {
@@ -333,6 +351,7 @@ export type EmployeeStatutoryRecord = {
   intID: number | null;
   strPanNumber: string | null;
   strUanNumber: string | null;
+  strAadhaarNumber?: string | null;
   strEsiNumber: string | null;
   strPfNumber: string | null;
   strTaxRegimeCode: string | null;
@@ -350,6 +369,7 @@ export type EmployeeStatutoryRecord = {
 export type EmployeeStatutoryFormValues = {
   strPanNumber: string;
   strUanNumber: string;
+  strAadhaarNumber: string;
   strEsiNumber: string;
   strPfNumber: string;
   strTaxRegimeCode: string;

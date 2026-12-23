@@ -15,6 +15,11 @@ import type {
   PayrollDocumentFormatConfigDto,
   PayrollDocumentFormatSaveRequest,
 } from "@/features/settings/types";
+import type { EmployeeMasterSettings } from "@/features/employee/types";
+
+/** EMPSET01: Settings > Employee (Employee Master rules). */
+export type EmployeeSettingsFieldDto = { strKey: string; strLabel: string; strTab: string; blnCanHide: boolean };
+export type EmployeeSettingsConfigDto = { objConfig: EmployeeMasterSettings; lstFields: EmployeeSettingsFieldDto[] };
 
 const SETTINGS_VIEW = "SETTINGS_VIEW";
 const SETTINGS_EDIT = "SETTINGS_EDIT";
@@ -35,6 +40,26 @@ async function requestApi<TData>(objOptions: {
 }
 
 export const settingsService = {
+  // ---- Employee (EMPSET01) ----
+  async getEmployeeConfig(): Promise<EmployeeSettingsConfigDto> {
+    const objResult = await requestApi<EmployeeSettingsConfigDto>({
+      strPath: "/settings/employee/config",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: SETTINGS_VIEW,
+    });
+    return objResult.Data as EmployeeSettingsConfigDto;
+  },
+
+  async saveEmployeeConfig(objConfig: EmployeeMasterSettings): Promise<EmployeeSettingsConfigDto> {
+    const objResult = await requestApi<EmployeeSettingsConfigDto>({
+      strPath: "/settings/employee/config",
+      strMethod: ApiRequestMethod.Put,
+      objBody: { objConfig },
+      strMenuAction: SETTINGS_EDIT,
+    });
+    return objResult.Data as EmployeeSettingsConfigDto;
+  },
+
   // ---- Business single-page Leave settings ----
   async getLeaveConfig(): Promise<LeaveSettingsConfigDto> {
     const objResult = await requestApi<LeaveSettingsConfigDto>({

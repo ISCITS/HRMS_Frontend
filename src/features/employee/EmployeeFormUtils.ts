@@ -95,6 +95,7 @@ export const dicEmptyEmployeeBankForm: EmployeeBankFormValues = {
 export const dicEmptyEmployeeStatutoryForm: EmployeeStatutoryFormValues = {
   strPanNumber: "",
   strUanNumber: "",
+  strAadhaarNumber: "",
   strEsiNumber: "",
   strPfNumber: "",
   strTaxRegimeCode: "",
@@ -250,6 +251,7 @@ export function toEmployeeStatutoryFormValues(dicRecord: EmployeeStatutoryRecord
   return {
     strPanNumber: dicRecord.strPanNumber ?? "",
     strUanNumber: dicRecord.strUanNumber ?? "",
+    strAadhaarNumber: dicRecord.strAadhaarNumber ?? "",
     strEsiNumber: dicRecord.strEsiNumber ?? "",
     strPfNumber: dicRecord.strPfNumber ?? "",
     strTaxRegimeCode: dicRecord.strTaxRegimeCode ?? "",

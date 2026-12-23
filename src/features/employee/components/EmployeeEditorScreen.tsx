@@ -99,6 +99,7 @@ import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHis
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import type {
   EmployeeAddressFormValues,
+  EmployeeAddressRecord,
   EmployeeBankFormValues,
   EmployeeFamilyDetailRecord,
   EmployeeFormOptions,
@@ -316,13 +317,14 @@ const lstAppointmentJoiningFields: Array<{ strField: keyof EmployeeFormValues; s
   { strField: "dtLocationJoiningDate", strLabel: "Location Joining Date", strType: "date" },
   { strField: "strAppointmentOrderNumber", strLabel: "Appointment Order Number" },
   { strField: "strInitialPostingLocation", strLabel: "Initial Posting Location" },
+  // EMPSET01 (3.2): Entry Mode is mandatory, so it sits in the always-open section with its Agency name.
+  { strField: "strEntryMode", strLabel: "Entry Mode" },
+  { strField: "strAgency", strLabel: "Agency" },
 ];
 
 const lstAdditionalAppointmentFields: Array<{ strField: keyof EmployeeFormValues; strLabel: string }> = [
-  { strField: "strEntryMode", strLabel: "Entry Mode" },
   { strField: "strReferenceNumber", strLabel: "Reference Number" },
   { strField: "strReferredBy", strLabel: "Referred By" },
-  { strField: "strAgency", strLabel: "Agency" },
 ];
 
 const lstProbationConfirmationFields: Array<{ strField: keyof EmployeeFormValues; strLabel: string; strType?: string }> = [
@@ -405,6 +407,29 @@ const setNameCaseEmployeeFields = new Set<string>([
   "strInitialPostingLocation", "strEmployeeWorkgroup",
 ]);
 const setNameCaseBankFields = new Set<string>(["strAccountHolderName", "strSecondaryAccountHolderName", "strBranchName"]);
+// EMPSET01 (3.16): emails are always lowercase.
+const setLowerCaseEmployeeFields = new Set<string>(["strWorkEmail", "strPersonalEmail", "strEmergencyEmail"]);
+// EMPSET01: where a Settings > Employee mandatory field lives, so Save can open the right tab.
+const lstServiceTabMandatoryFields = ["strEntryMode", "strAgency", "dtProbationEndDate", "dtConfirmationDate"];
+const lstPersonalTabMandatoryFields = ["strReligion", "strMaritalStatus", "strBloodGroup", "strFatherOrHusbandName"];
+const lstStatutoryMandatoryFields = ["strPanNumber", "strUanNumber", "strAadhaarNumber"] as const;
+
+/** "YYYY-MM-DD" plus whole months (day clamped to month end), then plus a day offset. */
+function addMonthsToIsoDate(strDate: string, intMonths: number, intDayOffset = 0): string {
+  const [intYear, intMonth, intDay] = strDate.split("-").map(Number);
+  if (!intYear || !intMonth || !intDay) return "";
+  const intIndex = intMonth - 1 + intMonths;
+  const intTargetYear = intYear + Math.floor(intIndex / 12);
+  const intTargetMonth = ((intIndex % 12) + 12) % 12;
+  const intLastDay = new Date(Date.UTC(intTargetYear, intTargetMonth + 1, 0)).getUTCDate();
+  const intTime = Date.UTC(intTargetYear, intTargetMonth, Math.min(intDay, intLastDay)) + intDayOffset * 86400000;
+  return new Date(intTime).toISOString().slice(0, 10);
+}
+
+/** PAN / UAN / Aadhaar typing: uppercase, no spaces, letters / digits / the A_F placeholder only. */
+function normalizeStatutoryNumber(strValue: string): string {
+  return strValue.toUpperCase().replace(/[^A-Z0-9_/]/g, "");
+}
 
 export default function EmployeeEditorScreen({
   strMode,
@@ -434,7 +459,31 @@ export default function EmployeeEditorScreen({
   const [objFormOptions, setObjFormOptions] = useState<EmployeeFormOptions | null>(null);
   const [objSelectedAllocationEntityOption, setObjSelectedAllocationEntityOption] = useState<EmployeeLookupOption | null>(null);
   const [dicBasicForm, setDicBasicForm] = useState<EmployeeFormValues>(dicEmptyEmployeeForm);
-  const [dicAddressForm, setDicAddressForm] = useState<EmployeeAddressFormValues>(dicEmptyEmployeeAddressForm);
+  // EMPSET01 (3.6): one form per address type; the Current / Permanent buttons switch between them.
+  const [dicAddressForms, setDicAddressForms] = useState<Record<"Current" | "Permanent", EmployeeAddressFormValues>>({
+    Current: { ...dicEmptyEmployeeAddressForm, strAddressType: "Current" },
+    Permanent: { ...dicEmptyEmployeeAddressForm, strAddressType: "Permanent" },
+  });
+  const [strAddressTab, setStrAddressTab] = useState<"Current" | "Permanent">("Current");
+  const dicAddressForm = dicAddressForms[strAddressTab];
+  function applyAddressRecord(objRecord: EmployeeAddressRecord) {
+    const lstRecords = objRecord.lstAddresses?.length ? objRecord.lstAddresses : (objRecord.intID ? [objRecord] : []);
+    setDicAddressForms((dicPrevious) => {
+      const dicNext = { ...dicPrevious };
+      lstRecords.forEach((objItem) => {
+        const strType = objItem.strAddressType === "Permanent" ? "Permanent" : "Current";
+        dicNext[strType] = { ...toEmployeeAddressFormValues(objItem), strAddressType: strType };
+      });
+      return dicNext;
+    });
+  }
+  // EMPSET01 (3.17): confirm a typed account number; (3.8) statutory numbers masked once saved.
+  const [dicConfirmAccount, setDicConfirmAccount] = useState({ primary: "", secondary: "" });
+  const refSavedAccountNumbers = useRef({ primary: "", secondary: "" });
+  const refSavedStatutory = useRef<Record<string, string>>({});
+  const [dicStatutoryVisible, setDicStatutoryVisible] = useState<Record<string, boolean>>({});
+  const refLoadedEmployeeCode = useRef("");
+  const refBankDefaultsApplied = useRef(false);
   const [dicBankForm, setDicBankForm] = useState<EmployeeBankFormValues>(dicEmptyEmployeeBankForm);
   const [strSelectedBankAccount, setStrSelectedBankAccount] = useState<"primary" | "secondary">("primary");
   const [blnBankAccountNumberVisible, setBlnBankAccountNumberVisible] = useState(false);
@@ -534,6 +583,12 @@ export default function EmployeeEditorScreen({
     : (lstVisibleTabOrder[0] ?? "basicInfo");
   const blnCanSaveEmployee = strMode === "add" ? blnCanAdd : blnCanEdit;
   const blnViewOnly = strMode === "view" || !blnCanSaveEmployee;
+  // EMPSET01 (3.14): Settings > Employee rules (built-in defaults until the options load).
+  const objEmployeeSettings = objFormOptions?.objEmployeeSettings;
+  const strStatutoryPlaceholder = objEmployeeSettings?.strStatutoryPlaceholder || "A_F";
+  const blnProtectStatutory = objEmployeeSettings?.blnProtectStatutoryNumbers ?? false;
+  const isFieldMandatory = (strField: string) => Boolean(objEmployeeSettings?.lstMandatoryFields?.includes(strField));
+  const isFieldHidden = (strField: string) => Boolean(objEmployeeSettings?.lstHiddenFields?.includes(strField));
   const blnAnySaving = blnBasicSaving || blnAddressSaving || blnBankSaving || blnStatutorySaving || blnExperienceSaving || blnQualificationSaving;
   const objEmployeeRequestOptions = useMemo(
     () => (strMenuActionOverride ? { strMenuAction: strMenuActionOverride } : undefined),
@@ -614,6 +669,14 @@ export default function EmployeeEditorScreen({
 
         setLstEmployees(lstEmployeeData);
         setObjFormOptions(dicOptionData);
+        // EMPSET01 (3.10): the tenant default regime (New Regime) is pre-selected when none is saved.
+        const strDefaultRegime = dicOptionData.lstTaxRegimes?.find((objRegime) => objRegime.blnIsDefault)?.strCode
+          ?? dicOptionData.lstTaxRegimes?.find((objRegime) => /NEW/i.test(objRegime.strCode))?.strCode ?? "";
+        const applyDefaultRegime = (dicStatutory: EmployeeStatutoryFormValues) =>
+          dicStatutory.strTaxRegimeCode || !strDefaultRegime ? dicStatutory : { ...dicStatutory, strTaxRegimeCode: strDefaultRegime };
+        if (strMode === "add") {
+          setDicStatutoryForm((dicPrevious) => applyDefaultRegime(dicPrevious));
+        }
 
         if ((strMode === "edit" || strMode === "view") && strEmployeeID) {
           const dicEmployee = await employeeService.getEmployeeById(strEmployeeID, objEmployeeRequestOptions);
@@ -634,6 +697,7 @@ export default function EmployeeEditorScreen({
               : null
           );
           setDicBasicForm(toEmployeeFormValues(dicEmployee));
+          refLoadedEmployeeCode.current = dicEmployee.strEmployeeCode ?? "";
           setStrEmployeeAvatarUrl(buildEmployeeAvatarUrl(intEmployeeID, dicEmployee.strProfilePhotoUrl));
           setIntResolvedEmployeeID(intEmployeeID);
 
@@ -655,11 +719,13 @@ export default function EmployeeEditorScreen({
           }
 
           if (lstChildResults[0].status === "fulfilled") {
-            setDicAddressForm(toEmployeeAddressFormValues(lstChildResults[0].value));
+            applyAddressRecord(lstChildResults[0].value);
           }
 
           if (lstChildResults[1].status === "fulfilled" && lstChildResults[1].value) {
-            setDicBankForm(toEmployeeBankFormValues(lstChildResults[1].value));
+            const dicLoadedBank = toEmployeeBankFormValues(lstChildResults[1].value);
+            refSavedAccountNumbers.current = { primary: dicLoadedBank.strAccountNumber, secondary: dicLoadedBank.strSecondaryAccountNumber };
+            setDicBankForm(dicLoadedBank);
             setDicBankAccountMasks({
               primary: lstChildResults[1].value.strAccountNumberMasked ?? "",
               secondary: lstChildResults[1].value.strSecondaryAccountNumberMasked ?? ""
@@ -667,7 +733,9 @@ export default function EmployeeEditorScreen({
           }
 
           if (lstChildResults[2].status === "fulfilled" && lstChildResults[2].value) {
-            setDicStatutoryForm(toEmployeeStatutoryFormValues(lstChildResults[2].value));
+            const dicLoadedStatutory = toEmployeeStatutoryFormValues(lstChildResults[2].value);
+            refSavedStatutory.current = { strPanNumber: dicLoadedStatutory.strPanNumber, strUanNumber: dicLoadedStatutory.strUanNumber, strAadhaarNumber: dicLoadedStatutory.strAadhaarNumber };
+            setDicStatutoryForm(applyDefaultRegime(dicLoadedStatutory));
           }
 
           if (lstChildResults[3].status === "fulfilled") {
@@ -699,6 +767,22 @@ export default function EmployeeEditorScreen({
     };
   }, [strEmployeeID, strMode, blnRightsLoading, blnCanView, blnCanEdit, blnCanViewBankDetails, blnCanViewStatutoryDetails, objEmployeeRequestOptions]);
 
+  // EMPSET01 (3.7): Account holder name / email default to the employee's name and email; editable.
+  useEffect(() => {
+    if (strActiveTab !== "bankDetails" || blnViewOnly || blnLoading || refBankDefaultsApplied.current) {
+      return;
+    }
+    refBankDefaultsApplied.current = true;
+    const strFullName = [dicBasicForm.strFirstName, dicBasicForm.strMiddleName, dicBasicForm.strLastName].map((strPart) => String(strPart ?? "").trim()).filter(Boolean).join(" ");
+    const strEmail = String(dicBasicForm.strWorkEmail || dicBasicForm.strPersonalEmail || "").trim().toLowerCase();
+    setDicBankForm((dicPrevious) => ({
+      ...dicPrevious,
+      strAccountHolderName: dicPrevious.strAccountHolderName || toNameCase(strFullName),
+      strAccountHolderEmail: dicPrevious.strAccountHolderEmail || strEmail,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strActiveTab, blnLoading]);
+
   const lstManagerOptions = useMemo(
     () => (objFormOptions?.lstManagers ?? []).filter((dicOption) => dicOption.intID !== intResolvedEmployeeID),
     [intResolvedEmployeeID, objFormOptions]
@@ -706,12 +790,49 @@ export default function EmployeeEditorScreen({
 
   function updateBasicField<TKey extends keyof EmployeeFormValues>(strField: TKey, objValue: EmployeeFormValues[TKey]) {
     // NAMECASE03: person / place names follow the "Each Word Capital" rule while typing.
-    const objNextValue = (typeof objValue === "string" && setNameCaseEmployeeFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeFormValues[TKey];
+    let objNextValue = (typeof objValue === "string" && setNameCaseEmployeeFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeFormValues[TKey];
+    if (typeof objNextValue === "string" && setLowerCaseEmployeeFields.has(String(strField))) {
+      objNextValue = objNextValue.toLowerCase() as EmployeeFormValues[TKey];
+    }
     setDicBasicErrors((dicPrevious) => ({ ...dicPrevious, [strField]: undefined }));
-    setDicBasicForm((dicPrevious) => ({ ...dicPrevious, [strField]: objNextValue }));
+    setDicBasicForm((dicPrevious) => ({ ...dicPrevious, [strField]: objNextValue, ...buildLinkedFieldDefaults(dicPrevious, String(strField), objNextValue) }));
+  }
+
+  /** EMPSET01 (3.4 / 3.19): fields the first tab fills on Service & Contract. A field is only filled
+   * while it is empty or still holds the value filled from the previous entry, so HR edits stay. */
+  function buildLinkedFieldDefaults(dicPrevious: EmployeeFormValues, strField: string, objValue: unknown): Partial<EmployeeFormValues> {
+    const dicNext: Record<string, unknown> = {};
+    const fillIfUntouched = (strTarget: keyof EmployeeFormValues, objOldSource: unknown, objNewValue: unknown) => {
+      const objCurrent = dicPrevious[strTarget];
+      if (objCurrent === "" || objCurrent === null || objCurrent === undefined || objCurrent === objOldSource) {
+        dicNext[strTarget] = objNewValue;
+      }
+    };
+    if (strField === "dtDateOfJoining" && typeof objValue === "string" && objValue) {
+      const strOldJoining = dicPrevious.dtDateOfJoining;
+      (["dtAppointmentDate", "dtLocationJoiningDate", "dtProbationStartDate", "dtFromDate"] as Array<keyof EmployeeFormValues>)
+        .forEach((strTarget) => fillIfUntouched(strTarget, strOldJoining || "__none__", objValue));
+      const intMonths = Number(objEmployeeSettings?.intProbationMonths ?? 6);
+      if ((objEmployeeSettings?.blnAutoProbationDates ?? false) && intMonths > 0) {
+        fillIfUntouched("dtProbationEndDate", strOldJoining ? addMonthsToIsoDate(strOldJoining, intMonths, -1) : "__none__", addMonthsToIsoDate(objValue, intMonths, -1));
+        fillIfUntouched("dtTentativeConfirmationDate", strOldJoining ? addMonthsToIsoDate(strOldJoining, intMonths) : "__none__", addMonthsToIsoDate(objValue, intMonths));
+      }
+    }
+    if (strField === "intLocationID" && objValue !== "") {
+      const objLocation = objFormOptions?.lstLocations?.find((objOption) => objOption.intID === objValue);
+      if (objLocation && (dicPrevious.intInitialPostingLocationID === "" || dicPrevious.intInitialPostingLocationID === dicPrevious.intLocationID)) {
+        dicNext.intInitialPostingLocationID = objLocation.intID;
+        dicNext.strInitialPostingLocation = objLocation.strLabel;
+      }
+    }
+    return dicNext as Partial<EmployeeFormValues>;
   }
 
   function renderOptionalEmployeeField(strField: keyof EmployeeFormValues, strLabel: string, strType = "text") {
+    if (isFieldHidden(String(strField))) {
+      return null;
+    }
+    const blnMandatoryField = isFieldMandatory(String(strField));
     if (strField === "strInitialPostingLocation") {
       const lstLocations = objFormOptions?.lstLocations ?? [];
       const objSavedValue = dicBasicForm.intInitialPostingLocationID ||
@@ -767,6 +888,8 @@ export default function EmployeeEditorScreen({
             (strValue) => updateBasicField(strField, strValue as never),
             lstLookupOptions,
             blnViewOnly,
+            blnMandatoryField,
+            dicBasicErrors[strField],
           )}
         </Box>
       );
@@ -778,7 +901,7 @@ export default function EmployeeEditorScreen({
         data-controlid={`employee.editor.${String(strField)}.input`}
         data-control-id={`employee.editor.${String(strField)}.input`}
         type={strType}
-        label={strLabel}
+        label={blnMandatoryField ? renderRequiredLabel(strLabel) : strLabel}
         placeholder={strType === "date" ? undefined : t(`placeholder_${String(strField)}`, `Enter ${strLabel.toLowerCase()}`)}
         size="small"
         value={String(dicBasicForm[strField] ?? "")}
@@ -812,13 +935,42 @@ export default function EmployeeEditorScreen({
 
   function updateAddressField<TKey extends keyof EmployeeAddressFormValues>(strField: TKey, objValue: EmployeeAddressFormValues[TKey]) {
     setDicAddressErrors((dicPrevious) => ({ ...dicPrevious, [strField]: undefined }));
-    setDicAddressForm((dicPrevious) => ({ ...dicPrevious, [strField]: objValue }));
+    setDicAddressForms((dicPrevious) => ({ ...dicPrevious, [strAddressTab]: { ...dicPrevious[strAddressTab], [strField]: objValue, strAddressType: strAddressTab } }));
   }
 
   function updateBankField<TKey extends keyof EmployeeBankFormValues>(strField: TKey, objValue: EmployeeBankFormValues[TKey]) {
-    const objNextValue = (typeof objValue === "string" && setNameCaseBankFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeBankFormValues[TKey];
+    let objNextValue = (typeof objValue === "string" && setNameCaseBankFields.has(String(strField)) ? toNameCase(objValue) : objValue) as EmployeeBankFormValues[TKey];
+    if (strField === "strAccountHolderEmail" && typeof objNextValue === "string") {
+      objNextValue = objNextValue.toLowerCase() as EmployeeBankFormValues[TKey];
+    }
     setDicBankErrors((dicPrevious) => ({ ...dicPrevious, [strField]: undefined }));
     setDicBankForm((dicPrevious) => ({ ...dicPrevious, [strField]: objNextValue }));
+  }
+
+  /** EMPSET01 (3.8 / 3.9 / 3.11): PAN / UAN / Aadhaar input; a saved value is masked until the eye is clicked. */
+  function renderStatutoryNumberField(strField: "strPanNumber" | "strUanNumber" | "strAadhaarNumber", strLabel: string, strControlId: string, intMaxLength: number) {
+    const strSaved = refSavedStatutory.current[strField] ?? "";
+    const strValue = dicStatutoryForm[strField];
+    const blnCanToggle = blnProtectStatutory && Boolean(strSaved);
+    const blnMasked = blnCanToggle && strValue === strSaved && !dicStatutoryVisible[strField];
+    const blnMandatoryField = isFieldMandatory(strField);
+    return (
+      <TextField
+        key={strField}
+        size="small"
+        type={blnMasked ? "password" : "text"}
+        data-control-id={strControlId}
+        inputProps={{ "data-control-id": strControlId, maxLength: intMaxLength, autoComplete: "off" }}
+        label={blnMandatoryField ? renderRequiredLabel(strLabel) : strLabel}
+        value={strValue}
+        onChange={(objEvent) => updateStatutoryField(strField, normalizeStatutoryNumber(objEvent.target.value))}
+        error={Boolean(dicStatutoryErrors[strField])}
+        helperText={dicStatutoryErrors[strField] || (blnMandatoryField ? `${t("statutory_placeholder_hint_prefix", "Enter")} ${strStatutoryPlaceholder} ${t("statutory_placeholder_hint_suffix", "if not available yet.")}` : undefined)}
+        disabled={blnViewOnly}
+        InputProps={blnCanToggle ? { endAdornment: <InputAdornment position="end"><IconButton size="small" aria-label={dicStatutoryVisible[strField] ? t("hide_value", "Hide value") : t("show_value", "Show value")} onClick={() => setDicStatutoryVisible((dicPrevious) => ({ ...dicPrevious, [strField]: !dicPrevious[strField] }))}>{dicStatutoryVisible[strField] ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}</IconButton></InputAdornment> } : undefined}
+        fullWidth
+      />
+    );
   }
 
   function renderBankAccountListItem(strAccount: "primary" | "secondary") {
@@ -957,12 +1109,12 @@ export default function EmployeeEditorScreen({
     });
   }
 
-  function validateAddressForm() {
+  function validateAddressForm(dicForm: EmployeeAddressFormValues = dicAddressForm) {
     const dicNextErrors: Partial<Record<keyof EmployeeAddressFormValues, string>> = {};
-    if (!dicAddressForm.strAddressLine1.trim()) {
+    if (!dicForm.strAddressLine1.trim()) {
       dicNextErrors.strAddressLine1 = t("validation_address_line1_required", dicConstant.employeeMaster.validation.addressLine1Required);
     }
-    if (dicAddressForm.intCountryID === "") {
+    if (dicForm.intCountryID === "") {
       dicNextErrors.intCountryID = t("validation_country_required", dicConstant.employeeMaster.validation.countryRequired);
     }
     setDicAddressErrors(dicNextErrors);
@@ -979,6 +1131,8 @@ export default function EmployeeEditorScreen({
     }
     if (!dicBankForm.strAccountNumber.trim() && !dicBankAccountMasks.primary) {
       dicNextErrors.strAccountNumber = t("validation_account_number_required", dicConstant.employeeMaster.validation.accountNumberRequired);
+    } else if (needsAccountConfirm("primary") && dicBankForm.strAccountNumber.trim() !== dicConfirmAccount.primary.trim()) {
+      dicNextErrors.strAccountNumber = t("validation_account_number_mismatch", "Account number and Confirm account number do not match.");
     }
     if (dicBankForm.blnSecondaryIsActive) {
       if (dicBankForm.intSecondaryBankID === "") {
@@ -989,6 +1143,8 @@ export default function EmployeeEditorScreen({
       }
       if (!dicBankForm.strSecondaryAccountNumber.trim() && !dicBankAccountMasks.secondary) {
         dicNextErrors.strSecondaryAccountNumber = t("validation_secondary_account_number_required", dicConstant.employeeMaster.validation.secondaryAccountNumberRequired);
+      } else if (needsAccountConfirm("secondary") && dicBankForm.strSecondaryAccountNumber.trim() !== dicConfirmAccount.secondary.trim()) {
+        dicNextErrors.strSecondaryAccountNumber = t("validation_account_number_mismatch", "Account number and Confirm account number do not match.");
       }
     }
     setDicBankErrors(dicNextErrors);
@@ -1003,6 +1159,23 @@ export default function EmployeeEditorScreen({
     if (dicStatutoryForm.blnEsiApplicable && !dicStatutoryForm.strEsiNumber.trim()) {
       dicNextErrors.strEsiNumber = t("validation_esi_number_required", dicConstant.employeeMaster.validation.esiNumberRequired);
     }
+    // EMPSET01 (3.8 / 3.9 / 3.11 / 3.13): formats + mandatory numbers; the placeholder (A_F) is accepted.
+    const isPlaceholderValue = (strValue: string) => strValue.trim().toUpperCase() === strStatutoryPlaceholder.toUpperCase();
+    const dicFormats: Record<string, { objPattern: RegExp; strMessage: string; strLabel: string }> = {
+      strPanNumber: { objPattern: /^[A-Z]{5}[0-9]{4}[A-Z]$/, strMessage: t("validation_pan_format", "PAN Number must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)."), strLabel: t("field_pan_number", "PAN Number") },
+      strUanNumber: { objPattern: /^[0-9]{12}$/, strMessage: t("validation_uan_format", "UAN Number must be exactly 12 digits."), strLabel: t("field_uan_number", "UAN Number") },
+      strAadhaarNumber: { objPattern: /^[0-9]{12}$/, strMessage: t("validation_aadhaar_format", "Aadhaar Number must be exactly 12 digits."), strLabel: t("field_aadhaar_number", "Aadhaar Number") },
+    };
+    lstStatutoryMandatoryFields.forEach((strField) => {
+      const strValue = dicStatutoryForm[strField].trim().toUpperCase();
+      if (!strValue) {
+        if (isFieldMandatory(strField)) {
+          dicNextErrors[strField] = `${dicFormats[strField].strLabel} ${t("validation_is_required_placeholder", "is required. Enter")} ${strStatutoryPlaceholder} ${t("validation_if_not_available", "if it is not available yet.")}`;
+        }
+      } else if (!isPlaceholderValue(strValue) && !dicFormats[strField].objPattern.test(strValue)) {
+        dicNextErrors[strField] = dicFormats[strField].strMessage;
+      }
+    });
     setDicStatutoryErrors(dicNextErrors);
     return dicNextErrors;
   }
@@ -1030,18 +1203,43 @@ export default function EmployeeEditorScreen({
         exitDateInvalid: t("validation_exit_date_invalid", dicConstant.employeeMaster.validation.exitDateInvalid),
       }
     );
+    // EMPSET01 (3.2 / 3.12 / 3.14): Settings > Employee mandatory fields and employee code format.
+    const dicBasicErrorMap = dicValidationErrors as Partial<Record<keyof EmployeeFormValues, string>>;
+    [...lstServiceTabMandatoryFields, ...lstPersonalTabMandatoryFields].forEach((strField) => {
+      const strKey = strField as keyof EmployeeFormValues;
+      if (strField !== "strAgency" && isFieldMandatory(strField) && !String(dicBasicForm[strKey] ?? "").trim()) {
+        dicBasicErrorMap[strKey] = t("validation_field_required", "This field is required.");
+      }
+    });
+    const strEntryModeLabel = objFormOptions?.lstEntryModes?.find((objOption) => String(objOption.intID) === String(dicBasicForm.strEntryMode))?.strLabel ?? "";
+    if (strEntryModeLabel.trim().toLowerCase() === "agency" && !String(dicBasicForm.strAgency ?? "").trim()) {
+      dicBasicErrorMap.strAgency = t("validation_agency_required", "Agency name is required when Entry Mode is Agency.");
+    }
+    const strCode = dicBasicForm.strEmployeeCode.trim();
+    const intCodeMaxLength = Number(objEmployeeSettings?.intEmployeeCodeMaxLength ?? 8);
+    if (
+      objEmployeeSettings?.strEmployeeCodeFormat === "NUMERIC" && strCode && !dicBasicErrorMap.strEmployeeCode
+      && strCode !== refLoadedEmployeeCode.current && !new RegExp(`^[0-9]{1,${intCodeMaxLength}}$`).test(strCode)
+    ) {
+      dicBasicErrorMap.strEmployeeCode = `${t("validation_employee_code_numeric", "Employee Code must contain digits only, maximum")} ${intCodeMaxLength} ${t("digits", "digits")}.`;
+    }
     setDicBasicErrors(dicValidationErrors);
     return dicValidationErrors;
   }
 
-  function hasAddressData() {
+  function needsAccountConfirm(strAccount: "primary" | "secondary") {
+    const strValue = (strAccount === "primary" ? dicBankForm.strAccountNumber : dicBankForm.strSecondaryAccountNumber).trim();
+    return Boolean(strValue) && strValue !== refSavedAccountNumbers.current[strAccount].trim();
+  }
+
+  function hasAddressData(dicForm: EmployeeAddressFormValues = dicAddressForm) {
     return Boolean(
-      dicAddressForm.strAddressLine1.trim() ||
-      dicAddressForm.strAddressLine2.trim() ||
-      dicAddressForm.strCityName.trim() ||
-      dicAddressForm.intStateID !== "" ||
-      dicAddressForm.strPostalCode.trim() ||
-      dicAddressForm.intCountryID !== ""
+      dicForm.strAddressLine1.trim() ||
+      dicForm.strAddressLine2.trim() ||
+      dicForm.strCityName.trim() ||
+      dicForm.intStateID !== "" ||
+      dicForm.strPostalCode.trim() ||
+      dicForm.intCountryID !== ""
     );
   }
 
@@ -1237,6 +1435,10 @@ export default function EmployeeEditorScreen({
     if (blnViewOnly || blnAnySaving) {
       return;
     }
+    // EMPSET01 (3.8): mandatory bank / statutory sections are validated even when left empty.
+    const blnSaveBank = blnCanViewBankDetails && (hasBankData() || isFieldMandatory("bankDetails"));
+    const blnSaveStatutory = blnCanViewStatutoryDetails && (hasStatutoryData() || lstStatutoryMandatoryFields.some((strField) => isFieldMandatory(strField)));
+    const lstAddressFormsToSave = (Object.values(dicAddressForms) as EmployeeAddressFormValues[]).filter((dicForm) => hasAddressData(dicForm));
 
     const dicBasicValidationErrors = validateBasicFormForSave();
     if (Object.keys(dicBasicValidationErrors).length > 0) {
@@ -1244,7 +1446,14 @@ export default function EmployeeEditorScreen({
       const blnHasBasicTabError = Object.keys(dicBasicValidationErrors).some(
         (strField) => !lstAddressContactFields.includes(strField as keyof EmployeeFormValues)
       );
-      setStrActiveTab(blnHasBasicTabError ? "basicInfo" : "address");
+      const lstErrorKeys = Object.keys(dicBasicValidationErrors);
+      const blnOnlyOtherTabErrors = lstErrorKeys.every((strField) => lstServiceTabMandatoryFields.includes(strField) || lstPersonalTabMandatoryFields.includes(strField) || lstAddressContactFields.includes(strField as keyof EmployeeFormValues));
+      setStrActiveTab(
+        !blnOnlyOtherTabErrors ? (blnHasBasicTabError ? "basicInfo" : "address")
+          : lstErrorKeys.some((strField) => lstServiceTabMandatoryFields.includes(strField)) ? "serviceContract"
+            : lstErrorKeys.some((strField) => lstPersonalTabMandatoryFields.includes(strField)) ? "personalIdentification"
+              : "address"
+      );
       window.requestAnimationFrame(() => {
         focusFirstError(
           dicBasicValidationErrors,
@@ -1257,20 +1466,20 @@ export default function EmployeeEditorScreen({
       return;
     }
 
-    if (hasAddressData()) {
-      const dicValidationErrors = validateAddressForm();
+    setDicAddressErrors({});
+    for (const dicForm of lstAddressFormsToSave) {
+      const dicValidationErrors = validateAddressForm(dicForm);
       if (Object.keys(dicValidationErrors).length > 0) {
+        setStrAddressTab(dicForm.strAddressType === "Permanent" ? "Permanent" : "Current");
         setStrActiveTab("address");
         window.requestAnimationFrame(() => {
           focusFirstError(dicValidationErrors, dicFieldRefs, ["strAddressLine1", "intCountryID"]);
         });
         return;
       }
-    } else {
-      setDicAddressErrors({});
     }
 
-    if (blnCanViewBankDetails && hasBankData()) {
+    if (blnSaveBank) {
       const dicValidationErrors = validateBankForm();
       if (Object.keys(dicValidationErrors).length > 0) {
         setStrActiveTab("bankDetails");
@@ -1283,10 +1492,10 @@ export default function EmployeeEditorScreen({
       setDicBankErrors({});
     }
 
-    if (blnCanViewStatutoryDetails && hasStatutoryData()) {
+    if (blnSaveStatutory) {
       const dicValidationErrors = validateStatutoryForm();
       if (Object.keys(dicValidationErrors).length > 0) {
-        setStrActiveTab("statutory");
+        setStrActiveTab(Object.keys(dicValidationErrors).every((strField) => strField === "strAadhaarNumber") ? "personalIdentification" : "statutory");
         return;
       }
     } else {
@@ -1310,9 +1519,9 @@ export default function EmployeeEditorScreen({
     }
 
     setBlnBasicSaving(true);
-    setBlnAddressSaving(hasAddressData());
-    setBlnBankSaving(blnCanViewBankDetails && hasBankData());
-    setBlnStatutorySaving(blnCanViewStatutoryDetails && hasStatutoryData());
+    setBlnAddressSaving(lstAddressFormsToSave.length > 0);
+    setBlnBankSaving(blnSaveBank);
+    setBlnStatutorySaving(blnSaveStatutory);
     setBlnExperienceSaving(blnAddingExperience || Boolean(intEditingExperienceID));
     setBlnQualificationSaving(blnAddingQualification || Boolean(intEditingQualificationID));
 
@@ -1324,12 +1533,13 @@ export default function EmployeeEditorScreen({
       setIntResolvedEmployeeID(dicSavedEmployee.intID);
       setDicBasicForm(toEmployeeFormValues(dicSavedEmployee));
 
-      if (hasAddressData()) {
-        const dicRecord = await employeeService.saveEmployeeAddress(dicSavedEmployee.intID, dicAddressForm, objEmployeeRequestOptions);
-        setDicAddressForm(toEmployeeAddressFormValues(dicRecord));
+      for (const dicForm of lstAddressFormsToSave) {
+        const dicRecord = await employeeService.saveEmployeeAddress(dicSavedEmployee.intID, dicForm, objEmployeeRequestOptions);
+        applyAddressRecord({ ...dicRecord, lstAddresses: undefined });
       }
 
-      if (blnCanViewBankDetails && hasBankData()) {
+      if (blnSaveBank) {
+        refSavedAccountNumbers.current = { primary: dicBankForm.strAccountNumber, secondary: dicBankForm.strSecondaryAccountNumber };
         const dicRecord = await employeeService.saveEmployeeBankAccount(dicSavedEmployee.intID, dicBankForm, objEmployeeRequestOptions);
         setDicBankAccountMasks({ primary: dicRecord.strAccountNumberMasked ?? "", secondary: dicRecord.strSecondaryAccountNumberMasked ?? "" });
         setDicBankForm((dicPrevious) => ({
@@ -1339,9 +1549,12 @@ export default function EmployeeEditorScreen({
         }));
       }
 
-      if (blnCanViewStatutoryDetails && hasStatutoryData()) {
+      if (blnSaveStatutory) {
         const dicRecord = await employeeService.saveEmployeeStatutory(dicSavedEmployee.intID, dicStatutoryForm, objEmployeeRequestOptions);
-        setDicStatutoryForm(toEmployeeStatutoryFormValues(dicRecord));
+        const dicSavedStatutory = toEmployeeStatutoryFormValues(dicRecord);
+        refSavedStatutory.current = { strPanNumber: dicSavedStatutory.strPanNumber, strUanNumber: dicSavedStatutory.strUanNumber, strAadhaarNumber: dicSavedStatutory.strAadhaarNumber };
+        setDicStatutoryVisible({});
+        setDicStatutoryForm(dicSavedStatutory);
       }
 
       if (blnAddingExperience || intEditingExperienceID) {
@@ -1444,7 +1657,7 @@ export default function EmployeeEditorScreen({
     try {
       const intEmployeeIDToSave = await ensureEmployeeRecordForTabSave();
       const dicRecord = await employeeService.saveEmployeeAddress(intEmployeeIDToSave, dicAddressForm, objEmployeeRequestOptions);
-      setDicAddressForm(toEmployeeAddressFormValues(dicRecord));
+      applyAddressRecord({ ...dicRecord, lstAddresses: undefined });
       openAlertDialog("success", t("address_save_success", dicConstant.employeeMaster.addressSaveSuccess));
     } catch (objError) {
       openAlertDialog("error", objError instanceof Error ? objError.message : t("error_save_address", "Unable to save employee address."));
@@ -1912,7 +2125,9 @@ export default function EmployeeEditorScreen({
     strValue: string,
     fnOnChange: (strValue: string) => void,
     lstOptions: Array<{ intID: number; strLabel: string; strCode?: string }>,
-    blnDisabled = false
+    blnDisabled = false,
+    blnRequired = false,
+    strError?: string
   ) {
     const intParsedValue = strValue === "" ? NaN : Number(strValue);
     const objValue = Number.isNaN(intParsedValue) ? "" : intParsedValue;
@@ -1928,6 +2143,9 @@ export default function EmployeeEditorScreen({
         onChange={(objSelected) => fnOnChange(objSelected === "" ? "" : String(objSelected))}
         disabled={blnDisabled}
         getOptionLabel={(objOption) => objOption.strLabel}
+        required={blnRequired}
+        error={Boolean(strError)}
+        helperText={strError}
         fullWidth
       />
     );
@@ -2205,7 +2423,7 @@ export default function EmployeeEditorScreen({
           </Stack>
           {strMode === "edit" && strAvatarError ? <Typography sx={{ mb: 1, color: "#b91c1c", fontSize: 12 }}>{strAvatarError}</Typography> : null}
           <Box sx={{ display: "grid", columnGap: 1.5, rowGap: 2.25, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" } }}>
-            <TextField className="app-mui-text-field" data-control-id="employee.editor.employee-code.input" inputProps={{ "data-control-id": "employee.editor.employee-code.input" }} label={renderRequiredLabel(t("field_employee_code", dicConstant.employeeMaster.fields.employeeCode))} placeholder={t("placeholder_employee_code", "Enter employee code")} size="small" inputRef={dicFieldRefs.strEmployeeCode} value={dicBasicForm.strEmployeeCode} onChange={(objEvent) => updateBasicField("strEmployeeCode", objEvent.target.value.toUpperCase())} error={Boolean(dicBasicErrors.strEmployeeCode)} helperText={dicBasicErrors.strEmployeeCode} disabled={blnViewOnly} fullWidth />
+            <TextField className="app-mui-text-field" data-control-id="employee.editor.employee-code.input" inputProps={{ "data-control-id": "employee.editor.employee-code.input" }} label={renderRequiredLabel(t("field_employee_code", dicConstant.employeeMaster.fields.employeeCode))} placeholder={t("placeholder_employee_code", "Enter employee code")} size="small" inputRef={dicFieldRefs.strEmployeeCode} value={dicBasicForm.strEmployeeCode} onChange={(objEvent) => updateBasicField("strEmployeeCode", objEmployeeSettings?.strEmployeeCodeFormat === "NUMERIC" && objEvent.target.value.trim() !== refLoadedEmployeeCode.current ? objEvent.target.value.replace(/\D/g, "").slice(0, objEmployeeSettings.intEmployeeCodeMaxLength || 8) : objEvent.target.value.toUpperCase())} error={Boolean(dicBasicErrors.strEmployeeCode)} helperText={dicBasicErrors.strEmployeeCode} disabled={blnViewOnly} fullWidth />
             {renderSelectField(t("field_title", dicConstant.employeeMaster.fields.title), dicBasicForm.strTitle, (objValue) => updateBasicField("strTitle", String(objValue)), objFormOptions?.lstTitles ?? [], blnViewOnly, undefined, false, undefined, "employee.editor.title.select", t("placeholder_title", "Select title"))}
             {renderSelectField(t("field_gender", dicConstant.employeeMaster.fields.gender), dicBasicForm.strGender, (objValue) => updateBasicField("strGender", String(objValue)), objFormOptions?.lstGenders ?? [], blnViewOnly, undefined, false, undefined, "employee.editor.gender.select", t("placeholder_gender", "Select gender"))}
             <TextField className="app-mui-text-field" data-control-id="employee.editor.first-name.input" inputProps={{ "data-control-id": "employee.editor.first-name.input" }} label={renderRequiredLabel(t("field_first_name", dicConstant.employeeMaster.fields.firstName))} placeholder={t("placeholder_first_name", "Enter first name")} size="small" inputRef={dicFieldRefs.strFirstName} value={dicBasicForm.strFirstName} onChange={(objEvent) => updateBasicField("strFirstName", objEvent.target.value)} error={Boolean(dicBasicErrors.strFirstName)} helperText={dicBasicErrors.strFirstName} disabled={blnViewOnly} fullWidth />
@@ -2319,7 +2537,7 @@ export default function EmployeeEditorScreen({
                   {renderSearchableSelectField(t("field_department", dicConstant.employeeMaster.fields.department), dicBasicForm.intDepartmentID, (objValue) => updateBasicField("intDepartmentID", objValue), objFormOptions?.lstDepartments ?? [], blnViewOnly)}
                   {renderSearchableSelectField(t("field_designation", dicConstant.employeeMaster.fields.designation), dicBasicForm.intDesignationID, (objValue) => updateBasicField("intDesignationID", objValue), objFormOptions?.lstDesignations ?? [], blnViewOnly)}
                   {renderSearchableSelectField(t("field_grade", dicConstant.employeeMaster.fields.grade), dicBasicForm.intGradeID, (objValue) => updateBasicField("intGradeID", objValue), objFormOptions?.lstGrades ?? [], blnViewOnly)}
-                  {renderSearchableSelectField(t("field_location", dicConstant.employeeMaster.fields.location), dicBasicForm.intLocationID, (objValue) => updateBasicField("intLocationID", objValue), objFormOptions?.lstLocations ?? [], blnViewOnly, dicBasicErrors.intLocationID, Boolean(dicBasicErrors.intLocationID), true)}
+                  {renderSearchableSelectField(t("field_location_actual_posting", "Location (Actual Location of Posting)"), dicBasicForm.intLocationID, (objValue) => updateBasicField("intLocationID", objValue), objFormOptions?.lstLocations ?? [], blnViewOnly, dicBasicErrors.intLocationID, Boolean(dicBasicErrors.intLocationID), true)}
                   {renderSearchableSelectField(t("field_cost_center", dicConstant.employeeMaster.fields.costCenter), dicBasicForm.intCostCenterID, (objValue) => updateBasicField("intCostCenterID", objValue), objFormOptions?.lstCostCenters ?? [], blnViewOnly)}
                   {renderSearchableSelectField(t("field_payroll_group", dicConstant.employeeMaster.fields.payrollGroup), dicBasicForm.intPayrollGroupID, (objValue) => updateBasicField("intPayrollGroupID", objValue), objFormOptions?.lstPayrollGroups ?? [], blnViewOnly)}
                   {renderSearchableSelectField(t("field_manager", dicConstant.employeeMaster.fields.manager), dicBasicForm.intManagerEmployeeID, (objValue) => updateReportingManagerField(objValue), lstManagerOptions, blnViewOnly, dicBasicErrors.intManagerEmployeeID, Boolean(dicBasicErrors.intManagerEmployeeID), true)}
@@ -2355,9 +2573,10 @@ export default function EmployeeEditorScreen({
                   <Box sx={{ minWidth: 0, p: 2, border: "1px solid #e2e8f0", borderRadius: "12px", bgcolor: "#fff", boxShadow: "0 2px 10px rgba(15,23,42,0.04)", gridColumn: { md: "span 2", lg: "auto" }, ...dicEmployeeFieldGridSx }}>
                     <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
                       <Box sx={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: "50%", bgcolor: "#eff6ff", color: "#31598f" }}><DescriptionOutlinedIcon fontSize="small" /></Box>
-                      <Box><Typography sx={dicEmployeeTabCardTitleSx}>{t("identity_documents", "Identity documents")}</Typography><Typography sx={dicEmployeeTabCardSubtitleSx}>{t("identity_documents_subtitle", "Passport and driving licence")}</Typography></Box>
+                      <Box><Typography sx={dicEmployeeTabCardTitleSx}>{t("identity_documents", "Identity documents")}</Typography><Typography sx={dicEmployeeTabCardSubtitleSx}>{t("identity_documents_subtitle_aadhaar", "Aadhaar, passport and driving licence")}</Typography></Box>
                     </Stack>
                     <Box sx={{ display: "grid", ...dicEmployeeInputGridGapSx, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" } }}>
+                      {blnCanViewStatutoryDetails ? <Box sx={{ gridColumn: "1 / -1" }}>{renderStatutoryNumberField("strAadhaarNumber", t("field_aadhaar_number", "Aadhaar number"), "employee.editor.aadhaar-number.input", 12)}</Box> : null}
                       {lstPersonalOptionalFields.slice(9).map((dicField) => renderOptionalEmployeeField(dicField.strField, dicField.strLabel, dicField.strType))}
                     </Box>
                     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mt: 2, pt: 1.5, borderTop: "1px solid #e2e8f0" }}>
@@ -2500,12 +2719,17 @@ export default function EmployeeEditorScreen({
                   <Avatar sx={{ width: 36, height: 36, bgcolor: "#edf3ff", color: "#3458df" }}><LocationOnOutlinedIcon sx={{ fontSize: 19 }} /></Avatar>
                   <Box><Typography sx={dicEmployeeTabCardTitleSx}>{t("contact_address_title", "Address")}</Typography><Typography sx={dicEmployeeTabCardSubtitleSx}>{t("contact_address_description", "Manage your address details.")}</Typography></Box>
                 </Stack>
-                {/* The API stores one address with a type; these buttons select that type. */}
+                {/* EMPSET01 (3.6): Current and Permanent are two saved addresses; these buttons switch between them. */}
                 <Box role="group" aria-label={t("field_address_type", dicConstant.employeeMaster.fields.addressType)} sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", mb: 2, p: 0.3, border: "1px solid #dce4f1", borderRadius: "7px", bgcolor: "#f7f9fd" }}>
                   {(objFormOptions?.lstAddressTypes ?? ["Current", "Permanent"]).filter((strType) => strType === "Current" || strType === "Permanent").map((strType) => (
-                    <Button key={strType} data-control-id={`employee.editor.address-type.${strType.toLowerCase()}.button`} size="small" disabled={blnViewOnly} aria-pressed={dicAddressForm.strAddressType === strType} onClick={() => updateAddressField("strAddressType", strType)} sx={{ textTransform: "none", fontSize: 12, bgcolor: dicAddressForm.strAddressType === strType ? "#eaf1ff" : "transparent", color: dicAddressForm.strAddressType === strType ? "#2c55c7" : "#5f6d83", border: dicAddressForm.strAddressType === strType ? "1px solid #bcd0fc" : "1px solid transparent", "&:hover": { bgcolor: "#eaf1ff" } }}>{t(`address_type_${strType.toLowerCase()}`, `${strType} address`)}</Button>
+                    <Button key={strType} data-control-id={`employee.editor.address-type.${strType.toLowerCase()}.button`} size="small" disabled={blnViewOnly} aria-pressed={strAddressTab === strType} onClick={() => { setDicAddressErrors({}); setStrAddressTab(strType === "Permanent" ? "Permanent" : "Current"); }} sx={{ textTransform: "none", fontSize: 12, bgcolor: strAddressTab === strType ? "#eaf1ff" : "transparent", color: strAddressTab === strType ? "#2c55c7" : "#5f6d83", border: strAddressTab === strType ? "1px solid #bcd0fc" : "1px solid transparent", "&:hover": { bgcolor: "#eaf1ff" } }}>{t(`address_type_${strType.toLowerCase()}`, `${strType} address`)}</Button>
                   ))}
                 </Box>
+                {strAddressTab === "Permanent" && !blnViewOnly && hasAddressData(dicAddressForms.Current) ? (
+                  <Button size="small" data-control-id="employee.editor.address-copy-current.button" onClick={() => setDicAddressForms((dicPrevious) => ({ ...dicPrevious, Permanent: { ...dicPrevious.Current, strAddressType: "Permanent" } }))} sx={{ textTransform: "none", fontSize: 12, mb: 1.5 }}>
+                    {t("address_same_as_current", "Same as current address")}
+                  </Button>
+                ) : null}
                 <Box sx={{ display: "grid", ...dicEmployeeInputGridGapSx, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
                   <TextField size="small" data-control-id="employee.editor.address-line1.input" inputProps={{ "data-control-id": "employee.editor.address-line1.input" }} label={renderRequiredLabel(t("field_address_line1", dicConstant.employeeMaster.fields.addressLine1))} inputRef={dicFieldRefs.strAddressLine1} value={dicAddressForm.strAddressLine1} onChange={(objEvent) => updateAddressField("strAddressLine1", objEvent.target.value)} error={Boolean(dicAddressErrors.strAddressLine1)} helperText={dicAddressErrors.strAddressLine1} disabled={blnViewOnly} fullWidth />
                   <TextField size="small" data-control-id="employee.editor.address-line2.input" inputProps={{ "data-control-id": "employee.editor.address-line2.input" }} label={t("field_address_line2", dicConstant.employeeMaster.fields.addressLine2)} value={dicAddressForm.strAddressLine2} onChange={(objEvent) => updateAddressField("strAddressLine2", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
@@ -2533,6 +2757,9 @@ export default function EmployeeEditorScreen({
                       title={dicBankForm.blnSecondaryIsActive ? t("bank_account_limit", "A primary and a secondary bank account are already available.") : undefined}
                       onClick={() => {
                         updateBankField("blnSecondaryIsActive", true);
+                        if (!dicBankForm.strSecondaryAccountHolderName) {
+                          updateBankField("strSecondaryAccountHolderName", dicBankForm.strAccountHolderName);
+                        }
                         setStrSelectedBankAccount("secondary");
                         setBlnBankAccountNumberVisible(false);
                       }}
@@ -2574,12 +2801,13 @@ export default function EmployeeEditorScreen({
                 </Stack>
 
                 {strSelectedBankAccount === "primary" ? (
-                  <Box sx={{ display: "grid", alignItems: "start", ...dicEmployeeInputGridGapSx, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))" }}>
+                  <Box sx={{ display: "grid", alignItems: "start", ...dicEmployeeInputGridGapSx, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
                     {renderSearchableSelectField(t("field_bank", dicConstant.employeeMaster.fields.bank), dicBankForm.intBankID, (objValue) => updateBankField("intBankID", objValue), objFormOptions?.lstBanks ?? [], blnViewOnly, dicBankErrors.intBankID, Boolean(dicBankErrors.intBankID), true)}
                     <TextField size="small" label={t("field_branch_name", "Branch name")} value={dicBankForm.strBranchName} onChange={(objEvent) => updateBankField("strBranchName", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
                     {renderLookupCodeSearchableField(t("field_account_type", "Account type"), dicBankForm.strAccountType, (strValue) => updateBankField("strAccountType", strValue), objFormOptions?.lstBankAccountTypes ?? [], blnViewOnly)}
-                    <TextField size="small" data-control-id="employee.editor.account-holder-name.input" inputProps={{ "data-control-id": "employee.editor.account-holder-name.input" }} label={renderRequiredLabel(t("field_account_holder_name", dicConstant.employeeMaster.fields.accountHolderName))} inputRef={dicFieldRefs.strAccountHolderName} value={dicBankForm.strAccountHolderName} onChange={(objEvent) => updateBankField("strAccountHolderName", objEvent.target.value)} error={Boolean(dicBankErrors.strAccountHolderName)} helperText={dicBankErrors.strAccountHolderName} disabled={blnViewOnly} fullWidth />
-                    <TextField size="small" type={blnBankAccountNumberVisible ? "text" : "password"} data-control-id="employee.editor.account-number.input" inputProps={{ "data-control-id": "employee.editor.account-number.input" }} label={renderRequiredLabel(t("field_account_number", dicConstant.employeeMaster.fields.accountNumber))} inputRef={dicFieldRefs.strAccountNumber} value={dicBankForm.strAccountNumber} placeholder={dicBankAccountMasks.primary || undefined} onChange={(objEvent) => updateBankField("strAccountNumber", objEvent.target.value)} error={Boolean(dicBankErrors.strAccountNumber)} helperText={dicBankErrors.strAccountNumber} disabled={blnViewOnly} InputProps={{ endAdornment: <InputAdornment position="end"><IconButton size="small" aria-label={blnBankAccountNumberVisible ? t("hide_account_number", "Hide account number") : t("show_account_number", "Show account number")} onClick={() => setBlnBankAccountNumberVisible((blnPrevious) => !blnPrevious)} disabled={!dicBankForm.strAccountNumber}>{blnBankAccountNumberVisible ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}</IconButton></InputAdornment> }} fullWidth />
+                    <TextField size="small" sx={{ gridColumn: "1 / -1" }} data-control-id="employee.editor.account-holder-name.input" inputProps={{ "data-control-id": "employee.editor.account-holder-name.input" }} label={renderRequiredLabel(t("field_account_holder_name", dicConstant.employeeMaster.fields.accountHolderName))} inputRef={dicFieldRefs.strAccountHolderName} value={dicBankForm.strAccountHolderName} onChange={(objEvent) => updateBankField("strAccountHolderName", objEvent.target.value)} error={Boolean(dicBankErrors.strAccountHolderName)} helperText={dicBankErrors.strAccountHolderName} disabled={blnViewOnly} fullWidth />
+                    <TextField size="small" type={blnBankAccountNumberVisible || !dicBankAccountMasks.primary ? "text" : "password"} data-control-id="employee.editor.account-number.input" inputProps={{ "data-control-id": "employee.editor.account-number.input" }} label={renderRequiredLabel(t("field_account_number", dicConstant.employeeMaster.fields.accountNumber))} inputRef={dicFieldRefs.strAccountNumber} value={dicBankForm.strAccountNumber} placeholder={dicBankAccountMasks.primary || undefined} onChange={(objEvent) => updateBankField("strAccountNumber", objEvent.target.value)} error={Boolean(dicBankErrors.strAccountNumber)} helperText={dicBankErrors.strAccountNumber} disabled={blnViewOnly} InputProps={{ endAdornment: <InputAdornment position="end"><IconButton size="small" aria-label={blnBankAccountNumberVisible ? t("hide_account_number", "Hide account number") : t("show_account_number", "Show account number")} onClick={() => setBlnBankAccountNumberVisible((blnPrevious) => !blnPrevious)} disabled={!dicBankForm.strAccountNumber}>{blnBankAccountNumberVisible ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}</IconButton></InputAdornment> }} fullWidth />
+                    {needsAccountConfirm("primary") && !blnViewOnly ? <TextField size="small" data-control-id="employee.editor.confirm-account-number.input" inputProps={{ "data-control-id": "employee.editor.confirm-account-number.input", autoComplete: "off" }} label={renderRequiredLabel(t("field_confirm_account_number", "Confirm account number"))} value={dicConfirmAccount.primary} onChange={(objEvent) => { setDicConfirmAccount((dicPrevious) => ({ ...dicPrevious, primary: objEvent.target.value })); setDicBankErrors((dicPrevious) => ({ ...dicPrevious, strAccountNumber: undefined })); }} onPaste={(objEvent) => objEvent.preventDefault()} fullWidth /> : null}
                     <TextField className="app-mui-text-field" size="small" data-control-id="employee.editor.ifsc-code.input" inputProps={{ "data-control-id": "employee.editor.ifsc-code.input" }} label={t("field_ifsc_code", dicConstant.employeeMaster.fields.ifscCode)} value={dicBankForm.strIfscCode} onChange={(objEvent) => updateBankField("strIfscCode", objEvent.target.value.toUpperCase())} disabled={blnViewOnly} fullWidth />
                     <TextField className="app-mui-text-field" size="small" data-control-id="employee.editor.swift-code.input" inputProps={{ "data-control-id": "employee.editor.swift-code.input", maxLength: 20 }} label={t("field_swift_code", "SWIFT code")} value={dicBankForm.strSwiftCode} onChange={(objEvent) => updateBankField("strSwiftCode", objEvent.target.value.toUpperCase())} disabled={blnViewOnly} fullWidth />
                     <TextField className="app-mui-text-field" size="small" type="email" label={t("field_account_holder_email", "Account holder email")} value={dicBankForm.strAccountHolderEmail} onChange={(objEvent) => updateBankField("strAccountHolderEmail", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
@@ -2592,7 +2820,8 @@ export default function EmployeeEditorScreen({
                   <Box sx={{ display: "grid", ...dicEmployeeInputGridGapSx, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" } }}>
                     {renderSearchableSelectField(t("field_secondary_bank", dicConstant.employeeMaster.fields.secondaryBank), dicBankForm.intSecondaryBankID, (objValue) => updateBankField("intSecondaryBankID", objValue), objFormOptions?.lstBanks ?? [], blnViewOnly, dicBankErrors.intSecondaryBankID, Boolean(dicBankErrors.intSecondaryBankID), true)}
                     <TextField size="small" data-control-id="employee.editor.secondary-account-holder-name.input" inputProps={{ "data-control-id": "employee.editor.secondary-account-holder-name.input" }} label={renderRequiredLabel(t("field_secondary_account_holder_name", dicConstant.employeeMaster.fields.secondaryAccountHolderName))} inputRef={dicFieldRefs.strSecondaryAccountHolderName} value={dicBankForm.strSecondaryAccountHolderName} onChange={(objEvent) => updateBankField("strSecondaryAccountHolderName", objEvent.target.value)} error={Boolean(dicBankErrors.strSecondaryAccountHolderName)} helperText={dicBankErrors.strSecondaryAccountHolderName} disabled={blnViewOnly} fullWidth />
-                    <TextField size="small" type={blnBankAccountNumberVisible ? "text" : "password"} data-control-id="employee.editor.secondary-account-number.input" inputProps={{ "data-control-id": "employee.editor.secondary-account-number.input" }} label={renderRequiredLabel(t("field_secondary_account_number", dicConstant.employeeMaster.fields.secondaryAccountNumber))} inputRef={dicFieldRefs.strSecondaryAccountNumber} value={dicBankForm.strSecondaryAccountNumber} placeholder={dicBankAccountMasks.secondary || undefined} onChange={(objEvent) => updateBankField("strSecondaryAccountNumber", objEvent.target.value)} error={Boolean(dicBankErrors.strSecondaryAccountNumber)} helperText={dicBankErrors.strSecondaryAccountNumber} disabled={blnViewOnly} InputProps={{ endAdornment: <InputAdornment position="end"><IconButton size="small" aria-label={blnBankAccountNumberVisible ? t("hide_account_number", "Hide account number") : t("show_account_number", "Show account number")} onClick={() => setBlnBankAccountNumberVisible((blnPrevious) => !blnPrevious)} disabled={!dicBankForm.strSecondaryAccountNumber}>{blnBankAccountNumberVisible ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}</IconButton></InputAdornment> }} fullWidth />
+                    <TextField size="small" type={blnBankAccountNumberVisible || !dicBankAccountMasks.secondary ? "text" : "password"} data-control-id="employee.editor.secondary-account-number.input" inputProps={{ "data-control-id": "employee.editor.secondary-account-number.input" }} label={renderRequiredLabel(t("field_secondary_account_number", dicConstant.employeeMaster.fields.secondaryAccountNumber))} inputRef={dicFieldRefs.strSecondaryAccountNumber} value={dicBankForm.strSecondaryAccountNumber} placeholder={dicBankAccountMasks.secondary || undefined} onChange={(objEvent) => updateBankField("strSecondaryAccountNumber", objEvent.target.value)} error={Boolean(dicBankErrors.strSecondaryAccountNumber)} helperText={dicBankErrors.strSecondaryAccountNumber} disabled={blnViewOnly} InputProps={{ endAdornment: <InputAdornment position="end"><IconButton size="small" aria-label={blnBankAccountNumberVisible ? t("hide_account_number", "Hide account number") : t("show_account_number", "Show account number")} onClick={() => setBlnBankAccountNumberVisible((blnPrevious) => !blnPrevious)} disabled={!dicBankForm.strSecondaryAccountNumber}>{blnBankAccountNumberVisible ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}</IconButton></InputAdornment> }} fullWidth />
+                    {needsAccountConfirm("secondary") && !blnViewOnly ? <TextField size="small" data-control-id="employee.editor.secondary-confirm-account-number.input" inputProps={{ "data-control-id": "employee.editor.secondary-confirm-account-number.input", autoComplete: "off" }} label={renderRequiredLabel(t("field_confirm_account_number", "Confirm account number"))} value={dicConfirmAccount.secondary} onChange={(objEvent) => { setDicConfirmAccount((dicPrevious) => ({ ...dicPrevious, secondary: objEvent.target.value })); setDicBankErrors((dicPrevious) => ({ ...dicPrevious, strSecondaryAccountNumber: undefined })); }} onPaste={(objEvent) => objEvent.preventDefault()} fullWidth /> : null}
                     <TextField size="small" data-control-id="employee.editor.secondary-ifsc-code.input" inputProps={{ "data-control-id": "employee.editor.secondary-ifsc-code.input" }} label={t("field_secondary_ifsc_code", dicConstant.employeeMaster.fields.secondaryIfscCode)} value={dicBankForm.strSecondaryIfscCode} onChange={(objEvent) => updateBankField("strSecondaryIfscCode", objEvent.target.value.toUpperCase())} disabled={blnViewOnly} fullWidth />
                   </Box>
                 )}
@@ -2605,19 +2834,21 @@ export default function EmployeeEditorScreen({
               <Box sx={{ p: 2, border: "1px solid #dce4ef", borderRadius: "6px", bgcolor: "#fff", boxShadow: "0 3px 14px rgba(30, 58, 90, 0.04)", ...dicEmployeeFieldGridSx }}>
                 <Typography sx={{ ...dicEmployeeTabCardTitleSx, mb: 1 }}>{t("statutory_tax_identification", "Tax & national identification")}</Typography>
                 <Box sx={{ display: "grid", columnGap: 3, rowGap: 1.75, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" } }}>
-                  <TextField size="small" data-control-id="employee.editor.pan-number.input" inputProps={{ "data-control-id": "employee.editor.pan-number.input" }} label={t("field_pan_number", dicConstant.employeeMaster.fields.panNumber)} value={dicStatutoryForm.strPanNumber} onChange={(objEvent) => updateStatutoryField("strPanNumber", objEvent.target.value.toUpperCase())} disabled={blnViewOnly} fullWidth />
+                  {renderStatutoryNumberField("strPanNumber", t("field_pan_number", dicConstant.employeeMaster.fields.panNumber), "employee.editor.pan-number.input", 10)}
                   <CommonSearchableSelect
                     label={t("field_tax_regime", dicConstant.employeeMaster.fields.taxRegimeCode)}
                     controlId="employee.editor.tax-regime.select"
                     value={dicStatutoryForm.strTaxRegimeCode}
-                    options={(objFormOptions?.lstTaxRegimeCodes ?? []).map((strOption) => ({ intID: strOption, strLabel: strOption }))}
+                    options={(objFormOptions?.lstTaxRegimes?.length
+                      ? objFormOptions.lstTaxRegimes.map((objRegime) => ({ intID: objRegime.strCode, strLabel: objRegime.strLabel }))
+                      : (objFormOptions?.lstTaxRegimeCodes ?? []).map((strOption) => ({ intID: strOption, strLabel: strOption })))}
                     onChange={(objSelected) => updateStatutoryField("strTaxRegimeCode", String(objSelected))}
                     disabled={blnViewOnly}
                     size="small"
                     showSearchIcon={false}
                     sx={{ "& .MuiAutocomplete-inputRoot": { height: 38, minHeight: 38, p: "0 8px !important" }, "& .MuiAutocomplete-inputRoot .MuiAutocomplete-input": { height: 36, boxSizing: "border-box", p: "0 4px !important" } }}
                   />
-                  <TextField size="small" data-control-id="employee.editor.uan-number.input" inputProps={{ "data-control-id": "employee.editor.uan-number.input" }} label={t("field_uan_number", dicConstant.employeeMaster.fields.uanNumber)} value={dicStatutoryForm.strUanNumber} onChange={(objEvent) => updateStatutoryField("strUanNumber", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
+                  {renderStatutoryNumberField("strUanNumber", t("field_uan_number", dicConstant.employeeMaster.fields.uanNumber), "employee.editor.uan-number.input", 12)}
                   <TextField size="small" label={t("field_pran_number", "PRAN number")} value={dicStatutoryForm.strPranNumber} onChange={(objEvent) => updateStatutoryField("strPranNumber", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
                   <TextField size="small" label={t("field_gratuity_number", "Gratuity number")} value={dicStatutoryForm.strGratuityNumber} onChange={(objEvent) => updateStatutoryField("strGratuityNumber", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
                   <TextField size="small" label={t("field_ssn_number", "SSN number")} value={dicStatutoryForm.strSsnNumber} onChange={(objEvent) => updateStatutoryField("strSsnNumber", objEvent.target.value)} disabled={blnViewOnly} fullWidth />
@@ -2632,7 +2863,7 @@ export default function EmployeeEditorScreen({
                     </Stack>
                   </Stack>
                   <Typography sx={{ pb: 1.5, fontSize: 11, color: "#64748b" }}>{t("statutory_pf_description", "Employee is covered under EPF.")}</Typography>
-                  {dicStatutoryForm.blnPfApplicable ? <TextField size="small" data-control-id="employee.editor.pf-number.input" inputProps={{ "data-control-id": "employee.editor.pf-number.input" }} label={renderRequiredLabel(t("field_pf_account_number", "PF account number"))} value={dicStatutoryForm.strPfNumber} onChange={(objEvent) => updateStatutoryField("strPfNumber", objEvent.target.value.toUpperCase())} error={Boolean(dicStatutoryErrors.strPfNumber)} helperText={dicStatutoryErrors.strPfNumber} disabled={blnViewOnly} fullWidth /> : null}
+                  {dicStatutoryForm.blnPfApplicable ? <TextField size="small" data-control-id="employee.editor.pf-number.input" inputProps={{ "data-control-id": "employee.editor.pf-number.input" }} label={renderRequiredLabel(t("field_pf_account_number", "PF account number"))} value={dicStatutoryForm.strPfNumber} placeholder={strStatutoryPlaceholder} onChange={(objEvent) => updateStatutoryField("strPfNumber", objEvent.target.value.toUpperCase())} error={Boolean(dicStatutoryErrors.strPfNumber)} helperText={dicStatutoryErrors.strPfNumber || `${t("statutory_placeholder_hint_prefix", "Enter")} ${strStatutoryPlaceholder} ${t("statutory_placeholder_hint_suffix", "if not available yet.")}`} disabled={blnViewOnly} fullWidth /> : null}
                   <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
                     <Typography sx={dicEmployeeTabCardTitleSx}>{t("statutory_eps_title", "Employee Pension Scheme (EPS)")}</Typography>
                     <Stack direction="row" alignItems="center" spacing={0.75}>
@@ -2661,7 +2892,7 @@ export default function EmployeeEditorScreen({
                     </Stack>
                   </Stack>
                   <Typography sx={{ pb: 1.5, fontSize: 11, color: "#64748b" }}>{dicStatutoryForm.blnEsiApplicable ? t("statutory_esi_enabled_description", "Employee is covered under ESI.") : t("statutory_esi_description", "Not applicable for this employee.")}</Typography>
-                  {dicStatutoryForm.blnEsiApplicable ? <Stack spacing={1.25}><TextField size="small" data-control-id="employee.editor.esi-number.input" inputProps={{ "data-control-id": "employee.editor.esi-number.input" }} label={renderRequiredLabel(t("field_esi_number", dicConstant.employeeMaster.fields.esiNumber))} value={dicStatutoryForm.strEsiNumber} onChange={(objEvent) => updateStatutoryField("strEsiNumber", objEvent.target.value)} error={Boolean(dicStatutoryErrors.strEsiNumber)} helperText={dicStatutoryErrors.strEsiNumber} disabled={blnViewOnly} fullWidth /><TextField size="small" label={t("field_esi_code", "ESI code")} value={dicStatutoryForm.strEsiCode} onChange={(objEvent) => updateStatutoryField("strEsiCode", objEvent.target.value)} disabled={blnViewOnly} fullWidth /></Stack> : null}
+                  {dicStatutoryForm.blnEsiApplicable ? <Stack spacing={1.25}><TextField size="small" data-control-id="employee.editor.esi-number.input" inputProps={{ "data-control-id": "employee.editor.esi-number.input" }} label={renderRequiredLabel(t("field_esi_number", dicConstant.employeeMaster.fields.esiNumber))} value={dicStatutoryForm.strEsiNumber} placeholder={strStatutoryPlaceholder} onChange={(objEvent) => updateStatutoryField("strEsiNumber", objEvent.target.value.toUpperCase())} error={Boolean(dicStatutoryErrors.strEsiNumber)} helperText={dicStatutoryErrors.strEsiNumber || `${t("statutory_placeholder_hint_prefix", "Enter")} ${strStatutoryPlaceholder} ${t("statutory_placeholder_hint_suffix", "if not available yet.")}`} disabled={blnViewOnly} fullWidth /><TextField size="small" label={t("field_esi_code", "ESI code")} value={dicStatutoryForm.strEsiCode} onChange={(objEvent) => updateStatutoryField("strEsiCode", objEvent.target.value)} disabled={blnViewOnly} fullWidth /></Stack> : null}
                 </Stack>
                 <Stack spacing={1.25} sx={{ minWidth: 0, minHeight: 154, p: 2, border: "1px solid #dce4ef", borderRadius: "6px", bgcolor: "#fff", boxShadow: "0 3px 14px rgba(30, 58, 90, 0.04)", ...dicEmployeeFieldGridSx }}>
                   <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
@@ -2849,6 +3080,15 @@ export default function EmployeeEditorScreen({
               fnShowAlert={(strSeverity, strMessage) => openAlertDialog(strSeverity, strMessage)}
               fnOnRowsChange={setLstFamilyRecords}
               fnTranslate={t}
+              lstPrefillMembers={[
+                { strName: dicBasicForm.strFatherOrHusbandName ?? "", strRelationship: "Father", strGender: "Male", strOccupation: "" },
+                { strName: dicBasicForm.strMotherName ?? "", strRelationship: "Mother", strGender: "Female", strOccupation: "" },
+                {
+                  strName: dicBasicForm.strSpouseName ?? "", strRelationship: "Spouse",
+                  strGender: dicBasicForm.strGender === "Male" ? "Female" : dicBasicForm.strGender === "Female" ? "Male" : "",
+                  strOccupation: dicBasicForm.strSpouseOccupation ?? "",
+                },
+              ].filter((objMember) => objMember.strName.trim()) as never}
             />
           ) : null}
         </Box>

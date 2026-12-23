@@ -291,6 +291,7 @@ export const employeeService = {
     const objResult = await masterApiService.saveEmployeeStatutory(intEmployeeID, {
       strPanNumber: dicValues.strPanNumber.trim() || null,
       strUanNumber: dicValues.strUanNumber.trim() || null,
+      strAadhaarNumber: dicValues.strAadhaarNumber.replace(/\s+/g, "") || null,
       strEsiNumber: dicValues.blnEsiApplicable ? dicValues.strEsiNumber.trim() || null : null,
       strPfNumber: dicValues.blnPfApplicable ? dicValues.strPfNumber.trim() || null : null,
       strTaxRegimeCode: dicValues.strTaxRegimeCode.trim() || null,
