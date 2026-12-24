@@ -71,7 +71,10 @@ export default function TdsModeSection({ t }: { t: Translate }) {
   const [strSuccess, setStrSuccess] = useState("");
   const [strNewMode, setStrNewMode] = useState<TdsMode>("CLIENT_PROVIDED");
   const [strEffectiveMonth, setStrEffectiveMonth] = useState(currentMonthValue());
+  // Carry Forward only: last month of the period.
+  const [strEffectiveTo, setStrEffectiveTo] = useState(currentMonthValue());
   const [strReason, setStrReason] = useState("");
+  const blnCarryForward = strNewMode === "CARRY_FORWARD";
   const [objPreview, setObjPreview] = useState<TdsModeSwitchPreview | null>(null);
   const [blnWorking, setBlnWorking] = useState(false);
   const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
@@ -102,9 +105,15 @@ export default function TdsModeSection({ t }: { t: Translate }) {
       setStrError(t("tds_mode_reason_required", "Enter a reason for changing the TDS mode."));
       return;
     }
+    if (blnCarryForward && (!strEffectiveTo || strEffectiveTo < strEffectiveMonth)) {
+      setStrError(t("tds_mode_to_month_required", "Choose a To month that is not before the From month."));
+      return;
+    }
     try {
       setBlnWorking(true);
-      setObjPreview(await tdsService.getSwitchPreview(strNewMode, `${strEffectiveMonth}-01`));
+      setObjPreview(
+        await tdsService.getSwitchPreview(strNewMode, `${strEffectiveMonth}-01`, blnCarryForward ? `${strEffectiveTo}-01` : null)
+      );
     } catch (objError) {
       setStrError(objError instanceof Error ? objError.message : t("tds_mode_preview_failed", "Unable to preview the change."));
     } finally {
@@ -115,10 +124,22 @@ export default function TdsModeSection({ t }: { t: Translate }) {
   async function confirmChange() {
     try {
       setBlnWorking(true);
-      const objResult = await tdsService.saveModeVersion(strNewMode, `${strEffectiveMonth}-01`, strReason.trim());
+      const objResult = await tdsService.saveModeVersion(
+        strNewMode,
+        `${strEffectiveMonth}-01`,
+        strReason.trim(),
+        blnCarryForward ? `${strEffectiveTo}-01` : null
+      );
       let strMessage = t("tds_mode_saved", "TDS mode set to {{mode}} from {{month}}.")
         .replace("{{mode}}", TDS_MODE_LABELS[objResult.strMode])
         .replace("{{month}}", formatMonth(objResult.dtEffectiveFrom));
+      if (objResult.dtEffectiveTo) {
+        strMessage = t("tds_mode_saved_period", "TDS mode set to {{mode}} from {{from}} to {{to}}; from the next month it is {{after}} again.")
+          .replace("{{mode}}", TDS_MODE_LABELS[objResult.strMode])
+          .replace("{{from}}", formatMonth(objResult.dtEffectiveFrom))
+          .replace("{{to}}", formatMonth(objResult.dtEffectiveTo))
+          .replace("{{after}}", objResult.strModeAfterPeriod ? TDS_MODE_LABELS[objResult.strModeAfterPeriod] : TDS_MODE_LABELS.AUTOMATIC);
+      }
       if (objResult.lstRunsToReprocess.length > 0) {
         strMessage += ` ${t("tds_mode_reprocess", "Reprocess these payroll runs before finalizing:")} ${objResult.lstRunsToReprocess
           .map((objRun) => objRun.strRunName)
@@ -142,7 +163,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
       <Typography sx={{ color: "#64748b", fontSize: "0.86rem", mt: 0.4, mb: 1.5 }}>
         {t(
           "tds_mode_help",
-          "Automatic: the system calculates and deducts TDS. Manual: the TDS imported in bulk in Payroll Input > Import TDS is deducted (employees not in the sheet get 0). The system always calculates and records its own TDS, and year-to-date tax always uses the TDS actually deducted, so switching between Manual and Automatic is safe. The mode applies to every payroll run of the month."
+          "Automatic: the system calculates and deducts TDS. Manual: the TDS imported in bulk in Payroll Input > Import TDS is deducted (employees not in the sheet get 0). Carry Forward: for a From-To period each employee's TDS is the TDS of their last finalized payroll (0 without one); the figures are shown on Validate to confirm or change. The system always calculates and records its own TDS, and year-to-date tax always uses the TDS actually deducted, so switching modes is safe. The mode applies to every payroll run of the month."
         )}
       </Typography>
 
@@ -158,7 +179,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 2 }}>
             <Typography sx={{ fontWeight: 700 }}>{t("tds_mode_current", "Current mode")}:</Typography>
             <Chip
-              color={objOverview.strCurrentMode === "CLIENT_PROVIDED" ? "warning" : "success"}
+              color={objOverview.strCurrentMode === "AUTOMATIC" ? "success" : objOverview.strCurrentMode === "CARRY_FORWARD" ? "info" : "warning"}
               label={objOverview.strCurrentModeLabel}
               data-controlid="salary-components.editor.tds-mode.current.chip"
             />
@@ -187,6 +208,7 @@ export default function TdsModeSection({ t }: { t: Translate }) {
               >
                 <MenuItem value="AUTOMATIC">{TDS_MODE_LABELS.AUTOMATIC}</MenuItem>
                 <MenuItem value="CLIENT_PROVIDED">{TDS_MODE_LABELS.CLIENT_PROVIDED}</MenuItem>
+                <MenuItem value="CARRY_FORWARD">{TDS_MODE_LABELS.CARRY_FORWARD}</MenuItem>
               </TextField>
               <TextField
                 type="month"
@@ -197,6 +219,17 @@ export default function TdsModeSection({ t }: { t: Translate }) {
                 InputLabelProps={{ shrink: true }}
                 inputProps={{ "data-controlid": "salary-components.editor.tds-mode.month.input" }}
               />
+              {blnCarryForward ? (
+                <TextField
+                  type="month"
+                  size="small"
+                  label={t("tds_mode_to_month", "To month")}
+                  value={strEffectiveTo}
+                  onChange={(objEvent) => setStrEffectiveTo(objEvent.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ min: strEffectiveMonth, "data-controlid": "salary-components.editor.tds-mode.to-month.input" }}
+                />
+              ) : null}
               <TextField
                 size="small"
                 label={t("tds_mode_reason", "Reason")}
@@ -241,7 +274,10 @@ export default function TdsModeSection({ t }: { t: Translate }) {
                   {objOverview.lstHistory.map((objRow) => (
                     <TableRow key={objRow.intID}>
                       <TableCell>{formatMonth(objRow.dtEffectiveFrom)}</TableCell>
-                      <TableCell>{TDS_MODE_LABELS[objRow.strMode]}</TableCell>
+                      <TableCell>
+                        {TDS_MODE_LABELS[objRow.strMode]}
+                        {objRow.dtEffectiveTo ? ` (${t("tds_mode_to_lower", "to")} ${formatMonth(objRow.dtEffectiveTo)})` : ""}
+                      </TableCell>
                       <TableCell>{objRow.strReason ?? "-"}</TableCell>
                       <TableCell>{objRow.dtAddedOn ? new Date(objRow.dtAddedOn).toLocaleString("en-IN") : "-"}</TableCell>
                       <TableCell>{objRow.blnIsActive ? t("active", "Active") : t("tds_mode_replaced", "Replaced")}</TableCell>
@@ -263,10 +299,17 @@ export default function TdsModeSection({ t }: { t: Translate }) {
         <DialogTitle>
           {t("tds_mode_confirm_title", "Change TDS mode")}: {objPreview ? TDS_MODE_LABELS[objPreview.strMode] : ""}{" "}
           {t("tds_mode_from_lower", "from")} {objPreview ? formatMonth(objPreview.dtEffectiveFrom) : ""}
+          {objPreview?.dtEffectiveTo ? ` ${t("tds_mode_to_lower", "to")} ${formatMonth(objPreview.dtEffectiveTo)}` : ""}
         </DialogTitle>
         <DialogContent dividers>
           {objPreview ? (
             <>
+              {objPreview.dtEffectiveTo ? (
+                <Alert severity="info" sx={{ mb: 1.5 }}>
+                  {t("tds_mode_after_period", "After the period the TDS mode goes back to")}{" "}
+                  {objPreview.strModeAfterPeriod ? TDS_MODE_LABELS[objPreview.strModeAfterPeriod] : TDS_MODE_LABELS.AUTOMATIC}.
+                </Alert>
+              ) : null}
               {objPreview.strCurrentModeForMonth === objPreview.strMode ? (
                 <Alert severity="info" sx={{ mb: 1.5 }}>
                   {t("tds_mode_already", "This month is already in this mode; saving adds a new version from this month.")}

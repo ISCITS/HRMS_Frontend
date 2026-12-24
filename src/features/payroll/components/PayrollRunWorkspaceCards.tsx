@@ -69,7 +69,7 @@ export const objOutlineButtonSx = {
   "&:hover": { background: "var(--app-grid-row-hover-background)" },
   "&.Mui-disabled": { color: "rgba(0, 0, 0, 0.26)" },
 };
-const objPrimaryButtonSx = {
+export const objPrimaryButtonSx = {
   background: "var(--app-button-primary-background)",
   borderRadius: "var(--app-button-radius)",
   boxShadow: "var(--app-button-primary-shadow)",
@@ -785,7 +785,14 @@ export function RunTotalsCard({ objRun, t }: { objRun: PayrollRunDetailRecord; t
       blnCurrent = false;
     };
   }, [objRun.intID, objRun.strRunTypeCode]);
-  const strTdsNote = strTdsMode === "CLIENT_PROVIDED" ? t("tds_mode_manual_chip", "Manual TDS") : strTdsMode ? t("tds_mode_automatic_chip", "Automatic TDS") : "";
+  const strTdsNote =
+    strTdsMode === "CLIENT_PROVIDED"
+      ? t("tds_mode_manual_chip", "Manual TDS")
+      : strTdsMode === "CARRY_FORWARD"
+        ? t("tds_mode_carry_forward_chip", "Carried-forward TDS")
+        : strTdsMode
+          ? t("tds_mode_automatic_chip", "Automatic TDS")
+          : "";
   return (
     <Box sx={objWorkspaceCardSx} data-testid="payroll.run-detail.totals">
       <Typography sx={objCardTitleSx}>{t("payroll_totals_title", "Payroll Totals")}</Typography>
@@ -794,7 +801,7 @@ export function RunTotalsCard({ objRun, t }: { objRun: PayrollRunDetailRecord; t
         <TotalTile strLabel={t("other_deductions", "Other Deductions")} strValue={formatAmount(objRun.decDeductionTotal)}
           objNote={<Typography component="span" sx={{ color: STR_RUN_MUTED, fontSize: "inherit" }}>{t("excludes_tds", "Excludes TDS")}</Typography>} />
         <TotalTile strLabel={t("tax_tds", "Tax (TDS)")} strValue={formatAmount(objRun.decTaxTotal)}
-          objNote={strTdsNote ? <Typography component="span" sx={{ color: strTdsMode === "CLIENT_PROVIDED" ? "#94600b" : STR_GREEN, fontSize: "inherit", fontWeight: 800 }}>{strTdsNote}</Typography> : undefined} />
+          objNote={strTdsNote ? <Typography component="span" sx={{ color: strTdsMode === "CLIENT_PROVIDED" || strTdsMode === "CARRY_FORWARD" ? "#94600b" : STR_GREEN, fontSize: "inherit", fontWeight: 800 }}>{strTdsNote}</Typography> : undefined} />
         <TotalTile blnNet strLabel={t("net_pay", "Net Pay")} strValue={formatAmount(objRun.decNetPayTotal)} />
         <TotalTile strLabel={t("employer_contributions", "Employer Contributions")} strValue={formatAmount(objRun.decEmployerContributionTotal)} />
       </Box>

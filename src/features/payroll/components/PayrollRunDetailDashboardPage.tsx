@@ -89,6 +89,8 @@ import { getPayslipSwitchView, getPayslipTabRequestView } from "@/features/payro
 import { shouldShowArrearsTab } from "@/features/payroll/utils/runArrearsTab";
 import { summarizeValidationIssues } from "@/features/payroll/utils/payrollValidateChecks";
 import { payrollRunService } from "@/features/payroll/services/payrollRunService";
+import { tdsService, type TdsCarryForwardReview } from "@/features/payroll/services/tdsService";
+import { TdsCarryForwardDialog } from "@/features/payroll/components/TdsCarryForwardDialog";
 import { attendancePayrollService } from "@/features/payroll/services/attendancePayrollService";
 import { variablePayService } from "@/features/variable-pay/services/variablePayService";
 import PayrollRunVariablePayTab from "@/features/variable-pay-calculation/components/PayrollRunVariablePayTab";
@@ -299,6 +301,8 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnCancelDialogOpen, setBlnCancelDialogOpen] = useState(false);
   // Validate on a Draft whose data readiness is not confirmed asks for the confirmation first.
   const [blnReadinessDialogOpen, setBlnReadinessDialogOpen] = useState(false);
+  // Carry Forward TDS month: the carried-forward TDS check shown before the Validate confirmation.
+  const [objTdsCarryForward, setObjTdsCarryForward] = useState<TdsCarryForwardReview | null>(null);
   // Validated -> Draft ("Back to Prepare Inputs"), confirmed in a small dialog.
   const [blnBackToDraftOpen, setBlnBackToDraftOpen] = useState(false);
   // Set by a successful Reopen: the Draft shows "Payroll reopened successfully..." until validated.
@@ -428,7 +432,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       setObjRun(dicRun);
       setBlnIsLocked(dicRun.blnIsLocked);
       if (!dicRun.blnIsLocked) {
-        // Unlock keeps the run Processed (editable): reload so the inputs and results are current.
+        // Unlock sends the run back to Draft: reload so the steps, inputs and actions are current.
         await loadRun(false);
       }
       setObjJobResult({
@@ -438,7 +442,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           : t("unlock_success_title", "Payroll Unlocked Successfully"),
         strMessage: dicRun.blnIsLocked
           ? t("lock_success_message_v13", "Payroll locked successfully. You can now finalize the payroll.")
-          : t("unlock_success_message_v13", "Payroll unlocked successfully. You can make corrections and reprocess if required."),
+          : t("unlock_success_message_draft", "Payroll unlocked and moved back to Draft. Make your corrections, then validate and reprocess."),
         objActionLabels: { strConfirm: t("lock_state_success_ok", "OK") },
         lstDetails: [],
         intMoreCount: 0,
@@ -522,11 +526,23 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
 
   // Validate: "Are you sure?" first, then (Draft / Validated salary runs) the inputs still missing,
   // which can be skipped (ValidateRunDialog). Saying Yes on a pending Draft records the readiness.
-  function requestValidate() {
+  async function requestValidate() {
     if (!blnCanValidate || !objRun) {
       return;
     }
     setStrError("");
+    // Carry Forward TDS month: confirm or change the carried-forward TDS first (client point 6.1).
+    if (["DRAFT", "VALIDATED"].includes(objRun.strRunStatus) && objRun.strRunTypeCode !== "VARIABLE_PAY") {
+      try {
+        const objReview = await tdsService.getCarryForwardReview(strRunID);
+        if (objReview.blnCarryForward && objReview.lstRows.length > 0) {
+          setObjTdsCarryForward(objReview);
+          return;
+        }
+      } catch {
+        // The check is a convenience: validation lists the same warnings, so carry on.
+      }
+    }
     setBlnReadinessDialogOpen(true);
   }
 
@@ -1142,7 +1158,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const objRunState = { ...objRun, blnIsLocked };
   const lstHeaderActions = getRunHeaderActions(objRunState, dicPermissions);
   const dicHeaderActionHandlers: Record<RunActionKey, () => void> = {
-    validate: requestValidate,
+    validate: () => void requestValidate(),
     process: () => void processRun(),
     reprocess: openReprocessDialog,
     lock: () => setBlnLockTarget(true),
@@ -2361,7 +2377,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <Typography sx={{ whiteSpace: "pre-line", mb: 2 }}>
             {blnLockTarget
               ? t("lock_confirm_message", "Locking the payroll will prevent further changes and reprocessing.\n\nOnce locked, you can proceed with payroll finalization.")
-              : t("unlock_confirm_message_v13", "Unlocking returns the payroll to Processed so you can make corrections.\n\nReprocess if required, then lock it again.")}
+              : t("unlock_confirm_message_draft", "Unlocking moves the payroll back to Draft so you can make corrections. The results are kept.\n\nValidate and reprocess, then lock it again. Until it is reprocessed, reports leave this run out.")}
           </Typography>
           {blnLockTarget ? <PreLockReview strRunID={strRunID} blnOpen={blnLockTarget === true} t={t} /> : null}
           <Typography sx={{ fontWeight: 700 }}>
@@ -2388,6 +2404,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           </Button>
         </DialogActions>
       </Dialog>
+      <TdsCarryForwardDialog
+        strRunID={strRunID}
+        objReview={objTdsCarryForward}
+        onCancel={() => setObjTdsCarryForward(null)}
+        onConfirmed={() => {
+          setObjTdsCarryForward(null);
+          setBlnReadinessDialogOpen(true);
+        }}
+        t={t}
+      />
       {objRun ? (
         <ValidateRunDialog
           objRun={objRun}

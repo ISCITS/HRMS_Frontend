@@ -4,18 +4,22 @@ import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
 import { createApiRequestError, requestEncryptedApi } from "@/Common/utils/apiErrorHandler";
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 
-export type TdsMode = "AUTOMATIC" | "CLIENT_PROVIDED";
+export type TdsMode = "AUTOMATIC" | "CLIENT_PROVIDED" | "CARRY_FORWARD";
 
 export const TDS_MODE_LABELS: Record<TdsMode, string> = {
   AUTOMATIC: "Automatic",
   // Stored value stays CLIENT_PROVIDED; shown as "Manual" (TDS imported in Payroll Input).
   CLIENT_PROVIDED: "Manual",
+  // From-To period: each employee's TDS = TDS of their last finalized payroll, confirmed on Validate.
+  CARRY_FORWARD: "Carry Forward",
 };
 
 export type TdsModeHistoryRow = {
   intID: number;
   strMode: TdsMode;
   dtEffectiveFrom: string;
+  /** Carry Forward rows: last month of the period. */
+  dtEffectiveTo?: string | null;
   strReason: string | null;
   blnIsActive: boolean;
   dtAddedOn: string | null;
@@ -45,6 +49,8 @@ export type TdsModeSwitchPreview = {
   strMode: TdsMode;
   strCurrentModeForMonth: TdsMode;
   dtEffectiveFrom: string;
+  dtEffectiveTo?: string | null;
+  strModeAfterPeriod?: TdsMode | null;
   lstAffectedRuns: TdsRunRef[];
   lstRows: TdsModeSwitchPreviewRow[];
   strNote: string | null;
@@ -54,7 +60,45 @@ export type TdsModeSaveResult = {
   intID: number;
   strMode: TdsMode;
   dtEffectiveFrom: string;
+  dtEffectiveTo?: string | null;
+  strModeAfterPeriod?: TdsMode | null;
   lstRunsToReprocess: TdsRunRef[];
+};
+
+export type TdsCarryForwardRow = {
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  decLastTds: string | null;
+  strLastMonth: string | null;
+  strLastRunName: string | null;
+  decThisMonthTds: string;
+  /** CONFIRMED: saved by this check; ENTERED: typed in Payroll Input; LAST: not confirmed yet. */
+  strFigureSource: "CONFIRMED" | "ENTERED" | "LAST";
+  blnNoHistory: boolean;
+  blnInputLocked: boolean;
+};
+
+export type TdsCarryForwardReview = {
+  intPayrollRunID: number;
+  strPayrollMonth: string;
+  strTdsMode: TdsMode;
+  strTdsModeLabel: string;
+  blnCarryForward: boolean;
+  blnEditable: boolean;
+  strNotEditableReason: string | null;
+  lstRows: TdsCarryForwardRow[];
+  intEmployeeCount: number;
+  intConfirmedCount: number;
+  intNoHistoryCount: number;
+  decTotalTds: string;
+};
+
+export type TdsCarryForwardConfirmResult = {
+  intSaved: number;
+  intChanged: number;
+  intSkipped: number;
+  lstFailures: Array<{ strEmployeeCode?: string | null; intEmployeeID?: number; strError: string | null }>;
 };
 
 export type TdsImportStatus = {
@@ -115,6 +159,9 @@ const TDS_MODE_EDIT = "PAYROLL_TDS_MODE_UPDATE";
 const TDS_IMPORT_VIEW = "PAYROLL_EMPLOYEE_PAYROLL_INPUT_VIEW";
 const TDS_IMPORT = "PAYROLL_EMPLOYEE_PAYROLL_INPUT_TDS_IMPORT";
 const strInputImportPath = "/payroll/employee-payroll-inputs/tds-import";
+const PAYROLL_RUN_VIEW = "PAYROLL_RUN_VIEW";
+// Same CSRF menu action as the data readiness confirmation asked on Validate.
+const PAYROLL_RUN_VALIDATE = "PAYROLL_RUN_EDIT";
 
 async function requestApi<TData>(objOptions: {
   strPath: string;
@@ -141,8 +188,9 @@ export const tdsService = {
     return objResult.Data;
   },
 
-  async getSwitchPreview(strMode: TdsMode, dtEffectiveMonth: string): Promise<TdsModeSwitchPreview> {
+  async getSwitchPreview(strMode: TdsMode, dtEffectiveMonth: string, dtEffectiveTo?: string | null): Promise<TdsModeSwitchPreview> {
     const objParams = new URLSearchParams({ strMode, dtEffectiveMonth });
+    if (dtEffectiveTo) objParams.set("dtEffectiveTo", dtEffectiveTo);
     const objResult = await requestApi<TdsModeSwitchPreview>({
       strPath: `/payroll/tds-mode/switch-preview?${objParams.toString()}`,
       strMethod: ApiRequestMethod.Get,
@@ -151,12 +199,40 @@ export const tdsService = {
     return objResult.Data;
   },
 
-  async saveModeVersion(strMode: TdsMode, dtEffectiveMonth: string, strReason: string): Promise<TdsModeSaveResult> {
+  async saveModeVersion(
+    strMode: TdsMode,
+    dtEffectiveMonth: string,
+    strReason: string,
+    dtEffectiveTo?: string | null
+  ): Promise<TdsModeSaveResult> {
     const objResult = await requestApi<TdsModeSaveResult>({
       strPath: "/payroll/tds-mode",
       strMethod: ApiRequestMethod.Post,
-      objBody: { strMode, dtEffectiveMonth, strReason },
+      objBody: { strMode, dtEffectiveMonth, strReason, dtEffectiveTo: dtEffectiveTo || null },
       strMenuAction: TDS_MODE_EDIT,
+    });
+    return objResult.Data;
+  },
+
+  /** Carry Forward month: last finalized TDS per employee and the figure this month will use. */
+  async getCarryForwardReview(strRunID: string): Promise<TdsCarryForwardReview> {
+    const objResult = await requestApi<TdsCarryForwardReview>({
+      strPath: `/payroll/runs/${encodeURIComponent(strRunID)}/tds-carry-forward`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: PAYROLL_RUN_VIEW,
+    });
+    return objResult.Data;
+  },
+
+  async confirmCarryForward(
+    strRunID: string,
+    lstRows: Array<{ intEmployeeID: number; decTdsAmount: number }>
+  ): Promise<TdsCarryForwardConfirmResult> {
+    const objResult = await requestApi<TdsCarryForwardConfirmResult>({
+      strPath: `/payroll/runs/${encodeURIComponent(strRunID)}/tds-carry-forward/confirm`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { lstRows },
+      strMenuAction: PAYROLL_RUN_VALIDATE,
     });
     return objResult.Data;
   },
