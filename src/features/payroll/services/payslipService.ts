@@ -3,6 +3,12 @@ import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHa
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import type {
   PayrollJobStatus,
+  PayslipEmailBatchStatus,
+  PayslipEmailLogRecord,
+  PayslipEmailPermissions,
+  PayslipEmailPrepareResult,
+  PayslipEmailQueueSummary,
+  PayslipEmailSendItem,
   PayslipGenerateAllSummary,
   PayslipPreviewRecord,
   PayslipRunListRecord,
@@ -222,5 +228,70 @@ export const payslipService = {
   /** A saved payslip's page; the server returns the latest figures if that copy is outdated. */
   async getDownloadHtml(strPayslipID: string, strView: PayslipDocumentView = "detailed"): Promise<string> {
     return getHtml(`/payslips/${strPayslipID}/download?${buildViewQuery(strView)}`, "PAYSLIP_EXPORT");
+  },
+
+  // ---------------------------------------------------------------- Email Payslip
+  /** Whether this user may email payslips / update the employee master, and the email setup. */
+  async getEmailPermissions(): Promise<PayslipEmailPermissions> {
+    const objResult = await requestApi<PayslipEmailPermissions>({
+      strPath: "/payroll/payslips/email/permissions",
+      strMethod: "GET",
+      strMenuAction: "PAYSLIP_VIEW",
+    });
+    return objResult.Data;
+  },
+
+  /** The Send Email dialog rows: code, name, master email and what stops each from being sent. */
+  async prepareEmails(lstItems: Array<{ strRunID: string; intEmployeeID: number }>): Promise<PayslipEmailPrepareResult> {
+    const objResult = await requestApi<PayslipEmailPrepareResult>({
+      strPath: "/payroll/payslips/email/prepare",
+      strMethod: "POST",
+      objBody: { lstItems },
+      strMenuAction: "PAYSLIP_EMAIL",
+    });
+    return objResult.Data;
+  },
+
+  /** Queues the emails; they are sent in the background (follow with getEmailBatch). */
+  async sendEmails(lstItems: PayslipEmailSendItem[], blnResend: boolean): Promise<PayslipEmailQueueSummary> {
+    const objResult = await requestApi<PayslipEmailQueueSummary>({
+      strPath: "/payroll/payslips/email/send",
+      strMethod: "POST",
+      objBody: { lstItems, blnResend },
+      strMenuAction: "PAYSLIP_EMAIL",
+    });
+    return objResult.Data;
+  },
+
+  /** Sends again (same address) every listed payslip whose last email failed. */
+  async retryFailedEmails(lstItems: Array<{ strRunID: string; intEmployeeID: number }>): Promise<PayslipEmailQueueSummary> {
+    const objResult = await requestApi<PayslipEmailQueueSummary>({
+      strPath: "/payroll/payslips/email/retry",
+      strMethod: "POST",
+      objBody: { lstItems },
+      strMenuAction: "PAYSLIP_EMAIL",
+    });
+    return objResult.Data;
+  },
+
+  async getEmailBatch(strBatchID: string): Promise<PayslipEmailBatchStatus> {
+    const objResult = await requestApi<PayslipEmailBatchStatus>({
+      strPath: `/payroll/payslips/email/batches/${encodeURIComponent(strBatchID)}`,
+      strMethod: "GET",
+      strMenuAction: "PAYSLIP_EMAIL",
+    });
+    return objResult.Data;
+  },
+
+  /** Every email attempt for these runs, newest first. */
+  async getEmailLog(lstRunIDs: string[], intEmployeeID?: number): Promise<PayslipEmailLogRecord[]> {
+    if (lstRunIDs.length === 0) return [];
+    const strEmployee = intEmployeeID ? `&intEmployeeID=${intEmployeeID}` : "";
+    const objResult = await requestApi<PayslipEmailLogRecord[]>({
+      strPath: `/payroll/payslips/email/log?strRunIDs=${encodeURIComponent(lstRunIDs.join(","))}${strEmployee}`,
+      strMethod: "GET",
+      strMenuAction: "PAYSLIP_VIEW",
+    });
+    return objResult.Data ?? [];
   },
 };

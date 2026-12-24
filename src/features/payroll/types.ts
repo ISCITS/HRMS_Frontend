@@ -2127,3 +2127,99 @@ export type LoanRecoveryPostResult = LoanRecoveryEligibleResult & {
   intPostedCount: number;
   intFailedCount: number;
 };
+
+// ------------------------------------------------------------------ Email Payslip (Reports > Payslips)
+export type PayslipEmailStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
+
+export type PayslipEmailPermissions = {
+  blnCanEmail: boolean;
+  blnCanUpdateMaster: boolean;
+  blnEmailConfigured: boolean;
+  blnAvailable: boolean;
+  blnTestMode: boolean;
+  strTestRecipient: string | null;
+};
+
+/** One selected payslip in the Send Email dialog, as the server prepared it. */
+export type PayslipEmailPrepareRow = {
+  strRunID: string;
+  intPayrollRunID: number;
+  strRunName: string;
+  dtPayrollMonth: string | null;
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  strMasterEmail: string;
+  strMasterEmailSource: "work" | "personal" | "";
+  strEmailIssue: string | null;
+  strBlockingIssue: string | null;
+  strIssueMessage: string | null;
+  blnSendable: boolean;
+  blnAlreadySent: boolean;
+  dtLastSentOn: string | null;
+  strLastSentTo: string | null;
+};
+
+export type PayslipEmailPrepareResult = {
+  lstRows: PayslipEmailPrepareRow[];
+  strPayslipFormat: string;
+  strTestRecipient: string | null;
+  blnEmailConfigured: boolean;
+  blnCanUpdateMaster: boolean;
+};
+
+export type PayslipEmailSendItem = {
+  strRunID: string;
+  intEmployeeID: number;
+  strEmail: string;
+  blnUpdateMaster: boolean;
+};
+
+export type PayslipEmailQueueSummary = {
+  strBatchID: string;
+  intQueued: number;
+  intSkipped: number;
+  intAlreadySent: number;
+  intInProgress: number;
+  intMasterUpdated: number;
+  lstMasterUpdateErrors: Array<{ intEmployeeID: number; strEmployeeCode: string; strReason: string }>;
+  lstSkipped: Array<{ intPayrollRunID: number; intEmployeeID: number; strReason: string }>;
+  blnTestMode: boolean;
+};
+
+export type PayslipEmailLogRecord = {
+  intID: number;
+  strBatchID: string;
+  strRunID: string;
+  intPayrollRunID: number;
+  strRunName: string;
+  dtPayrollMonth: string | null;
+  intEmployeeID: number;
+  strEmployeeCode: string;
+  strEmployeeName: string;
+  strEmailTo: string | null;
+  strEmailSource: string;
+  strDeliveredTo: string | null;
+  strStatus: PayslipEmailStatus;
+  strErrorMessage: string | null;
+  blnIsResend: boolean;
+  blnIsRetry: boolean;
+  blnMasterUpdated: boolean;
+  blnTestMode: boolean;
+  strSentByName: string | null;
+  dtSentOn: string | null;
+  dtQueuedOn: string | null;
+};
+
+export type PayslipEmailBatchStatus = {
+  strBatchID: string;
+  blnActive: boolean;
+  intTotal: number;
+  intDone: number;
+  intPercent: number;
+  intQueued: number;
+  intSent: number;
+  intFailed: number;
+  intSkipped: number;
+  lstRows: PayslipEmailLogRecord[];
+};

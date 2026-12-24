@@ -2,6 +2,8 @@
 
 import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
+import MailOutlineRoundedIcon from "@mui/icons-material/MailOutlineRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
@@ -43,6 +45,8 @@ import PayrollJobProgressDialog from "@/features/payroll/components/PayrollJobPr
 import { usePayslipGenerationProgress } from "@/features/payroll/hooks/usePayslipGenerationProgress";
 import { payslipService, type PayslipDocumentView } from "@/features/payroll/services/payslipService";
 import { FormattedPayslipPreview } from "./PayslipHtmlPreview";
+import PayslipEmailDialog, { EmailStatusPill, PayslipEmailLogDialog } from "./PayslipEmailDialog";
+import { emailStatusKey, getLatestEmailByPayslip } from "@/features/payroll/utils/payslipEmail";
 import { FormattedViewer } from "@/features/reports/components/ReportViewerFramework";
 import FiltersChangedIndicator from "@/features/reports/components/FiltersChangedIndicator";
 import { useReportFiltersChanged } from "@/features/reports/hooks/useReportFiltersChanged";
@@ -55,6 +59,8 @@ import { formatPayrollMonth } from "@/lib/payrollMonth";
 import type {
   PayrollResultDetailRecord,
   PayrollResultListRecord,
+  PayslipEmailLogRecord,
+  PayslipEmailPermissions,
 } from "@/features/payroll/types";
 import {
   buildPayslipFileName,
@@ -293,6 +299,11 @@ export default function PayrollResultListPage({
   const [objSelectedPreview, setObjSelectedPreview] = useState<{ html: string; fileName: string; view: PayslipDocumentView; count: number } | null>(null);
   // Payslips report "Show Leave Balance" switch; starts from Settings > Payroll once the lookup loads.
   const [blnShowLeaveBalance, setBlnShowLeaveBalance] = useState(true);
+  // Payslips report: Send Email (finalized payslips, email_payslip right) and each row's latest email.
+  const [objEmailPermissions, setObjEmailPermissions] = useState<PayslipEmailPermissions | null>(null);
+  const [lstEmailItems, setLstEmailItems] = useState<Array<{ strRunID: string; intEmployeeID: number }> | null>(null);
+  const [blnEmailLogOpen, setBlnEmailLogOpen] = useState(false);
+  const [dicLatestEmail, setDicLatestEmail] = useState<Map<string, PayslipEmailLogRecord>>(new Map());
   const blnCanAccessResults =
     canViewAny() ||
     canDoAny("view") ||
@@ -411,6 +422,10 @@ export default function PayrollResultListPage({
         }
 
         if (blnSearchFirst) {
+          // Send Email is offered only to users with the email right; never blocks the screen.
+          payslipService.getEmailPermissions()
+            .then((objPermissions) => { if (!blnCancelled) setObjEmailPermissions(objPermissions); })
+            .catch(() => { if (!blnCancelled) setObjEmailPermissions(null); });
           try {
             const objLookup = await payrollResultService.getPayslipFilterOptions(false);
             if (!blnCancelled) {
@@ -484,6 +499,29 @@ export default function PayrollResultListPage({
     () => (objPreviewRecord?.lstLines ?? []).filter((dicLine) => hasDisplayAmount(dicLine.decAmount)),
     [objPreviewRecord]
   );
+
+  // Email Status column: the latest email of each payslip in the runs on screen.
+  const [intEmailReload, setIntEmailReload] = useState(0);
+  const lstEmailRunIDs = useMemo(
+    () => blnSearchFirst
+      ? Array.from(new Set(lstResults.map((dicRow) => dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID))))
+      : [],
+    [blnSearchFirst, lstResults]
+  );
+  useEffect(() => {
+    if (!blnSearchFirst || lstEmailRunIDs.length === 0) {
+      setDicLatestEmail(new Map());
+      return undefined;
+    }
+    let blnCancelled = false;
+    payslipService
+      .getEmailLog(lstEmailRunIDs)
+      .then((lstLogs) => { if (!blnCancelled) setDicLatestEmail(getLatestEmailByPayslip(lstLogs)); })
+      .catch(() => { if (!blnCancelled) setDicLatestEmail(new Map()); });
+    return () => {
+      blnCancelled = true;
+    };
+  }, [blnSearchFirst, lstEmailRunIDs, intEmailReload]);
 
   async function openPayslipDocument(dicRow: PayrollResultListRecord, blnPrint: boolean, nextView?: PayslipDocumentView) {
     if (intPayslipActionID !== null) return;
@@ -571,6 +609,15 @@ export default function PayrollResultListPage({
 
   function toggleAllRowsSelected() {
     setLstSelectedRowIDs(blnAllRowsSelected ? [] : lstFilteredRows.map((dicRow) => dicRow.intID));
+  }
+
+  // Send Email: the ticked payslips (Select all = every filtered row, on every page).
+  function openSendEmail() {
+    if (lstSelectedRows.length === 0) return;
+    setLstEmailItems(lstSelectedRows.map((dicRow) => ({
+      strRunID: dicRow.strPayrollRunRecordUUID ?? String(dicRow.intPayrollRunID),
+      intEmployeeID: dicRow.intEmployeeID,
+    })));
   }
 
   // The ticked payslips open together in the on-screen viewer in place of the list; Download,
@@ -717,6 +764,15 @@ export default function PayrollResultListPage({
               : translateDynamicLabel(t, dicRow.strRunStatus, "status")}
           </span>
         ),
+        strEmailStatus: (() => {
+          const dicEmail = dicLatestEmail.get(emailStatusKey(dicRow.intPayrollRunID, dicRow.intEmployeeID));
+          if (!dicEmail) return <EmailStatusPill strStatus="NOT_SENT" />;
+          const strTitle = dicEmail.strStatus === "SENT"
+            ? `${dicEmail.strEmailTo ?? ""} · ${formatDateTime(dicEmail.dtSentOn)}${dicEmail.blnTestMode ? " (test)" : ""}`
+            : dicEmail.strErrorMessage ?? dicEmail.strEmailTo ?? "";
+          return <span title={strTitle}><EmailStatusPill strStatus={dicEmail.strStatus} /></span>;
+        })(),
+        strEmailStatusSort: dicLatestEmail.get(emailStatusKey(dicRow.intPayrollRunID, dicRow.intEmployeeID))?.strStatus ?? "",
         dtPayslipGeneratedOn: formatDateTime(dicRow.dtPayslipGeneratedOn),
         dtPayslipGeneratedOnSortValue: dicRow.dtPayslipGeneratedOn ? new Date(dicRow.dtPayslipGeneratedOn).getTime() : 0,
         details: blnEssMode ? (
@@ -733,7 +789,7 @@ export default function PayrollResultListPage({
       })),
     // blnCanSwitchPayslipView: the payslip links must see the user's payslip view rights once loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blnCanAccessResults, blnEssMode, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs]
+    [blnCanAccessResults, blnEssMode, blnPayslipScreen, lstFilteredRows, objRouter, t, blnCanSwitchPayslipView, blnBulkSelect, lstSelectedRowIDs, dicLatestEmail]
   );
 
   const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(() => {
@@ -784,6 +840,7 @@ export default function PayrollResultListPage({
         { field: "strPayslipNumber", headerName: t("payslip_no", "Payslip No."), width: 190, filterable: false, sortAccessor: (dicRow) => String(dicRow.strPayslipNumberSort) },
         ...lstPayslipDetails,
         { field: "strStatus", headerName: t("status", "Status"), sortable: false, filterable: false, width: 140 },
+        ...(blnSearchFirst ? [{ field: "strEmailStatus" as const, headerName: t("email_status", "Email Status"), filterable: false, width: 130, sortAccessor: (dicRow: (typeof lstTableRows)[number]) => dicRow.strEmailStatusSort }] : []),
         ...(blnEssMode ? [{ field: "details" as const, headerName: "", sortable: false, filterable: false, exportable: false, width: 70 }] : []),
       ];
     }
@@ -924,7 +981,7 @@ export default function PayrollResultListPage({
               "&&": {
                 gridTemplateColumns: blnEssMode
                   ? { xs: "minmax(0, 1fr) max-content max-content", md: "minmax(220px, 320px) max-content max-content" }
-                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(150px, 0.8fr) minmax(170px, 1.1fr) minmax(200px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr) max-content max-content max-content max-content" },
+                  : { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(150px, 0.8fr) minmax(170px, 1.1fr) minmax(200px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr) max-content max-content max-content max-content max-content max-content" },
               },
               "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
             }}
@@ -979,6 +1036,34 @@ export default function PayrollResultListPage({
                   {lstSelectedRows.length > 0
                     ? `${t("open_selected", "Open selected")} (${lstSelectedRows.length})`
                     : t("open_selected", "Open selected")}
+                </Button>
+              </Box>
+            ) : null}
+            {blnBulkSelect && objEmailPermissions?.blnCanEmail ? (
+              <Box className={masterStyles.searchActions}>
+                <Button
+                  controlId="payroll-results.list.send-email.button"
+                  className={masterStyles.secondaryButton}
+                  startIcon={<MailOutlineRoundedIcon />}
+                  onClick={openSendEmail}
+                  disabled={blnBusy || lstSelectedRows.length === 0}
+                >
+                  {lstSelectedRows.length > 0
+                    ? `${t("send_email", "Send Email")} (${lstSelectedRows.length})`
+                    : t("send_email", "Send Email")}
+                </Button>
+              </Box>
+            ) : null}
+            {blnBulkSelect && objEmailPermissions ? (
+              <Box className={masterStyles.searchActions}>
+                <Button
+                  controlId="payroll-results.list.email-log.button"
+                  className={masterStyles.secondaryButton}
+                  startIcon={<HistoryRoundedIcon />}
+                  onClick={() => setBlnEmailLogOpen(true)}
+                  disabled={blnBusy || lstEmailRunIDs.length === 0}
+                >
+                  {t("email_log", "Email Log")}
                 </Button>
               </Box>
             ) : null}
@@ -1074,6 +1159,30 @@ export default function PayrollResultListPage({
       <PayrollDataChangedNotice objFreshness={objPayrollFreshness} onRefresh={() => { if (!blnResultsSearchFirst || blnHasLoadedRows) void loadResults(); }} blnRefreshing={blnBusy} />
 
       {objPayslipViewChooser}
+
+      {blnBulkSelect ? (
+        <>
+          <PayslipEmailDialog
+            blnOpen={lstEmailItems !== null}
+            lstItems={lstEmailItems ?? []}
+            objPermissions={objEmailPermissions}
+            onClose={(blnChanged) => {
+              setLstEmailItems(null);
+              if (blnChanged) setIntEmailReload((intValue) => intValue + 1);
+            }}
+          />
+          <PayslipEmailLogDialog
+            blnOpen={blnEmailLogOpen}
+            lstRunIDs={lstEmailRunIDs}
+            blnCanRetry={Boolean(objEmailPermissions?.blnCanEmail)}
+            onClose={() => {
+              setBlnEmailLogOpen(false);
+              // The log may have shown newer outcomes (or a retry); refresh the column either way.
+              setIntEmailReload((intValue) => intValue + 1);
+            }}
+          />
+        </>
+      ) : null}
 
       {objPayslipViewer}
 
