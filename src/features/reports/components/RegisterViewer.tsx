@@ -19,6 +19,8 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import FiltersChangedIndicator from "./FiltersChangedIndicator";
+import { usePathname } from "next/navigation";
+import { loadReportHiddenColumns, saveReportHiddenColumns } from "../utils/reportColumnPrefs";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 import tableStyles from "./ReportTable.module.css";
@@ -131,6 +133,13 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
   // Every list and report opens on 50 rows per page (when the screen offers it).
   const [pageSize, setPageSize] = useState(props.pageSizes.includes(50) ? 50 : props.pageSizes[0]);
   const [hidden, setHidden] = useState<string[]>(props.defaultHiddenKeys ?? []);
+  // 8.4: remember this user's column choice for this report (page + register) across visits/logins.
+  const strPathname = usePathname();
+  const strColumnPrefKey = `${strPathname}|${props.controlPrefix ?? props.title}`;
+  useEffect(() => {
+    const lstSaved = loadReportHiddenColumns(strColumnPrefKey);
+    if (lstSaved) setHidden(lstSaved);
+  }, [strColumnPrefKey]);
   const [draftHidden, setDraftHidden] = useState<string[]>([]);
   const [columnSearch, setColumnSearch] = useState("");
   const [columnAnchor, setColumnAnchor] = useState<HTMLElement | null>(null);
@@ -401,7 +410,7 @@ export default function RegisterViewer<Row>(props: Props<Row>) {
             </AccordionDetails>
           </Accordion>;
         })}</Box>
-        <Divider /><Box sx={{ p: 1.5, display: "flex", gap: 1 }}><Button sx={{ color: "var(--app-primary-color)", "&:hover": { bgcolor: "var(--app-primary-soft)" } }} onClick={() => setDraftHidden([])}>Show all</Button><Button className={buttonClass} onClick={() => setDraftHidden([])}>Reset</Button><Button className={buttonClass} sx={{ ml: "auto" }} onClick={() => setColumnAnchor(null)}>Cancel</Button><Button className="app-btn app-btn-primary" variant="contained" onClick={() => { setHidden(draftHidden); setColumnAnchor(null); }}>Apply</Button></Box>
+        <Divider /><Box sx={{ p: 1.5, display: "flex", gap: 1 }}><Button sx={{ color: "var(--app-primary-color)", "&:hover": { bgcolor: "var(--app-primary-soft)" } }} onClick={() => setDraftHidden([])}>Show all</Button><Button className={buttonClass} onClick={() => setDraftHidden([])}>Reset</Button><Button className={buttonClass} sx={{ ml: "auto" }} onClick={() => setColumnAnchor(null)}>Cancel</Button><Button className="app-btn app-btn-primary" variant="contained" onClick={() => { setHidden(draftHidden); saveReportHiddenColumns(strColumnPrefKey, draftHidden); setColumnAnchor(null); }}>Apply</Button></Box>
       </Popover>
     </Box>
   );

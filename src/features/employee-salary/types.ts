@@ -262,6 +262,7 @@ export type EmployeeSalaryDetailRecord = {
     strEmployeeName: string;
     strWorkEmail: string | null;
     strEmploymentStatus: "Active" | "Inactive";
+    dtDateOfJoining?: string | null;
   };
   objCurrentSalarySnapshot: {
     intEmployeeSalaryStructureID?: number;

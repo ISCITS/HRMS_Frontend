@@ -23,6 +23,8 @@ export type PfEcrRunOption = {
   strRunType: string;
   blnIsLocked: boolean;
   dtPayrollMonth: string | null;
+  // Entities the run's results belong to (8.1: single one => Entity pre-filled and locked).
+  lstEntityValues?: string[];
 };
 
 export type PfEcrOptions = {

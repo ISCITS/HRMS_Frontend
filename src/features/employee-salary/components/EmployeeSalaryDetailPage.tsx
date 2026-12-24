@@ -1360,7 +1360,10 @@ function buildRevisionForm(
 
   return {
     intSalaryStructureID,
-    dtEffectiveFrom: getRevisionMinEffectiveDate(objDetail) || getTodayDateString(),
+    // Revision: day after the current salary starts. First assignment: the joining date (5.2).
+    dtEffectiveFrom: getRevisionMinEffectiveDate(objDetail)
+      || (!objDetail?.objAssignedStructure ? objDetail?.objEmployeeSummary.dtDateOfJoining?.slice(0, 10) : "")
+      || getTodayDateString(),
     dtEffectiveTo: objDetail?.objCurrentSalarySnapshot?.dtEffectiveTo ?? "",
     strRevisionReason: "",
     intDesignationID: objDetail?.objEmployeeSummary.intDesignationID ?? "",
@@ -2415,7 +2418,9 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
           <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", md: "center" }} spacing={1.5}>
             <Box>
               <Typography sx={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>
-                {t("employee_salary_dialog_title", "Assign / Revise Salary")}
+                {blnHasAssignedSalary
+                  ? t("employee_salary_revise_title", "Revise Salary")
+                  : t("employee_salary_assign_title", "Assign Salary")}
               </Typography>
               <Typography sx={{ color: "#64748b", mt: 0.25 }}>
                 {objDetail?.objEmployeeSummary.strEmployeeName} ({objDetail?.objEmployeeSummary.strEmployeeCode})
@@ -2441,7 +2446,9 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
               >
                 {blnSaving
                   ? t("employee_salary_saving", "Saving...")
-                  : t("employee_salary_save_revision", "Save Revision")}
+                  : blnHasAssignedSalary
+                    ? t("employee_salary_revise_salary_button", "Revise Salary")
+                    : t("employee_salary_save_salary_button", "Save Salary")}
               </Button>
             </Stack>
           </Stack>
@@ -2758,7 +2765,9 @@ export default function EmployeeSalaryDetailPage({ strEmployeeID, blnRevisionMod
                   >
                     {blnSaving
                       ? t("employee_salary_saving", "Saving...")
-                      : t("employee_salary_save_revision", "Save Revision")}
+                      : blnHasAssignedSalary
+                        ? t("employee_salary_revise_salary_button", "Revise Salary")
+                        : t("employee_salary_save_salary_button", "Save Salary")}
                   </Button>
                 </>
               ) : !blnEffectiveViewMode ? (

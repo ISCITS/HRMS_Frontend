@@ -845,7 +845,7 @@ export default function LoanAdvanceDetailPage({ strLoanAdvanceID, strMode = "pay
           {objActionDialog?.blnNeedsAmount ? <TextField size="small" label={t("field_approved_amount", "Approved Amount")} value={dicActionValues.decApprovedAmount} onChange={(e) => setDicActionValues((d) => ({ ...d, decApprovedAmount: e.target.value }))} /> : null}
           {objActionDialog?.blnNeedsDisbursement ? (
             <>
-              <TextField size="small" type="date" label={t("field_disbursement_date", "Disbursement Date")} InputLabelProps={{ shrink: true }} value={dicActionValues.dtDisbursementDate} onChange={(e) => setDicActionValues((d) => ({ ...d, dtDisbursementDate: e.target.value }))} />
+              <TextField size="small" type="date" required error={!dicActionValues.dtDisbursementDate} helperText={!dicActionValues.dtDisbursementDate ? t("disbursement_date_required", "Disbursement Date is required.") : undefined} label={t("field_disbursement_date", "Disbursement Date")} InputLabelProps={{ shrink: true }} value={dicActionValues.dtDisbursementDate} onChange={(e) => setDicActionValues((d) => ({ ...d, dtDisbursementDate: e.target.value }))} />
               <TextField size="small" label={t("field_payment_mode", "Payment Mode")} value={dicActionValues.strPaymentMode} onChange={(e) => setDicActionValues((d) => ({ ...d, strPaymentMode: e.target.value }))} />
               <TextField size="small" label={t("field_transaction_reference", "Transaction Reference")} value={dicActionValues.strTransactionReferenceNo} onChange={(e) => setDicActionValues((d) => ({ ...d, strTransactionReferenceNo: e.target.value }))} />
             </>
@@ -854,7 +854,7 @@ export default function LoanAdvanceDetailPage({ strLoanAdvanceID, strMode = "pay
         </DialogContent>
         <DialogActions>
           <Button className={styles.secondaryButton} onClick={() => setObjActionDialog(null)}>{t("cancel", "Cancel")}</Button>
-          <Button className={styles.primaryButton} onClick={() => void runAction()}>{t("confirm", "Confirm")}</Button>
+          <Button className={styles.primaryButton} disabled={Boolean(objActionDialog?.blnNeedsDisbursement && !dicActionValues.dtDisbursementDate)} onClick={() => void runAction()}>{t("confirm", "Confirm")}</Button>
         </DialogActions>
       </Dialog>
       <BlockingLoader blnOpen={blnLoading || blnSaving || blnRightsLoading || blnLoadingLabels} strLabel={t("loading", "Loading loans and advances...")} />

@@ -87,7 +87,7 @@ export type ListFilterRetention = "MENU_CHANGE" | "SESSION";
 export const STR_DEFAULT_LIST_FILTER_RETENTION: ListFilterRetention = "MENU_CHANGE";
 
 /** Signed-in user id from the access token ("sub"), used only to scope the browser preference. */
-function getCurrentUserKey(): string {
+export function getCurrentUserKey(): string {
   try {
     const strToken = authHelpers.getAccessToken() || "";
     const strPayload = strToken.split(".")[1];

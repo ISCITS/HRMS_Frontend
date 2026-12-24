@@ -71,6 +71,7 @@ const dicReturnColumns: Record<PfEcrReturnType, ReturnColumn[]> = {
 
 const lstColumnGroups = ["Employee Information", "Wages and Contributions", "Return Details"];
 const lstEmptyRows: PfEcrRow[] = [];
+const lstEsicFrozenKeys = ["strIpNumber", "strEmployeeName", "strEmployeeCode"];
 
 // Upload files each return can be exported as, in the client's template layouts.
 const dicReturnExports: Record<PfEcrReturnType, Array<{ strFormat: PfEcrExportFormat; strLabel: string }>> = {
@@ -111,6 +112,8 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
 
   const [strPayrollMonth, setStrPayrollMonth] = useState("");
   const [strEntity, setStrEntity] = useState(strAllEntitiesValue);
+  // 8.1: opened from a payroll run that covers one entity - Entity is filled in and locked.
+  const [blnEntityLocked, setBlnEntityLocked] = useState(false);
   const [lstEntities, setLstEntities] = useState<PfEcrEntityOption[]>([]);
   const [lstRuns, setLstRuns] = useState<PfEcrRunOption[]>([]);
   // The month's run the return is built from; picked on its own when the month has only one run.
@@ -173,6 +176,11 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
         ? objOptions?.lstRuns.find((dicRun) => String(dicRun.intPayrollRunID) === objDeepLink.strRunID)
         : undefined;
       if (objLinkedRun) {
+        const lstRunEntities = objLinkedRun.lstEntityValues ?? [];
+        if (lstRunEntities.length === 1 && objOptions?.lstEntities.some((dicEntity) => dicEntity.strValue === lstRunEntities[0])) {
+          setStrEntity(lstRunEntities[0]);
+          setBlnEntityLocked(true);
+        }
         setStrPayrollRunID(objLinkedRun.strValue);
         setBlnAutoGenerate(true);
       }
@@ -195,6 +203,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
 
   function handleMonthChange(strMonth: string) {
     setStrPayrollMonth(strMonth);
+    setBlnEntityLocked(false);
     clearReport();
     if (strMonth) {
       loadOptions(strMonth).catch(() => undefined);
@@ -349,7 +358,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
           />
         </Box>
         <Box className={styles.reportSearchField}>
-          <AutoSelectSingleOption lstValues={lstEntities.filter((dicEntity) => dicEntity.strValue !== strAllEntitiesValue).map((dicEntity) => dicEntity.strValue)} value={strEntity === strAllEntitiesValue ? "" : strEntity} onSelect={(v) => handleEntityChange(v)} blnDisabled={blnBusy || !blnCanView} />
+          <AutoSelectSingleOption lstValues={lstEntities.filter((dicEntity) => dicEntity.strValue !== strAllEntitiesValue).map((dicEntity) => dicEntity.strValue)} value={strEntity === strAllEntitiesValue ? "" : strEntity} onSelect={(v) => handleEntityChange(v)} blnDisabled={blnBusy || !blnCanView || blnEntityLocked} />
           <TextField
             className="app-mui-text-field"
             size="small"
@@ -357,11 +366,11 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
             label="Entity"
             value={strEntity}
             onChange={(objEvent) => handleEntityChange(objEvent.target.value)}
-            disabled={blnBusy || !blnCanView}
+            disabled={blnBusy || !blnCanView || blnEntityLocked}
             fullWidth
             required
             InputLabelProps={{ shrink: true }}
-            InputProps={{ endAdornment: selectClearAdornment(strEntity === strAllEntitiesValue ? "" : strEntity, () => handleEntityChange(strAllEntitiesValue), blnBusy || !blnCanView, "Entity") }}
+            InputProps={{ endAdornment: selectClearAdornment(strEntity === strAllEntitiesValue ? "" : strEntity, () => handleEntityChange(strAllEntitiesValue), blnBusy || !blnCanView || blnEntityLocked, "Entity") }}
             SelectProps={{ displayEmpty: true }}
             controlId={`${strControlPrefix}.entity.select`}
           >
@@ -397,6 +406,8 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
 
       <Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 260px" }}>
         <RegisterViewer
+          // 8.3: on the ESI report the IP Number leads, before the employee name (as in the export).
+          frozenKeys={strShownReturnType === "ESIC" ? lstEsicFrozenKeys : undefined}
           title={objPage.strTitle}
           periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${getRunNameOnly(objReport.dicSummary.strRunLabel)}` : undefined}
           columns={lstTableColumns}

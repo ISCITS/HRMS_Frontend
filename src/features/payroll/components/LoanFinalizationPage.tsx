@@ -108,7 +108,8 @@ export default function LoanFinalizationPage({ strInitialRunUUID = "" }: { strIn
 
   // Opened from a payroll run (?runId=<run uuid>): that run is picked and its dues listed, with a
   // way back to the run.
-  const strReturnRunUUID = /^[0-9a-fA-F-]{32,36}$/.test(strInitialRunUUID ?? "") ? (strInitialRunUUID as string) : "";
+  // 7.2: a legacy numeric run id (run page opened by number) must still give the Back button.
+  const strReturnRunUUID = /^(?:[0-9a-fA-F-]{32,36}|\d+)$/.test(strInitialRunUUID ?? "") ? (strInitialRunUUID as string) : "";
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
@@ -117,8 +118,14 @@ export default function LoanFinalizationPage({ strInitialRunUUID = "" }: { strIn
       .then((lstRuns) => {
         setLstPayrollRuns(lstRuns);
         if (strReturnRunUUID) {
-          setStrDraftRunUUID(strReturnRunUUID);
-          selectRun(strReturnRunUUID);
+          // A numeric id is mapped to the run's UUID, which the recovery API expects.
+          const strRunKey = /^\d+$/.test(strReturnRunUUID)
+            ? lstRuns.find((objRun) => String(objRun.intID) === strReturnRunUUID)?.strRecordUUID ?? ""
+            : strReturnRunUUID;
+          if (strRunKey) {
+            setStrDraftRunUUID(strRunKey);
+            selectRun(strRunKey);
+          }
         }
       })
       .catch((objError) => setStrError(objError instanceof Error ? objError.message : t("error_load_runs", "Unable to load eligible payroll runs.")))
