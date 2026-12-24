@@ -13,6 +13,8 @@ import {
   GenericLoginRequest,
   type ChangePasswordRequest,
   type ChangePasswordResponse,
+  type ForgotPasswordRequest,
+  type ForgotPasswordResponse,
   LoginRequest,
   type ActionRightsResponse,
   type AuthLoginData,
@@ -23,6 +25,8 @@ import {
   type PortalContextData,
   type CurrentUserContext,
   type DashboardResponse,
+  type HrDashboardResponse,
+  type EssDashboardResponse,
   type GoogleMfaChallengeData,
   type MenuResponse,
   type LogoutResponseData,
@@ -67,6 +71,7 @@ async function requestApi<TData>(objOptions: {
   objQueryParams?: Record<string, string | number | boolean | null | undefined>;
   strMenuAction: string;
   blnUseAuthHeader?: boolean;
+  blnSkipAuthHeader?: boolean;
 }) {
   try {
     const strBffPath = `/api/${objOptions.strPath}`;
@@ -80,7 +85,8 @@ async function requestApi<TData>(objOptions: {
       objBody: objOptions.objBody,
       objQueryParams: objOptions.objQueryParams,
       strMenuAction: objOptions.strMenuAction,
-      blnUseAuthHeader: objOptions.blnUseAuthHeader
+      blnUseAuthHeader: objOptions.blnUseAuthHeader,
+      blnSkipAuthHeader: objOptions.blnSkipAuthHeader
     });
   } catch (objError) {
     if (objError instanceof ApiRequestError) {
@@ -117,6 +123,8 @@ function deriveTenantAuthDetails(objTenant: TenantLookupData, objLabels?: Module
   return {
     tenant_id: objTenant.intTenantID,
     tenant_uuid: objTenant.strTenantUUID,
+    tenant_name: objTenant.strTenantName,
+    strTenantName: objTenant.strTenantName,
     language_id: objTenant.intLanguageID ?? null,
     is_active: true,
     auth_mode: blnSsoEnabled ? "SSO" : "LOCAL",
@@ -234,6 +242,16 @@ export const authApiService = {
       objBody: objRequestBody,
       strMenuAction: "AUTH_CHANGE_PASSWORD",
       blnUseAuthHeader: true
+    });
+  },
+
+  async forgotPassword(objPayload: ForgotPasswordRequest) {
+    return requestApi<ForgotPasswordResponse>({
+      strPath: "auth/forgot-password",
+      strMethod: ApiRequestMethod.Post,
+      objBody: objPayload,
+      strMenuAction: "AUTH_FORGOT_PASSWORD",
+      blnSkipAuthHeader: true
     });
   },
 
@@ -390,11 +408,46 @@ export const authApiService = {
     });
   },
 
-  async getMenu(intLanguageID?: number | null) {
+  async getHrDashboard(dicParams: { intEntityID?: number | null; strPayrollMonth?: string | null; strAttendanceDate?: string | null }) {
+    return requestApi<HrDashboardResponse>({
+      strPath: "v1/dashboard/hr-overview",
+      strMethod: ApiRequestMethod.Get,
+      objQueryParams: {
+        ...(dicParams.intEntityID ? { entity_id: dicParams.intEntityID } : {}),
+        ...(dicParams.strPayrollMonth ? { payroll_month: dicParams.strPayrollMonth } : {}),
+        ...(dicParams.strAttendanceDate ? { attendance_date: dicParams.strAttendanceDate } : {}),
+      },
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getEssDashboard() {
+    return requestApi<EssDashboardResponse>({
+      strPath: "v1/dashboard/ess-overview",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getEssPayslipAmount() {
+    return requestApi<{ decNetPay: number | null }>({
+      strPath: "v1/dashboard/ess-overview/payslip-amount",
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "DASHBOARD_VIEW",
+      blnUseAuthHeader: true
+    });
+  },
+
+  async getMenu(intLanguageID?: number | null, blnIncludeHiddenReports = false) {
     return requestApi<MenuResponse>({
       strPath: "auth/menu",
       strMethod: ApiRequestMethod.Get,
-      objQueryParams: intLanguageID ? { language_id: intLanguageID } : undefined,
+      objQueryParams: {
+        ...(intLanguageID ? { language_id: intLanguageID } : {}),
+        ...(blnIncludeHiddenReports ? { include_hidden_reports: true } : {}),
+      },
       strMenuAction: "AUTH_MENU",
       blnUseAuthHeader: true
     });

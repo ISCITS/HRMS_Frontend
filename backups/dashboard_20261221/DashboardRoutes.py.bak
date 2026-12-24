@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from app.core.DependencyContainer import getDashboardService
+from app.exceptions.CustomExceptions import UnauthorizedException
+from app.schemas.DashboardSchema import clsDashboardResponseSchema
+from app.services.DashboardService import clsDashboardService
+from app.utilities.ResponseHelper import buildResponse
+
+from app.security.RouteAuthorization import requires
+
+objRouter = APIRouter(prefix="/dashboard", tags=["Dashboard"])
+
+
+def _getAuthenticatedClaims(objRequest: Request) -> dict:
+    dicClaims = getattr(objRequest.state, "dicClaims", {})
+    if not dicClaims or "sub" not in dicClaims or "tenant_id" not in dicClaims:
+        raise UnauthorizedException("Authentication context is missing or invalid.")
+    return dicClaims
+
+
+@objRouter.get("")
+@requires(strMenu="DASHBOARD", strAction="view")
+async def getDashboard(
+    objRequest: Request,
+    strPayrollMonth: str | None = Query(default=None, alias="payroll_month"),
+    objDashboardService: clsDashboardService = Depends(getDashboardService),
+) -> dict:
+    """Return the role-based dashboard shell used by payroll and ESS dashboard pages."""
+    dicClaims = _getAuthenticatedClaims(objRequest)
+    objDashboard: clsDashboardResponseSchema = objDashboardService.getDashboard(
+        intUserID=int(dicClaims["sub"]),
+        intTenantID=int(dicClaims["tenant_id"]),
+        intCompanyID=(
+            int(dicClaims["company_id"])
+            if dicClaims.get("company_id") is not None
+            else None
+        ),
+        intEmployeeID=(
+            int(dicClaims["employee_id"])
+            if dicClaims.get("employee_id") is not None
+            else None
+        ),
+        strPayrollMonth=strPayrollMonth,
+        strPortal=dicClaims.get("active_context"),
+    )
+    return buildResponse(True, "Dashboard loaded successfully.", objDashboard.model_dump(mode="json"))

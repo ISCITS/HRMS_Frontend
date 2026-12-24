@@ -2,13 +2,12 @@
 
 import { useMemo } from "react";
 
-import type { CommonTableColumn } from "@/Common/components/CommonTable";
 import { employeeService } from "@/features/employee/services/employeeService";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import { leavePlanService } from "@/features/leave-plan/services/leavePlanService";
 
 import { leaveAttendanceReportService, type LeaveBalanceRow } from "../services/leaveAttendanceReportService";
-import ReportGridPage, { type ReportDisplayRow, type ReportFilterField, type ReportSelectOption } from "./ReportGridPage";
+import ReportGridPage, { type ReportDisplayRow, type ReportGridColumn, type ReportFilterField, type ReportSelectOption } from "./ReportGridPage";
 
 function num(objValue: number | null | undefined) {
   return objValue === null || objValue === undefined ? "" : Number(objValue).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -17,23 +16,23 @@ function num(objValue: number | null | undefined) {
 export default function LeaveBalanceReportPage() {
   const { t } = useModuleLabels("reports");
 
-  const lstColumns = useMemo<CommonTableColumn<ReportDisplayRow>[]>(() => [
-    { field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
-    { field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
-    { field: "strDepartment", headerName: t("department", "Department"), width: 160 },
-    { field: "strLeaveType", headerName: t("leave_type", "Leave Type"), width: 160 },
-    { field: "intLeaveYear", headerName: t("leave_year", "Year"), width: 90, align: "right" },
-    { field: "decOpening", headerName: t("opening", "Opening"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decOpeningSortValue ?? 0) },
-    { field: "decEntitled", headerName: t("entitlement", "Entitlement"), width: 120, align: "right", sortAccessor: (dicRow) => Number(dicRow.decEntitledSortValue ?? 0) },
-    { field: "decAccrued", headerName: t("accrued", "Accrued"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAccruedSortValue ?? 0) },
-    { field: "decCarryForward", headerName: t("carry_forward", "Carry Fwd"), width: 110, align: "right", sortAccessor: (dicRow) => Number(dicRow.decCarryForwardSortValue ?? 0) },
-    { field: "decAdjustments", headerName: t("adjustments", "Adjustments"), width: 120, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAdjustmentsSortValue ?? 0) },
-    { field: "decUtilised", headerName: t("utilised", "Utilised"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decUtilisedSortValue ?? 0) },
-    { field: "decHold", headerName: t("hold", "Hold"), width: 90, align: "right", sortAccessor: (dicRow) => Number(dicRow.decHoldSortValue ?? 0) },
-    { field: "decLapsed", headerName: t("lapsed", "Lapsed"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decLapsedSortValue ?? 0) },
-    { field: "decEncashed", headerName: t("encashed", "Encashed"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decEncashedSortValue ?? 0) },
-    { field: "decAvailable", headerName: t("available", "Available"), width: 110, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAvailableSortValue ?? 0) },
-    { field: "dtLastTransactionOn", headerName: t("last_transaction", "Last Txn"), width: 120 },
+  const lstColumns = useMemo<ReportGridColumn<ReportDisplayRow>[]>(() => [
+    { group: "Employee Information", field: "strEmployeeName", headerName: t("employee_name", "Employee"), width: 200 },
+    { group: "Employee Information", field: "strEmployeeCode", headerName: t("employee_code", "Employee Code"), width: 140 },
+    { group: "Employee Information", field: "strDepartment", headerName: t("department", "Department"), width: 160 },
+    { group: "Leave Details", field: "strLeaveType", headerName: t("leave_type", "Leave Type"), width: 160 },
+    { group: "Leave Details", field: "intLeaveYear", headerName: t("leave_year", "Year"), width: 90, align: "right" },
+    { group: "Leave Balances", field: "decOpening", headerName: t("opening", "Opening"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decOpeningSortValue ?? 0) },
+    { group: "Leave Balances", field: "decEntitled", headerName: t("entitlement", "Entitlement"), width: 120, align: "right", sortAccessor: (dicRow) => Number(dicRow.decEntitledSortValue ?? 0) },
+    { group: "Leave Balances", field: "decAccrued", headerName: t("accrued", "Accrued"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAccruedSortValue ?? 0) },
+    { group: "Leave Balances", field: "decCarryForward", headerName: t("carry_forward", "Carry Fwd"), width: 110, align: "right", sortAccessor: (dicRow) => Number(dicRow.decCarryForwardSortValue ?? 0) },
+    { group: "Leave Balances", field: "decAdjustments", headerName: t("adjustments", "Adjustments"), width: 120, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAdjustmentsSortValue ?? 0) },
+    { group: "Leave Balances", field: "decUtilised", headerName: t("utilised", "Utilised"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decUtilisedSortValue ?? 0) },
+    { group: "Leave Balances", field: "decHold", headerName: t("hold", "Hold"), width: 90, align: "right", sortAccessor: (dicRow) => Number(dicRow.decHoldSortValue ?? 0) },
+    { group: "Leave Balances", field: "decLapsed", headerName: t("lapsed", "Lapsed"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decLapsedSortValue ?? 0) },
+    { group: "Leave Balances", field: "decEncashed", headerName: t("encashed", "Encashed"), width: 100, align: "right", sortAccessor: (dicRow) => Number(dicRow.decEncashedSortValue ?? 0) },
+    { group: "Leave Balances", field: "decAvailable", headerName: t("available", "Available"), width: 110, align: "right", sortAccessor: (dicRow) => Number(dicRow.decAvailableSortValue ?? 0) },
+    { group: "Activity", field: "dtLastTransactionOn", headerName: t("last_transaction", "Last Txn"), width: 120 },
   ], [t]);
 
   // Lookup loaders (memoized): submit IDs, display friendly labels. No hardcoded values.
@@ -50,6 +49,12 @@ export default function LeaveBalanceReportPage() {
         })),
       },
       {
+        strKey: "leave_type_id", strLabel: t("leave_type_id", "Leave Type"), strType: "multiselect",
+        fnLoadOptions: async () => (await leavePlanService.getActiveLeaveTypes()).map((objType) => ({
+          strValue: String(objType.intID), strLabel: `${objType.strTypeCode} - ${objType.strTypeName}`,
+        })),
+      },
+      {
         strKey: "department_id", strLabel: t("department_id", "Department"), strType: "multiselect",
         fnLoadOptions: async () => (await employeeService.getFormOptions()).lstDepartments.map((objDept) => ({
           strValue: String(objDept.intID), strLabel: objDept.strLabel,
@@ -61,14 +66,11 @@ export default function LeaveBalanceReportPage() {
           strValue: String(objLoc.intID), strLabel: objLoc.strLabel,
         })),
       },
-      {
-        strKey: "leave_type_id", strLabel: t("leave_type_id", "Leave Type"), strType: "multiselect",
-        fnLoadOptions: async () => (await leavePlanService.getActiveLeaveTypes()).map((objType) => ({
-          strValue: String(objType.intID), strLabel: `${objType.strTypeCode} - ${objType.strTypeName}`,
-        })),
-      },
     ];
   }, [t]);
+
+  // Opens on the current leave year (it loaded every year before); Clear returns to it.
+  const dicDefaultFilters = useMemo(() => ({ leave_year: String(new Date().getFullYear()) }), []);
 
   function mapRow(dicRow: LeaveBalanceRow): ReportDisplayRow {
     return {
@@ -107,10 +109,10 @@ export default function LeaveBalanceReportPage() {
   return (
     <ReportGridPage
       strTitle={t("leave_balance", "Leave Balance")}
-      strInfo={t("leave_balance_info", "Current leave balances by type — opening, entitlement, accrued, carry forward, adjustments, utilised, hold, lapsed, encashed and available.")}
+      intInlineFilterCount={3}
       lstColumns={lstColumns}
       lstFilters={lstFilters}
-      blnSelectable
+      dicDefaultFilters={dicDefaultFilters}
       strRowIdField="__rowid"
       strCsvFileName="Leave_Balance_Report"
       lstRightsHints={["REPORTS_LEAVE_BALANCE", "REPORTS"]}

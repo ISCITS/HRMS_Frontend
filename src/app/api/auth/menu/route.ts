@@ -13,7 +13,8 @@ async function handleMenu(objRequest: Request) {
     const objResult = await proxyMenu(
       strAccessToken,
       objRequest.headers,
-      Number.isFinite(intLanguageID) ? intLanguageID : undefined
+      Number.isFinite(intLanguageID) ? intLanguageID : undefined,
+      objUrl.searchParams.get("include_hidden_reports") === "true"
     );
     return NextResponse.json(objResult, { status: 200 });
   } catch (objError) {

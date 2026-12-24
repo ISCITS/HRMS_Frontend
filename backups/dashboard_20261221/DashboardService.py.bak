@@ -1,0 +1,968 @@
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+from app.constants import PortalAccessConstants as clsPortalAccess
+from app.repositories.AuthRepository import clsAuthRepository
+from app.repositories.DashboardRepository import clsDashboardRepository
+from app.repositories.SecurityRepository import clsSecurityRepository
+from app.schemas.DashboardSchema import (
+    clsDashboardQuickActionSchema,
+    clsDashboardResponseSchema,
+    clsDashboardWidgetSchema,
+)
+
+objLogger = logging.getLogger(__name__)
+
+
+class clsDashboardService:
+    setPayrollRoleTokens = {"payroll", "hr", "admin", "super admin", "super_admin"}
+    setManagementRoleTokens = {"management", "manager", "leadership"}
+    strEssEmployeeGroupCode = "ess-employee-group"
+
+    def __init__(
+        self,
+        objDashboardRepository: clsDashboardRepository,
+        objAuthRepository: clsAuthRepository,
+        objSecurityRepository: clsSecurityRepository | None = None,
+    ) -> None:
+        self.objRepository = objDashboardRepository
+        self.objAuthRepository = objAuthRepository
+        # Optional so existing callers keep working; supplied it enables portal-scoped audiences.
+        self.objSecurityRepository = objSecurityRepository
+
+    def getDashboard(
+        self,
+        intUserID: int,
+        intTenantID: int,
+        intCompanyID: int | None = None,
+        intEmployeeID: int | None = None,
+        strPayrollMonth: str | None = None,
+        strPortal: str | None = None,
+    ) -> clsDashboardResponseSchema:
+        """Resolve dashboard type, visible widget shells, and permission-aware quick actions for the signed-in user."""
+        intLinkedEmployeeID = self.objAuthRepository.getLinkedEmployeeID(intUserID, intTenantID)
+        intResolvedEmployeeID = intLinkedEmployeeID or intEmployeeID
+        intResolvedCompanyID = intCompanyID or self.objAuthRepository.resolveUserCompanyID(intUserID, intTenantID)
+        if intResolvedEmployeeID is not None:
+            intResolvedCompanyID = self.objAuthRepository.getEmployeeCompanyID(intResolvedEmployeeID, intTenantID)
+        # The active portal decides the audience: ESS sees the self-service dashboard, HRMS never does.
+        intPortalGroupID = self.objSecurityRepository.resolvePrimaryGroupIDForPortal(
+            intUserID, intTenantID, strPortal
+        ) if self.objSecurityRepository is not None else None
+        objAudienceContext = self.objRepository.getUserAudienceContext(
+            intUserID, intTenantID, intPortalGroupID
+        )
+        blnDashboardMenuAllowed = self._isDashboardMenuAllowed(
+            intUserID,
+            intTenantID,
+            intResolvedCompanyID,
+            strPortal,
+        )
+        setPermissionCodes = {
+            str(strPermissionCode or "").strip().upper()
+            for _, strPermissionCode, _ in self.objAuthRepository.getUserPermissions(intUserID, intTenantID)
+        }
+        strDashboardType = self._resolveDashboardType(
+            setPermissionCodes,
+            objAudienceContext.lstRoleNames,
+            objAudienceContext.lstUserGroupCodes,
+            intResolvedEmployeeID,
+            blnDashboardMenuAllowed,
+            strPortal,
+        )
+        lstWidgets = self.objRepository.listVisibleWidgets(
+            intTenantID,
+            strDashboardType,
+            objAudienceContext.lstRoleIDs,
+            objAudienceContext.lstUserGroupIDs,
+        )
+        dicPayrollExtensions: dict = {}
+        if not lstWidgets:
+            lstWidgets = self._getFallbackWidgets(strDashboardType)
+        if strDashboardType == "PAYROLL" and intResolvedCompanyID is not None:
+            try:
+                lstWidgets = self._hydratePayrollWidgets(
+                    lstWidgets,
+                    intTenantID,
+                    intResolvedCompanyID,
+                    setPermissionCodes,
+                    strPayrollMonth,
+                )
+                dicPayrollExtensions = self._buildPayrollDashboardExtensions(intTenantID, intResolvedCompanyID, strPayrollMonth)
+            except Exception:
+                objLogger.exception(
+                    "Payroll dashboard hydration failed for tenant_id=%s company_id=%s user_id=%s.",
+                    intTenantID,
+                    intResolvedCompanyID,
+                    intUserID,
+                )
+        if strDashboardType == "ESS" and intResolvedCompanyID is not None and intResolvedEmployeeID is not None:
+            try:
+                lstWidgets = self._hydrateEssWidgets(lstWidgets, intTenantID, intResolvedCompanyID, intResolvedEmployeeID)
+            except Exception:
+                objLogger.exception(
+                    "ESS dashboard hydration failed for tenant_id=%s company_id=%s employee_id=%s user_id=%s.",
+                    intTenantID,
+                    intResolvedCompanyID,
+                    intResolvedEmployeeID,
+                    intUserID,
+                )
+        if strDashboardType == "WELCOME":
+            lstWidgets = []
+        return clsDashboardResponseSchema(
+            strDashboardType=strDashboardType,
+            lstWidgets=[clsDashboardWidgetSchema(**dicWidget) for dicWidget in lstWidgets],
+            lstQuickActions=self._getQuickActions(strDashboardType, setPermissionCodes),
+            dtGeneratedOn=datetime.now(timezone.utc),
+            **(dicPayrollExtensions if strDashboardType == "PAYROLL" else {}),
+        )
+
+    def _resolveDashboardType(
+        self,
+        setPermissionCodes: set[str],
+        lstRoleNames: list[str],
+        lstUserGroupCodes: list[str],
+        intEmployeeID: int | None,
+        blnDashboardMenuAllowed: bool,
+        strPortal: str | None = None,
+    ) -> str:
+        """Choose dashboard type with permission priority first, then ESS/self-service and role fallbacks.
+
+        An active portal is authoritative: the ESS dashboard belongs to the ESS portal only, and an
+        HRMS session must never fall back to it just because the user is employee-linked.
+        """
+        strResolvedPortal = clsPortalAccess.normalizePortal(strPortal)
+        if not blnDashboardMenuAllowed:
+            return "WELCOME"
+        if strResolvedPortal == clsPortalAccess.PORTAL_ESS:
+            return "ESS"
+        setNormalizedRoleNames = {str(strRoleName or "").strip().lower() for strRoleName in lstRoleNames}
+        setNormalizedGroupCodes = {str(strGroupCode or "").strip().lower() for strGroupCode in lstUserGroupCodes}
+        blnPayrollAudience = any(
+            strToken in strRoleName for strRoleName in setNormalizedRoleNames for strToken in self.setPayrollRoleTokens
+        )
+        blnManagementAudience = any(
+            strToken in strRoleName for strRoleName in setNormalizedRoleNames for strToken in self.setManagementRoleTokens
+        )
+        blnEssEmployeeGroup = self.strEssEmployeeGroupCode in setNormalizedGroupCodes
+
+        # In an HRMS session the self-service dashboard is not a candidate at all, however the
+        # user's own permissions/roles look — the employee link alone must not pull it back in.
+        blnEssAllowed = strResolvedPortal is None
+
+        if "DASHBOARD_MANAGEMENT_VIEW" in setPermissionCodes:
+            return "MANAGEMENT"
+        if "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes and (
+            blnPayrollAudience or not blnEssEmployeeGroup or not intEmployeeID or not blnEssAllowed
+        ):
+            return "PAYROLL"
+        if blnEssAllowed and "DASHBOARD_ESS_VIEW" in setPermissionCodes:
+            return "ESS"
+        if "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            return "PAYROLL"
+
+        if blnEssAllowed and blnEssEmployeeGroup:
+            return "ESS"
+        if blnManagementAudience:
+            return "MANAGEMENT"
+        if blnPayrollAudience:
+            return "PAYROLL"
+        if not blnEssAllowed:
+            return "MANAGEMENT" if blnManagementAudience else "PAYROLL"
+        return "ESS" if intEmployeeID else "PAYROLL"
+
+    def _isDashboardMenuAllowed(
+        self,
+        intUserID: int,
+        intTenantID: int,
+        intCompanyID: int | None,
+        strPortal: str | None = None,
+    ) -> bool:
+        if self.objSecurityRepository is None:
+            return True
+        for _, objMenu, _ in self.objSecurityRepository.getEffectiveUserGroupRights(
+            intUserID,
+            intTenantID,
+            intCompanyID,
+            strPortal,
+        ):
+            strMenuCode = str(objMenu.strMenuCode or "").strip().lower().replace("_", " ").replace("-", " ")
+            strRoute = str(objMenu.strRoutePath or "").strip().lower()
+            if strMenuCode == "dashboard" or strRoute == "/dashboard":
+                return True
+        return False
+
+    def _getFallbackWidgets(self, strDashboardType: str) -> list[dict]:
+        """Return a stable widget shell so the UI can render before tenant seed data is added."""
+        dicFallbackWidgets = {
+            "PAYROLL": [
+                self._widget("current_payroll_month", "Current Payroll Month", "kpi", "CalendarMonth", 10, "PAYROLL"),
+                self._widget("employees_in_payroll", "Employees in Payroll", "kpi", "Groups", 20, "PAYROLL"),
+                self._widget("recent_payroll_runs", "Recent Payroll Runs", "table", "History", 30, "PAYROLL"),
+            ],
+            "ESS": [
+                self._widget("welcome_profile", "Welcome Profile", "hero", "Badge", 10, "ESS"),
+                self._widget("current_month_pay", "Current Month Pay", "kpi", "Payments", 20, "ESS"),
+                self._widget("pending_actions", "Pending Actions", "list", "Checklist", 30, "ESS"),
+            ],
+            "MANAGEMENT": [
+                self._widget("management_placeholder", "Management Dashboard", "placeholder", "Insights", 10, "MANAGEMENT"),
+            ],
+            "WELCOME": [],
+        }
+        return dicFallbackWidgets.get(strDashboardType, [])
+
+    def _getQuickActions(
+        self,
+        strDashboardType: str,
+        setPermissionCodes: set[str],
+    ) -> list[clsDashboardQuickActionSchema]:
+        """Return foundation quick actions based on dashboard audience until widget-specific prompts are applied."""
+        if strDashboardType == "ESS":
+            lstEssActions = [
+                clsDashboardQuickActionSchema(
+                    strActionCode="MY_PAYSLIPS",
+                    strActionName="My Payslips",
+                    strRoutePath="/ess/my-payslips",
+                    strIconName="ReceiptLong",
+                ),
+                clsDashboardQuickActionSchema(
+                    strActionCode="IT_DECLARATION",
+                    strActionName="IT Declaration",
+                    strRoutePath="/salary/it-declaration",
+                    strIconName="Description",
+                ),
+                clsDashboardQuickActionSchema(
+                    strActionCode="REIMBURSEMENTS",
+                    strActionName="Reimbursements",
+                    strRoutePath="/ess/reimbursements",
+                    strIconName="Payments",
+                ),
+                clsDashboardQuickActionSchema(
+                    strActionCode="MY_PROFILE",
+                    strActionName="My Profile",
+                    strRoutePath="/ess/my-profile",
+                    strIconName="Person",
+                ),
+            ]
+            return lstEssActions
+        lstQuickActions: list[clsDashboardQuickActionSchema] = []
+        if "PAYROLL_RUN_VIEW" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="PAYROLL_RUN",
+                    strActionName="Run Payroll",
+                    strRoutePath="/payroll/runs",
+                    strIconName="PlayCircle",
+                )
+            )
+        if "PAYSLIP_LIST" in setPermissionCodes or "PAYSLIP_GENERATE" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="GENERATE_PAYSLIPS",
+                    strActionName="Generate Payslips",
+                    strRoutePath="/payroll/payslips",
+                    strIconName="ReceiptLong",
+                )
+            )
+        if "IT_DECLARATION_REVIEW" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="REVIEW_IT_DECLARATIONS",
+                    strActionName="Review IT Declarations",
+                    strRoutePath="/payroll/it-declaration-review",
+                    strIconName="FactCheck",
+                )
+            )
+        if "PAYROLL_REIMBURSEMENT_VIEW" in setPermissionCodes or "PAYROLL_REIMBURSEMENT_REVIEW" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="REVIEW_REIMBURSEMENTS",
+                    strActionName="Review Reimbursements",
+                    strRoutePath="/payroll/reimbursements",
+                    strIconName="Payments",
+                )
+            )
+        if "REPORT_PAYROLL_REGISTER" in setPermissionCodes or "STATUTORY_REPORT_VIEW" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="PAYROLL_REPORTS",
+                    strActionName="Payroll Reports",
+                    strRoutePath="/reports",
+                    strIconName="Assessment",
+                )
+            )
+        if "EMPLOYEE_VIEW" in setPermissionCodes or "DASHBOARD_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="EMPLOYEE_MASTER",
+                    strActionName="Employee Master",
+                    strRoutePath="/employees",
+                    strIconName="Badge",
+                )
+            )
+        if "SALARY_STRUCTURE_LIST" in setPermissionCodes or "DASHBOARD_PAYROLL_VIEW" in setPermissionCodes:
+            lstQuickActions.append(
+                clsDashboardQuickActionSchema(
+                    strActionCode="SALARY_STRUCTURE",
+                    strActionName="Salary Structure",
+                    strRoutePath="/salary-structures",
+                    strIconName="AccountTree",
+                )
+            )
+        return lstQuickActions
+
+    def _hydratePayrollWidgets(
+        self,
+        lstWidgets: list[dict],
+        intTenantID: int,
+        intCompanyID: int,
+        setPermissionCodes: set[str],
+        strPayrollMonth: str | None = None,
+    ) -> list[dict]:
+        """Attach real payroll dashboard payloads to configured or fallback widget shells."""
+        dicMetrics = self.objRepository.getPayrollDashboardMetrics(intTenantID, intCompanyID, strPayrollMonth)
+        dicSelectedRunSummary = dicMetrics.get("objSelectedRunSummary") or {}
+        dicLatestRun = dicMetrics.get("objLatestRun") or {}
+        dicPreviousRun = dicMetrics.get("objPreviousRun") or {}
+        dicPendingApprovals = dicMetrics.get("objPendingApprovals") or {}
+        dicValidation = dicMetrics.get("objValidation") or {}
+        dicAlerts = dicMetrics.get("objAlerts") or {}
+        dicEmployeeCounts = dicMetrics.get("objEmployeeCounts") or {}
+        dicDeclarationSummary = dicMetrics.get("objDeclarationSummary") or {}
+        dicReimbursementSummary = dicMetrics.get("objReimbursementSummary") or {}
+        dicStatutorySummary = dicMetrics.get("objStatutorySummary") or {}
+        dicTaxSummary = dicMetrics.get("objTaxSummary") or {}
+        dicRunSummary = dicMetrics.get("objRunSummary") or {}
+        dicAttendanceToday = dicMetrics.get("objAttendanceToday") or {}
+        dicLeaveOverview = dicMetrics.get("objLeaveOverview") or {}
+        dicLatestMonthMovement = dicMetrics.get("objLatestMonthMovement") or {}
+        decSelectedMonthTrendValue = self._calculateTrend(
+            dicSelectedRunSummary.get("net_pay_total"),
+            dicPreviousRun.get("net_pay_total"),
+        )
+        decLatestMonthTrendValue = self._calculateTrend(
+            dicLatestMonthMovement.get("net_pay_total"),
+            dicLatestMonthMovement.get("previous_net_pay_total"),
+        )
+        decMovementTrendValue = decSelectedMonthTrendValue if strPayrollMonth else decLatestMonthTrendValue
+        intRunEmployeeCount = int(dicLatestRun.get("employee_count") or dicEmployeeCounts.get("active_employee_count") or 0)
+        intValidationEmployeeCount = int(dicValidation.get("validation_employee_count") or 0)
+        intPayslipEmployeeCount = int(dicPendingApprovals.get("payslip_employee_count") or 0)
+        intSelectedRunEmployeeCount = int(dicSelectedRunSummary.get("employee_count") or intRunEmployeeCount or 0)
+        intActiveEmployeeCount = int(dicEmployeeCounts.get("active_employee_count") or 0)
+        intInactiveEmployeeCount = int(dicEmployeeCounts.get("inactive_employee_count") or 0)
+        intEmployeeKpiValue = intSelectedRunEmployeeCount if strPayrollMonth else intActiveEmployeeCount
+        intTotalEmployeeCount = intSelectedRunEmployeeCount if strPayrollMonth else intActiveEmployeeCount + intInactiveEmployeeCount
+        intPayrollEmployeeCount = intSelectedRunEmployeeCount if strPayrollMonth else intRunEmployeeCount
+
+        lstDefaultWidgets = [
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "employees_in_payroll", "Total Employees", "kpi", 10),
+                {
+                    "intValue": intEmployeeKpiValue,
+                    "strSubtitle": "Included in selected payroll month" if strPayrollMonth else "Active employees in master",
+                    "intRunEmployeeCount": intSelectedRunEmployeeCount,
+                    "intTotalEmployeeCount": intTotalEmployeeCount,
+                    "intActiveEmployeeCount": None if strPayrollMonth else intActiveEmployeeCount,
+                    "intPayrollEmployeeCount": intPayrollEmployeeCount,
+                    "decTrendValue": None,
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "net_payroll_amount", "Net Payroll Amount", "kpi", 20),
+                {
+                    "decValue": float(dicSelectedRunSummary.get("net_pay_total") or 0),
+                    "strSubtitle": self._formatPayrollMonth(dicLatestRun.get("payroll_month")),
+                    "decTrendValue": decSelectedMonthTrendValue if strPayrollMonth else None,
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "net_pay_movement", "Net Pay Movement", "kpi", 25),
+                {
+                    "decTrendValue": decMovementTrendValue,
+                    "strSubtitle": "Vs previous month" if strPayrollMonth else "Latest month vs previous month",
+                    "strCurrentMonth": self._formatPayrollMonth(dicLatestMonthMovement.get("current_month")) if not strPayrollMonth else self._formatPayrollMonth(dicSelectedRunSummary.get("payroll_month") or dicLatestRun.get("payroll_month")),
+                    "strPreviousMonth": self._formatPayrollMonth(dicLatestMonthMovement.get("previous_month")) if not strPayrollMonth else self._formatPayrollMonth(dicPreviousRun.get("payroll_month")),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "pending_approvals", "Pending Approvals", "kpi", 30),
+                {
+                    "intValue": (
+                        int(dicPendingApprovals.get("run_pending_count") or 0)
+                        + int(dicPendingApprovals.get("tax_pending_count") or 0)
+                        + int(dicPendingApprovals.get("reimbursement_pending_count") or 0)
+                    ),
+                    "strSubtitle": "Payroll, Tax, and Reimbursement",
+                    "intRunPendingCount": int(dicPendingApprovals.get("run_pending_count") or 0),
+                    "intTaxPendingCount": int(dicPendingApprovals.get("tax_pending_count") or 0),
+                    "intReimbursementPendingCount": int(dicPendingApprovals.get("reimbursement_pending_count") or 0),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "statutory_liability", "Statutory Liability", "kpi", 35),
+                {
+                    "decValue": (
+                        float(dicStatutorySummary.get("pf_liability_amount") or 0)
+                        + float(dicStatutorySummary.get("esi_liability_amount") or 0)
+                        + float(dicTaxSummary.get("current_month_tds") or 0)
+                    ),
+                    "strSubtitle": "PF + ESI + TDS",
+                    "decPfAmount": float(dicStatutorySummary.get("pf_liability_amount") or 0),
+                    "decEsiAmount": float(dicStatutorySummary.get("esi_liability_amount") or 0),
+                    "decTdsAmount": float(dicTaxSummary.get("current_month_tds") or 0),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "payroll_validation_errors", "Payroll Validation Errors", "kpi", 40),
+                {
+                    "intValue": int(dicRunSummary.get("unresolved_count") or 0),
+                    "strSubtitle": "Open Issues in Run",
+                    "intBlockingCount": int(dicValidation.get("run_blocking_count") or 0),
+                    "intWarningCount": int(dicValidation.get("run_warning_count") or 0),
+                    "intAttendanceBlockingCount": int(dicValidation.get("attendance_blocking_count") or 0),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "attendance_today", "Attendance Today", "summary", 45),
+                {
+                    "intPresentCount": int(dicAttendanceToday.get("intPresentCount") or 0),
+                    "intHalfDayCount": int(dicAttendanceToday.get("intHalfDayCount") or 0),
+                    "intOnLeaveCount": int(dicAttendanceToday.get("intOnLeaveCount") or 0),
+                    "intAbsentCount": int(dicAttendanceToday.get("intAbsentCount") or 0),
+                    "intNotMarkedCount": int(dicAttendanceToday.get("intNotMarkedCount") or 0),
+                    "intActiveEmployeeCount": int(dicAttendanceToday.get("intActiveEmployeeCount") or 0),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "leave_overview", "Leave Overview", "summary", 46),
+                {
+                    "intPayrollImpactCount": int(dicLeaveOverview.get("intPayrollImpactCount") or dicLeaveOverview.get("intPendingApprovals") or 0),
+                    "intApprovedLeaveCount": int(dicLeaveOverview.get("intApprovedLeaveCount") or 0),
+                    "intPendingLeaveCount": int(dicLeaveOverview.get("intPendingLeaveCount") or 0),
+                    "intPendingApprovals": int(dicLeaveOverview.get("intPendingApprovals") or 0),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "payroll_workflow_tracker", "Payroll Workflow Tracker", "tracker", 50),
+                {
+                    "lstStages": dicMetrics.get("lstWorkflowStages") or [],
+                    "strRunStatus": str(dicLatestRun.get("run_status") or "Pending"),
+                    "strValidationStatus": str(dicLatestRun.get("validation_status") or "Pending"),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "payroll_alerts", "Payroll Alerts", "alerts", 60),
+                {
+                    "lstAlerts": [
+                        {"strCode": "missing_pan", "strLabel": "Missing PAN", "intCount": int(dicAlerts.get("missing_pan_count") or 0), "strRoutePath": "/employees"},
+                        {"strCode": "missing_bank", "strLabel": "Missing Bank Details", "intCount": int(dicAlerts.get("missing_bank_count") or 0), "strRoutePath": "/employees"},
+                        {"strCode": "missing_pf_uan", "strLabel": "Missing PF / UAN", "intCount": int(dicAlerts.get("missing_pf_uan_count") or 0), "strRoutePath": "/employees"},
+                        {"strCode": "missing_tax_regime", "strLabel": "Missing Tax Regime", "intCount": int(dicAlerts.get("missing_tax_regime_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+                        {"strCode": "missing_salary_structure", "strLabel": "Missing Salary Structure", "intCount": int(dicAlerts.get("missing_salary_structure_count") or 0), "strRoutePath": "/employee-salary"},
+                    ],
+                    "intMasterDataGapCount": (
+                        int(dicAlerts.get("missing_bank_count") or 0)
+                        + int(dicAlerts.get("missing_pan_count") or 0)
+                        + int(dicAlerts.get("missing_pf_uan_count") or 0)
+                    ),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "it_declaration_summary", "IT Declaration Summary", "summary", 70),
+                {
+                    "lstStats": [
+                        {"strLabel": "Filed", "intValue": int(dicDeclarationSummary.get("filed_count") or 0)},
+                        {"strLabel": "Pending", "intValue": int(dicDeclarationSummary.get("pending_count") or 0)},
+                        {"strLabel": "Proof Pending", "intValue": int(dicDeclarationSummary.get("proof_pending_count") or 0)},
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "reimbursement_summary", "Reimbursement Summary", "summary", 80),
+                {
+                    "lstStats": [
+                        {"strLabel": "Total Claims", "intValue": int(dicReimbursementSummary.get("total_claim_count") or 0)},
+                        {"strLabel": "Approved", "intValue": int(dicReimbursementSummary.get("approved_claim_count") or 0)},
+                        {"strLabel": "Pending", "intValue": int(dicReimbursementSummary.get("pending_claim_count") or 0)},
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "statutory_summary", "Statutory Summary", "summary", 90),
+                {
+                    "lstStats": [
+                        {"strLabel": "PF Employees", "intValue": int(dicStatutorySummary.get("pf_employee_count") or 0)},
+                        {"strLabel": "ESI Employees", "intValue": int(dicStatutorySummary.get("esi_employee_count") or 0)},
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "tax_summary_tds", "Tax Summary (TDS)", "summary", 100),
+                {
+                    "lstStats": [
+                        {"strLabel": "TDS Deducted", "decValue": float(dicTaxSummary.get("current_month_tds") or 0)},
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "recent_payroll_runs", "Recent Payroll Runs", "table", 110),
+                {
+                    "lstRows": dicMetrics.get("lstRecentRuns") or [],
+                    "lstAvailablePayrollMonths": [
+                        dicRow.get("payroll_month")
+                        for dicRow in (dicMetrics.get("lstAvailablePayrollMonths") or [])
+                        if dicRow.get("payroll_month")
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "quick_actions", "Quick Actions", "actions", 120),
+                {
+                    "lstActions": [objAction.model_dump(mode="json") for objAction in self._getQuickActions("PAYROLL", setPermissionCodes)],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "payroll_cost_trend", "Payroll Cost Trend", "chart", 130),
+                {
+                    "strChartType": "line",
+                    "lstSeries": [
+                        {
+                            "strCode": "net_pay_total",
+                            "strLabel": "Net Payroll",
+                            "lstPoints": [
+                                {
+                                    "strLabel": self._formatPayrollMonth(dicRow.get("payroll_month")),
+                                    "decValue": float(dicRow.get("net_pay_total") or 0),
+                                }
+                                for dicRow in (dicMetrics.get("lstPayrollCostTrend") or [])
+                            ],
+                        }
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "department_payroll_cost", "Department-wise Payroll Cost", "chart", 140),
+                {
+                    "strChartType": "bar",
+                    "lstPoints": [
+                        {
+                            "strLabel": str(dicRow.get("department_name") or "Unassigned"),
+                            "decValue": float(dicRow.get("payroll_cost") or 0),
+                        }
+                        for dicRow in (dicMetrics.get("lstDepartmentPayrollCost") or [])
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "it_declaration_status_chart", "IT Declaration Status", "chart", 150),
+                {
+                    "strChartType": "donut",
+                    "lstPoints": self._buildStatusChartPoints(
+                        {
+                            "approved": dicMetrics.get("objDeclarationStatusChart", {}).get("approved_count"),
+                            "pending": dicMetrics.get("objDeclarationStatusChart", {}).get("pending_count"),
+                            "draft": dicMetrics.get("objDeclarationStatusChart", {}).get("draft_count"),
+                        }
+                    ),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidget(lstWidgets, "reimbursement_status_chart", "Reimbursement Status", "chart", 160),
+                {
+                    "strChartType": "donut",
+                    "lstPoints": self._buildStatusChartPoints(
+                        {
+                            "approved": dicMetrics.get("objReimbursementStatusChart", {}).get("approved_count"),
+                            "pending": dicMetrics.get("objReimbursementStatusChart", {}).get("pending_count"),
+                            "draft": dicMetrics.get("objReimbursementStatusChart", {}).get("draft_count"),
+                        }
+                    ),
+                },
+            ),
+        ]
+        return lstDefaultWidgets
+
+    def _buildPayrollDashboardExtensions(
+        self,
+        intTenantID: int,
+        intCompanyID: int,
+        strPayrollMonth: str | None = None,
+    ) -> dict:
+        dicMetrics = self.objRepository.getPayrollDashboardMetrics(intTenantID, intCompanyID, strPayrollMonth)
+        dicSelectedRunSummary = dicMetrics.get("objSelectedRunSummary") or {}
+        dicPreviousRun = dicMetrics.get("objPreviousRun") or {}
+        dicValidation = dicMetrics.get("objValidation") or {}
+        dicPendingApprovals = dicMetrics.get("objPendingApprovals") or {}
+        dicRunSummary = dicMetrics.get("objRunSummary") or {}
+        dicAlerts = dicMetrics.get("objAlerts") or {}
+        dicReadiness = dicMetrics.get("objPayrollReadiness") or {}
+        dicOutputReadiness = dicMetrics.get("objOutputReadiness") or {}
+        dicAudit = dicMetrics.get("objAudit") or {}
+        intBlockingCount = int(dicValidation.get("run_blocking_count") or 0)
+        intWarningCount = int(dicValidation.get("run_warning_count") or 0)
+        intInfoCount = int(sum(int(dicAlerts.get(strKey) or 0) for strKey in [
+            "missing_pan_count",
+            "missing_bank_count",
+            "missing_pf_uan_count",
+            "missing_tax_regime_count",
+            "missing_salary_structure_count",
+        ]))
+        decScore = dicReadiness.get("decScore")
+        if decScore is None:
+            decBaseScore = 100 - (intBlockingCount * 12) - (intWarningCount * 4) - min(intInfoCount, 25)
+            decScore = max(0, min(100, decBaseScore))
+        if intBlockingCount > 0:
+            strReadinessStatus = "Not Ready"
+        elif intWarningCount > 0:
+            strReadinessStatus = "Ready With Warnings"
+        else:
+            strReadinessStatus = "Ready"
+        lstExceptionGroups = dicMetrics.get("lstExceptionGroups") or [
+            {
+                "strSeverity": "Blocking",
+                "lstItems": [
+                    {
+                        "strCode": "validation_blockers",
+                        "strLabel": "Validation Blockers",
+                        "intCount": intBlockingCount,
+                        "strRoutePath": "/payroll/runs",
+                        "strReason": "Resolve payroll validation blockers before processing.",
+                        "strCategory": "Payroll",
+                    }
+                ] if intBlockingCount else [],
+            },
+            {
+                "strSeverity": "Warning",
+                "lstItems": [
+                    {
+                        "strCode": "approval_queue",
+                        "strLabel": "Approval Queue",
+                        "intCount": int(dicPendingApprovals.get("tax_pending_count") or 0) + int(dicPendingApprovals.get("reimbursement_pending_count") or 0),
+                        "strRoutePath": "/payroll/runs",
+                        "strReason": "Pending approvals still require review before payroll closure.",
+                        "strCategory": "Approvals",
+                    }
+                ] if (int(dicPendingApprovals.get("tax_pending_count") or 0) + int(dicPendingApprovals.get("reimbursement_pending_count") or 0)) else [],
+            },
+            {"strSeverity": "Info", "lstItems": dicMetrics.get("lstInfoExceptions") or []},
+        ]
+        return {
+            "payrollReadiness": {
+                "decScore": decScore,
+                "strStatus": strReadinessStatus,
+                "intBlockingCount": intBlockingCount,
+                "intWarningCount": intWarningCount,
+                "intInfoCount": intInfoCount,
+                "lstBreakdown": [
+                    {"strLabel": "Employees in payroll", "intValue": int(dicSelectedRunSummary.get("employee_count") or 0)},
+                    {"strLabel": "Processed employees", "intValue": int(dicSelectedRunSummary.get("processed_employee_count") or 0)},
+                    {"strLabel": "Failed employees", "intValue": int(dicSelectedRunSummary.get("failed_employee_count") or 0)},
+                    {"strLabel": "Pending approvals", "intValue": int(dicPendingApprovals.get("tax_pending_count") or 0) + int(dicPendingApprovals.get("reimbursement_pending_count") or 0)},
+                ],
+            },
+            "exceptions": {"lstGroups": lstExceptionGroups},
+            "approvalAging": {"lstRows": dicMetrics.get("lstApprovalAging") or []},
+            "variance": {
+                "lstMetrics": [
+                    {"strLabel": "Gross Pay", "decCurrent": float(dicSelectedRunSummary.get("gross_pay_total") or 0), "decPrevious": float(dicPreviousRun.get("gross_pay_total") or 0), "decVariancePercent": self._calculateTrend(dicSelectedRunSummary.get("gross_pay_total"), dicPreviousRun.get("gross_pay_total")), "blnCurrency": True},
+                    {"strLabel": "Net Pay", "decCurrent": float(dicSelectedRunSummary.get("net_pay_total") or 0), "decPrevious": float(dicPreviousRun.get("net_pay_total") or 0), "decVariancePercent": self._calculateTrend(dicSelectedRunSummary.get("net_pay_total"), dicPreviousRun.get("net_pay_total")), "blnCurrency": True},
+                    {"strLabel": "Deductions", "decCurrent": float(dicSelectedRunSummary.get("tax_total") or 0), "decPrevious": float(dicPreviousRun.get("tax_total") or 0), "decVariancePercent": self._calculateTrend(dicSelectedRunSummary.get("tax_total"), dicPreviousRun.get("tax_total")), "blnCurrency": True},
+                    {"strLabel": "Employee Count", "decCurrent": float(dicSelectedRunSummary.get("employee_count") or 0), "decPrevious": float(dicPreviousRun.get("employee_count") or 0), "decVariancePercent": self._calculateTrend(dicSelectedRunSummary.get("employee_count"), dicPreviousRun.get("employee_count")), "blnCurrency": False},
+                    *list(dicMetrics.get("lstVarianceMetrics") or []),
+                ],
+            },
+            "highRiskEmployees": {"lstEmployees": dicMetrics.get("lstHighRiskEmployees") or []},
+            "itDeclarationDetails": {"lstStats": dicMetrics.get("lstItDeclarationStats") or []},
+            "reimbursementDetails": {"lstStats": dicMetrics.get("lstReimbursementStats") or []},
+            "statutoryDetails": {"lstStats": dicMetrics.get("lstStatutoryStats") or []},
+            "taxDetails": {"lstStats": dicMetrics.get("lstTaxStats") or []},
+            "outputReadiness": {
+                "intProcessedResults": int(dicSelectedRunSummary.get("processed_employee_count") or 0),
+                "intPayslipsGenerated": int(dicRunSummary.get("payslip_employee_count") or 0),
+                "intPayslipsPending": max(int(dicSelectedRunSummary.get("employee_count") or 0) - int(dicRunSummary.get("payslip_employee_count") or 0), 0),
+                "intPayslipsFailed": int(dicSelectedRunSummary.get("failed_employee_count") or 0),
+                **dicOutputReadiness,
+            },
+            "audit": {
+                "intFailedEmployeeCount": int(dicSelectedRunSummary.get("failed_employee_count") or 0),
+                **dicAudit,
+            },
+        }
+
+    def _findWidget(
+        self,
+        lstWidgets: list[dict],
+        strWidgetCode: str,
+        strWidgetName: str,
+        strWidgetType: str,
+        intDisplayOrder: int,
+    ) -> dict:
+        """Resolve a configured widget by code or synthesize it when tenant configuration is incomplete."""
+        for dicWidget in lstWidgets:
+            if str(dicWidget.get("strWidgetCode") or "").strip().lower() == strWidgetCode.lower():
+                return dicWidget
+        return {
+            "strWidgetCode": strWidgetCode,
+            "strWidgetName": strWidgetName,
+            "strWidgetType": strWidgetType,
+            "strDashboardType": "PAYROLL",
+            "strIconName": None,
+            "strRoutePath": None,
+            "strApiKey": strWidgetCode,
+            "intDisplayOrder": intDisplayOrder,
+            "blnIsVisible": True,
+            "objPayload": None,
+        }
+
+    def _mergeWidgetPayload(self, dicWidget: dict, objPayload: dict) -> dict:
+        """Attach the computed payload to one widget shell."""
+        dicWidget["objPayload"] = objPayload
+        return dicWidget
+
+    def _calculateTrend(self, objCurrentValue, objPreviousValue) -> float | None:
+        """Return percentage change when current and previous values are both usable numeric values."""
+        try:
+            decCurrent = float(objCurrentValue)
+            decPrevious = float(objPreviousValue)
+        except (TypeError, ValueError):
+            return None
+        if decPrevious == 0:
+            return None
+        return round(((decCurrent - decPrevious) / abs(decPrevious)) * 100, 2)
+
+    def _formatPayrollMonth(self, objPayrollMonth) -> str:
+        """Format a payroll month value into a compact readable label."""
+        if not objPayrollMonth:
+            return "Current Cycle"
+        try:
+            return objPayrollMonth.strftime("%b %Y")
+        except AttributeError:
+            return str(objPayrollMonth)
+
+    def _hydrateEssWidgets(
+        self,
+        lstWidgets: list[dict],
+        intTenantID: int,
+        intCompanyID: int,
+        intEmployeeID: int,
+    ) -> list[dict]:
+        """Attach ESS employee self-service payloads to the dashboard widget shells."""
+        dicMetrics = self.objRepository.getEssDashboardMetrics(intTenantID, intCompanyID, intEmployeeID)
+        dicEmployee = dicMetrics.get("objEmployee") or {}
+        dicCurrentSalary = dicMetrics.get("objCurrentSalary") or {}
+        dicLatestPayroll = dicMetrics.get("objLatestPayroll") or {}
+        dicDeclarationDashboard = dicMetrics.get("objDeclarationDashboard") or {}
+        dicReimbursementSummary = dicMetrics.get("objReimbursementSummary") or {}
+        dicLatestReimbursement = dicMetrics.get("objLatestReimbursement") or {}
+        strDepartmentName = str(dicEmployee.get("department_name") or "").strip()
+        strLocationName = str(dicEmployee.get("location_name") or "").strip()
+        strEmploymentType = str(dicEmployee.get("employment_type_name") or "").strip()
+        strReportingManager = str(dicEmployee.get("reporting_manager_name") or "").strip()
+        decGrossMonthly = float(dicCurrentSalary.get("gross_monthly") or 0)
+        decPayrollGross = float(dicLatestPayroll.get("gross_earnings") or 0)
+        decPayrollDeductions = float(dicLatestPayroll.get("total_deductions") or 0)
+        decPayrollNet = float(dicLatestPayroll.get("net_pay") or 0)
+        blnHasPayrollAmounts = any(
+            objValue > 0 for objValue in (decPayrollGross, decPayrollDeductions, decPayrollNet)
+        )
+        decEffectiveGross = decPayrollGross if decPayrollGross > 0 else decGrossMonthly
+        decEffectiveNet = decPayrollNet if decPayrollNet > 0 else decEffectiveGross
+        decEffectiveDeductions = decPayrollDeductions if blnHasPayrollAmounts else max(decEffectiveGross - decEffectiveNet, 0)
+        objPayrollPeriod = dicLatestPayroll.get("payroll_month") or dicCurrentSalary.get("effective_from")
+        return [
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "welcome_profile", "Welcome Profile", "hero", 10, "ESS"),
+                {
+                    "strEmployeeName": str(dicEmployee.get("full_name") or ""),
+                    "strEmployeeCode": str(dicEmployee.get("employee_code") or ""),
+                    "strDepartmentName": strDepartmentName,
+                    "strDesignationName": str(dicEmployee.get("designation_name") or ""),
+                    "strLocationName": strLocationName,
+                    "strWorkEmail": str(dicEmployee.get("work_email") or ""),
+                    "strEmploymentType": strEmploymentType,
+                    "strReportingManager": strReportingManager,
+                    "strJoinedOn": dicEmployee.get("date_of_joining").isoformat() if getattr(dicEmployee.get("date_of_joining"), "isoformat", None) else dicEmployee.get("date_of_joining"),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "current_month_pay", "Current Month Pay", "kpi", 20, "ESS"),
+                {
+                    "decValue": decEffectiveNet,
+                    "strSubtitle": self._formatPayrollMonth(objPayrollPeriod),
+                    "decGrossEarnings": decEffectiveGross,
+                    "decTotalDeductions": decEffectiveDeductions,
+                    "intPayslipID": dicLatestPayroll.get("payslip_id"),
+                    "intResultID": dicLatestPayroll.get("id"),
+                    "strPayslipNumber": dicLatestPayroll.get("payslip_number"),
+                    "blnUsingSalaryFallback": not blnHasPayrollAmounts and decGrossMonthly > 0,
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "profile_completeness", "Profile Completeness", "progress", 30, "ESS"),
+                {
+                    "intCompletionPercent": int(dicMetrics.get("intProfileCompletionPercent") or 0),
+                    "lstChecks": dicMetrics.get("lstProfileChecks") or [],
+                    "lstPoints": [
+                        {
+                            "strCode": "completed",
+                            "strLabel": "Completed",
+                            "intValue": sum(1 for dicCheck in (dicMetrics.get("lstProfileChecks") or []) if dicCheck.get("blnComplete")),
+                        },
+                        {
+                            "strCode": "pending",
+                            "strLabel": "Pending",
+                            "intValue": sum(1 for dicCheck in (dicMetrics.get("lstProfileChecks") or []) if not dicCheck.get("blnComplete")),
+                        },
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "it_declaration_card", "IT Declaration", "summary", 40, "ESS"),
+                {
+                    "strFinancialYearCode": dicDeclarationDashboard.get("financial_year_code"),
+                    "strStatus": dicDeclarationDashboard.get("declaration_status"),
+                    "strSubmittedOn": dicDeclarationDashboard.get("submitted_on").isoformat() if getattr(dicDeclarationDashboard.get("submitted_on"), "isoformat", None) else dicDeclarationDashboard.get("submitted_on"),
+                    "strDeclarationType": dicDeclarationDashboard.get("regime_name"),
+                    "decDeclaredAmount": float(dicDeclarationDashboard.get("declared_total_amount") or 0),
+                    "decApprovedAmount": float(dicDeclarationDashboard.get("approved_total_amount") or 0),
+                    "intProofPendingCount": int(dicDeclarationDashboard.get("proof_pending_count") or 0),
+                    "decProofPendingAmount": max(
+                        float(dicDeclarationDashboard.get("declared_total_amount") or 0) - float(dicDeclarationDashboard.get("approved_total_amount") or 0),
+                        0,
+                    ),
+                    "strSubmissionDueDate": dicDeclarationDashboard.get("submission_due_date").isoformat() if getattr(dicDeclarationDashboard.get("submission_due_date"), "isoformat", None) else dicDeclarationDashboard.get("submission_due_date"),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "reimbursement_card", "Reimbursement Summary", "summary", 50, "ESS"),
+                {
+                    "lstStats": [
+                        {"strLabel": "Total Claims", "intValue": int(dicReimbursementSummary.get("total_claim_count") or 0)},
+                        {"strLabel": "Approved", "intValue": int(dicReimbursementSummary.get("approved_claim_count") or 0)},
+                        {"strLabel": "Total Amount", "decValue": float(dicReimbursementSummary.get("claimed_amount_total") or 0)},
+                        {"strLabel": "Approved Amount", "decValue": float(dicReimbursementSummary.get("approved_amount_total") or 0)},
+                        {"strLabel": "Paid Amount", "decValue": float(dicReimbursementSummary.get("paid_amount_total") or 0)},
+                    ],
+                    "strLatestClaimStatus": str(dicLatestReimbursement.get("claim_status") or ""),
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "pending_actions", "Pending Actions", "alerts", 60, "ESS"),
+                {
+                    "lstAlerts": dicMetrics.get("lstPendingActions") or [],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "last_3_payslips", "Last 3 Payslips", "table", 70, "ESS"),
+                {
+                    "lstRows": dicMetrics.get("lstRecentPayslips") or [],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "quick_actions", "Quick Actions", "actions", 80, "ESS"),
+                {
+                    "lstActions": [
+                        {"strActionCode": "MY_PAYSLIPS", "strActionName": "Download Payslip", "strRoutePath": "/ess/my-payslips"},
+                        {"strActionCode": "IT_DECLARATION", "strActionName": "IT Declaration", "strRoutePath": "/salary/it-declaration"},
+                        {"strActionCode": "REIMBURSEMENTS", "strActionName": "Reimbursements", "strRoutePath": "/ess/reimbursements"},
+                        {"strActionCode": "MY_PROFILE", "strActionName": "Update Profile", "strRoutePath": "/ess/my-profile"},
+                    ],
+                },
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "attendance_snapshot", "Attendance Snapshot", "summary", 90, "ESS"),
+                dicMetrics.get("objAttendanceSnapshot") or {},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "leave_summary", "Leave Summary", "summary", 100, "ESS"),
+                dicMetrics.get("objLeaveSummary") or {},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "request_tracker", "Request Tracker", "table", 110, "ESS"),
+                {"lstRows": dicMetrics.get("lstRequestTracker") or []},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "compliance_health", "Profile & Compliance Health", "summary", 120, "ESS"),
+                {"lstChecks": dicMetrics.get("lstProfileChecks") or []},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "document_center", "Document Center", "actions", 130, "ESS"),
+                {"lstDocuments": dicMetrics.get("lstDocumentCenter") or []},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "support_contacts", "Support Contacts", "summary", 140, "ESS"),
+                dicMetrics.get("objSupportContacts") or {},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "recent_activity", "Recent Activity", "list", 150, "ESS"),
+                {"lstItems": dicMetrics.get("lstRecentActivity") or []},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "announcements", "Company Announcements", "list", 160, "ESS"),
+                {"lstItems": dicMetrics.get("lstAnnouncements") or []},
+            ),
+            self._mergeWidgetPayload(
+                self._findWidgetForType(lstWidgets, "policies", "HR Policies", "list", 170, "ESS"),
+                {"lstItems": dicMetrics.get("lstPolicies") or []},
+            ),
+        ]
+
+    def _findWidgetForType(
+        self,
+        lstWidgets: list[dict],
+        strWidgetCode: str,
+        strWidgetName: str,
+        strWidgetType: str,
+        intDisplayOrder: int,
+        strDashboardType: str,
+    ) -> dict:
+        """Resolve a widget shell for the requested dashboard type."""
+        for dicWidget in lstWidgets:
+            if str(dicWidget.get("strWidgetCode") or "").strip().lower() == strWidgetCode.lower():
+                return dicWidget
+        return {
+            "strWidgetCode": strWidgetCode,
+            "strWidgetName": strWidgetName,
+            "strWidgetType": strWidgetType,
+            "strDashboardType": strDashboardType,
+            "strIconName": None,
+            "strRoutePath": None,
+            "strApiKey": strWidgetCode,
+            "intDisplayOrder": intDisplayOrder,
+            "blnIsVisible": True,
+            "objPayload": None,
+        }
+
+    def _widget(
+        self,
+        strCode: str,
+        strName: str,
+        strType: str,
+        strIconName: str,
+        intDisplayOrder: int,
+        strDashboardType: str,
+    ) -> dict:
+        """Build a fallback widget shell that matches the dashboard response contract."""
+        return {
+            "strWidgetCode": strCode,
+            "strWidgetName": strName,
+            "strWidgetType": strType,
+            "strDashboardType": strDashboardType,
+            "strIconName": strIconName,
+            "strRoutePath": None,
+            "strApiKey": strCode,
+            "intDisplayOrder": intDisplayOrder,
+            "blnIsVisible": True,
+        }
+
+    def _buildStatusChartPoints(self, dicCounts: dict[str, object]) -> list[dict]:
+        """Build a normalized status-point payload for dashboard donut/bar widgets."""
+        return [
+            {"strCode": "approved", "strLabel": "Approved", "intValue": int(dicCounts.get("approved") or 0)},
+            {"strCode": "pending", "strLabel": "Pending", "intValue": int(dicCounts.get("pending") or 0)},
+            {"strCode": "draft", "strLabel": "Draft", "intValue": int(dicCounts.get("draft") or 0)},
+        ]

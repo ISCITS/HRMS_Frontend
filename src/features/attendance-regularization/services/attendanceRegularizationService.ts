@@ -174,6 +174,9 @@ export const attendanceRegularizationService = {
     const objQuery = new URLSearchParams({ employee_id: String(intEmployeeID), work_date: strWorkDate });
     return requestApi<DateContext>(`/attendance/regularization/context?${objQuery}`, ApiRequestMethod.Get, objAction.onBehalf);
   },
+  listOnBehalfEmployees() {
+    return requestApi<{ intEmployeeID: number; strEmployeeCode: string | null; strEmployeeName: string | null }[]>("/attendance/regularization/employees", ApiRequestMethod.Get, objAction.onBehalf);
+  },
   createOnBehalf(objPayload: RegularizationFormValues & { intEmployeeID: number; strOnBehalfReason: string }) {
     return requestApi<RegularizationRequest>("/attendance/regularization/requests/on-behalf", ApiRequestMethod.Post, objAction.onBehalf, objPayload);
   },

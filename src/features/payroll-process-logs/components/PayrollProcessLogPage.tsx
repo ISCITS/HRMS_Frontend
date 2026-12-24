@@ -1,344 +1,234 @@
 "use client";
 
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import {
-  Alert,
-  Autocomplete,
-  Box,
-  Button,
-  MenuItem,
-  Snackbar,
-  Stack,
-  TextField,
-  Typography
-} from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { Box, Button, Link, TextField, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
-import CommonRowActions from "@/components/master/CommonRowActions";
+import { usePersistedListState } from "@/Common/utils/listState";
+import { MasterBreadcrumbs, MasterGridSkeleton, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
-import BlockingLoader from "@/components/shared/BlockingLoader";
+import { RunStatusPill } from "@/features/payroll/components/PayrollRunWorkspaceCards";
 import { usePayrollProcessLogLabels } from "@/features/payroll-process-logs/hooks/usePayrollProcessLogLabels";
-import {
-  createInitialPayrollProcessLogFilters,
-  payrollProcessLogService
-} from "@/features/payroll-process-logs/services/payrollProcessLogService";
-import type {
-  PayrollProcessLogFilters,
-  PayrollProcessLogFormOptions,
-  PayrollProcessLogListRecord
-} from "@/features/payroll-process-logs/types";
+import { payrollProcessLogService } from "@/features/payroll-process-logs/services/payrollProcessLogService";
+import type { PayrollRunLogFilters, PayrollRunLogRow } from "@/features/payroll-process-logs/types";
+import { formatLogDateTime } from "@/features/payroll-process-logs/utils/formatLogDateTime";
+import { ReportMonthField } from "@/features/reports/components/ReportFilterUi";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
-
-type ToastState = {
-  blnOpen: boolean;
-  strMessage: string;
-  strSeverity: "success" | "error";
-};
-
-type PayrollProcessLogPageProps = {
-  strInitialPayrollRunRecordUUID?: string;
-};
+import { formatPayrollMonth, payrollMonthSortValue } from "@/lib/payrollMonth";
 
 const lstModuleCodes = ["PAYROLL_PROCESS_LOG", "PAYROLL_PROCESS_LOGS", "MASTER_PAYROLL_PROCESS_LOG"];
 
-const dicEmptyOptions: PayrollProcessLogFormOptions = {
-  lstEmployees: [],
-  lstProcessStages: [],
-  lstProcessStatuses: []
-};
+const dicEmptyFilters: PayrollRunLogFilters = { strPayrollMonth: "", strRunStatus: "", strSearchText: "" };
 
-function formatDateTime(strValue: string | null | undefined) {
-  if (!strValue) {
-    return "-";
-  }
-
-  const objDate = new Date(strValue);
-  if (Number.isNaN(objDate.getTime())) {
-    return strValue;
-  }
-
-  return objDate.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  });
-}
-
-export default function PayrollProcessLogPage({ strInitialPayrollRunRecordUUID }: PayrollProcessLogPageProps) {
+/** Payroll Process Logs: one row per payroll run; a row opens what was done on that run. */
+export default function PayrollProcessLogPage() {
   const objRouter = useRouter();
   const { t } = usePayrollProcessLogLabels();
-  const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny, isReadOnly } = useModuleActionAccess(lstModuleCodes);
-  const dicInitialFilters = useMemo(
-    () => createInitialPayrollProcessLogFilters(strInitialPayrollRunRecordUUID),
-    [strInitialPayrollRunRecordUUID]
-  );
-
-  const [lstLogs, setLstLogs] = useState<PayrollProcessLogListRecord[]>([]);
-  const [dicFiltersDraft, setDicFiltersDraft] = useState<PayrollProcessLogFilters>(dicInitialFilters);
-  const [dicOptions, setDicOptions] = useState<PayrollProcessLogFormOptions>(dicEmptyOptions);
-  const [blnLoading, setBlnLoading] = useState(true);
-  const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
+  const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstModuleCodes);
+  const [lstRuns, setLstRuns] = useState<PayrollRunLogRow[]>([]);
+  const [blnLoading, setBlnLoading] = useState(false);
+  const [strError, setStrError] = useState("");
+  const [dicDraft, setDicDraft] = usePersistedListState<PayrollRunLogFilters>("payroll-run-logs.searchDraft", dicEmptyFilters);
+  // Filters of the last Search (null = not searched yet); used to reload the grid on return.
+  const [dicApplied, setDicApplied] = usePersistedListState<PayrollRunLogFilters | null>("payroll-run-logs.searchApplied", null);
+  const blnRestoreDoneRef = useRef(false);
 
   const blnCanView = canViewAny();
   const blnCanExport = canDoAny("export");
-  const blnReadOnly = isReadOnly();
-  const blnRunScoped = Boolean(strInitialPayrollRunRecordUUID);
+  const blnBusy = blnLoading || blnRightsLoading;
 
-  function showToast(strMessage: string, strSeverity: ToastState["strSeverity"] = "success") {
-    setObjToast({ blnOpen: true, strMessage, strSeverity });
-  }
-
-  async function loadFormOptions() {
-    try {
-      setDicOptions(await payrollProcessLogService.getFormOptions());
-    } catch (objError) {
-      showToast(objError instanceof Error ? objError.message : t("load_filter_options_failed", "Unable to load payroll process log filter options."), "error");
-    }
-  }
-
-  async function loadLogs(dicFilters: PayrollProcessLogFilters) {
-    if (!blnCanView) {
-      setLstLogs([]);
-      setBlnLoading(false);
-      return;
-    }
-
+  async function loadRuns(dicFilters: PayrollRunLogFilters) {
+    if (!blnCanView) return;
     setBlnLoading(true);
+    setStrError("");
     try {
-      setLstLogs(await payrollProcessLogService.getPayrollProcessLogs(dicFilters));
+      setLstRuns(await payrollProcessLogService.getRuns(dicFilters));
     } catch (objError) {
-      showToast(objError instanceof Error ? objError.message : t("load_logs_failed", "Unable to load payroll process logs."), "error");
+      setStrError(objError instanceof Error ? objError.message : t("load_logs_failed", "Unable to load payroll process logs."));
     } finally {
       setBlnLoading(false);
     }
   }
 
   useEffect(() => {
-    if (blnRightsLoading) {
-      return;
-    }
-
-    loadFormOptions().catch(() => undefined);
-    loadLogs(dicInitialFilters).catch(() => undefined);
-  }, [blnRightsLoading, dicInitialFilters]);
-
-  const lstTableRows = useMemo(
-    () => lstLogs.map((dicRow) => ({
-      id: dicRow.strRecordUUID,
-      action: (
-        <CommonRowActions
-          testIdPrefix="payroll-process-logs.list.row"
-          rowKey={dicRow.strRecordUUID}
-          blnCanView
-          onView={() => objRouter.push(`/payroll/process-log/run/${dicRow.strPayrollRunRecordUUID}`)}
-        />
-      ),
-      employee: (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-          <Typography sx={{ fontSize: "0.86rem", fontWeight: 700, color: "#1f2937" }}>
-            {dicRow.strEmployeeName ?? "-"}
-          </Typography>
-          {dicRow.strEmployeeCode ? (
-            <Typography sx={{ fontSize: "0.78rem", color: "#64748b" }}>
-              {dicRow.strEmployeeCode}
-            </Typography>
-          ) : null}
-        </Box>
-      ),
-      strProcessStage: dicRow.strProcessStage,
-      strProcessStatus: (
-        <span className={`${styles.statusPill} ${dicRow.strProcessStatus.toLowerCase().includes("success") ? styles.statusActive : styles.statusInactive}`}>
-          {dicRow.strProcessStatus}
-        </span>
-      ),
-      entity: dicRow.strEntityName ? `${dicRow.strEntityName}${dicRow.intEntityID ? ` #${dicRow.intEntityID}` : ""}` : "-",
-      message: (
-        <Box sx={{ whiteSpace: "normal", minWidth: 320, maxWidth: 540, lineHeight: 1.45 }}>
-          {dicRow.strMessageText}
-        </Box>
-      ),
-      dtAddedOn: formatDateTime(dicRow.dtAddedOn),
-      dtAddedOnSortValue: dicRow.dtAddedOn ? new Date(dicRow.dtAddedOn).getTime() : 0
-    })),
-    [lstLogs, objRouter]
-  );
-
-  const lstTableColumns = useMemo<CommonTableColumn<(typeof lstTableRows)[number]>[]>(
-    () => [
-      { field: "action", headerName: t("actions", "Actions"), sortable: false, filterable: false, exportable: false, width: 110 },
-      { field: "employee", headerName: t("employee", "Employee"), sortable: false, filterable: false, width: 220 },
-      { field: "strProcessStage", headerName: t("process_stage", "Process Stage") },
-      { field: "strProcessStatus", headerName: t("process_status", "Process Status"), sortable: false, filterable: false, width: 150 },
-      { field: "entity", headerName: t("entity", "Entity"), sortable: false, filterable: false, width: 220 },
-      { field: "message", headerName: t("message_text", "Message"), sortable: false, filterable: false, width: 420 },
-      { field: "dtAddedOn", headerName: t("logged_on", "Logged On"), sortAccessor: (dicRow) => dicRow.dtAddedOnSortValue }
-    ],
-    [lstTableRows, t]
-  );
+    if (blnRightsLoading || blnRestoreDoneRef.current) return;
+    blnRestoreDoneRef.current = true;
+    if (dicApplied) void loadRuns(dicApplied);
+    // Runs once after rights load; later loads come from the Search button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blnRightsLoading]);
 
   function applySearch() {
-    loadLogs(dicFiltersDraft).catch(() => undefined);
+    if (blnBusy || !blnCanView) return;
+    setDicApplied(dicDraft);
+    void loadRuns(dicDraft);
   }
 
   function clearFilters() {
-    const dicReset = dicInitialFilters;
-    setDicFiltersDraft(dicReset);
-    loadLogs(dicReset).catch(() => undefined);
+    setDicDraft(dicEmptyFilters);
+    setDicApplied(null);
+    setLstRuns([]);
+    setStrError("");
   }
 
-  if (!blnCanView) {
-    return (
-      <Box className={styles.emptyState}>
-        <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>
-          {t("access_denied", "Payroll process log access is not available for your user group.")}
-        </Typography>
-        <Typography sx={{ mt: 1, color: "#64748b" }}>
-          {t("access_denied_help", "Contact your administrator if you need payroll process log visibility.")}
-        </Typography>
-        {strRightsError ? (
-          <Typography sx={{ mt: 1, color: "#b45309", fontSize: "0.85rem" }}>{strRightsError}</Typography>
-        ) : null}
-      </Box>
-    );
+  function openRun(strRecordUUID: string) {
+    objRouter.push(`/payroll/process-log/run/${strRecordUUID}`);
   }
+
+  const lstStatusOptions = [
+    { intID: "", strLabel: t("status_all", "All") },
+    { intID: "DRAFT", strLabel: t("status_draft", "Draft") },
+    { intID: "VALIDATED", strLabel: t("status_validated", "Validated") },
+    { intID: "PROCESSED", strLabel: t("status_processed", "Processed") },
+    { intID: "LOCKED", strLabel: t("status_locked", "Locked") },
+    { intID: "FINALIZED", strLabel: t("status_finalized", "Finalized") },
+    { intID: "CANCELLED", strLabel: t("status_cancelled", "Cancelled") },
+  ];
+
+  const lstRows = useMemo(
+    () => lstRuns.map((dicRun) => ({
+      id: dicRun.strRecordUUID,
+      strRunNameText: dicRun.strRunName,
+      strRunName: (
+        <Link
+          className="app-master-first-column-link"
+          component="button"
+          type="button"
+          underline="none"
+          data-controlid="payroll-process-logs.list.row.run.link"
+          data-row-key={dicRun.strRecordUUID}
+          onClick={(objEvent) => { objEvent.stopPropagation(); openRun(dicRun.strRecordUUID); }}
+        >
+          {dicRun.strRunName}
+        </Link>
+      ),
+      dtPayrollMonth: formatPayrollMonth(dicRun.dtPayrollMonth),
+      intMonthSort: payrollMonthSortValue(dicRun.dtPayrollMonth),
+      strStatusText: dicRun.strRunStatus === "PROCESSED" && dicRun.blnIsLocked ? "LOCKED" : dicRun.strRunStatus,
+      strRunStatus: <RunStatusPill strStatus={dicRun.strRunStatus} blnIsLocked={dicRun.blnIsLocked} t={t} />,
+      intEmployeeCount: dicRun.intEmployeeCount,
+      intProcessedCount: dicRun.intProcessedCount,
+      intFailedCount: dicRun.intFailedCount,
+      intReprocessCount: dicRun.intReprocessCount,
+      dtLastProcessedOn: formatLogDateTime(dicRun.dtLastProcessedOn),
+      intLastProcessedSort: dicRun.dtLastProcessedOn ? new Date(dicRun.dtLastProcessedOn).getTime() : 0,
+      strLastProcessedBy: dicRun.strLastProcessedBy || "-",
+    })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lstRuns, t],
+  );
+
+  const lstColumns: CommonTableColumn<(typeof lstRows)[number]>[] = [
+    { field: "strRunName", headerName: t("payroll_run", "Payroll Run"), width: 260, sortAccessor: (dicRow) => dicRow.strRunNameText, exportAccessor: (dicRow) => dicRow.strRunNameText },
+    { field: "dtPayrollMonth", headerName: t("payroll_month", "Payroll Month"), sortAccessor: (dicRow) => dicRow.intMonthSort },
+    { field: "strRunStatus", headerName: t("status", "Status"), sortAccessor: (dicRow) => dicRow.strStatusText, exportAccessor: (dicRow) => dicRow.strStatusText },
+    { field: "intEmployeeCount", headerName: t("employees", "Employees"), align: "right" },
+    { field: "intProcessedCount", headerName: t("processed", "Processed"), align: "right" },
+    { field: "intFailedCount", headerName: t("failed", "Failed"), align: "right" },
+    { field: "intReprocessCount", headerName: t("times_reprocessed", "Times Reprocessed"), align: "right" },
+    { field: "dtLastProcessedOn", headerName: t("last_processed", "Last Processed"), width: 180, sortAccessor: (dicRow) => dicRow.intLastProcessedSort },
+    { field: "strLastProcessedBy", headerName: t("last_processed_by", "Last Processed By"), width: 170 },
+  ];
 
   return (
-    <Stack spacing={1.5} sx={{ height: "100%", overflow: "auto", pr: 0.5 }}>
-      {blnRunScoped ? (
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <Button
-            data-controlid="payroll-process-logs.view.back.button"
-            className={styles.secondaryButton}
-            startIcon={<ArrowBackRoundedIcon />}
-            onClick={() => objRouter.push("/payroll/process-log")}
-          >
-            {t("back_to_list", "Back to List")}
-          </Button>
-        </Box>
-      ) : null}
+    <Box className={styles.page}>
+      <MasterBreadcrumbs
+        strSection={t("breadcrumb_section", "Payroll")}
+        strTitle={t("breadcrumb_title", "Payroll Process Logs")}
+        lstNotices={[
+          strRightsError && !blnCanView && !blnBusy ? { strKey: "rights", strSeverity: "warning", objMessage: strRightsError } : null,
+          { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
+        ]}
+      />
 
-      <Box className={styles.controlsCard}>
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Box
+          className={styles.searchRow}
+          aria-busy={blnBusy}
+          onKeyDown={onSearchEnter(applySearch)}
           sx={{
-            display: "flex",
-            flexWrap: "wrap",
             alignItems: "center",
-            gap: 1,
+            "&&": { gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(170px, 0.8fr) minmax(220px, 1.4fr) minmax(150px, 0.8fr) max-content max-content" } },
+            "& .MuiButton-root": { alignSelf: "center", whiteSpace: "nowrap" },
           }}
         >
-          <Autocomplete
-            size="small"
-            options={dicOptions.lstEmployees}
-            value={dicOptions.lstEmployees.find((dicOption) => dicOption.intID === dicFiltersDraft.intEmployeeID) ?? null}
-            getOptionLabel={(dicOption) => dicOption.strLabel}
-            isOptionEqualToValue={(dicA, dicB) => dicA.intID === dicB.intID}
-            onChange={(_objEvent, dicOption) =>
-              setDicFiltersDraft((dicPrevious) => ({
-                ...dicPrevious,
-                intEmployeeID: dicOption ? dicOption.intID : ""
-              }))
-            }
-            sx={{ flex: { xs: "1 1 100%", md: "1 1 220px" }, minWidth: { md: 220 }, maxWidth: { md: 320 } }}
-            renderInput={(params) => (
-              <TextField {...params} label={t("employee", "Employee")} placeholder={t("search_employee", "Search employee...")}
-                InputProps={{ ...params.InputProps, startAdornment: (<><SearchRoundedIcon fontSize="small" sx={{ color: "action.active", ml: 0.5, mr: -0.5 }} />{params.InputProps.startAdornment}</>) }} />
-            )}
+          <ReportMonthField
+            strLabel={t("payroll_month", "Payroll Month")}
+            strValue={dicDraft.strPayrollMonth}
+            fnOnChange={(strValue) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))}
+            strControlId="payroll-process-logs.list.month.input"
+            blnDisabled={blnBusy || !blnCanView}
           />
           <TextField
-            select
-            label={t("process_stage", "Process Stage")}
-            value={dicFiltersDraft.strProcessStage}
-            onChange={(objEvent) => setDicFiltersDraft((dicPrevious) => ({ ...dicPrevious, strProcessStage: objEvent.target.value }))}
+            className="app-mui-text-field"
             size="small"
-            sx={{ flex: { xs: "1 1 100%", md: "1 1 210px" }, minWidth: { md: 210 }, maxWidth: { md: 280 } }}
-          >
-            <MenuItem value="">{t("all_stages", "All Stages")}</MenuItem>
-            {dicOptions.lstProcessStages.map((strStage) => (
-              <MenuItem key={strStage} value={strStage}>
-                {strStage}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            label={t("process_status", "Process Status")}
-            value={dicFiltersDraft.strProcessStatus}
-            onChange={(objEvent) => setDicFiltersDraft((dicPrevious) => ({ ...dicPrevious, strProcessStatus: objEvent.target.value }))}
-            size="small"
-            sx={{ flex: { xs: "1 1 100%", md: "1 1 210px" }, minWidth: { md: 210 }, maxWidth: { md: 280 } }}
-          >
-            <MenuItem value="">{t("all_statuses", "All Statuses")}</MenuItem>
-            {dicOptions.lstProcessStatuses.map((strStatus) => (
-              <MenuItem key={strStatus} value={strStatus}>
-                {strStatus}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            data-controlid="payroll-process-logs.list.search-text.input"
+            label={t("payroll_run", "Payroll Run")}
+            placeholder={t("search_run_placeholder", "Search by run name")}
+            value={dicDraft.strSearchText}
+            onChange={(objEvent) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strSearchText: objEvent.target.value }))}
             inputProps={{ "data-controlid": "payroll-process-logs.list.search-text.input" }}
-            label={t("search_text", "Search Text")}
-            value={dicFiltersDraft.strSearchText}
-            onChange={(objEvent) => setDicFiltersDraft((dicPrevious) => ({ ...dicPrevious, strSearchText: objEvent.target.value }))}
-            size="small"
-            sx={{ flex: { xs: "1 1 100%", md: "1 1 280px" }, minWidth: { md: 260 }, maxWidth: { md: 360 } }}
+            disabled={blnBusy || !blnCanView}
+            fullWidth
           />
-          <Box className={styles.searchActions} sx={{ ml: { md: "auto" } }}>
-            <Button data-controlid="payroll-process-logs.list.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch}>
+          <CommonSearchableSelect
+            className="app-mui-text-field"
+            controlId="payroll-process-logs.list.status.select"
+            label={t("status", "Status")}
+            value={dicDraft.strRunStatus}
+            options={lstStatusOptions}
+            onChange={(strValue) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strRunStatus: String(strValue || "") }))}
+            size="small"
+            disabled={blnBusy || !blnCanView}
+            fullWidth
+          />
+          <Box className={styles.searchActions}>
+            <Button data-controlid="payroll-process-logs.list.search.button" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} onClick={applySearch} disabled={blnBusy || !blnCanView}>
               {t("search", "Search")}
             </Button>
           </Box>
           <Box className={styles.searchActions}>
-            <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters}>
+            <Button data-controlid="payroll-process-logs.list.clear.button" className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} onClick={clearFilters} disabled={blnBusy || !blnCanView}>
               {t("clear", "Clear")}
             </Button>
           </Box>
         </Box>
       </Box>
 
-      {blnRunScoped ? (
-        <Alert severity="info">
-          {t("run_scoped_message", "Showing payroll process logs for the selected payroll run only.")}
-        </Alert>
-      ) : null}
-
-      {blnReadOnly ? (
-        <Alert severity="info">{t("read_only_mode", "You have view-only access for Payroll Process Logs.")}</Alert>
-      ) : null}
-
-      <Box className={styles.tableCard}>
-        <CommonTable
-          columns={lstTableColumns}
-          rows={lstTableRows}
-          rowIdField="id"
-          exportFileName="payroll_process_logs"
-          showExportOptions={blnCanExport}
-          showPaginationSummary
-          emptyMessage={t("empty_message", "No payroll process logs found for the selected filters.")}
-          testIdPrefix="payroll-process-logs.list"
-          hideToolbar
-          withPaper={false}
-          sx={{ p: 0, boxShadow: "none", background: "transparent" }}
-        />
+      <Box className={styles.tableCard} sx={{ position: "relative", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {blnBusy ? (
+          <MasterGridSkeleton strControlId="payroll-process-logs.list.skeleton" intColumns={9} />
+        ) : !blnCanView ? (
+          <Box className={styles.emptyState}>
+            <Typography sx={{ fontWeight: 800, color: "#0f172a" }}>
+              {t("access_denied", "Payroll process log access is not available for your user group.")}
+            </Typography>
+          </Box>
+        ) : (
+          <CommonTable
+            toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicDraft} objApplied={dicApplied ?? dicEmptyFilters} blnHasResult={Boolean(dicApplied)} strControlId="payroll-process-logs.list.filters-changed.notice" />}
+            columns={lstColumns}
+            rows={lstRows}
+            rowIdField="id"
+            exportFileName="payroll_process_logs"
+            exportFormats={["excel"]}
+            showExportOptions={blnCanExport}
+            showPaginationSummary
+            emptyMessage={t("empty_runs_message", "No payroll runs found for the selected filters.")}
+            searchPromptMessage={dicApplied ? undefined : t("search_runs_prompt", "Pick a payroll month or run, then click Search.")}
+            testIdPrefix="payroll-process-logs.list"
+            onRowClick={(dicRow) => openRun(String(dicRow.id))}
+            minTableWidth={1250}
+            hideRowClickHint
+            getRowSx={() => dicMasterRowSx}
+            sx={{ p: 0, boxShadow: "none", background: "transparent" }}
+          />
+        )}
       </Box>
-
-      <BlockingLoader blnOpen={blnLoading || blnRightsLoading} strLabel={t("loading_payroll_process_logs", "Loading payroll process logs...")} />
-      <Snackbar
-        open={objToast.blnOpen}
-        autoHideDuration={3500}
-        onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))} severity={objToast.strSeverity} variant="filled">
-          {objToast.strMessage}
-        </Alert>
-      </Snackbar>
-    </Stack>
+    </Box>
   );
 }

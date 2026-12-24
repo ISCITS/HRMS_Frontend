@@ -79,10 +79,13 @@ async function requestApi<TData>(objOptions: {
 function mapLineForForm(dicLine: EmployeePayrollInputDetailRecord["lstLines"][number], intIndex: number): EmployeePayrollInputFormLine {
   return {
     intTempID: dicLine.intID || getTodayDateSeed() + intIndex,
+    intID: dicLine.intID || undefined,
     intSalaryComponentID: dicLine.intSalaryComponentID,
     strLineType: normalizeLineType(dicLine.strLineType),
     strAmount: String(dicLine.decAmount ?? ""),
     strRemarks: dicLine.strRemarks ?? "",
+    strSourceType: dicLine.strSourceType ?? null,
+    blnIsProtected: Boolean(dicLine.blnIsProtected),
   };
 }
 
@@ -108,13 +111,25 @@ function toPayload(dicValues: EmployeePayrollInputFormValues) {
     strRemarks: dicValues.strRemarks.trim() || null,
     strStatus: dicValues.strStatus,
     blnIsLocked: dicValues.blnIsLocked,
-    lstLines: dicValues.lstLines.map((dicLine) => ({
+    lstLines: getFilledEmployeePayrollInputLines(dicValues.lstLines).map((dicLine) => ({
+      // Lets the server recognise system/imported lines it keeps as they are.
+      intID: dicLine.intID || undefined,
       intSalaryComponentID: Number(dicLine.intSalaryComponentID),
       strLineType: normalizeLineType(dicLine.strLineType),
       decAmount: Number(dicLine.strAmount),
       strRemarks: dicLine.strRemarks.trim() || null,
     })),
   };
+}
+
+/** An untouched adjustment row (no component, no amount, never saved): it is not an input. */
+export function isBlankEmployeePayrollInputLine(dicLine: EmployeePayrollInputFormLine): boolean {
+  return !dicLine.intID && !dicLine.intSalaryComponentID && !String(dicLine.strAmount ?? "").trim();
+}
+
+/** Adjustment rows that carry something: blank rows are left out of validation and the save. */
+export function getFilledEmployeePayrollInputLines(lstLines: EmployeePayrollInputFormLine[]): EmployeePayrollInputFormLine[] {
+  return lstLines.filter((dicLine) => !isBlankEmployeePayrollInputLine(dicLine));
 }
 
 export function createEmptyEmployeePayrollInputLine(): EmployeePayrollInputFormLine {

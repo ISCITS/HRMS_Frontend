@@ -1,5 +1,6 @@
 import SalaryStructureEditorPage from "@/features/salary-structures/components/SalaryStructureEditorPage";
 
-export default function AddSalaryStructurePage() {
-  return <SalaryStructureEditorPage strMode="add" />;
+export default async function AddSalaryStructurePage({ searchParams }: { searchParams: Promise<{ backRoute?: string }> }) {
+  const { backRoute } = await searchParams;
+  return <SalaryStructureEditorPage strMode="add" strBackRoute={backRoute} />;
 }

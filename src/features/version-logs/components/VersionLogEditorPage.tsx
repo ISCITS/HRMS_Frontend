@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   FormControlLabel,
   Paper,
   Stack,
@@ -16,6 +15,7 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -28,6 +28,7 @@ import {
   versionLogService
 } from "@/features/version-logs/services/versionLogService";
 import type { VersionLogFormValues } from "@/features/version-logs/types";
+import { AppToast } from "@/components/shared/AppToast";
 
 type VersionLogEditorPageProps = {
   strMode: "add" | "edit" | "view";
@@ -168,7 +169,7 @@ export default function VersionLogEditorPage({
     return (
       <Box sx={{ minHeight: 360, display: "grid", placeItems: "center" }}>
         <Stack spacing={1.5} alignItems="center">
-          <CircularProgress />
+          <DottedLoader />
           <Typography sx={{ color: "#64748b" }}>{t("loading_workspace", "Loading version log workspace...")}</Typography>
         </Stack>
       </Box>
@@ -278,7 +279,7 @@ export default function VersionLogEditorPage({
       </Paper>
 
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      {strSuccess ? <Alert severity="success">{strSuccess}</Alert> : null}
+      <AppToast strMessage={strSuccess} onClose={() => setStrSuccess("")} />
       <CommonEditModeBanner
         blnReadOnly={blnReadOnly}
         strReadOnlyMessage={t("read_only_mode", "You have view-only access for Version Logs.")}

@@ -1,5 +1,6 @@
 "use client";
 
+import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -12,23 +13,30 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
+  Link,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
+  Tab,
+  Tabs,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
 
 import LookupChip, {
+  actionLabel,
   lookupLabel,
 } from "@/features/attendance-regularization/components/LookupChip";
 import CommonDataGrid, { type DataGridColumn } from "@/components/ui/CommonDataGrid";
-import CommonRowActions from "@/components/master/CommonRowActions";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { onSearchEnter, dicMasterNameLinkSx, dicMasterRowSxAnyColumn, MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters } from "@/components/master/MasterListUi";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
+import UnmatchedImportEmployeesPanel from "@/features/attendance/components/UnmatchedImportEmployeesPanel";
 import { attendanceRegularizationService } from "@/features/attendance-regularization/services/attendanceRegularizationService";
 import type {
   DateContext,
@@ -63,10 +71,23 @@ export default function AttendanceExceptionsPage() {
   } = useModuleActionAccess(["ATTENDANCE_EXCEPTIONS"]);
   const [objLookups, setObjLookups] = useState<RegularizationLookups>({});
   const [objList, setObjList] = useState<ExceptionList | null>(null);
-  const [objFilters, setObjFilters] = useState<ExceptionFilters>({
+  // Tab and filters are kept for the tab so the queue reopens as left after opening a regularization
+  // request page (cleared on side-menu click).
+  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
+  useDropUnfilteredListState("attendance-exceptions.searchApplied", { strFromDate: monthStart(), strToDate: todayIso() }, ["attendance-exceptions.searchDraft", "attendance-exceptions.searched"]);
+  const [intTab, setIntTab] = usePersistedListState("attendance-exceptions.tab", 0);
+  const [intUnmatchedCount, setIntUnmatchedCount] = useState(0);
+  // Filter controls edit the draft; the queue only reloads from the applied copy (set on Search).
+  const [objFilters, setObjFilters] = usePersistedListState<ExceptionFilters>("attendance-exceptions.searchDraft", () => ({
     strFromDate: monthStart(),
     strToDate: todayIso(),
-  });
+  }));
+  const [objAppliedFilters, setObjAppliedFilters] = usePersistedListState<ExceptionFilters>("attendance-exceptions.searchApplied", () => ({
+    strFromDate: monthStart(),
+    strToDate: todayIso(),
+  }));
+  // The queue is only fetched once the user clicks Search (or a severity card); opening the screen just loads lookups.
+  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("attendance-exceptions.searched", false);
   const [objSelected, setObjSelected] = useState<ExceptionRecord | null>(null);
   const [objDetail, setObjDetail] = useState<Record<string, unknown> | null>(
     null,
@@ -105,10 +126,12 @@ export default function AttendanceExceptionsPage() {
         attendanceRegularizationService.getHrLookups(
           intLanguageID || authHelpers.getLanguageID() || undefined,
         ),
-        attendanceRegularizationService.listExceptions(objFilters, 1, intExceptionGridFetchSize),
+        blnHasSearched
+          ? attendanceRegularizationService.listExceptions(objAppliedFilters, 1, intExceptionGridFetchSize)
+          : Promise.resolve(null),
       ]);
       setObjLookups(objLookupResult);
-      setObjList(objQueueResult);
+      if (objQueueResult) setObjList(objQueueResult);
     } catch (objError) {
       setStrError(
         objError instanceof Error
@@ -118,11 +141,16 @@ export default function AttendanceExceptionsPage() {
     } finally {
       setBlnLoading(false);
     }
-  }, [intLanguageID, objFilters, t]);
+  }, [intLanguageID, objAppliedFilters, blnHasSearched, t]);
 
   useEffect(() => {
     void loadQueue();
   }, [loadQueue]);
+  // IMPORT_INVALID_ROW is created by the attendance import and is not part of the seeded lookup.
+  const typeFallback = (strCode: string) =>
+    strCode === "IMPORT_INVALID_ROW"
+      ? t("exception_type_import_invalid_row", "Import - Invalid Row")
+      : t("unavailable", "Unavailable");
   const lstTypes = objLookups["ATTENDANCE_EXCEPTION_TYPE"] ?? [];
   const lstStatuses = objLookups["ATTENDANCE_EXCEPTION_STATUS"] ?? [];
   const lstSeverities = objLookups["ATTENDANCE_EXCEPTION_SEVERITY"] ?? [];
@@ -243,25 +271,40 @@ export default function AttendanceExceptionsPage() {
     setObjDialog({ strAction: "create-request", objException });
   }
 
+  // A new applied object always changes loadQueue, so Search reloads even with unchanged filters.
+  function applySearch(objNext: ExceptionFilters = objFilters) {
+    setObjFilters(objNext);
+    setBlnHasSearched(true);
+    setObjAppliedFilters({ ...objNext });
+  }
+
   function clearFilters() {
-    setObjFilters({ strFromDate: monthStart(), strToDate: todayIso() });
+    applySearch({ strFromDate: monthStart(), strToDate: todayIso() });
   }
 
   const lstTableRows = useMemo(
     () =>
       (objList?.lstItems ?? []).map((objItem) => ({
         id: objItem.intID,
-        action: (
-          <CommonRowActions
-            testIdPrefix={`attendance-exceptions.${objItem.intID}`}
-            rowKey={objItem.intID}
-            blnCanView
-            onView={() => void openDetail(objItem)}
-          />
+        employeeText: objItem.strEmployeeName ?? objItem.strEmployeeCode ?? t("unmatched_employee", "Unmatched employee"),
+        employee: (
+          <Link
+            component="button"
+            type="button"
+            underline="none"
+            className="app-master-first-column-link"
+            data-control-id={`attendance-exceptions.${objItem.intID}.employee.button`}
+            onClick={(objEvent) => {
+              if (window.getSelection()?.toString()) { objEvent.stopPropagation(); return; }
+              void openDetail(objItem);
+            }}
+            sx={dicMasterNameLinkSx}
+          >
+            {objItem.strEmployeeName ?? objItem.strEmployeeCode ?? t("unmatched_employee", "Unmatched employee")}
+          </Link>
         ),
-        employee: objItem.strEmployeeName ?? objItem.strEmployeeCode,
         date: objItem.dtWorkDate,
-        type: lookupLabel(lstTypes, objItem.strExceptionTypeCode, t("unavailable", "Unavailable")),
+        type: lookupLabel(lstTypes, objItem.strExceptionTypeCode, typeFallback(objItem.strExceptionTypeCode)),
         severity: (
           <LookupChip
             lstOptions={lstSeverities}
@@ -270,6 +313,7 @@ export default function AttendanceExceptionsPage() {
             blnHideIcon
           />
         ),
+        statusText: lookupLabel(lstStatuses, objItem.strExceptionStatus, objItem.strExceptionStatus),
         exceptionStatus: (
           <LookupChip
             lstOptions={lstStatuses}
@@ -288,19 +332,18 @@ export default function AttendanceExceptionsPage() {
 
   const lstTableColumns = useMemo<DataGridColumn<(typeof lstTableRows)[number]>[]>(
     () => [
-      { field: "action", headerName: t("actions", "Actions"), sortable: false, filterable: false, exportable: false, width: 90 },
-      { field: "employee", headerName: t("employee", "Employee"), width: 170 },
+      { field: "employee", headerName: t("employee", "Employee"), width: 170, sortAccessor: (row) => row.employeeText },
       { field: "date", headerName: t("date", "Date"), width: 120 },
       { field: "type", headerName: t("type", "Type"), width: 160 },
       { field: "severity", headerName: t("severity", "Severity"), sortable: false, width: 120 },
-      { field: "exceptionStatus", headerName: t("status", "Status"), sortable: false, width: 120 },
+      { field: "exceptionStatus", headerName: t("status", "Status"), filterable: false, width: 120, sortAccessor: (row) => row.statusText },
       { field: "punchRequest", headerName: t("punch_request", "Punch / Request"), width: 240 },
       { field: "age", headerName: t("age", "Age"), width: 110 },
     ],
     [t],
   );
 
-  if (blnRightsLoading) return <BlockingLoader blnOpen strLabel={t("loading", "Loading...")} />;
+  if (blnRightsLoading) return <Box className={styles.page}><MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} /><MasterGridSkeleton strControlId="attendance-exceptions.list.skeleton" intColumns={7} /></Box>;
   if (!canViewAny())
     return (
       <Alert severity="warning">
@@ -315,10 +358,23 @@ export default function AttendanceExceptionsPage() {
     INFO: { strAccent: "#1565c0", strSurface: "#e3f2fd" },
   };
   return (
-    <Box className={styles.page} sx={{ "& .MuiOutlinedInput-root": { borderRadius: "9px" }, "& .MuiAlert-root": { borderRadius: "9px" } }}>
+    <Box className={styles.page} sx={{ position: "relative", "& .MuiAlert-root": { borderRadius: "9px" } }}>
       <BlockingLoader blnOpen={blnWorking} strLabel={t("working", "Please wait...")} />
+      <MasterBreadcrumbs strSection={t("breadcrumb_attendance", "Attendance")} strTitle={t("breadcrumb_exceptions", "Attendance Exceptions")} />
+      <Tabs value={intTab} onChange={(_objEvent, intValue: number) => setIntTab(intValue)} sx={{ flex: "0 0 auto", minHeight: 40 }}>
+        <Tab data-control-id="attendance-exceptions.queue.tab" label={t("tab_exceptions", "Exceptions")} />
+        <Tab
+          data-control-id="attendance-exceptions.unmatched.tab"
+          label={`${t("tab_unmatched", "Employees not found")}${intUnmatchedCount ? ` (${intUnmatchedCount})` : ""}`}
+        />
+      </Tabs>
+      {/* Both tabs stay mounted so filters survive switching and the pending count loads up front. */}
+      <Box sx={{ display: intTab === 1 ? "flex" : "none", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
+        <UnmatchedImportEmployeesPanel blnCanManage={blnCanResolve} onChanged={() => void loadQueue()} onPendingCount={setIntUnmatchedCount} />
+      </Box>
+      <Box sx={{ display: intTab === 0 ? "flex" : "none", flexDirection: "column", gap: "12px", flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
       {/* Keep actions and severity summaries in one row so the queue begins below a single toolbar. */}
-      <Paper className={styles.controlsCard}>
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="stretch">
           {blnCanGenerate ? (
             <>
@@ -335,7 +391,7 @@ export default function AttendanceExceptionsPage() {
                       objFilters.strFromDate,
                       objFilters.strToDate,
                     )
-                    .then(loadQueue)
+                    .then(() => applySearch())
                 }
               >
                 {t("generate", "Generate")}
@@ -345,17 +401,18 @@ export default function AttendanceExceptionsPage() {
           ) : null}
           {["BLOCKING", "ERROR", "WARNING", "INFO"].map((strSeverity) => {
           const objTone = dicSeverityTone[strSeverity];
-          const blnSelected = objFilters.strSeverityCode === strSeverity;
+          const blnSelected = objAppliedFilters.strSeverityCode === strSeverity;
           return (
             <Button
               key={strSeverity}
               data-control-id={`attendance-exceptions.card.${strSeverity.toLowerCase()}.button`}
               onClick={() =>
-                setObjFilters((objValue) => ({
-                  ...objValue,
+                // Card click is an explicit "filter by this severity and search".
+                applySearch({
+                  ...objFilters,
                   strSeverityCode:
-                    objValue.strSeverityCode === strSeverity ? undefined : strSeverity,
-                }))
+                    objAppliedFilters.strSeverityCode === strSeverity ? undefined : strSeverity,
+                })
               }
               sx={{
                 px: 1.5,
@@ -407,13 +464,13 @@ export default function AttendanceExceptionsPage() {
           );
         })}
         </Stack>
-      </Paper>
+      </Box>
       {strError ? <Alert severity="error">{strError}</Alert> : null}
-      <Paper className={styles.controlsCard}>
-        <Grid container spacing={1}>
+      <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        <Grid container spacing={1} onKeyDown={onSearchEnter(() => applySearch())}>
           {/* Content-sized controls and actions share one toolbar row on desktop. */}
           <Grid item xs={12} sm={6} md={2} lg={1.45}>
-            <TextField
+            <TextField className="app-mui-text-field" size="small"
               data-control-id="attendance-exceptions.from-date.input"
               fullWidth
               type="date"
@@ -429,7 +486,7 @@ export default function AttendanceExceptionsPage() {
             />
           </Grid>
           <Grid item xs={12} sm={6} md={2} lg={1.45}>
-            <TextField
+            <TextField className="app-mui-text-field" size="small"
               data-control-id="attendance-exceptions.to-date.input"
               fullWidth
               type="date"
@@ -445,34 +502,26 @@ export default function AttendanceExceptionsPage() {
             />
           </Grid>
           <Grid item xs={12} sm={6} md={2} lg={1.3}>
-            <TextField
-              data-control-id="attendance-exceptions.type.select"
+            <CommonSearchableSelect className="app-mui-text-field"
+              controlId="attendance-exceptions.type.select"
               fullWidth
-              select
               label={t("type", "Type")}
+              placeholder={t("all", "All")}
               value={objFilters.strExceptionTypeCode ?? ""}
-              onChange={(objEvent) =>
+              onChange={(intValue) =>
                 setObjFilters((objValue) => ({
                   ...objValue,
-                  strExceptionTypeCode: objEvent.target.value || undefined,
+                  strExceptionTypeCode: intValue || undefined,
                 }))
               }
-              SelectProps={{ displayEmpty: true }}
-              InputLabelProps={{ shrink: true }}
-            >
-              <MenuItem value="">{t("all", "All")}</MenuItem>
-              {lstTypes.map((objOption) => (
-                <MenuItem
-                  key={objOption.strValueCode}
-                  value={objOption.strValueCode}
-                >
-                  {objOption.strDisplayName}
-                </MenuItem>
-              ))}
-            </TextField>
+              options={lstTypes.map((objOption) => ({
+                intID: objOption.strValueCode,
+                strLabel: objOption.strDisplayName,
+              }))}
+            />
           </Grid>
           <Grid item xs={12} sm={6} md={2} lg={1.3}>
-            <TextField
+            <TextField className="app-mui-text-field" size="small"
               data-control-id="attendance-exceptions.status.select"
               fullWidth
               select
@@ -499,7 +548,7 @@ export default function AttendanceExceptionsPage() {
             </TextField>
           </Grid>
           <Grid item xs={12} sm={6} md={2} lg={1.05}>
-            <TextField
+            <TextField className="app-mui-text-field" size="small"
               data-control-id="attendance-exceptions.ageing.input"
               fullWidth
               type="number"
@@ -515,49 +564,6 @@ export default function AttendanceExceptionsPage() {
               }
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2} lg={1.4}>
-            <TextField
-              data-control-id="attendance-exceptions.sort-by.select"
-              fullWidth
-              select
-              label={t("sort_by", "Sort By")}
-              value={objFilters.strSortBy ?? ""}
-              onChange={(objEvent) =>
-                setObjFilters((objValue) => ({
-                  ...objValue,
-                  strSortBy: (objEvent.target.value || undefined) as ExceptionFilters["strSortBy"],
-                }))
-              }
-              SelectProps={{ displayEmpty: true }}
-              InputLabelProps={{ shrink: true }}
-            >
-              <MenuItem value="">{t("default_priority", "Default Priority")}</MenuItem>
-              <MenuItem value="severity">{t("severity", "Severity")}</MenuItem>
-              <MenuItem value="status">{t("status", "Status")}</MenuItem>
-              <MenuItem value="detected_on">{t("detected_on", "Detected On")}</MenuItem>
-              <MenuItem value="work_date">{t("work_date", "Work Date")}</MenuItem>
-              <MenuItem value="employee">{t("employee", "Employee")}</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid item xs={12} sm={6} md={2} lg={1.55}>
-            <TextField
-              data-control-id="attendance-exceptions.sort-direction.select"
-              fullWidth
-              select
-              disabled={!objFilters.strSortBy}
-              label={t("sort_direction", "Sort Direction")}
-              value={objFilters.strSortDirection ?? "asc"}
-              onChange={(objEvent) =>
-                setObjFilters((objValue) => ({
-                  ...objValue,
-                  strSortDirection: objEvent.target.value as "asc" | "desc",
-                }))
-              }
-            >
-              <MenuItem value="asc">{t("ascending", "Ascending")}</MenuItem>
-              <MenuItem value="desc">{t("descending", "Descending")}</MenuItem>
-            </TextField>
-          </Grid>
           <Grid item xs={12} lg="auto" sx={{ ml: { lg: "auto" } }}>
             <Stack
               direction="row"
@@ -567,7 +573,6 @@ export default function AttendanceExceptionsPage() {
               className={styles.filterActions}
               sx={{
                 height: "100%",
-                minWidth: { lg: 224 },
                 "& .MuiButton-root": {
                   flex: "0 0 auto",
                   minWidth: 104,
@@ -575,19 +580,67 @@ export default function AttendanceExceptionsPage() {
                 },
               }}
             >
+              <MasterMoreFilters
+                strControlPrefix="attendance-exceptions"
+                intActiveCount={objAppliedFilters.strSortBy ? 1 : 0}
+                onApply={() => applySearch()}
+                onClearAll={() =>
+                  setObjFilters((objValue) => ({ ...objValue, strSortBy: undefined, strSortDirection: undefined }))
+                }
+              >
+                <TextField className="app-mui-text-field" size="small"
+                  data-control-id="attendance-exceptions.sort-by.select"
+                  fullWidth
+                  select
+                  label={t("sort_by", "Sort By")}
+                  value={objFilters.strSortBy ?? ""}
+                  onChange={(objEvent) =>
+                    setObjFilters((objValue) => ({
+                      ...objValue,
+                      strSortBy: (objEvent.target.value || undefined) as ExceptionFilters["strSortBy"],
+                    }))
+                  }
+                  SelectProps={{ displayEmpty: true }}
+                  InputLabelProps={{ shrink: true }}
+                >
+                  <MenuItem value="">{t("default_priority", "Default Priority")}</MenuItem>
+                  <MenuItem value="severity">{t("severity", "Severity")}</MenuItem>
+                  <MenuItem value="status">{t("status", "Status")}</MenuItem>
+                  <MenuItem value="detected_on">{t("detected_on", "Detected On")}</MenuItem>
+                  <MenuItem value="work_date">{t("work_date", "Work Date")}</MenuItem>
+                  <MenuItem value="employee">{t("employee", "Employee")}</MenuItem>
+                </TextField>
+                <TextField className="app-mui-text-field" size="small"
+                  data-control-id="attendance-exceptions.sort-direction.select"
+                  fullWidth
+                  select
+                  disabled={!objFilters.strSortBy}
+                  label={t("sort_direction", "Sort Direction")}
+                  value={objFilters.strSortDirection ?? "asc"}
+                  onChange={(objEvent) =>
+                    setObjFilters((objValue) => ({
+                      ...objValue,
+                      strSortDirection: objEvent.target.value as "asc" | "desc",
+                    }))
+                  }
+                >
+                  <MenuItem value="asc">{t("ascending", "Ascending")}</MenuItem>
+                  <MenuItem value="desc">{t("descending", "Descending")}</MenuItem>
+                </TextField>
+              </MasterMoreFilters>
               <Button
                 data-control-id="attendance-exceptions.search.button"
                 className={styles.primaryButton}
+                size="small"
                 startIcon={<SearchRoundedIcon />}
-                onClick={() => {
-                  void loadQueue();
-                }}
+                onClick={() => applySearch()}
               >
                 {t("search", "Search")}
               </Button>
               <Button
                 data-control-id="attendance-exceptions.clear.button"
                 className={styles.secondaryButton}
+                size="small"
                 startIcon={<ClearRoundedIcon />}
                 onClick={clearFilters}
               >
@@ -596,30 +649,33 @@ export default function AttendanceExceptionsPage() {
             </Stack>
           </Grid>
         </Grid>
-      </Paper>
-      <Paper className={styles.tableCard} sx={{ position: "relative", minHeight: blnLoading ? 160 : undefined }}>
-        <BlockingLoader blnOpen={blnLoading} blnLocal strLabel={t("loading", "Loading...")} />
-        {blnLoading ? null : (
-          <CommonDataGrid
+      </Box>
+      <Box className={styles.tableCard} sx={{ position: "relative", minHeight: "320px !important", p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {blnLoading ? <MasterGridSkeleton strControlId="attendance-exceptions.list.skeleton" intColumns={7} /> : (
+          <CommonDataGrid toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={objFilters} objApplied={objAppliedFilters} blnHasResult={blnHasSearched} strControlId="attendance-exceptions.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             rowIdField="id"
-            defaultPageSize={25}
+            defaultPageSize={50}
             pageSizeOptions={[25, 50, 100]}
             showExportOptions={blnCanExport}
             showPaginationSummary
             minTableWidth={1250}
             exportFileName="attendance_exceptions"
             emptyMessage={t("no_exceptions", "No exceptions found.")}
+            searchPromptMessage={blnHasSearched ? undefined : t("search_prompt", "Select filters and click Search to view exceptions.")}
             testIdPrefix="attendance-exceptions.list"
             withPaper={false}
-            onRowDoubleClick={(objRow) => {
+            hideRowClickHint
+            getRowSx={() => dicMasterRowSxAnyColumn}
+            onRowClick={(objRow) => {
               const objException = objList?.lstItems.find((objItem) => objItem.intID === objRow.id);
               if (objException) void openDetail(objException);
             }}
           />
         )}
-      </Paper>
+      </Box>
+      </Box>
       <Dialog
         data-control-id="attendance-exceptions.detail.dialog"
         open={Boolean(objDetail)}
@@ -637,7 +693,9 @@ export default function AttendanceExceptionsPage() {
               ? lookupLabel(
                   lstTypes,
                   objSelected.strExceptionTypeCode,
-                  t("exception", "Exception"),
+                  objSelected.strExceptionTypeCode === "IMPORT_INVALID_ROW"
+                    ? typeFallback(objSelected.strExceptionTypeCode)
+                    : t("exception", "Exception"),
                 )
               : ""}
           </Typography>
@@ -657,7 +715,7 @@ export default function AttendanceExceptionsPage() {
               </Typography>
               <Typography>
                 {t("worked_hours", "Worked Hours")}:{" "}
-                {objDrilldownContext?.objAttendanceDay.decWorkedHours ?? "—"}
+                {objDrilldownContext?.objAttendanceDay.decWorkedHours ?? "â€”"}
               </Typography>
             </Grid>
             <Grid item xs={12} md={4}>
@@ -710,12 +768,12 @@ export default function AttendanceExceptionsPage() {
                       my: 1,
                     }}
                   >
-                    {lookupLabel(
+                    {actionLabel(
                       lstActions,
                       String(objItem.strActionCode ?? ""),
-                      t("action", "Action"),
+                      t,
                     )}{" "}
-                    ·{" "}
+                    Â·{" "}
                     {new Date(
                       String(objItem.dtActionOn ?? ""),
                     ).toLocaleString()}
@@ -736,7 +794,7 @@ export default function AttendanceExceptionsPage() {
           </Button>
           {objSelected ? (
             <>
-              {objSelected.intRequestID || blnCanCreateRequest ? (
+              {objSelected.intRequestID || (blnCanCreateRequest && objSelected.intEmployeeID) ? (
                 <Button
                   data-control-id="attendance-exceptions.detail.regularization.button"
                   onClick={() =>
@@ -835,44 +893,38 @@ export default function AttendanceExceptionsPage() {
         <DialogContent>
           {objDialog?.strAction === "create-request" ? (
             <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField
-                data-control-id="attendance-exceptions.request.type.select"
-                select
+              <CommonSearchableSelect
+                controlId="attendance-exceptions.request.type.select"
                 required
                 label={t("request_type", "Request Type")}
                 value={objRequestDraft.strRequestTypeCode}
-                onChange={(objEvent) =>
+                onChange={(intValue) =>
                   setObjRequestDraft((objValue) => ({
                     ...objValue,
-                    strRequestTypeCode: objEvent.target.value,
+                    strRequestTypeCode: intValue,
                   }))
                 }
-              >
-                {lstRequestTypes.map((objOption) => (
-                  <MenuItem key={objOption.strValueCode} value={objOption.strValueCode}>
-                    {objOption.strDisplayName}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                data-control-id="attendance-exceptions.request.status.select"
-                select
+                options={lstRequestTypes.map((objOption) => ({
+                  intID: objOption.strValueCode,
+                  strLabel: objOption.strDisplayName,
+                }))}
+              />
+              <CommonSearchableSelect
+                controlId="attendance-exceptions.request.status.select"
                 required
                 label={t("proposed_status", "Proposed Status")}
                 value={objRequestDraft.strProposedStatus}
-                onChange={(objEvent) =>
+                onChange={(intValue) =>
                   setObjRequestDraft((objValue) => ({
                     ...objValue,
-                    strProposedStatus: objEvent.target.value,
+                    strProposedStatus: intValue,
                   }))
                 }
-              >
-                {lstAttendanceStatuses.map((objOption) => (
-                  <MenuItem key={objOption.strValueCode} value={objOption.strValueCode}>
-                    {objOption.strDisplayName}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={lstAttendanceStatuses.map((objOption) => ({
+                  intID: objOption.strValueCode,
+                  strLabel: objOption.strDisplayName,
+                }))}
+              />
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                 <TextField
                   data-control-id="attendance-exceptions.request.in-time.input"
@@ -965,7 +1017,7 @@ export default function AttendanceExceptionsPage() {
         open={Boolean(objSnackbar)}
         autoHideDuration={4000}
         onClose={() => setObjSnackbar(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
       >
         <Alert
           onClose={() => setObjSnackbar(null)}

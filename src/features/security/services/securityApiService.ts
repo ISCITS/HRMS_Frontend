@@ -3,6 +3,7 @@
 import { callAPI } from "@/lib/apiClient";
 import type { ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import { authHelpers } from "@/lib/auth";
+import { groupReportsHubRights } from "@/features/security/utils/reportsHubRights";
 import type {
   ActionRightsData,
   UserGroupAuthorizationMetadata,
@@ -12,6 +13,7 @@ import type {
   UserGroupAssignmentSaveItem,
   UserGroupFormPayload,
   UserGroupRecord,
+  UserGroupType,
   UserGroupRightSaveItem,
 } from "@/models/SecurityModels";
 
@@ -34,6 +36,13 @@ async function requestApi<TData>(
 }
 
 export const securityApiService = {
+  async getUserGroupSearchOptions() {
+    return requestApi<{ lstGroupTypes: UserGroupType[]; lstStatuses: Array<"Active" | "Inactive"> }>(
+      "/security/user-groups/search-options",
+      "GET",
+    );
+  },
+
   async listUserGroups(objFilters?: {
     strSearchName?: string;
     strSearchCode?: string;
@@ -70,12 +79,15 @@ export const securityApiService = {
   },
 
   async getUserGroupRights(intUserGroupID: number, strGroupType?: string) {
-    return requestApi<SecurityMenuNode[]>(
+    const objResult = await requestApi<SecurityMenuNode[]>(
       `/security/user-groups/${intUserGroupID}/rights`,
       "GET",
       null,
       { intLanguageID: authHelpers.getLanguageID() ?? 1, strGroupType: strGroupType ?? "" }
     );
+    // Reports Hub is shown in the hub's categories (Payroll, Statutory, ...); saved rights are unchanged.
+    // The tree is in the envelope's Data.
+    return objResult && Array.isArray(objResult.Data) ? { ...objResult, Data: groupReportsHubRights(objResult.Data) } : objResult;
   },
 
   async getUserGroupAuthorizationMetadata(intUserGroupID: number) {

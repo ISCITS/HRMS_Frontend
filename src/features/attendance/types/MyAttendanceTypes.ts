@@ -5,6 +5,8 @@ export type MyAttendancePunch = {
   dtPunchAt: string;
   strDirection: "in" | "out";
   strSource: string;
+  decGeoLat?: number | null;
+  decGeoLng?: number | null;
 };
 
 export type MyAttendancePolicy = {
@@ -32,6 +34,8 @@ export type MyAttendanceOverview = {
   strCurrentState: "not_punched" | "punched_in" | "punched_out";
   strNextPunchDirection: "in" | "out";
   blnCanPunch: boolean;
+  // Settings > Attendance switch; false = self-service punching is turned off for the company.
+  blnPunchEnabled?: boolean;
   strUnavailableReasonCode?: string | null;
   objDay?: AttendanceDayDto | null;
   lstPunches: MyAttendancePunch[];
