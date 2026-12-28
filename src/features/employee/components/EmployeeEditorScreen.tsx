@@ -69,6 +69,7 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
 import dicConstant from "@/constants/Constant.json";
 import FamilyDetailsTab from "@/features/employee/components/FamilyDetailsTab";
+import LeaveApprovalTab from "@/features/employee/components/LeaveApprovalTab";
 import ExperienceTimeline from "@/features/employee/components/ExperienceTimeline";
 import EmployeeSalarySummaryCard from "@/features/employee-salary/components/EmployeeSalarySummaryCard";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -96,6 +97,8 @@ import { employeeService } from "@/features/employee/services/employeeService";
 import { toNameCase } from "@/Common/utils/textCase";
 import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import EmployeeHistoryDialog from "@/features/audit-trail/components/EmployeeHistoryDialog";
+import { toDropdownLabelCase } from "@/Common/utils/dropdownLabelCase";
+import { useMasterChanged } from "@/Common/utils/masterChangeBus";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import type {
   EmployeeAddressFormValues,
@@ -136,9 +139,9 @@ function sanitizeMobileNumberInput(strValue: string): string {
 const lstAuditTrailModuleCodes = ["AUDIT_TRAIL"];
 const lstEmployeeModuleCodes = ["EMPLOYEE", "EMPLOYEES", "MASTER_EMPLOYEE"];
 
-type TabKey = "basicInfo" | "personalIdentification" | "serviceContract" | "additionalEmployment" | "address" | "bankDetails" | "statutory" | "experience" | "qualification" | "family";
+type TabKey = "basicInfo" | "personalIdentification" | "serviceContract" | "additionalEmployment" | "address" | "bankDetails" | "statutory" | "experience" | "qualification" | "family" | "leaveApproval";
 
-const lstTabOrder: TabKey[] = ["basicInfo", "personalIdentification", "serviceContract", "additionalEmployment", "address", "bankDetails", "statutory", "experience", "qualification", "family"];
+const lstTabOrder: TabKey[] = ["basicInfo", "personalIdentification", "serviceContract", "additionalEmployment", "address", "bankDetails", "statutory", "experience", "qualification", "family", "leaveApproval"];
 const strRequiredAsteriskColor = "#dc2626";
 
 function maskBankAccountNumber(strAccountNumber: string, strSavedMask?: string | null): string {
@@ -676,6 +679,12 @@ export default function EmployeeEditorScreen({
           dicStatutory.strTaxRegimeCode || !strDefaultRegime ? dicStatutory : { ...dicStatutory, strTaxRegimeCode: strDefaultRegime };
         if (strMode === "add") {
           setDicStatutoryForm((dicPrevious) => applyDefaultRegime(dicPrevious));
+          // 2.2: there is no Religion master, so Hindu is the fixed default on a new employee.
+          const objDefaultReligion = dicOptionData.lstReligions?.find((objOption) => String(objOption.strCode ?? "").toUpperCase() === "HINDU")
+            ?? dicOptionData.lstReligions?.find((objOption) => /^hindu$/i.test(objOption.strLabel.trim()));
+          if (objDefaultReligion) {
+            setDicBasicForm((dicPrevious) => (dicPrevious.strReligion ? dicPrevious : { ...dicPrevious, strReligion: String(objDefaultReligion.intID) }));
+          }
         }
 
         if ((strMode === "edit" || strMode === "view") && strEmployeeID) {
@@ -766,6 +775,13 @@ export default function EmployeeEditorScreen({
       blnMounted = false;
     };
   }, [strEmployeeID, strMode, blnRightsLoading, blnCanView, blnCanEdit, blnCanViewBankDetails, blnCanViewStatutoryDetails, objEmployeeRequestOptions]);
+
+  // 2.1: a master added/changed elsewhere (this tab or another) shows in the dropdowns without a reload.
+  useMasterChanged(() => {
+    employeeService.getFormOptions(objEmployeeRequestOptions)
+      .then((dicOptionData) => setObjFormOptions(dicOptionData))
+      .catch(() => undefined);
+  }, !blnLoading);
 
   // EMPSET01 (3.7): Account holder name / email default to the employee's name and email; editable.
   useEffect(() => {
@@ -1947,7 +1963,7 @@ export default function EmployeeEditorScreen({
           }
           return (
             <MenuItem key={objOption.intID ?? objOption.strLabel} value={objOption.intID ?? objOption.strLabel ?? ""}>
-              {objOption.strCode ? `${objOption.strCode} - ${objOption.strLabel}` : objOption.strLabel}
+              {typeof objLabel === "string" && /employee|manager|reporting/i.test(objLabel) ? objOption.strLabel : toDropdownLabelCase(objOption.strLabel)}
             </MenuItem>
           );
         })}
@@ -2508,7 +2524,9 @@ export default function EmployeeEditorScreen({
                                 ? t("tab_experience", dicConstant.employeeMaster.tabs.experience ?? "Experience")
                                 : strTabKey === "qualification"
                                   ? t("tab_qualification", dicConstant.employeeMaster.tabs.qualification ?? "Qualification")
-                                  : t("tab_family_details", dicConstant.employeeMaster.tabs.familyDetails ?? "Family Details")}
+                                  : strTabKey === "leaveApproval"
+                                    ? t("tab_leave_approval", "Leave Approval")
+                                    : t("tab_family_details", dicConstant.employeeMaster.tabs.familyDetails ?? "Family Details")}
                 </Box>}
               />
             ))}
@@ -3069,6 +3087,15 @@ export default function EmployeeEditorScreen({
               </Box>
 
             </Stack>
+          ) : null}
+          {strVisibleActiveTab === "leaveApproval" ? (
+            <LeaveApprovalTab
+              intEmployeeID={intResolvedEmployeeID}
+              strEmployeeName={[dicBasicForm.strFirstName, dicBasicForm.strMiddleName, dicBasicForm.strLastName].filter(Boolean).join(" ")}
+              blnViewOnly={blnViewOnly}
+              fnEnsureEmployeeRecordForTabSave={ensureEmployeeRecordForTabSave}
+              fnShowAlert={(strSeverity, strMessage) => openAlertDialog(strSeverity, strMessage)}
+            />
           ) : null}
           {strVisibleActiveTab === "family" ? (
             <FamilyDetailsTab

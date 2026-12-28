@@ -44,6 +44,9 @@ import { employeeService } from "@/features/employee/services/employeeService";
 import { useAuthenticatedAvatar } from "@/hooks/useAuthenticatedAvatar";
 import { authHelpers } from "@/lib/auth";
 import { withBasePath } from "@/lib/basePath";
+
+// First login after user creation (PWDFIRST01): the given password must be changed before anything else.
+const FIRST_LOGIN_PASSWORD_ROUTE = "/profile/change-password?firstLogin=1";
 import { appConfig } from "@/config/app";
 import { normalizeMenuResponse } from "@/lib/menu";
 import { getPostLoginRoute } from "@/lib/RouteGuard";
@@ -765,6 +768,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
     writeAuthenticatedRouteHistory(lstNextRoutes);
   }, [objSearchParams, strPathname]);
+
+  useEffect(() => {
+    // First login after user creation: keep the user on Change Password until it is done.
+    if (objUserContext?.blnPasswordChangeRequired && strPathname !== "/profile/change-password") {
+      objRouter.replace(FIRST_LOGIN_PASSWORD_ROUTE);
+    }
+  }, [objRouter, objUserContext?.blnPasswordChangeRequired, strPathname]);
 
   useEffect(() => {
     function handleModuleLabelLoadStart(objEvent: Event) {

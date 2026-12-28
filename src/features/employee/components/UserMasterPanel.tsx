@@ -1138,7 +1138,7 @@ export default function UserMasterPanel() {
                   !objEmployee.intLinkedUserID
                   || String(objEmployee.intLinkedUserID) === strEditingUserId)}
                 value={lstEmployeeOptions.find((objEmployee) => objEmployee.intID === Number(dicForm.employeeID)) ?? null}
-                getOptionLabel={(objEmployee) => objEmployee.strCode ? `${objEmployee.strCode} - ${objEmployee.strLabel}` : objEmployee.strLabel}
+                getOptionLabel={(objEmployee) => objEmployee.strCode ? `${objEmployee.strLabel} (${objEmployee.strCode})` : objEmployee.strLabel}
                 isOptionEqualToValue={(objOption, objValue) => objOption.intID === objValue.intID}
                 onChange={(_, objEmployee) => setFormField("employeeID", objEmployee?.intID ?? "")}
                 disabled={strMode === "view"}

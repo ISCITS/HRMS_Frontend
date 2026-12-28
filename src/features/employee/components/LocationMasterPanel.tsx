@@ -795,7 +795,6 @@ export default function LocationMasterPanel() {
                 label={dicModuleLabels.fieldState}
                 value={dicForm.intStateID}
                 options={objFormOptions.lstStates}
-                getOptionLabel={(dicState) => `${dicState.strLabel}${dicState.strCode ? ` (${dicState.strCode})` : ""}`}
                 placeholder={dicModuleLabels.selectState}
                 onChange={(intValue) => setDicForm((dicPrevious) => ({ ...dicPrevious, intStateID: intValue }))}
                 fullWidth

@@ -3,6 +3,7 @@
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import { Box, Breadcrumbs, Paper, Stack, Typography } from "@mui/material";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -11,6 +12,7 @@ import { useActionRights } from "@/features/security/hooks/useActionRights";
 
 export default function ChangePasswordPage() {
   const { blnLoading: blnRightsLoading, hasRight } = useActionRights();
+  const blnFirstLogin = useSearchParams().get("firstLogin") === "1";
   const [blnEmployeeOptionsReady, setBlnEmployeeOptionsReady] = useState(false);
   const handleEmployeeOptionsLoaded = useCallback(() => {
     setBlnEmployeeOptionsReady(true);
@@ -20,7 +22,8 @@ export default function ChangePasswordPage() {
     return <BlockingLoader blnOpen strLabel="Loading..." />;
   }
 
-  const blnAdminResetMode = hasRight("ADMIN_CHANGE_PASSWORD", "RESET_EMPLOYEE_PASSWORD");
+  // First login: the user changes their own password only.
+  const blnAdminResetMode = !blnFirstLogin && hasRight("ADMIN_CHANGE_PASSWORD", "RESET_EMPLOYEE_PASSWORD");
   const blnLoadingEmployeeOptions = blnAdminResetMode && !blnEmployeeOptionsReady;
 
   return (
@@ -77,12 +80,15 @@ export default function ChangePasswordPage() {
               Change Password
             </Typography>
             <Typography sx={{ color: "#64748b", fontSize: "0.95rem", fontWeight: 500 }}>
-              Update your account password to keep your account secure.
+              {blnFirstLogin
+                ? "This is your first login. Please set a new password to continue."
+                : "Update your account password to keep your account secure."}
             </Typography>
           </Stack>
         </Stack>
         <ChangePasswordForm
           blnAdminResetMode={blnAdminResetMode}
+          blnFirstLogin={blnFirstLogin}
           fnOnEmployeeOptionsLoaded={handleEmployeeOptionsLoaded}
         />
       </Paper>

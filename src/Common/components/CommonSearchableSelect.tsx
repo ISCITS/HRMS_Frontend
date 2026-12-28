@@ -1,9 +1,10 @@
 "use client";
 
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Autocomplete, TextField } from "@mui/material";
+import { Autocomplete, createFilterOptions, TextField } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import { getSingleOptionKey, useAutoSelectSingleOption } from "@/Common/hooks/useAutoSelectSingleOption";
+import { toDropdownLabelCase } from "@/Common/utils/dropdownLabelCase";
 
 type CommonSearchableSelectOption = {
   intID: number | string;
@@ -32,6 +33,12 @@ type CommonSearchableSelectProps<T extends CommonSearchableSelectOption> = {
   getOptionLabel?: (option: T) => string;
   /** Auto-select the only option when the list has exactly one (default true). Clear (X) still works. */
   autoSelectSingle?: boolean;
+  /** Show the code after the name, "Name (Code)". Off by default: dropdowns show the name only
+   * (client point 2.3); typing the code still finds the option. Use for employee pickers. */
+  showCode?: boolean;
+  /** Same-case display of option text (client point 2.4, see dropdownLabelCase.ts). Default: on,
+   * except for people pickers (Employee / Manager / Approver / User), whose names are left as is. */
+  labelCase?: boolean;
 };
 
 // A searchable stand-in for the plain MUI Select/MenuItem pattern, built on
@@ -58,8 +65,16 @@ export default function CommonSearchableSelect<T extends CommonSearchableSelectO
   sx,
   getOptionLabel,
   autoSelectSingle = true,
+  showCode = false,
+  labelCase,
 }: CommonSearchableSelectProps<T>) {
-  const resolveLabel = getOptionLabel ?? ((dicOption: T) => (dicOption.strCode ? `${dicOption.strCode} - ${dicOption.strLabel}` : dicOption.strLabel));
+  const blnLabelCase = labelCase ?? !/employee|manager|approver|user|reporting/i.test(`${label} ${controlId ?? ""}`);
+  const resolveLabel = getOptionLabel ?? ((dicOption: T) => {
+    const strText = blnLabelCase ? toDropdownLabelCase(dicOption.strLabel) : dicOption.strLabel;
+    return showCode && dicOption.strCode ? `${strText} (${dicOption.strCode})` : strText;
+  });
+  // Search matches the shown label and the code, so a code typed in still finds a name-only option.
+  const fnFilterOptions = createFilterOptions<T>({ stringify: (dicOption) => `${resolveLabel(dicOption)} ${dicOption.strCode ?? ""}` });
   const dicSelected = options.find((dicOption) => String(dicOption.intID) === String(value)) ?? null;
   useAutoSelectSingleOption(
     getSingleOptionKey(options, (dicOption) => dicOption.intID),
@@ -73,6 +88,7 @@ export default function CommonSearchableSelect<T extends CommonSearchableSelectO
       options={options}
       value={dicSelected}
       getOptionLabel={resolveLabel}
+      filterOptions={fnFilterOptions}
       isOptionEqualToValue={(dicA, dicB) => String(dicA.intID) === String(dicB.intID)}
       onChange={(_objEvent, dicOption) => onChange(dicOption ? dicOption.intID : "")}
       disabled={disabled}

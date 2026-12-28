@@ -725,7 +725,6 @@ export default function StateMasterPanel() {
                 label={dicLabels.fieldCountry}
                 value={dicForm.countryId}
                 options={objFormOptions.lstCountries}
-                getOptionLabel={(dicCountry) => `${dicCountry.strLabel}${dicCountry.strCode ? ` (${dicCountry.strCode})` : ""}`}
                 disabled={strMode === "view"}
                 onChange={(intValue) => {
                   setDicErrors((dicPrevious) => ({ ...dicPrevious, countryId: undefined }));

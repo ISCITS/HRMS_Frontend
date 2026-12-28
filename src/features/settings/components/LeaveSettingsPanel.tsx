@@ -11,7 +11,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import SpaRoundedIcon from "@mui/icons-material/SpaRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
-import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, FormControlLabel, InputAdornment, MenuItem, Paper, Stack, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Breadcrumbs, Button, Chip, Divider, FormControlLabel, InputAdornment, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from "@mui/material";
 import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -25,7 +25,7 @@ import PayrollDocumentFormatSettings from "@/features/settings/components/Payrol
 import PayrollSettingsTabs, { LST_PAYROLL_SETTINGS_TABS, type PayrollSettingsTabCode } from "@/features/settings/components/PayrollSettingsTabs";
 import { getSettingsTabSx, settingsTabBarSx } from "./settingsTabStyles";
 import { settingsService } from "@/features/settings/services/settingsService";
-import type { ApproverEmployeeDto, ApproverSnapshotDto, DefaultApproverSource, LeaveSettingsConfigDto } from "@/features/settings/types";
+import type { ApproverEmployeeDto, ApproverSnapshotDto, DefaultApproverSource, LeaveApprovalSource, LeaveSettingsConfigDto } from "@/features/settings/types";
 import GeneralSettingsPanel from "@/features/settings/components/GeneralSettingsPanel";
 import EmployeeSettingsPanel from "@/features/settings/components/EmployeeSettingsPanel";
 
@@ -56,6 +56,7 @@ const lstSearchOptions: SearchOption[] = [
   { strLabel: "Leave Year", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Calendar", strCategory: "leave", strAnchor: "settings-section-leave-calendar" },
   { strLabel: "Leave Approver", strCategory: "leave", strAnchor: "settings-section-leave-approval" },
+  { strLabel: "Leave Approval Runs From", strCategory: "leave", strAnchor: "settings-section-leave-approval-source" },
   { strLabel: "Punch In / Punch Out", strCategory: "attendance", strAnchor: "settings-section-punch" },
   { strLabel: "Regularization", strCategory: "attendance", strAnchor: "settings-section-regularization" },
   { strLabel: "Attendance Approver", strCategory: "attendance", strAnchor: "settings-section-regularization" },
@@ -99,6 +100,7 @@ export default function LeaveSettingsPanel() {
   const [intDay, setIntDay] = useState(1);
   const [intMonth, setIntMonth] = useState(1);
   const [strSource, setStrSource] = useState<DefaultApproverSource>("REPORTING_MANAGER");
+  const [strLeaveApprovalSource, setStrLeaveApprovalSource] = useState<LeaveApprovalSource>("LEAVE_TYPE");
   const [objPrimary, setObjPrimary] = useState<ApproverEmployeeDto | null>(null);
   const [objAlternate, setObjAlternate] = useState<ApproverEmployeeDto | null>(null);
   const [objPrimarySnapshot, setObjPrimarySnapshot] = useState<ApproverSnapshotDto | null>(null);
@@ -130,6 +132,7 @@ export default function LeaveSettingsPanel() {
     setIntDay(objConfig.intLeaveYearStartDay ?? 1);
     setIntMonth(objConfig.intLeaveYearStartMonth ?? 1);
     setStrSource(objConfig.strDefaultApproverSource ?? "REPORTING_MANAGER");
+    setStrLeaveApprovalSource(objConfig.strLeaveApprovalSource ?? "LEAVE_TYPE");
     setObjPrimarySnapshot(objConfig.objPrimaryHrApprover);
     setObjAlternateSnapshot(objConfig.objAlternateHrApprover);
     setObjPrimary(snapshotToOption(objConfig.objPrimaryHrApprover));
@@ -220,6 +223,7 @@ export default function LeaveSettingsPanel() {
           intLeaveYearStartDay: intDay,
           intLeaveYearStartMonth: intMonth,
           strDefaultApproverSource: strSource,
+          strLeaveApprovalSource,
           intPrimaryHrApproverEmployeeID: objPrimary?.intEmployeeID ?? null,
           intAlternateHrApproverEmployeeID: objAlternate?.intEmployeeID ?? null,
         } : {}),
@@ -398,6 +402,18 @@ export default function LeaveSettingsPanel() {
               <CommonSearchableSelect className="app-mui-text-field" label="Month" value={intMonth} options={lstMonths.map((strName, intIndex) => ({ intID: intIndex + 1, strLabel: strName }))} onChange={(intValue) => setIntMonth(intValue === "" ? 1 : Number(intValue))} disabled={blnReadOnly} controlId="settings.leave.year-month.select" />
               <Chip label={`Starts on ${strYearStartPreview}`} color="primary" variant="outlined" sx={{ height: 38, borderRadius: "8px", fontWeight: 800, backgroundColor: "#eef5ff" }} />
             </Box>
+          </Paper>
+          <Paper id="settings-section-leave-approval-source" variant="outlined" sx={sxCard}>
+            <Typography sx={sxSubHeading}>Leave Approval Runs From</Typography>
+            <Typography sx={sxSubCaption}>
+              {strLeaveApprovalSource === "EMPLOYEE"
+                ? "Each employee's Level 1 / Level 2 approvers (Employee Master > Leave Approval). Employees without approvers, and auto-approve leave types, follow the Leave Type flow."
+                : "The approval steps set on the Leave Type / Leave Policy."}
+            </Typography>
+            <RadioGroup row value={strLeaveApprovalSource} onChange={(objEvent) => setStrLeaveApprovalSource(objEvent.target.value as LeaveApprovalSource)} data-control-id="settings.leave.approval-source.radio">
+              <FormControlLabel value="EMPLOYEE" control={<Radio />} label="Employee" disabled={blnReadOnly} />
+              <FormControlLabel value="LEAVE_TYPE" control={<Radio />} label="Leave Type" disabled={blnReadOnly} />
+            </RadioGroup>
           </Paper>
           <Paper id="settings-section-leave-approval" variant="outlined" sx={sxCard}>
             <Typography sx={sxSubHeading}>Approval Defaults</Typography>

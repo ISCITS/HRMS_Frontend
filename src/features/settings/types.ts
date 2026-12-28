@@ -18,10 +18,14 @@ export type ApproverSnapshotDto = {
   blnHasActiveUser: boolean;
 };
 
+export type LeaveApprovalSource = "LEAVE_TYPE" | "EMPLOYEE";
+
 export type LeaveSettingsConfigDto = {
   intLeaveYearStartDay: number | null;
   intLeaveYearStartMonth: number | null;
   strDefaultApproverSource: DefaultApproverSource;
+  // LEAVEAPPR01: where the leave approval chain comes from.
+  strLeaveApprovalSource?: LeaveApprovalSource;
   objPrimaryHrApprover: ApproverSnapshotDto | null;
   objAlternateHrApprover: ApproverSnapshotDto | null;
   // Attendance Regularization Approval Defaults (mirrors the leave approver block).
@@ -192,6 +196,7 @@ export type LeaveSettingsSaveRequest = {
   intLeaveYearStartDay?: number;
   intLeaveYearStartMonth?: number;
   strDefaultApproverSource?: DefaultApproverSource;
+  strLeaveApprovalSource?: LeaveApprovalSource;
   intPrimaryHrApproverEmployeeID?: number | null;
   intAlternateHrApproverEmployeeID?: number | null;
   // Optional: when omitted, the saved attendance approval defaults are left unchanged.

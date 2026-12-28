@@ -28,6 +28,9 @@ import { apiConstants } from "@/config/constants";
 import { enMessages } from "@/i18n/messages/en";
 import { authHelpers } from "@/lib/auth";
 import { withBasePath } from "@/lib/basePath";
+
+// First login after user creation (PWDFIRST01): the given password must be changed before anything else.
+const FIRST_LOGIN_PASSWORD_ROUTE = "/profile/change-password?firstLogin=1";
 import type {
   AuthOtpChallengeData,
   GoogleMfaChallengeData,
@@ -82,6 +85,11 @@ export default function AuthLoginExperience({ strMode, strTenantUUID }: AuthLogi
   function completeAuthentication(objAuthData: AuthSuccessData) {
     if (objAuthData.blnRequiresPortalSelection && (objAuthData.lstAvailablePortals?.length ?? 0) > 1) {
       setLstPortalChoices(objAuthData.lstAvailablePortals ?? []);
+      return;
+    }
+    if (objAuthData.blnPasswordResetRequired) {
+      // First login after user creation: the given password must be changed first.
+      objRouter.replace(FIRST_LOGIN_PASSWORD_ROUTE);
       return;
     }
     objRouter.replace(getPostLoginRoute(objAuthData.strHomeRoute));

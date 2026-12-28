@@ -12,6 +12,7 @@ import {
 import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import { authHelpers } from "@/lib/auth";
 import { encryptPassBase64 } from "@/lib/passwordEncryption";
+import { notifyMasterChanged } from "@/Common/utils/masterChangeBus";
 
 export type DepartmentApiRecord = {
   intID: number;
@@ -1575,7 +1576,7 @@ async function requestApi<TData>(objOptions: {
   strMenuAction: MasterMenuAction | string;
 }): Promise<ApiEnvelope<TData>> {
   // Master screens share one encrypted request path with common auth and error translation.
-  return requestEncryptedApi<TData>({
+  const objResult = await requestEncryptedApi<TData>({
     strPath: `${ApiRoutePrefix.ApiV1}${objOptions.strPath}`,
     strMethod: objOptions.strMethod,
     objBody: objOptions.objBody,
@@ -1583,6 +1584,11 @@ async function requestApi<TData>(objOptions: {
     strMenuAction: objOptions.strMenuAction,
     blnUseAuthHeader: true
   });
+  if (objOptions.strMethod !== ApiRequestMethod.Get) {
+    // 2.1: open dropdowns (this tab and other tabs) reload their master options.
+    notifyMasterChanged(objOptions.strPath);
+  }
+  return objResult;
 }
 
 const buildTaxRegimeLookupBody = (strRecordUUID: string, dicExtra: Record<string, unknown> = {}) => {
@@ -1590,6 +1596,24 @@ const buildTaxRegimeLookupBody = (strRecordUUID: string, dicExtra: Record<string
   return Number.isInteger(intLegacyID) && intLegacyID > 0
     ? { intID: intLegacyID, ...dicExtra }
     : { strRecordUUID, ...dicExtra };
+};
+
+export type EmployeeLeaveApproverOptionApiRecord = {
+  intEmployeeID: number;
+  strFullName: string | null;
+  strEmployeeCode: string | null;
+  intUserID?: number | null;
+  blnIsActive?: boolean;
+  blnHasActiveUser?: boolean;
+};
+
+export type EmployeeLeaveApproverApiRecord = {
+  intEmployeeID: number;
+  blnConfigured: boolean;
+  intApprovalLevels: number;
+  objLevel1Approver: EmployeeLeaveApproverOptionApiRecord | null;
+  objLevel2Approver: EmployeeLeaveApproverOptionApiRecord | null;
+  strLeaveApprovalSource: "LEAVE_TYPE" | "EMPLOYEE";
 };
 
 export const masterApiService = {
@@ -2958,6 +2982,33 @@ export const masterApiService = {
       strMethod: ApiRequestMethod.Post,
       objBody: { intID },
       strMenuAction
+    });
+  },
+
+  // LEAVEAPPR01: Employee Master > Leave Approval tab.
+  getEmployeeLeaveApprover(intID: number) {
+    return requestApi<EmployeeLeaveApproverApiRecord>({
+      strPath: `/masters/employee/${intID}/leave-approver`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_VIEW"
+    });
+  },
+
+  saveEmployeeLeaveApprover(intID: number, objBody: { intApprovalLevels: number; intLevel1ApproverEmployeeID: number | null; intLevel2ApproverEmployeeID: number | null }) {
+    return requestApi<EmployeeLeaveApproverApiRecord>({
+      strPath: `/masters/employee/${intID}/leave-approver`,
+      strMethod: ApiRequestMethod.Put,
+      objBody,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_SAVE"
+    });
+  },
+
+  searchEmployeeLeaveApproverOptions(strSearch: string) {
+    return requestApi<EmployeeLeaveApproverOptionApiRecord[]>({
+      strPath: "/masters/employee/leave-approver/approver-options",
+      strMethod: ApiRequestMethod.Get,
+      objQueryParams: strSearch ? { q: strSearch } : undefined,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_VIEW"
     });
   },
 

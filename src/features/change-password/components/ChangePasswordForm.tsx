@@ -30,6 +30,7 @@ import { useChangePassword } from "@/features/change-password/hooks/useChangePas
 import { changePasswordService } from "@/features/change-password/services/changePasswordService";
 import type { ChangePasswordFormValues, PasswordResetEmployeeOption } from "@/features/change-password/types/ChangePasswordTypes";
 import { AppToast } from "@/components/shared/AppToast";
+import { withBasePath } from "@/lib/basePath";
 
 const objPasswordRules = {
   blnMinimumLength: (strValue: string) => strValue.length >= 8,
@@ -128,11 +129,14 @@ function PasswordField(objProps: PasswordFieldProps) {
 
 type ChangePasswordFormProps = {
   blnAdminResetMode: boolean;
+  // First login after user creation: no Cancel, and the app opens once the password is changed.
+  blnFirstLogin?: boolean;
   fnOnEmployeeOptionsLoaded?: () => void;
 };
 
 export default function ChangePasswordForm({
   blnAdminResetMode,
+  blnFirstLogin = false,
   fnOnEmployeeOptionsLoaded
 }: ChangePasswordFormProps) {
   const objRouter = useRouter();
@@ -285,6 +289,10 @@ export default function ChangePasswordForm({
         objForm.reset();
         if (blnAdminResetMode) {
           setStrEmployeeID("");
+        }
+        if (blnFirstLogin && typeof window !== "undefined") {
+          // Full reload so the shell re-reads the user context with the flag cleared.
+          window.setTimeout(() => window.location.assign(withBasePath("/dashboard")), 1200);
         }
       }
     } catch (objError) {
@@ -441,17 +449,19 @@ export default function ChangePasswordForm({
         </Typography>
 
         <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={1} justifyContent="flex-end">
-          <Button
-            type="button"
-            variant="outlined"
-            size="small"
-            className="app-btn app-btn-outline"
-            disabled={blnSubmitting}
-            onClick={() => objRouter.push(strReturnTo)}
-            data-controlid="change-password.cancel.button"
-          >
-            Cancel
-          </Button>
+          {blnFirstLogin ? null : (
+            <Button
+              type="button"
+              variant="outlined"
+              size="small"
+              className="app-btn app-btn-outline"
+              disabled={blnSubmitting}
+              onClick={() => objRouter.push(strReturnTo)}
+              data-controlid="change-password.cancel.button"
+            >
+              Cancel
+            </Button>
+          )}
           <Button
             type="submit"
             variant="contained"

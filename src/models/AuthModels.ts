@@ -213,6 +213,8 @@ export type CurrentUserContext = {
   strActiveContext?: PortalCode | null;
   // Server-derived portal entitlements; switching is offered only when both portals are present.
   lstAvailablePortals?: PortalCode[];
+  // First login after user creation: the shell keeps the user on Change Password until it is done.
+  blnPasswordChangeRequired?: boolean;
 };
 
 export type DashboardType = "PAYROLL" | "ESS" | "MANAGEMENT" | "WELCOME";
