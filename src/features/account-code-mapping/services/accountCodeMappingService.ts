@@ -5,23 +5,30 @@ import { createApiRequestError, requestEncryptedApi } from "@/Common/utils/apiEr
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 
 const strBasePath = `${ApiRoutePrefix.ApiV1}/account-code-masters`;
-const menuAction = (strAction: string) => `ACCOUNT_CODE_MAPPING_${strAction}`;
+const menuAction = (strAction: string) => `ACCOUNT_ENTRIES_SETTINGS_${strAction}`;
 
-export type GlAccountForm = { strAccountCode: string; strAccountDescription: string; blnIsActive: boolean };
+/** strAccountType empty = taken from the description. */
+export type GlAccountForm = { strAccountCode: string; strAccountDescription: string; strAccountType: string; blnIsActive: boolean };
 export type GlAccountRecord = GlAccountForm & { intID: number };
 
 export type PayCodeForm = { strPayCode: string; strDescription: string; lstComponentKeys: string[]; blnIsActive: boolean };
 export type PayCodeRecord = PayCodeForm & { intID: number };
 
-export type AccountMappingForm = {
-  intAllocationEntityID: number | null;
-  strSiteName: string;
+export type AccountMappingSaveRow = {
+  intID: number | null;
   intPayCodeID: number | null;
   strPaymentMode: string;
   strEmployeeCategory: string;
-  intDrAccountID: number | null;
-  intCrAccountID: number | null;
+  intDrAccountID: number;
+  intCrAccountID: number;
   blnIsActive: boolean;
+};
+export type AccountMappingCopy = {
+  intFromEntityID: number;
+  intToEntityID: number;
+  strFromCategory: string | null;
+  strToCategory: string | null;
+  blnReplace: boolean;
 };
 export type AccountMappingRecord = {
   intID: number;
@@ -47,8 +54,32 @@ export type AccountCodeOptions = {
   lstEntities: Array<{ intID: number; strEntityName: string; blnIsActive: boolean }>;
   lstCategories: string[];
   lstPaymentModes: string[];
-  lstTransactionModes: string[];
-  lstComponentKeys: Array<{ strKey: string; strLabel: string }>;
+  lstAccountTypes: string[];
+  /** blnPosted false = never part of the entries (CTC provisions), so no pay code is needed. */
+  lstComponentKeys: Array<{ strKey: string; strLabel: string; strType: string; blnPosted: boolean }>;
+  /** Months with a processed run, newest first. */
+  lstMonths: string[];
+};
+
+/** A payroll amount of the month without an account code; decAmount only for users who may open the report. */
+export type MissingAccountCode = {
+  intID: number;
+  intPayCodeID: number | null;
+  strPayCode: string;
+  strDescription: string;
+  strComponentKey: string;
+  strPaymentMode: string;
+  strEmployeeCategory: string;
+  strTransactionMode: string;
+  strIssue: string;
+  decAmount: number | null;
+};
+
+export type FnfMonthBasis = "LAST_WORKING_DAY" | "SETTLEMENT_MONTH";
+export type VoucherSettings = {
+  strReportTitle: string;
+  strFnfMonthBasis: FnfMonthBasis;
+  lstSites: Array<{ intAllocationEntityID: number; strEntityName: string; strSiteCode: string; strCompanyName: string }>;
 };
 
 export type AccountCodeMasters = { lstMappings: AccountMappingRecord[]; lstGlAccounts: GlAccountRecord[]; lstPayCodes: PayCodeRecord[] };
@@ -76,7 +107,7 @@ export type AccountMappingImportPreview = {
 };
 export type AccountMappingImportResult = { intCreatedCount: number; intUpdatedCount: number; intUnchangedCount: number; intSkippedCount: number };
 
-type MasterPath = "gl-accounts" | "pay-codes" | "mappings";
+export type MasterPath = "gl-accounts" | "pay-codes";
 
 async function requestMaster<TData>(strPath: string, strMethod: ApiRequestMethod, strAction: string, objBody?: unknown): Promise<TData> {
   const objResult = await requestEncryptedApi<TData>({
@@ -114,7 +145,7 @@ export const accountCodeMappingService = {
     return { lstMappings: lstMappings ?? [], lstGlAccounts: lstGlAccounts ?? [], lstPayCodes: lstPayCodes ?? [] };
   },
 
-  async save(strPath: MasterPath, objForm: GlAccountForm | PayCodeForm | AccountMappingForm, intID: number | null): Promise<void> {
+  async save(strPath: MasterPath, objForm: GlAccountForm | PayCodeForm, intID: number | null): Promise<void> {
     await requestMaster(
       intID ? `${strPath}/${intID}` : strPath, intID ? ApiRequestMethod.Put : ApiRequestMethod.Post, intID ? "EDIT" : "ADD", objForm,
     );
@@ -123,6 +154,22 @@ export const accountCodeMappingService = {
   async remove(strPath: MasterPath, intID: number): Promise<void> {
     await requestMaster(`${strPath}/${intID}`, ApiRequestMethod.Delete, "DELETE");
   },
+
+  /** All changes of one site's grid, saved together or not at all. */
+  saveMappings: (intAllocationEntityID: number, lstRows: AccountMappingSaveRow[], lstDeletedIDs: number[]) =>
+    requestMaster<unknown>("mappings", ApiRequestMethod.Put, "EDIT", { intAllocationEntityID, lstRows, lstDeletedIDs }),
+  copyMappings: (objBody: AccountMappingCopy) =>
+    requestMaster<{ intCreatedCount: number; intUpdatedCount: number; intSkippedCount: number }>("mappings/copy", ApiRequestMethod.Post, "EDIT", objBody),
+  loadClientSheet: (intAllocationEntityID: number, blnStaffPAsStaff: boolean) =>
+    requestMaster<{ intCreatedCount: number }>("mappings/client-sheet", ApiRequestMethod.Post, "EDIT", { intAllocationEntityID, blnStaffPAsStaff }),
+  async getMissing(strMonth: string, intAllocationEntityID: number): Promise<MissingAccountCode[]> {
+    const objData = await requestMaster<{ lstMissing: MissingAccountCode[] }>(`coverage?month=${strMonth}&site=${intAllocationEntityID}`, ApiRequestMethod.Get, "VIEW");
+    return objData.lstMissing ?? [];
+  },
+  savePayCodeLinks: (lstLinks: Array<{ strComponentKey: string; intPayCodeID: number | null }>) =>
+    requestMaster<unknown>("pay-codes/links", ApiRequestMethod.Put, "EDIT", { lstLinks }),
+  getVoucherSettings: () => requestMaster<VoucherSettings>("voucher-settings", ApiRequestMethod.Get, "VIEW"),
+  saveVoucherSettings: (objSettings: VoucherSettings) => requestMaster<VoucherSettings>("voucher-settings", ApiRequestMethod.Put, "EDIT", objSettings),
 
   previewImport: (intAllocationEntityID: number, objFile: File) => postFile<AccountMappingImportPreview>("preview", intAllocationEntityID, objFile),
   commitImport: (intAllocationEntityID: number, objFile: File) => postFile<AccountMappingImportResult>("commit", intAllocationEntityID, objFile),

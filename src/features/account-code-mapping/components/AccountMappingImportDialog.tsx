@@ -17,14 +17,16 @@ import {
 type Props = {
   blnOpen: boolean;
   lstEntities: AccountCodeOptions["lstEntities"];
+  /** The site open on the screen. */
+  strDefaultEntityID: string;
   onClose: () => void;
-  onImported: (strMessage: string) => void;
+  onImported: (strMessage: string, strEntityID: string) => void;
 };
 
 const dicStatusColor = { New: "success", Update: "warning", "No Change": "default", Error: "error" } as const;
 
-/** Account Code Mapping > Import: pick the site and the client's Excel, check it, then import. */
-export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClose, onImported }: Props) {
+/** Account Entries Settings > Import: pick the site and the client's Excel, check it, then import. */
+export default function AccountMappingImportDialog({ blnOpen, lstEntities, strDefaultEntityID, onClose, onImported }: Props) {
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
   const [strEntityID, setStrEntityID] = useState("");
   const [objFile, setObjFile] = useState<File | null>(null);
@@ -35,7 +37,7 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClo
   useEffect(() => {
     if (!blnOpen) return;
     // Rule: a single site is pre-selected (done here because this reset runs after the select mounts).
-    setStrEntityID(lstEntities.length === 1 ? String(lstEntities[0].intID) : "");
+    setStrEntityID(strDefaultEntityID || (lstEntities.length === 1 ? String(lstEntities[0].intID) : ""));
     setObjFile(null);
     setObjPreview(null);
     setStrError("");
@@ -80,6 +82,7 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, onClo
       onImported(
         `Import complete: ${objResult.intCreatedCount} added, ${objResult.intUpdatedCount} updated, ${objResult.intUnchangedCount} unchanged` +
         `${objResult.intSkippedCount ? `, ${objResult.intSkippedCount} skipped with errors` : ""}.`,
+        strEntityID,
       );
     });
   }

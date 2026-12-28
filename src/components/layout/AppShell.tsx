@@ -1217,7 +1217,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/masters/payroll-groups",
     "/allocation-entity-types",
     "/allocation-entities",
-    "/account-code-mapping",
     "/attendance/daily",
     "/attendance/policies",
     "/attendance/shift-assignment",

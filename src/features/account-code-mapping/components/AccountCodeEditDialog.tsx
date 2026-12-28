@@ -1,47 +1,43 @@
 "use client";
 
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import { Autocomplete, Box, Button, IconButton, MenuItem, TextField, Typography } from "@mui/material";
+import { Box, Button, IconButton, MenuItem, TextField, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import type {
-  AccountCodeMasters, AccountCodeOptions, AccountMappingForm, AccountMappingRecord, GlAccountForm, GlAccountRecord, PayCodeForm, PayCodeRecord,
+  AccountCodeOptions, GlAccountForm, GlAccountRecord, PayCodeForm, PayCodeRecord,
 } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import { dicActiveSwitchSx } from "@/features/allocation-masters/components/allocationMasterUi";
 import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
-import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
+import { selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 /** The record being added (objRecord null) or edited, by tab. */
 export type AccountCodeEdit =
-  | { strTab: "mappings"; objRecord: AccountMappingRecord | null }
   | { strTab: "gl-accounts"; objRecord: GlAccountRecord | null }
   | { strTab: "pay-codes"; objRecord: PayCodeRecord | null };
 
-type FormValues = GlAccountForm & PayCodeForm & AccountMappingForm;
+type FormValues = GlAccountForm & PayCodeForm;
 
 const dicEmptyForm: FormValues = {
-  strAccountCode: "", strAccountDescription: "", strPayCode: "", strDescription: "", lstComponentKeys: [],
-  intAllocationEntityID: null, strSiteName: "", intPayCodeID: null, strPaymentMode: "", strEmployeeCategory: "All",
-  intDrAccountID: null, intCrAccountID: null, blnIsActive: true,
+  strAccountCode: "", strAccountDescription: "", strAccountType: "", strPayCode: "", strDescription: "", lstComponentKeys: [], blnIsActive: true,
 };
-const dicTitles = { mappings: "Account Mapping", "gl-accounts": "GL Account", "pay-codes": "Pay Code" };
+const dicTitles = { "gl-accounts": "GL Account", "pay-codes": "Pay Code" };
 
 type Props = {
   objEdit: AccountCodeEdit | null;
   dicOptions: AccountCodeOptions;
-  dicMasters: AccountCodeMasters;
   blnReadOnly: boolean;
   blnCanDelete: boolean;
   blnSaving: boolean;
   onClose: () => void;
-  onSave: (objForm: GlAccountForm | PayCodeForm | AccountMappingForm) => void;
+  onSave: (objForm: GlAccountForm | PayCodeForm) => void;
   onDelete: () => void;
 };
 
-export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters, blnReadOnly, blnCanDelete, blnSaving, onClose, onSave, onDelete }: Props) {
+export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly, blnCanDelete, blnSaving, onClose, onSave, onDelete }: Props) {
   const [dicForm, setDicForm] = useState<FormValues>(dicEmptyForm);
   const [blnShowErrors, setBlnShowErrors] = useState(false);
 
@@ -56,9 +52,7 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
   const strTab = objEdit.strTab;
   const set = <TKey extends keyof FormValues>(strKey: TKey, objValue: FormValues[TKey]) => setDicForm((dicPrevious) => ({ ...dicPrevious, [strKey]: objValue }));
   const lstRequired: Array<keyof FormValues> =
-    strTab === "gl-accounts" ? ["strAccountCode", "strAccountDescription"]
-      : strTab === "pay-codes" ? ["strPayCode", "strDescription"]
-        : ["intAllocationEntityID", "intPayCodeID", "strPaymentMode", "strEmployeeCategory", "intDrAccountID", "intCrAccountID"];
+    strTab === "gl-accounts" ? ["strAccountCode", "strAccountDescription"] : ["strPayCode", "strDescription"];
   const isMissing = (strKey: keyof FormValues) => lstRequired.includes(strKey) && !String(dicForm[strKey] ?? "").trim();
   const errorProps = (strKey: keyof FormValues) => {
     const blnError = blnShowErrors && isMissing(strKey);
@@ -71,19 +65,13 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
       return;
     }
     if (strTab === "gl-accounts") {
-      onSave({ strAccountCode: dicForm.strAccountCode, strAccountDescription: dicForm.strAccountDescription, blnIsActive: dicForm.blnIsActive });
-    } else if (strTab === "pay-codes") {
-      onSave({ strPayCode: dicForm.strPayCode, strDescription: dicForm.strDescription, lstComponentKeys: dicForm.lstComponentKeys, blnIsActive: dicForm.blnIsActive });
+      onSave({ strAccountCode: dicForm.strAccountCode, strAccountDescription: dicForm.strAccountDescription, strAccountType: dicForm.strAccountType, blnIsActive: dicForm.blnIsActive });
     } else {
-      onSave({
-        intAllocationEntityID: dicForm.intAllocationEntityID, strSiteName: dicForm.strSiteName, intPayCodeID: dicForm.intPayCodeID,
-        strPaymentMode: dicForm.strPaymentMode, strEmployeeCategory: dicForm.strEmployeeCategory,
-        intDrAccountID: dicForm.intDrAccountID, intCrAccountID: dicForm.intCrAccountID, blnIsActive: dicForm.blnIsActive,
-      });
+      onSave({ strPayCode: dicForm.strPayCode, strDescription: dicForm.strDescription, lstComponentKeys: dicForm.lstComponentKeys, blnIsActive: dicForm.blnIsActive });
     }
   }
 
-  const textField = (strKey: "strAccountCode" | "strAccountDescription" | "strPayCode" | "strDescription" | "strSiteName", strLabel: string, intMaxLength: number, strPlaceholder?: string) => (
+  const textField = (strKey: "strAccountCode" | "strAccountDescription" | "strPayCode" | "strDescription", strLabel: string, intMaxLength: number) => (
     <TextField
       className="app-mui-text-field"
       size="small"
@@ -93,62 +81,10 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
       value={dicForm[strKey] ?? ""}
       onChange={(objEvent) => set(strKey, objEvent.target.value)}
       disabled={blnReadOnly}
-      placeholder={strPlaceholder}
       inputProps={{ maxLength: intMaxLength, "data-controlid": `account-code-mapping.dialog.${strKey}.input` }}
       {...errorProps(strKey)}
     />
   );
-
-  const selectField = (strKey: "strPaymentMode" | "strEmployeeCategory", strLabel: string, lstValues: string[]) => (
-    <>
-    {strKey === "strPaymentMode" ? <AutoSelectSingleOption lstValues={lstValues} value={dicForm[strKey]} onSelect={(v) => set(strKey, v)} blnDisabled={blnReadOnly} /> : null}
-    <TextField
-      className="app-mui-text-field"
-      size="small"
-      select
-      fullWidth
-      required
-      label={strLabel}
-      value={dicForm[strKey]}
-      onChange={(objEvent) => set(strKey, objEvent.target.value)}
-      disabled={blnReadOnly}
-      inputProps={{ "data-controlid": `account-code-mapping.dialog.${strKey}.select` }}
-      InputProps={strKey === "strPaymentMode" ? { endAdornment: selectClearAdornment(dicForm[strKey], () => set(strKey, ""), blnReadOnly, strLabel) } : undefined}
-      {...errorProps(strKey)}
-    >
-      {[...new Set([...lstValues, ...(dicForm[strKey] ? [dicForm[strKey]] : [])])].map((strValue) => <MenuItem key={strValue} value={strValue}>{strValue}</MenuItem>)}
-    </TextField>
-    </>
-  );
-
-  const pickField = (
-    strKey: "intAllocationEntityID" | "intPayCodeID" | "intDrAccountID" | "intCrAccountID", strLabel: string,
-    lstRecords: Array<{ intID: number; strLabel: string; blnIsActive: boolean }>,
-  ) => (
-    <Autocomplete
-      size="small"
-      // An inactive record stays pickable only where it is already used.
-      options={lstRecords.filter((objRecord) => objRecord.blnIsActive || objRecord.intID === dicForm[strKey])}
-      value={lstRecords.find((objRecord) => objRecord.intID === dicForm[strKey]) ?? null}
-      getOptionLabel={(objRecord) => objRecord.strLabel}
-      isOptionEqualToValue={(objOption, objValue) => objOption.intID === objValue.intID}
-      renderOption={(objOptionProps, objRecord) => <li {...objOptionProps} key={objRecord.intID}>{objRecord.strLabel}</li>}
-      onChange={(_, objRecord) => set(strKey, objRecord?.intID ?? null)}
-      disabled={blnReadOnly}
-      renderInput={(objParams) => (
-        <TextField
-          {...objParams}
-          className="app-mui-text-field"
-          label={strLabel}
-          required
-          inputProps={{ ...objParams.inputProps, "data-controlid": `account-code-mapping.dialog.${strKey}.select` }}
-          {...errorProps(strKey)}
-        />
-      )}
-    />
-  );
-
-  const lstAccounts = dicMasters.lstGlAccounts.map((objAccount) => ({ ...objAccount, strLabel: `${objAccount.strAccountCode} - ${objAccount.strAccountDescription}` }));
 
   return (
     <CommonMasterDialog
@@ -166,7 +102,7 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
       onPrimaryAction={save}
       blnPrimaryDisabled={blnSaving}
       blnHidePrimary={blnReadOnly}
-      paperClassName={strTab === "mappings" ? styles.departmentDialogPaperWide760 : styles.departmentDialogPaper}
+      paperClassName={styles.departmentDialogPaper}
       maxWidth={false}
       fullWidth={false}
       contentClassName="app-master-dialog-content-compact"
@@ -194,6 +130,23 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
           {strTab === "gl-accounts" ? <>
             {textField("strAccountCode", "Account Code", 50)}
             {textField("strAccountDescription", "Description", 250)}
+            <TextField
+              className="app-mui-text-field"
+              size="small"
+              select
+              fullWidth
+              label="Account Type"
+              value={dicForm.strAccountType}
+              onChange={(objEvent) => set("strAccountType", objEvent.target.value)}
+              disabled={blnReadOnly}
+              InputLabelProps={{ shrink: true }}
+              SelectProps={{ displayEmpty: true }}
+              InputProps={{ endAdornment: selectClearAdornment(dicForm.strAccountType, () => set("strAccountType", ""), blnReadOnly, "Account Type") }}
+              inputProps={{ "data-controlid": "account-code-mapping.dialog.strAccountType.select" }}
+            >
+              <MenuItem value="">From description</MenuItem>
+              {dicOptions.lstAccountTypes.map((strType) => <MenuItem key={strType} value={strType}>{strType}</MenuItem>)}
+            </TextField>
           </> : null}
           {strTab === "pay-codes" ? <>
             {textField("strPayCode", "Pay Code", 50)}
@@ -209,16 +162,6 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, dicMasters,
                 blnDisabled={blnReadOnly}
               />
             </Box>
-          </> : null}
-          {strTab === "mappings" ? <>
-            {pickField("intAllocationEntityID", "Site", dicOptions.lstEntities.map((objEntity) => ({ ...objEntity, strLabel: objEntity.strEntityName })))}
-            {textField("strSiteName", "Site Name on Report", 250, "Same as the site's other rows")}
-            {pickField("intPayCodeID", "Pay Code", dicMasters.lstPayCodes.map((objPayCode) => ({ ...objPayCode, strLabel: `${objPayCode.strPayCode} - ${objPayCode.strDescription}` })))}
-            {selectField("strPaymentMode", "Payment Mode", dicOptions.lstPaymentModes)}
-            {selectField("strEmployeeCategory", "Employee Category", ["All", ...dicOptions.lstCategories])}
-            <TextField className="app-mui-text-field" size="small" fullWidth label="Transaction Mode" value={dicForm.strPaymentMode ? (dicForm.strPaymentMode.endsWith("Recovery") ? "Recoveries" : "Payments") : ""} InputLabelProps={{ shrink: true }} disabled />
-            {pickField("intDrAccountID", "Dr. Account", lstAccounts)}
-            {pickField("intCrAccountID", "Cr. Account", lstAccounts)}
           </> : null}
         </Box>
       )}

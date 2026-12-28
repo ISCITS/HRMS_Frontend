@@ -1,5 +1,6 @@
-import AccountCodeMappingPanel from "@/features/account-code-mapping/components/AccountCodeMappingPanel";
+import { redirect } from "next/navigation";
 
+/** The screen moved to Settings; old links still open it. */
 export default function AccountCodeMappingPage() {
-  return <AccountCodeMappingPanel />;
+  redirect("/settings?tab=account-entries");
 }

@@ -27,6 +27,7 @@ export default function PayrollRunFilter({
   blnAllowAll = true,
   blnRequired = false,
   strLabel = "Payroll Run",
+  blnAutoSelectSingle = true,
 }: {
   strValue: string;
   lstOptions: PayrollRunFilterOption[];
@@ -40,6 +41,8 @@ export default function PayrollRunFilter({
   blnAllowAll?: boolean;
   blnRequired?: boolean;
   strLabel?: string;
+  /** False where "All runs" means more than the one run, e.g. the month's F&F as well. */
+  blnAutoSelectSingle?: boolean;
 }) {
   const strOptionsKey = lstOptions.map((objOption) => objOption.strValue).join("\u0001");
 
@@ -66,7 +69,7 @@ export default function PayrollRunFilter({
       lstValues={lstOptions.map((objOption) => objOption.strValue)}
       value={strShownValue}
       onSelect={(strRunValue) => fnOnChange(strRunValue)}
-      blnDisabled={!blnOptionsReady || !strMonth || blnDisabled}
+      blnDisabled={!blnAutoSelectSingle || !blnOptionsReady || !strMonth || blnDisabled}
     />
     <TextField
       className="app-mui-text-field"
