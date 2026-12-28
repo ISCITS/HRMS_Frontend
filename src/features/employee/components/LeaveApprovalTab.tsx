@@ -1,12 +1,10 @@
 "use client";
 
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
-import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import {
   Alert,
   Autocomplete,
   Box,
-  Button,
   Chip,
   CircularProgress,
   Divider,
@@ -17,7 +15,7 @@ import {
   TextField,
   Typography
 } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 
 import {
   masterApiService,
@@ -27,16 +25,44 @@ import {
 
 // LEAVEAPPR01: Employee Master > Leave Approval tab. Level 1 / Level 2 leave approvers for this
 // employee. They are used only when Settings > Leave "Leave Approval Runs From" is Employee.
+// The tab has no Save of its own: it keeps its values in refDraft and the Employee Master's main
+// Save validates (validateLeaveApprovalDraft) and saves them with the rest of the employee.
+
+type ApproverOption = EmployeeLeaveApproverOptionApiRecord;
+
+export type LeaveApprovalDraft = {
+  intEmployeeID: number | null;
+  intLevels: 1 | 2;
+  objLevel1: ApproverOption | null;
+  objLevel2: ApproverOption | null;
+  strSource: "LEAVE_TYPE" | "EMPLOYEE";
+  blnDirty: boolean;
+};
+
+export type LeaveApprovalErrors = { level1?: string; level2?: string };
+
+// Both approvers empty = no employee-wise approval (the saved row is removed).
+export function validateLeaveApprovalDraft(objDraft: LeaveApprovalDraft): LeaveApprovalErrors {
+  const dicErrors: LeaveApprovalErrors = {};
+  const blnAnyPicked = Boolean(objDraft.objLevel1) || (objDraft.intLevels === 2 && Boolean(objDraft.objLevel2));
+  if (!blnAnyPicked) return dicErrors;
+  if (!objDraft.objLevel1) dicErrors.level1 = "Level 1 Approver is required.";
+  if (objDraft.intLevels === 2 && !objDraft.objLevel2) dicErrors.level2 = "Level 2 Approver is required.";
+  if (objDraft.intLevels === 2 && objDraft.objLevel1 && objDraft.objLevel2 && objDraft.objLevel1.intEmployeeID === objDraft.objLevel2.intEmployeeID) {
+    dicErrors.level2 = "Level 1 and Level 2 Approvers must be different.";
+  }
+  return dicErrors;
+}
 
 type LeaveApprovalTabProps = {
   intEmployeeID: number | null;
   strEmployeeName: string;
   blnViewOnly: boolean;
-  fnEnsureEmployeeRecordForTabSave: () => Promise<number>;
-  fnShowAlert: (strSeverity: "success" | "error", strMessage: string) => void;
+  blnSaving: boolean;
+  refDraft: MutableRefObject<LeaveApprovalDraft | null>;
+  dicErrors: LeaveApprovalErrors;
+  fnClearErrors: () => void;
 };
-
-type ApproverOption = EmployeeLeaveApproverOptionApiRecord;
 
 function formatApprover(objOption: ApproverOption | null) {
   if (!objOption) return "";
@@ -48,37 +74,72 @@ export default function LeaveApprovalTab({
   intEmployeeID,
   strEmployeeName,
   blnViewOnly,
-  fnEnsureEmployeeRecordForTabSave,
-  fnShowAlert
+  blnSaving,
+  refDraft,
+  dicErrors,
+  fnClearErrors
 }: LeaveApprovalTabProps) {
   const [blnLoading, setBlnLoading] = useState(false);
-  const [blnSaving, setBlnSaving] = useState(false);
   const [intLevels, setIntLevels] = useState<1 | 2>(1);
   const [objLevel1, setObjLevel1] = useState<ApproverOption | null>(null);
   const [objLevel2, setObjLevel2] = useState<ApproverOption | null>(null);
   const [strSource, setStrSource] = useState<"LEAVE_TYPE" | "EMPLOYEE">("LEAVE_TYPE");
   const [lstOptions, setLstOptions] = useState<ApproverOption[]>([]);
   const [blnSearching, setBlnSearching] = useState(false);
-  const [dicErrors, setDicErrors] = useState<{ level1?: string; level2?: string }>({});
   const refSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function applyRecord(objRecord: EmployeeLeaveApproverApiRecord) {
-    setIntLevels(objRecord.intApprovalLevels === 2 ? 2 : 1);
-    setObjLevel1(objRecord.objLevel1Approver);
-    setObjLevel2(objRecord.objLevel2Approver);
-    setStrSource(objRecord.strLeaveApprovalSource === "EMPLOYEE" ? "EMPLOYEE" : "LEAVE_TYPE");
+  function applyDraft(objDraft: LeaveApprovalDraft) {
+    setIntLevels(objDraft.intLevels);
+    setObjLevel1(objDraft.objLevel1);
+    setObjLevel2(objDraft.objLevel2);
+    setStrSource(objDraft.strSource);
   }
 
+  function recordToDraft(objRecord: EmployeeLeaveApproverApiRecord): LeaveApprovalDraft {
+    return {
+      intEmployeeID,
+      intLevels: objRecord.intApprovalLevels === 2 ? 2 : 1,
+      objLevel1: objRecord.objLevel1Approver,
+      objLevel2: objRecord.objLevel2Approver,
+      strSource: objRecord.strLeaveApprovalSource === "EMPLOYEE" ? "EMPLOYEE" : "LEAVE_TYPE",
+      blnDirty: false,
+    };
+  }
+
+  // Coming back to the tab keeps unsaved picks; otherwise load the saved configuration.
   useEffect(() => {
-    if (!intEmployeeID) return;
+    const objExisting = refDraft.current;
+    if (objExisting && objExisting.intEmployeeID === intEmployeeID) {
+      applyDraft(objExisting);
+      return;
+    }
+    if (!intEmployeeID) {
+      refDraft.current = { intEmployeeID: null, intLevels: 1, objLevel1: null, objLevel2: null, strSource: "LEAVE_TYPE", blnDirty: false };
+      return;
+    }
     let blnMounted = true;
     setBlnLoading(true);
     masterApiService.getEmployeeLeaveApprover(intEmployeeID)
-      .then((objResult) => { if (blnMounted && objResult.Data) applyRecord(objResult.Data); })
+      .then((objResult) => {
+        if (!blnMounted || !objResult.Data) return;
+        const objDraft = recordToDraft(objResult.Data);
+        refDraft.current = objDraft;
+        applyDraft(objDraft);
+      })
       .catch(() => undefined)
       .finally(() => { if (blnMounted) setBlnLoading(false); });
     return () => { blnMounted = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intEmployeeID]);
+
+  function updateDraft(dicPatch: Partial<Pick<LeaveApprovalDraft, "intLevels" | "objLevel1" | "objLevel2">>) {
+    const objCurrent: LeaveApprovalDraft = refDraft.current ?? { intEmployeeID, intLevels, objLevel1, objLevel2, strSource, blnDirty: false };
+    refDraft.current = { ...objCurrent, ...dicPatch, blnDirty: true };
+    if (dicPatch.intLevels !== undefined) setIntLevels(dicPatch.intLevels);
+    if ("objLevel1" in dicPatch) setObjLevel1(dicPatch.objLevel1 ?? null);
+    if ("objLevel2" in dicPatch) setObjLevel2(dicPatch.objLevel2 ?? null);
+    fnClearErrors();
+  }
 
   function searchOptions(strSearch: string) {
     if (refSearchTimer.current) clearTimeout(refSearchTimer.current);
@@ -98,33 +159,7 @@ export default function LeaveApprovalTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleSave() {
-    const dicNextErrors: { level1?: string; level2?: string } = {};
-    if (!objLevel1) dicNextErrors.level1 = "Level 1 Approver is required.";
-    if (intLevels === 2 && !objLevel2) dicNextErrors.level2 = "Level 2 Approver is required.";
-    if (intLevels === 2 && objLevel1 && objLevel2 && objLevel1.intEmployeeID === objLevel2.intEmployeeID) {
-      dicNextErrors.level2 = "Level 1 and Level 2 Approvers must be different.";
-    }
-    setDicErrors(dicNextErrors);
-    if (Object.keys(dicNextErrors).length > 0) return;
-    setBlnSaving(true);
-    try {
-      const intSavedEmployeeID = intEmployeeID ?? await fnEnsureEmployeeRecordForTabSave();
-      const objResult = await masterApiService.saveEmployeeLeaveApprover(intSavedEmployeeID, {
-        intApprovalLevels: intLevels,
-        intLevel1ApproverEmployeeID: objLevel1?.intEmployeeID ?? null,
-        intLevel2ApproverEmployeeID: intLevels === 2 ? objLevel2?.intEmployeeID ?? null : null,
-      });
-      if (objResult.Data) applyRecord(objResult.Data);
-      fnShowAlert("success", "Leave approval saved successfully.");
-    } catch (objError) {
-      fnShowAlert("error", objError instanceof Error && objError.message ? objError.message : "Unable to save leave approval.");
-    } finally {
-      setBlnSaving(false);
-    }
-  }
-
-  function renderApproverField(strLabel: string, objValue: ApproverOption | null, fnSet: (objOption: ApproverOption | null) => void, strError: string | undefined, strControlID: string) {
+  function renderApproverField(strLabel: string, objValue: ApproverOption | null, strKey: "objLevel1" | "objLevel2", strError: string | undefined, strControlID: string) {
     const lstMerged = objValue && !lstOptions.some((objOption) => objOption.intEmployeeID === objValue.intEmployeeID)
       ? [objValue, ...lstOptions]
       : lstOptions;
@@ -137,7 +172,7 @@ export default function LeaveApprovalTab({
         isOptionEqualToValue={(objA, objB) => objA.intEmployeeID === objB.intEmployeeID}
         filterOptions={(lstItems) => lstItems}
         onInputChange={(_objEvent, strValue, strReason) => { if (strReason === "input") searchOptions(strValue); }}
-        onChange={(_objEvent, objOption) => { fnSet(objOption); setDicErrors({}); }}
+        onChange={(_objEvent, objOption) => updateDraft({ [strKey]: objOption })}
         disabled={blnViewOnly || blnSaving}
         fullWidth
         renderInput={(objParams) => (
@@ -146,7 +181,7 @@ export default function LeaveApprovalTab({
             className="app-mui-text-field"
             size="small"
             label={strLabel}
-            required
+            required={intLevels === 2}
             error={Boolean(strError)}
             helperText={strError ?? (objValue && objValue.blnIsActive === false ? "This approver is no longer active. Please select another." : undefined)}
             inputProps={{ ...objParams.inputProps, "data-control-id": strControlID }}
@@ -164,9 +199,6 @@ export default function LeaveApprovalTab({
 
   return (
     <Box sx={{ p: 2, border: "1px solid #e2e8f0", borderRadius: "12px", bgcolor: "#fff", maxWidth: 900 }} data-control-id="employee.editor.leave-approval.panel">
-      <Box sx={{ px: 2, py: 1.5, borderRadius: "8px", bgcolor: "var(--app-primary-color, #0f3d87)", color: "#fff", mb: 2 }}>
-        <Typography sx={{ fontWeight: 700, fontSize: "1.05rem" }}>Leave Approval Configuration</Typography>
-      </Box>
       {strSource === "LEAVE_TYPE" ? (
         <Alert severity="info" sx={{ mb: 2 }}>
           Settings &gt; Leave &quot;Leave Approval Runs From&quot; is set to Leave Type, so these approvers are saved but not used until it is set to Employee.
@@ -177,14 +209,14 @@ export default function LeaveApprovalTab({
       ) : (
         <Stack spacing={2}>
           <Box>
-            <Typography sx={{ fontWeight: 600, color: "#475569", fontSize: "0.9rem" }}>Approval Levels *</Typography>
-            <RadioGroup row value={String(intLevels)} onChange={(objEvent) => { setIntLevels(objEvent.target.value === "2" ? 2 : 1); setDicErrors({}); }} data-control-id="employee.editor.leave-approval.levels.radio">
+            <Typography sx={{ fontWeight: 600, color: "#475569", fontSize: "0.9rem" }}>Approval Levels</Typography>
+            <RadioGroup row value={String(intLevels)} onChange={(objEvent) => updateDraft({ intLevels: objEvent.target.value === "2" ? 2 : 1 })} data-control-id="employee.editor.leave-approval.levels.radio">
               <FormControlLabel value="1" control={<Radio />} label="Single Level" disabled={blnViewOnly || blnSaving} />
               <FormControlLabel value="2" control={<Radio />} label="Two Levels" disabled={blnViewOnly || blnSaving} />
             </RadioGroup>
           </Box>
-          {renderApproverField("Level 1 Approver", objLevel1, setObjLevel1, dicErrors.level1, "employee.editor.leave-approval.level1.autocomplete")}
-          {intLevels === 2 ? renderApproverField("Level 2 Approver", objLevel2, setObjLevel2, dicErrors.level2, "employee.editor.leave-approval.level2.autocomplete") : null}
+          {renderApproverField("Level 1 Approver", objLevel1, "objLevel1", dicErrors.level1, "employee.editor.leave-approval.level1.autocomplete")}
+          {intLevels === 2 ? renderApproverField("Level 2 Approver", objLevel2, "objLevel2", dicErrors.level2, "employee.editor.leave-approval.level2.autocomplete") : null}
           <Divider />
           <Box>
             <Typography sx={{ color: "#64748b", fontSize: "0.9rem", mb: 1 }}>Approval sequence</Typography>
@@ -198,21 +230,6 @@ export default function LeaveApprovalTab({
               <Chip label="Approved" size="small" sx={{ bgcolor: "#dcfce7", color: "#15803d", fontWeight: 700 }} />
             </Stack>
           </Box>
-          {!blnViewOnly ? (
-            <Stack direction="row" justifyContent="flex-end">
-              <Button
-                variant="contained"
-                size="small"
-                className="app-btn app-btn-primary"
-                startIcon={blnSaving ? <CircularProgress size={16} color="inherit" /> : <SaveRoundedIcon />}
-                disabled={blnSaving}
-                onClick={() => void handleSave()}
-                data-control-id="employee.editor.leave-approval.save.button"
-              >
-                {blnSaving ? "Saving..." : "Save"}
-              </Button>
-            </Stack>
-          ) : null}
         </Stack>
       )}
     </Box>

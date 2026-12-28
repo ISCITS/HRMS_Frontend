@@ -69,7 +69,8 @@ import { DottedLoader } from "@/components/shared/BlockingLoader";
 import styles from "@/components/master/MasterScreen.module.css";
 import dicConstant from "@/constants/Constant.json";
 import FamilyDetailsTab from "@/features/employee/components/FamilyDetailsTab";
-import LeaveApprovalTab from "@/features/employee/components/LeaveApprovalTab";
+import LeaveApprovalTab, { validateLeaveApprovalDraft, type LeaveApprovalDraft, type LeaveApprovalErrors } from "@/features/employee/components/LeaveApprovalTab";
+import { masterApiService } from "@/services/master/MasterApiService";
 import ExperienceTimeline from "@/features/employee/components/ExperienceTimeline";
 import EmployeeSalarySummaryCard from "@/features/employee-salary/components/EmployeeSalarySummaryCard";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
@@ -487,6 +488,9 @@ export default function EmployeeEditorScreen({
   const [dicStatutoryVisible, setDicStatutoryVisible] = useState<Record<string, boolean>>({});
   const refLoadedEmployeeCode = useRef("");
   const refBankDefaultsApplied = useRef(false);
+  // LEAVEAPPR01: Leave Approval tab values, saved by the main Save (the tab has no Save of its own).
+  const refLeaveApprovalDraft = useRef<LeaveApprovalDraft | null>(null);
+  const [dicLeaveApprovalErrors, setDicLeaveApprovalErrors] = useState<LeaveApprovalErrors>({});
   const [dicBankForm, setDicBankForm] = useState<EmployeeBankFormValues>(dicEmptyEmployeeBankForm);
   const [strSelectedBankAccount, setStrSelectedBankAccount] = useState<"primary" | "secondary">("primary");
   const [blnBankAccountNumberVisible, setBlnBankAccountNumberVisible] = useState(false);
@@ -1534,6 +1538,17 @@ export default function EmployeeEditorScreen({
       }
     }
 
+    const objLeaveApprovalDraft = refLeaveApprovalDraft.current;
+    const blnSaveLeaveApproval = Boolean(objLeaveApprovalDraft?.blnDirty);
+    if (objLeaveApprovalDraft && blnSaveLeaveApproval) {
+      const dicValidationErrors = validateLeaveApprovalDraft(objLeaveApprovalDraft);
+      setDicLeaveApprovalErrors(dicValidationErrors);
+      if (Object.keys(dicValidationErrors).length > 0) {
+        setStrActiveTab("leaveApproval");
+        return;
+      }
+    }
+
     setBlnBasicSaving(true);
     setBlnAddressSaving(lstAddressFormsToSave.length > 0);
     setBlnBankSaving(blnSaveBank);
@@ -1606,6 +1621,15 @@ export default function EmployeeEditorScreen({
           });
         });
         resetQualificationEditor();
+      }
+
+      if (objLeaveApprovalDraft && blnSaveLeaveApproval) {
+        await masterApiService.saveEmployeeLeaveApprover(dicSavedEmployee.intID, {
+          intApprovalLevels: objLeaveApprovalDraft.intLevels,
+          intLevel1ApproverEmployeeID: objLeaveApprovalDraft.objLevel1?.intEmployeeID ?? null,
+          intLevel2ApproverEmployeeID: objLeaveApprovalDraft.intLevels === 2 ? objLeaveApprovalDraft.objLevel2?.intEmployeeID ?? null : null,
+        });
+        refLeaveApprovalDraft.current = { ...objLeaveApprovalDraft, intEmployeeID: dicSavedEmployee.intID, blnDirty: false };
       }
 
       const strSuccessMessage = strMode === "add"
@@ -3093,8 +3117,10 @@ export default function EmployeeEditorScreen({
               intEmployeeID={intResolvedEmployeeID}
               strEmployeeName={[dicBasicForm.strFirstName, dicBasicForm.strMiddleName, dicBasicForm.strLastName].filter(Boolean).join(" ")}
               blnViewOnly={blnViewOnly}
-              fnEnsureEmployeeRecordForTabSave={ensureEmployeeRecordForTabSave}
-              fnShowAlert={(strSeverity, strMessage) => openAlertDialog(strSeverity, strMessage)}
+              blnSaving={blnAnySaving}
+              refDraft={refLeaveApprovalDraft}
+              dicErrors={dicLeaveApprovalErrors}
+              fnClearErrors={() => setDicLeaveApprovalErrors({})}
             />
           ) : null}
           {strVisibleActiveTab === "family" ? (
