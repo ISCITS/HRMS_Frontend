@@ -9,7 +9,7 @@ import PickCell from "@/features/account-code-mapping/components/PickCell";
 import { accountCodeMappingService, type AccountCodeMasters, type AccountCodeOptions } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
-/** Account Entries Settings > Pay Codes: which pay code each payroll amount is posted under. */
+/** Account Configuration > Pay Codes: which pay code each payroll amount is posted under. */
 export default function PayCodeLinksPanel({ dicOptions, dicMasters, blnCanEdit, onDirtyChange, reload, onMessage, objHeaderActionsContainer }: {
   dicOptions: AccountCodeOptions;
   dicMasters: AccountCodeMasters;

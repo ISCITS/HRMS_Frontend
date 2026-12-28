@@ -7,7 +7,7 @@ import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader
 import { accountCodeMappingService, type FnfMonthBasis, type VoucherSettings } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
-/** Account Entries Settings > Voucher Settings: title, F&F month and each site's printed names. */
+/** Account Configuration > Voucher Settings: title, F&F month and each site's printed names. */
 export default function VoucherSettingsPanel({ blnCanEdit, onDirtyChange, reload, onMessage, objHeaderActionsContainer }: {
   blnCanEdit: boolean;
   onDirtyChange: (blnDirty: boolean) => void;

@@ -18,7 +18,7 @@ const statusPill = (blnIsActive: boolean) => (
   <span className={`app-master-status-pill ${blnIsActive ? "app-master-status-active" : "app-master-status-inactive"}`}>{blnIsActive ? "Active" : "Inactive"}</span>
 );
 
-/** Account Entries Settings > GL Accounts, and the list of pay codes in the Pay Codes tab. */
+/** Account Configuration > GL Accounts, and the list of pay codes in the Pay Codes tab. */
 export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, blnCanEdit, blnCanExport, reload, onMessage }: {
   strPath: MasterPath;
   dicOptions: AccountCodeOptions;

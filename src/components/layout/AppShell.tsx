@@ -1268,6 +1268,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     "/reports/variable-pay-register",
     "/reports/bank-file",
     "/reports/account-entries",
+    "/account-configuration",
     "/reports/statutory",
     "/reports/pf-ecr",
     "/reports/esi-contribution",

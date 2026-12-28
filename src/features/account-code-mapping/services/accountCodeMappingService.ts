@@ -5,7 +5,7 @@ import { createApiRequestError, requestEncryptedApi } from "@/Common/utils/apiEr
 import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 
 const strBasePath = `${ApiRoutePrefix.ApiV1}/account-code-masters`;
-const menuAction = (strAction: string) => `ACCOUNT_ENTRIES_SETTINGS_${strAction}`;
+const menuAction = (strAction: string) => `ACCOUNT_CONFIGURATION_${strAction}`;
 
 /** strAccountType empty = taken from the description. */
 export type GlAccountForm = { strAccountCode: string; strAccountDescription: string; strAccountType: string; blnIsActive: boolean };

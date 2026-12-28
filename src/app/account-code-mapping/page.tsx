@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The screen moved to Settings; old links still open it. */
+/** The screen is now Account Configuration; old links still open it. */
 export default function AccountCodeMappingPage() {
-  redirect("/settings?tab=account-entries");
+  redirect("/account-configuration");
 }

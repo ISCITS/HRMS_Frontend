@@ -45,7 +45,7 @@ type Props = {
 
 const lstHeaders = ["Pay Code", "Description", "Payment Mode", "Employee Category", "Dr. Account Code", "Dr. Account Desc", "Cr. Account Code", "Cr. Account Desc", "Transaction Mode", "Active"];
 
-/** Account Entries Settings > Account Mapping: one site's Pay Code vs Account Code sheet, edited in place. */
+/** Account Configuration > Account Mapping: one site's Pay Code vs Account Code sheet, edited in place. */
 export default function AccountMappingGrid({
   dicOptions, dicMasters, strEntityID, onEntityChange, blnCanEdit, blnCanImport, blnCanExport, guard, onDirtyChange, reload, openPayCodes, onMessage, objHeaderActionsContainer,
 }: Props) {
@@ -177,8 +177,8 @@ export default function AccountMappingGrid({
     <Paper variant="outlined" sx={{ p: 2, borderRadius: "8px", borderColor: "#dfe9f5", position: "relative" }}>
       {blnCanEdit ? (
         <SettingsHeaderActions objContainer={objHeaderActionsContainer}>
-          <Button className="app-btn app-btn-outline" onClick={resetDrafts} disabled={blnBusy || !blnDirty} controlId="settings.account-entries.cancel.button">Cancel</Button>
-          <Button className="app-btn app-btn-primary" onClick={save} disabled={blnBusy || !blnDirty} controlId="settings.account-entries.save.button">Save{blnDirty ? ` (${objChanges.intCount})` : ""}</Button>
+          <Button className="app-btn app-btn-outline" onClick={resetDrafts} disabled={blnBusy || !blnDirty} controlId="account-configuration.cancel.button">Cancel</Button>
+          <Button className="app-btn app-btn-primary" onClick={save} disabled={blnBusy || !blnDirty} controlId="account-configuration.save.button">Save{blnDirty ? ` (${objChanges.intCount})` : ""}</Button>
         </SettingsHeaderActions>
       ) : null}
 

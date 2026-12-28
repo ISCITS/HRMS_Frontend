@@ -25,7 +25,7 @@ type Props = {
 
 const dicStatusColor = { New: "success", Update: "warning", "No Change": "default", Error: "error" } as const;
 
-/** Account Entries Settings > Import: pick the site and the client's Excel, check it, then import. */
+/** Account Configuration > Import: pick the site and the client's Excel, check it, then import. */
 export default function AccountMappingImportDialog({ blnOpen, lstEntities, strDefaultEntityID, onClose, onImported }: Props) {
   const objFileInputRef = useRef<HTMLInputElement | null>(null);
   const [strEntityID, setStrEntityID] = useState("");

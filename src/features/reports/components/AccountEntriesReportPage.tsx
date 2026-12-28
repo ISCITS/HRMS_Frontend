@@ -276,9 +276,9 @@ export default function AccountEntriesReportPage() {
               } : null,
               objReport?.intUnmappedCount ? {
                 strKey: "unmapped", strSeverity: "warning", strTitle: "Rows without account mapping", blnToast: true,
-                objMessage: `${objReport.intUnmappedCount} row(s), amount ${money(objReport.decUnmappedTotal)}. They are highlighted under Entries and left out of the voucher; add them in Settings > Account Entries Settings.`,
+                objMessage: `${objReport.intUnmappedCount} row(s), amount ${money(objReport.decUnmappedTotal)}. They are highlighted under Entries and left out of the voucher; add them in Administration > Account Configuration.`,
               } : null,
-              objReport?.blnDefaultMapping ? { strKey: "default-mapping", strSeverity: "info", strTitle: "Sample account codes", objMessage: "No account mapping is set up yet, so every site shows the codes of the client's Pay Code vs Account Code sheet. Set up each site in Settings > Account Entries Settings before posting these entries." } : null,
+              objReport?.blnDefaultMapping ? { strKey: "default-mapping", strSeverity: "info", strTitle: "Sample account codes", objMessage: "No account mapping is set up yet, so every site shows the codes of the client's Pay Code vs Account Code sheet. Set up each site in Administration > Account Configuration before posting these entries." } : null,
               objReport?.intHeldEmployees ? { strKey: "held", strSeverity: "info", objMessage: `${objReport.intHeldEmployees} employee(s) on payment hold are not included. Release the hold and click Generate to include them.` } : null,
               objReport?.intFnfNotInRun ? { strKey: "fnf-run", strSeverity: "info", objMessage: `${objReport.intFnfNotInRun} F&F settlement(s) of this month are not included because one payroll run is selected. Choose All runs to include them.` } : null,
               objReport?.intFnfNotApproved ? { strKey: "fnf-pending", strSeverity: "info", objMessage: `${objReport.intFnfNotApproved} F&F settlement(s) of this month are not approved yet, so they are not included.` } : null,
@@ -380,7 +380,7 @@ export default function AccountEntriesReportPage() {
               { label: "Download PDF", controlId: "reports.account-entries.voucher-pdf.button", run: (objView: RegisterExportView<VoucherLine>) => exportRegisterViewPdf({ strTitle: `${objShown.blnDraft ? "DRAFT - " : ""}${objShown.strTitle}`, strSubtitle: `${strVoucherGroup} | ${formatPayrollMonth(objReport.strMonth)}`, lstColumns: lstVoucherColumns, objView }) },
             ] : []}
             pageResetKey={`${strVoucherGroup}|${objShown?.strKey}`}
-            emptyMessage={objVoucher ? "No amount of this site has an account code. Set them up in Settings > Account Entries Settings." : "No account entries found for the current filters."}
+            emptyMessage={objVoucher ? "No amount of this site has an account code. Set them up in Administration > Account Configuration." : "No account entries found for the current filters."}
             controlPrefix="reports.account-entries.voucher"
           />
         ) : strView === "checks" ? (

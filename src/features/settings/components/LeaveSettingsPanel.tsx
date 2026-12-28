@@ -1,6 +1,5 @@
 "use client";
 
-import AccountBalanceRoundedIcon from "@mui/icons-material/AccountBalanceRounded";
 import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
@@ -19,7 +18,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { createApiRequestError } from "@/Common/utils/apiErrorHandler";
 import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
-import AccountEntriesSettingsPanel, { LST_ACCOUNT_ENTRIES_TABS, type AccountEntriesTabCode } from "@/features/account-code-mapping/components/AccountEntriesSettingsPanel";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import ArrearSettingsPanel from "@/features/settings/components/ArrearSettingsPanel";
 import FNFRulesSettingsPanel from "@/features/settings/components/FNFRulesSettingsPanel";
@@ -32,8 +30,8 @@ import GeneralSettingsPanel from "@/features/settings/components/GeneralSettings
 import EmployeeSettingsPanel from "@/features/settings/components/EmployeeSettingsPanel";
 
 type ToastState = { blnOpen: boolean; strMessage: string; strSeverity: "success" | "error" };
-type SettingsCategoryKey = "general" | "leave" | "attendance" | "payroll" | "account-entries" | "employee" | "security" | "notifications";
-type SearchOption = { strLabel: string; strCategory: SettingsCategoryKey; strAnchor: string; strPayrollTab?: PayrollSettingsTabCode; strAccountTab?: AccountEntriesTabCode };
+type SettingsCategoryKey = "general" | "leave" | "attendance" | "payroll" | "employee" | "security" | "notifications";
+type SearchOption = { strLabel: string; strCategory: SettingsCategoryKey; strAnchor: string; strPayrollTab?: PayrollSettingsTabCode };
 
 const lstMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const lstApproverSourceOptions: { strValue: DefaultApproverSource; strLabel: string }[] = [
@@ -47,7 +45,6 @@ const lstCategories: { strKey: SettingsCategoryKey; strRight: string; strLabel: 
   // Personal preferences of the signed-in user (saved in this browser): no tab right, open to everyone who can open Settings.
   { strKey: "general", strRight: "", strLabel: "General", objIcon: <TuneRoundedIcon />, strSubtitle: "Your personal preferences for this browser, such as how long list filters are kept." },
   { strKey: "payroll", strRight: "settings_tab_payroll", strLabel: "Payroll", objIcon: <PaymentsRoundedIcon />, strSubtitle: "Payslip, F&F report and CTC formats, payslip header, arrears and F&F rules." },
-  { strKey: "account-entries", strRight: "settings_tab_account_entries", strLabel: "Account Entries Settings", objIcon: <AccountBalanceRoundedIcon />, strSubtitle: "Pay codes, account codes and voucher details behind the Account Entries report." },
   { strKey: "attendance", strRight: "settings_tab_attendance", strLabel: "Attendance", objIcon: <CalendarMonthRoundedIcon />, strSubtitle: "Configure default approval behaviour for attendance related requests." },
   { strKey: "leave", strRight: "settings_tab_leave", strLabel: "Leave", objIcon: <SpaRoundedIcon />, strSubtitle: "Configure leave calendar and default approval behaviour." },
   { strKey: "employee", strRight: "settings_tab_employee", strLabel: "Employee", objIcon: <GroupsRoundedIcon />, strSubtitle: "Employee Master rules: mandatory and hidden fields, employee code format, probation period." },
@@ -69,7 +66,6 @@ const lstSearchOptions: SearchOption[] = [
   { strLabel: "Mandatory Employee Fields", strCategory: "employee", strAnchor: "settings-section-employee-fields" },
   { strLabel: "Statutory Placeholder (A_F)", strCategory: "employee", strAnchor: "settings-section-employee-statutory" },
   ...LST_PAYROLL_SETTINGS_TABS.map((objTab) => ({ strLabel: objTab.strLabel, strCategory: "payroll" as const, strAnchor: `settings-payroll-panel-${objTab.strCode}`, strPayrollTab: objTab.strCode })),
-  ...LST_ACCOUNT_ENTRIES_TABS.map((objTab) => ({ strLabel: objTab.strLabel, strCategory: "account-entries" as const, strAnchor: "settings-account-entries", strAccountTab: objTab.strCode })),
 ];
 
 function snapshotToOption(objSnapshot: ApproverSnapshotDto | null): ApproverEmployeeDto | null {
@@ -98,8 +94,6 @@ export default function LeaveSettingsPanel() {
   const objActiveCategory = lstAllowedCategories.find((objCategory) => objCategory.strKey === strPickedCategory) ?? lstAllowedCategories[0] ?? null;
   const strActiveCategory = objActiveCategory?.strKey ?? null;
   const [strPayrollTab, setStrPayrollTab] = useState<PayrollSettingsTabCode>("payslip-format");
-  // A new object on every request, so asking for the same sub-tab twice works.
-  const [objAccountTabRequest, setObjAccountTabRequest] = useState<{ strTab: AccountEntriesTabCode } | null>(null);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
@@ -179,13 +173,6 @@ export default function LeaveSettingsPanel() {
       if (refSearchTimer.current) clearTimeout(refSearchTimer.current);
       if (refAttendanceSearchTimer.current) clearTimeout(refAttendanceSearchTimer.current);
     };
-  }, []);
-
-  useEffect(() => {
-    // /settings?tab=account-entries opens that tab (the old Account Code Mapping address leads here).
-    const strTab = new URLSearchParams(window.location.search).get("tab");
-    const objCategory = lstCategories.find((objItem) => objItem.strKey === strTab);
-    if (objCategory) setStrActiveCategory(objCategory.strKey);
   }, []);
 
   function runEmployeeSearch(strText: string) {
@@ -270,7 +257,6 @@ export default function LeaveSettingsPanel() {
     if (!objOption) return;
     setStrActiveCategory(objOption.strCategory);
     if (objOption.strPayrollTab) setStrPayrollTab(objOption.strPayrollTab);
-    if (objOption.strAccountTab) setObjAccountTabRequest({ strTab: objOption.strAccountTab });
     window.setTimeout(() => document.getElementById(objOption.strAnchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }
 
@@ -478,8 +464,6 @@ export default function LeaveSettingsPanel() {
         </>
       ) : strActiveCategory === "employee" ? (
         <EmployeeSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} />
-      ) : strActiveCategory === "account-entries" ? (
-        <AccountEntriesSettingsPanel onMessage={showToast} objHeaderActionsContainer={objHeaderActionsSlot} objTabRequest={objAccountTabRequest} />
       ) : strActiveCategory === "payroll" ? (
         <>
           <PayrollSettingsTabs strActive={strPayrollTab} onChange={setStrPayrollTab} />
