@@ -67,7 +67,6 @@ export default function EmployeeSalaryReportPage() {
   const [monthError, setMonthError] = useState("");
   const [generatedAt, setGeneratedAt] = useState<Date | null>(null);
   const requestRef = useRef(0);
-  const autoSearched = useRef(false);
 
   const filtersChanged = useReportFiltersChanged(filters, applied, applied !== null && !reportLoading);
   const optionsLoading = canView && !options && !optionsError;
@@ -138,12 +137,7 @@ export default function EmployeeSalaryReportPage() {
     }
   }
 
-  // Opens on the current month's salary: search once as soon as the filters are ready.
-  useEffect(() => {
-    if (autoSearched.current || rightsLoading || !canView || optionsLoading) return;
-    autoSearched.current = true;
-    void runSearch(filters);
-  }, [rightsLoading, canView, optionsLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Generate-first: the report never runs on open; only the Generate button loads the grid.
 
   const rows = useMemo(() => report?.lstItems ?? [], [report]);
   const columns = useMemo(() => buildEmployeeSalaryColumns(report?.lstComponentColumns ?? [], rows), [report, rows]);
@@ -219,7 +213,7 @@ export default function EmployeeSalaryReportPage() {
               }}>
               More filters{moreFilterCount ? ` (${moreFilterCount})` : ""}
             </Button>
-            <Button type="submit" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} disabled={controlsDisabled}>Search</Button>
+            <Button type="submit" className={styles.primaryButton} startIcon={<SearchRoundedIcon />} disabled={controlsDisabled}>Generate</Button>
             <Button className={styles.secondaryButton} startIcon={<ClearRoundedIcon />} disabled={controlsDisabled} onClick={() => {
               const reset = { ...emptyFilters, month: currentEffectiveMonth() };
               setFilters(reset);
@@ -280,7 +274,7 @@ export default function EmployeeSalaryReportPage() {
         exportsDisabled={filtersChanged}
         pageSizes={[25, 50, 100]} pageResetKey={report}
         totalLabel="Total"
-        searchPrompt="Select an Effective Month and click Search to view employee salaries."
+        searchPrompt="Select an Effective Month and click Generate to view employee salaries."
         emptyMessage="No employees have a salary assigned for the selected month and filters."
         controlPrefix={controlPrefix}
       />
