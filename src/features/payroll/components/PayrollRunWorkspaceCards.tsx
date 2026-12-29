@@ -460,6 +460,43 @@ export function ValidateRunDialog({
   );
 }
 
+/** "Are you sure?" before Process, in the same style as Validate. */
+export function ProcessRunDialog({
+  objRun,
+  blnOpen,
+  blnBusy,
+  onCancel,
+  onProcess,
+  t,
+}: {
+  objRun: PayrollRunDetailRecord;
+  blnOpen: boolean;
+  blnBusy: boolean;
+  onCancel: () => void;
+  onProcess: () => void;
+  t: Translate;
+}) {
+  const strRunLabel = objRun.strRunName || objRun.strRunCode || "";
+  return (
+    <Dialog open={blnOpen} onClose={() => !blnBusy && onCancel()} maxWidth="sm" fullWidth data-testid="payroll.run-detail.process-confirm.dialog">
+      <DialogTitle sx={{ color: STR_RUN_INK, fontWeight: 800 }}>{t("process_confirm_title", "Process Payroll?")}</DialogTitle>
+      <DialogContent>
+        <Typography sx={{ color: STR_RUN_INK, fontSize: "0.95rem" }}>
+          {t("process_confirm_message", "Are you sure you want to process this payroll run?")}{strRunLabel ? ` (${strRunLabel})` : ""}
+        </Typography>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button sx={objOutlineButtonSx} onClick={onCancel} disabled={blnBusy} data-testid="payroll.run-detail.process-confirm.cancel.button">
+          {t("no", "No")}
+        </Button>
+        <Button sx={objPrimaryButtonSx} onClick={onProcess} disabled={blnBusy} data-testid="payroll.run-detail.process-confirm.submit.button">
+          {t("process_confirm_yes", "Yes, Process")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** The inputs the missing-inputs step looks at; a source that fails to load is left out (the
  * payable-days check reports its error, validation checks the same on the server). */
 async function loadPreValidateInputs(objRun: PayrollRunDetailRecord): Promise<PreValidateInputs> {

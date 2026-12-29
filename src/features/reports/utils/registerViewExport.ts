@@ -14,6 +14,10 @@ export type RegisterViewExportInput<Row> = {
   objView: RegisterExportView<Row>;
   /** Optional cell value override; by default the value comes from the column itself (see registerColumnValue). */
   fnValue?: (objRow: Row, strKey: string) => string | number | null | undefined;
+  /** Rows counted in the Excel total row; by default every row. */
+  fnInTotal?: (objRow: Row) => boolean;
+  /** Excel number format of amount / count columns; by default two decimals. */
+  strNumberFormat?: string;
 };
 
 /** Plain text of a screen cell; unwraps simple React elements (e.g. a coloured span) to their text. */
@@ -72,6 +76,7 @@ function hasTotal<Row>(objColumn: RegisterViewerColumn<Row>) {
 
 function sumColumn<Row>(objInput: RegisterViewExportInput<Row>, objColumn: RegisterViewerColumn<Row>) {
   return objInput.objView.lstRows.reduce((decTotal, objRow) => {
+    if (objInput.fnInTotal && !objInput.fnInTotal(objRow)) return decTotal;
     const objValue = cellValue(objInput, objColumn, objRow);
     return decTotal + (typeof objValue === "number" ? objValue : 0);
   }, 0);
@@ -111,7 +116,7 @@ export async function exportRegisterViewExcel<Row>(strFileName: string, objInput
       objCell.font = { bold: blnBold };
       const blnNumber = typeof objCell.value === "number";
       objCell.alignment = { horizontal: objColumn.strAlign === "right" || blnNumber ? "right" : "left" };
-      if (blnNumber && objColumn.strAlign === "right") objCell.numFmt = "#,##,##0.00";
+      if (blnNumber && objColumn.strAlign === "right") objCell.numFmt = objInput.strNumberFormat ?? "#,##,##0.00";
     });
   };
 

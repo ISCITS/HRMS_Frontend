@@ -9,6 +9,7 @@ import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SouthRoundedIcon from "@mui/icons-material/SouthRounded";
 import NorthRoundedIcon from "@mui/icons-material/NorthRounded";
+import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import { Box, Button, IconButton, InputAdornment, Link, MenuItem, Pagination, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,8 @@ import { usePersistedListState } from "@/Common/utils/listState";
 import { MasterBreadcrumbs, MasterGridSkeleton, MasterMoreFilters, dicMasterRowSx, onSearchEnter } from "@/components/master/MasterListUi";
 import styles from "@/components/master/MasterScreen.module.css";
 import { CancelSeparationDialog, SeparationHistoryDialog } from "@/features/employeeSeparation/components/SeparationDialogs";
-import { SeparationFnfStatusBadge, SeparationStatusBadge } from "@/features/employeeSeparation/components/SeparationStatusBadge";
+import SeparationImportDialog from "@/features/employeeSeparation/components/SeparationImportDialog";
+import { SeparationFnfStatusBadge,SeparationStatusBadge } from "@/features/employeeSeparation/components/SeparationStatusBadge";
 import { useSeparationRights } from "@/features/employeeSeparation/hooks/useSeparationRights";
 import { employeeSeparationService } from "@/features/employeeSeparation/services/employeeSeparationService";
 import type { SeparationDetail, SeparationListQuery, SeparationLookups, SeparationRow } from "@/features/employeeSeparation/types";
@@ -109,7 +111,8 @@ export default function EmployeeSeparationListPage() {
   const [objSuccess, setObjSuccess] = useState<ReactNode>(null);
   const [strHighlightUUID, setStrHighlightUUID] = useState("");
   const [objLookups, setObjLookups] = useState<SeparationLookups | null>(null);
-  const [objCancelTarget, setObjCancelTarget] = useState<SeparationRow | null>(null);
+  const [blnImportOpen, setBlnImportOpen] = useState(false);
+  const [objCancelTarget,setObjCancelTarget] = useState<SeparationRow | null>(null);
   const [objHistoryTarget, setObjHistoryTarget] = useState<SeparationRow | null>(null);
   const intRequestSeq = useRef(0);
   const blnBusy = blnLoading || blnRightsLoading;
@@ -304,7 +307,10 @@ export default function EmployeeSeparationListPage() {
             rows={lstGridRows}
             loading={blnLoading}
             toolbarLeft={blnCanAdd ? (
-              <Button className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => objRouter.push(`${STR_ROUTE}/new`)} controlId="employee-separations.add.button">Add Separation</Button>
+              <Stack direction="row" spacing={1}>
+                <Button className={styles.primaryButton} startIcon={<AddRoundedIcon />} onClick={() => objRouter.push(`${STR_ROUTE}/new`)} controlId="employee-separations.add.button">Add Separation</Button>
+                <Button className={styles.secondaryButton} startIcon={<UploadFileRoundedIcon />} onClick={() => setBlnImportOpen(true)} controlId="employee-separations.import.button">Import</Button>
+              </Stack>
             ) : undefined}
             toolbarAfterExport={(
               <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
@@ -338,6 +344,15 @@ export default function EmployeeSeparationListPage() {
         )}
       </Box>
 
+      <SeparationImportDialog
+        blnOpen={blnImportOpen}
+        onClose={() => setBlnImportOpen(false)}
+        onImported={(intCreated) => {
+          setBlnImportOpen(false);
+          setObjSuccess(`${intCreated} separation${intCreated === 1 ? "" : "s"} activated from the import.`);
+          void loadRows();
+        }}
+      />
       <CancelSeparationDialog
         strSeparationID={objCancelTarget?.strRecordUUID ?? null}
         strEmployeeLabel={objCancelTarget ? `${objCancelTarget.strEmployeeCode} - ${objCancelTarget.strEmployeeName} (LWD ${formatDisplayDate(objCancelTarget.dtLastWorkingDate)})` : ""}

@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { readReportRunDeepLink } from "@/features/reports/utils/reportRunDeepLink";
 
 import { DottedLoader } from "@/components/shared/BlockingLoader";
-import RegisterViewer, { registerViewerZIndex, type RegisterViewerColumn } from "./RegisterViewer";
+import RegisterViewer, { registerViewerZIndex, type RegisterExportView, type RegisterViewerColumn } from "./RegisterViewer";
 import PageNotices from "@/Common/components/PageNotices";
 import { PayrollReportActions, PayrollReportFilters, PayrollReportLayout } from "./PayrollReportLayout";
 import { getRunNameOnly } from "@/features/payroll/utils/payrollRunName";
@@ -38,13 +38,15 @@ import {
   strAllEntitiesValue,
 } from "@/features/reports/services/pfEcrReportService";
 import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import { exportRegisterViewExcel } from "@/features/reports/utils/registerViewExport";
 import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
 const lstRowsPerPageOptions = [20, 50, 100];
 
 type ReturnColumn = { strKey: string; strLabel: string; intWidth: number; blnNumber: boolean };
 
-// Columns in the order of each return's upload file; the grid uses the same sequence.
+// Columns in the order of each return's upload file; the grid uses the same sequence. ESIC starts with
+// the client's six columns and headings, followed by our own (not part of the upload files).
 const dicReturnColumns: Record<PfEcrReturnType, ReturnColumn[]> = {
   PF: [
     { strKey: "strUan", strLabel: "UAN", intWidth: 140, blnNumber: false },
@@ -62,16 +64,24 @@ const dicReturnColumns: Record<PfEcrReturnType, ReturnColumn[]> = {
   ESIC: [
     { strKey: "strIpNumber", strLabel: "IP Number", intWidth: 130, blnNumber: false },
     { strKey: "strIpName", strLabel: "IP Name", intWidth: 240, blnNumber: false },
-    { strKey: "intDays", strLabel: "Days Paid", intWidth: 110, blnNumber: true },
+    { strKey: "intDays", strLabel: "No of Days for which wages paid/payable during the month", intWidth: 220, blnNumber: true },
     { strKey: "intWages", strLabel: "Total Monthly Wages", intWidth: 170, blnNumber: true },
-    { strKey: "strReasonCode", strLabel: "Reason Code", intWidth: 120, blnNumber: false },
+    { strKey: "strReasonCode", strLabel: "Reason Code for Zero workings days", intWidth: 190, blnNumber: false },
     { strKey: "strLastWorkingDay", strLabel: "Last Working Day", intWidth: 150, blnNumber: false },
+    { strKey: "strEmployeeCode", strLabel: "Employee Code", intWidth: 130, blnNumber: false },
+    { strKey: "strEntityName", strLabel: "Entity", intWidth: 170, blnNumber: false },
+    { strKey: "decEsiEmployee", strLabel: "Calculated ESI (Employee)", intWidth: 170, blnNumber: true },
+    { strKey: "decEsiEmployer", strLabel: "Calculated ESI (Employer)", intWidth: 170, blnNumber: true },
+    { strKey: "decEsiTotal", strLabel: "Total ESI", intWidth: 120, blnNumber: true },
   ],
 };
 
 const lstColumnGroups = ["Employee Information", "Wages and Contributions", "Return Details"];
+const strEsiCalculationGroup = "ESI Calculation";
+const lstEsicColumnGroups = [...lstColumnGroups, strEsiCalculationGroup];
+const lstEsiCalculationKeys = ["strEmployeeCode", "strEntityName", "decEsiEmployee", "decEsiEmployer", "decEsiTotal"];
 const lstEmptyRows: PfEcrRow[] = [];
-const lstEsicFrozenKeys = ["strIpNumber", "strEmployeeName", "strEmployeeCode"];
+const lstEsicFrozenKeys = ["strIpNumber", "strEmployeeName"];
 
 // Upload files each return can be exported as, in the client's template layouts.
 const dicReturnExports: Record<PfEcrReturnType, Array<{ strFormat: PfEcrExportFormat; strLabel: string }>> = {
@@ -92,7 +102,7 @@ const dicReturnPages: Record<PfEcrReturnType, { strTitle: string; lstModuleCodes
 };
 
 function formatNumber(intValue: number) {
-  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(intValue || 0);
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(intValue || 0);
 }
 
 function getPreviousMonth() {
@@ -284,14 +294,15 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
   const strShownReturnType = objReport?.strReturnType ?? strReturnType;
   const lstTableRows = objReport?.lstRows ?? lstEmptyRows;
   const lstTableColumns: RegisterViewerColumn<PfEcrRow>[] = [
-    {
+    // ESIC lists the code after the client's six columns.
+    ...(strShownReturnType === "ESIC" ? [] : [{
       strKey: "strEmployeeCode",
       strLabel: "Employee Code",
       strGroup: "Employee Information",
       intScreenWidth: 130,
-      fnCell: (row) => row.strEmployeeCode,
-      fnSort: (row) => row.strEmployeeCode,
-    },
+      fnCell: (row: PfEcrRow) => row.strEmployeeCode,
+      fnSort: (row: PfEcrRow) => row.strEmployeeCode,
+    }]),
     ...dicReturnColumns[strShownReturnType].map((column): RegisterViewerColumn<PfEcrRow> => {
       const key = column.strKey;
       const isName = key === "strMemberName" || key === "strIpName";
@@ -301,7 +312,7 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
       return {
         strKey: isName ? "strEmployeeName" : key,
         strLabel: column.strLabel,
-        strGroup: isName || isIdentifier ? "Employee Information" : isReturnDetail ? "Return Details" : "Wages and Contributions",
+        strGroup: lstEsiCalculationKeys.includes(key) ? strEsiCalculationGroup : isName || isIdentifier ? "Employee Information" : isReturnDetail ? "Return Details" : "Wages and Contributions",
         intScreenWidth: column.intWidth,
         strAlign: column.blnNumber ? "right" : "left",
         fnSort: value,
@@ -310,6 +321,25 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
       };
     }),
   ];
+
+  const strPeriodLabel = objReport
+    ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${getRunNameOnly(objReport.dicSummary.strRunLabel)}`
+    : undefined;
+
+  // The report as listed on screen, extra columns included; the upload files keep the client's layout.
+  function exportEsicReport(objView: RegisterExportView<PfEcrRow>) {
+    if (!objReport) return Promise.resolve();
+    const strUnitPart = objReport.dicSummary.strFileName.replace(/^PF_ECR_/, "").replace(/\.xlsx$/i, "");
+    return exportRegisterViewExcel(`ESIC_Report_${strUnitPart}.xlsx`, {
+      strTitle: objPage.strTitle,
+      strSubtitle: strPeriodLabel,
+      lstColumns: lstTableColumns,
+      objView,
+      // Same total as the screen: members left out of the return are not counted.
+      fnInTotal: (row) => row.blnIncluded,
+      strNumberFormat: "General",
+    });
+  }
 
   const dicIssueCounts = objReport?.dicIssueCounts;
   // Only what stops a member from being filed is shown; warnings stay off this screen.
@@ -409,21 +439,28 @@ export default function PfEcrReportPage({ strReturnType }: PfEcrReportPageProps)
           // 8.3: on the ESI report the IP Number leads, before the employee name (as in the export).
           frozenKeys={strShownReturnType === "ESIC" ? lstEsicFrozenKeys : undefined}
           title={objPage.strTitle}
-          periodLabel={objReport ? `${objReport.dicSummary.strPayrollMonthLabel} · ${objReport.dicSummary.strEntityLabel} · ${getRunNameOnly(objReport.dicSummary.strRunLabel)}` : undefined}
+          periodLabel={strPeriodLabel}
           columns={lstTableColumns}
           rows={lstTableRows}
-          groups={lstColumnGroups}
+          groups={strShownReturnType === "ESIC" ? lstEsicColumnGroups : lstColumnGroups}
           rowKey={(row) => row.intEmployeeID}
           loading={blnReportLoading}
           loadingIndicator={<DottedLoader intSize={32} sx={{ mx: "auto" }} />}
           hasSearched={Boolean(objReport)}
           error={!objReport && blnCanGenerate ? strError : ""}
           notice={objReport && strError ? <Alert severity="error">{strError}</Alert> : undefined}
-          exports={blnCanExport && objReport ? dicReturnExports[strShownReturnType].map((format) => ({
-            label: format.strLabel,
-            controlId: `${strControlPrefix}.export-${format.strFormat}.button`,
-            run: () => requestExport(format.strFormat),
-          })) : []}
+          exports={blnCanExport && objReport ? [
+            ...(strShownReturnType === "ESIC" ? [{
+              label: "Export Excel",
+              controlId: `${strControlPrefix}.export-report.button`,
+              run: exportEsicReport,
+            }] : []),
+            ...dicReturnExports[strShownReturnType].map((format) => ({
+              label: format.strLabel,
+              controlId: `${strControlPrefix}.export-${format.strFormat}.button`,
+              run: () => requestExport(format.strFormat),
+            })),
+          ] : []}
           exportsDisabled={blnBusy || objReport?.intMemberCount === 0}
           pageSizes={lstRowsPerPageOptions}
           pageResetKey={objReport}

@@ -1,5 +1,6 @@
 import { ApiRequestMethod, ApiRoutePrefix } from "@/Common/enums/AppEnums";
-import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
+import { createApiRequestError, requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
+import { axiosInstance, type ApiRequestConfig } from "@/lib/axiosInstance";
 import type {
   RegularPayrollPolicyResponse,
   RegularPayrollPolicySaveRequest,
@@ -7,6 +8,7 @@ import type {
   SeparationDetail,
   SeparationEmployeeOption,
   SeparationHistoryEntry,
+  SeparationImportPreview,
   SeparationListQuery,
   SeparationListResponse,
   SeparationLookups,
@@ -98,6 +100,63 @@ export const employeeSeparationService = {
       objBody: { strReason, blnAcknowledgeWarnings },
       strMenuAction: "EMPLOYEE_SEPARATIONS_CANCEL",
     });
+    return objResult.Data;
+  },
+
+  // Bulk import (same "add" right as Add Separation).
+  async downloadImportTemplate(): Promise<void> {
+    try {
+      const objResponse = await axiosInstance.request<Blob>({
+        method: ApiRequestMethod.Get,
+        url: `${ApiRoutePrefix.ApiV1}/employee-separations/import/template`,
+        responseType: "blob",
+        csrfMenuAction: "EMPLOYEE_SEPARATIONS_ADD",
+      } as ApiRequestConfig);
+      const strObjectUrl = URL.createObjectURL(objResponse.data);
+      const objAnchor = document.createElement("a");
+      objAnchor.href = strObjectUrl;
+      objAnchor.download = "employee_separation_import.xlsx";
+      document.body.appendChild(objAnchor);
+      objAnchor.click();
+      document.body.removeChild(objAnchor);
+      URL.revokeObjectURL(strObjectUrl);
+    } catch (objError) {
+      throw await createApiRequestError<void>(objError);
+    }
+  },
+
+  async previewImport(objFile: File): Promise<SeparationImportPreview> {
+    const objFormData = new FormData();
+    objFormData.append("objFile", objFile);
+    try {
+      const objResponse = await axiosInstance.request<{ Data: SeparationImportPreview }>({
+        method: ApiRequestMethod.Post,
+        url: `${ApiRoutePrefix.ApiV1}/employee-separations/import/preview`,
+        data: objFormData,
+        csrfMenuAction: "EMPLOYEE_SEPARATIONS_ADD",
+      } as ApiRequestConfig);
+      return objResponse.data.Data;
+    } catch (objError) {
+      throw await createApiRequestError<SeparationImportPreview>(objError);
+    }
+  },
+
+  /** Sends the rows without errors; the server saves all of them or none. */
+  async commitImport(objPreview: SeparationImportPreview, blnAcknowledged: boolean): Promise<{ intCreated: number }> {
+    const lstRows = objPreview.lstRows
+      .filter((objRow) => objRow.lstErrors.length === 0)
+      .map((objRow) => ({
+        intExcelRowNumber: objRow.intExcelRowNumber,
+        strEmployeeCode: objRow.strEmployeeCode,
+        strSeparationType: objRow.strSeparationType,
+        dtResignationDate: objRow.dtResignationDate,
+        dtLastWorkingDate: objRow.dtLastWorkingDate,
+        strSeparationReason: objRow.strSeparationReason,
+        strRemarks: objRow.strRemarks,
+        // Only for rows that showed warnings, so a warning that appeared since is not accepted unseen.
+        blnAcknowledgeWarnings: blnAcknowledged && objRow.lstWarnings.length > 0,
+      }));
+    const objResult = await requestApi<{ intCreated: number }>({ strPath: "/employee-separations/import/commit", strMethod: "POST", objBody: { strFileName: objPreview.strFileName, lstRows }, strMenuAction: "EMPLOYEE_SEPARATIONS_ADD" });
     return objResult.Data;
   },
 

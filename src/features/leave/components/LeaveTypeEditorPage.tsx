@@ -991,7 +991,7 @@ export default function LeaveTypeEditorPage({ strMode, strLeaveTypeID }: { strMo
                     <CommonSearchableSelect
                       label="Employee"
                       value={objStep.intFixedEmployeeID ?? ""}
-                      options={lstEmployeeOptions.map((objEmployee) => ({ ...objEmployee, strLabel: `${objEmployee.strEmployeeCode} - ${objEmployee.strFullName}` }))}
+                      options={lstEmployeeOptions.filter((objEmployee) => !objEmployee.blnIsSettledLeaver || objEmployee.intID === objStep.intFixedEmployeeID).map((objEmployee) => ({ ...objEmployee, strLabel: `${objEmployee.strEmployeeCode} - ${objEmployee.strFullName}` }))}
                       onChange={(intValue) => updateStep(intIndex, { intFixedEmployeeID: intValue === "" ? null : Number(intValue) })}
                       placeholder={blnEmployeesLoading ? "Loading employees..." : "Select Employee"}
                       error={!objStep.intFixedEmployeeID}

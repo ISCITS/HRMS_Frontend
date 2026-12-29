@@ -538,6 +538,10 @@ export type EmployeeApiRecord = {
   intAllocationEntityID?: number | null;
   strAllocationEntityName?: string | null;
   strAllocationEntityLabel?: string | null;
+  /** Left, separated and F&F made: kept out of screens that assign something to current staff. */
+  blnIsSettledLeaver?: boolean;
+  /** Latest add / edit of the employee, any tab. */
+  dtLastModifiedOn?: string;
 };
 
 export type EmployeeDetailApiRecord = {

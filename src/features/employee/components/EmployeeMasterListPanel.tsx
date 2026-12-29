@@ -18,7 +18,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 
 import AlertDialog from "@/Common/components/AlertDialog";
-import { useDropUnfilteredListState, usePersistedListState } from "@/Common/utils/listState";
+import { readListState, usePersistedListState } from "@/Common/utils/listState";
 import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import styles from "@/components/master/MasterScreen.module.css";
@@ -42,13 +42,15 @@ type SearchForm = {
 
 const strNoEntityValue = "__NONE__";
 
-const dicEmptySearch: SearchForm = {
+// The list opens with Active employees; Clear comes back to this.
+const dicDefaultSearch: SearchForm = {
   name: "",
   department: "All",
   entity: "All",
   designation: "All",
-  status: "All",
+  status: "Active",
 };
+const strSearchAppliedKey = "employee-master.searchApplied.v2";
 const intEmployeeSkeletonRows = 8;
 
 // Keep the loaded rows in memory when opening an employee form. The filters themselves are kept in
@@ -174,16 +176,14 @@ export default function EmployeeMasterListPanel() {
   const [lstEmployees, setLstEmployees] = useState<EmployeeListRecord[]>([]);
   const [lstDepartmentNames, setLstDepartmentNames] = useState<string[]>([]);
   const [lstEntityOptions, setLstEntityOptions] = useState<Array<{ intID: string; strLabel: string }>>([]);
-  // A search with no filter selected is not kept: the grid opens blank again (see listState.ts).
-  useDropUnfilteredListState("employee-master.searchApplied", dicEmptySearch, ["employee-master.searchDraft", "employee-master.hasSearched"]);
-  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("employee-master.searchDraft", dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>("employee-master.searchApplied", dicEmptySearch);
-  const [blnHasSearched, setBlnHasSearched] = usePersistedListState("employee-master.hasSearched", false);
-  // Search state as it was restored on mount; rows must be reloaded when it was a searched grid.
-  const blnInitialHasSearchedRef = useRef(blnHasSearched);
+  // False when opened from the side menu (saved filters were reset): rows kept in memory are then stale.
+  const [blnSearchRestored] = useState(() => readListState(strSearchAppliedKey) !== undefined);
+  const [dicSearchDraft, setDicSearchDraft] = usePersistedListState<SearchForm>("employee-master.searchDraft.v2", dicDefaultSearch);
+  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<SearchForm>(strSearchAppliedKey, dicDefaultSearch);
   const blnMountHandledRef = useRef(false);
   const blnReloadOnReturnRef = useRef(false);
-  const [blnReloadOnReturn, setBlnReloadOnReturn] = useState(false);
+  // Load the rows: on open, and after an import.
+  const [blnReloadRows, setBlnReloadRows] = useState(false);
   const [intPinnedEmployeeID, setIntPinnedEmployeeID] = useState<number | null>(null);
   const [objSavedEmployee, setObjSavedEmployee] = useState<ReturnType<typeof takeSavedEmployee>>(null);
   const [strSaveSuccess, setStrSaveSuccess] = useState("");
@@ -197,7 +197,7 @@ export default function EmployeeMasterListPanel() {
     strMessage: "",
     strSeverity: "success" as "success" | "error",
   });
-  const blnSearchPanelFrozen = blnLoading || blnRightsLoading || Boolean(objSavedEmployee);
+  const blnSearchPanelFrozen = blnLoading || blnReloadRows || blnRightsLoading || Boolean(objSavedEmployee);
 
   useEffect(() => {
     if (blnMountHandledRef.current) return;
@@ -211,21 +211,20 @@ export default function EmployeeMasterListPanel() {
 
     const objSavedSearch = objEmployeeSearchOnReturn;
     objEmployeeSearchOnReturn = null;
-    // Filters were reset (side menu) or never searched: nothing to bring back.
-    if (!blnInitialHasSearchedRef.current) return;
-
-    if (objSavedSearch &&
+    if (blnSearchRestored && objSavedSearch &&
         objSavedSearch.strSessionToken === authHelpers.getAccessToken() &&
         objSavedSearch.intCompanyID === authHelpers.getCompanyID()) {
       setLstEmployees(objSavedSearch.lstEmployees);
       setIntPinnedEmployeeID(objSavedSearch.intPinnedEmployeeID);
+      // Show the kept rows at once and refresh them quietly: a tab saved in the editor changes the order.
+      if (!objSaved) employeeService.getEmployees().then(setLstEmployees).catch(() => undefined);
       return;
     }
 
-    // Rows are not in memory (for example after a page reload): load them again for the restored search.
+    // First open, or the rows are not in memory (for example after a page reload): load them.
     blnReloadOnReturnRef.current = true;
-    if (!objSaved) setBlnReloadOnReturn(true);
-  }, []);
+    if (!objSaved) setBlnReloadRows(true);
+  }, [blnSearchRestored]);
 
   const saveSearchForReturn = useCallback(() => {
     objEmployeeSearchOnReturn = {
@@ -260,7 +259,6 @@ export default function EmployeeMasterListPanel() {
       const lstEmployeeData = await employeeService.getEmployees();
       setLstEmployees(lstEmployeeData);
       setDicSearchApplied(dicSearchDraft);
-      setBlnHasSearched(true);
       setIntPinnedEmployeeID(null);
     } catch (objError) {
       openAlertDialog("error", objError instanceof Error ? objError.message : t("error_load_list", "Unable to load employee data."));
@@ -292,7 +290,6 @@ export default function EmployeeMasterListPanel() {
           ...(blnUseFreshRows ? lstEmployeeData : lstPrevious).filter((dicEmployee) => dicEmployee.intID !== intEmployeeID),
         ]);
         setIntPinnedEmployeeID(intEmployeeID);
-        setBlnHasSearched(true);
       })
       .catch((objError) => {
         if (blnActive) {
@@ -308,11 +305,11 @@ export default function EmployeeMasterListPanel() {
       });
 
     return () => { blnActive = false; };
-  }, [blnCanView, blnRightsLoading, objSavedEmployee, setBlnHasSearched, t]);
+  }, [blnCanView, blnRightsLoading, objSavedEmployee, t]);
 
   useEffect(() => {
-    if (!blnReloadOnReturn || blnRightsLoading) return;
-    setBlnReloadOnReturn(false);
+    if (!blnReloadRows || blnRightsLoading) return;
+    setBlnReloadRows(false);
     blnReloadOnReturnRef.current = false;
     if (!blnCanView) return;
 
@@ -328,7 +325,7 @@ export default function EmployeeMasterListPanel() {
         });
       })
       .finally(() => setBlnLoading(false));
-  }, [blnCanView, blnReloadOnReturn, blnRightsLoading, t]);
+  }, [blnCanView, blnReloadRows, blnRightsLoading, t]);
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
@@ -393,7 +390,6 @@ export default function EmployeeMasterListPanel() {
   const lstFilteredEmployees = useMemo(() => lstEmployees.filter((dicEmployee) => {
     // Keep the saved employee visible when the restored search excludes it.
     if (dicEmployee.intID === intPinnedEmployeeID) return true;
-    if (!blnHasSearched) return false;
     const strSearch = dicSearchApplied.name.trim().toLowerCase();
     const blnNameMatch = !strSearch || dicEmployee.strFullName.toLowerCase().includes(strSearch) || dicEmployee.strEmployeeCode.toLowerCase().includes(strSearch);
     const blnDepartmentMatch = dicSearchApplied.department === "All" || dicEmployee.strDepartmentName?.trim() === dicSearchApplied.department;
@@ -404,7 +400,8 @@ export default function EmployeeMasterListPanel() {
     const blnDesignationMatch = dicSearchApplied.designation === "All" || dicEmployee.strDesignationName?.trim() === dicSearchApplied.designation;
     const blnStatusMatch = dicSearchApplied.status === "All" || dicEmployee.strEmploymentStatus === dicSearchApplied.status;
     return blnNameMatch && blnDepartmentMatch && blnEntityMatch && blnDesignationMatch && blnStatusMatch;
-  }), [blnHasSearched, dicSearchApplied, intPinnedEmployeeID, lstEmployees]);
+  // Last added or edited employee first; clicking a column header sorts by that column instead.
+  }).sort((dicFirst, dicSecond) => (dicSecond.dtLastModifiedOn ?? "").localeCompare(dicFirst.dtLastModifiedOn ?? "")), [dicSearchApplied, intPinnedEmployeeID, lstEmployees]);
   const lstTableRows = useMemo<EmployeeTableRow[]>(() => lstFilteredEmployees.map((dicEmployee) => {
     const strDisplayName = formatEmployeeName(dicEmployee);
     return {
@@ -483,7 +480,7 @@ export default function EmployeeMasterListPanel() {
           </Box>
           <Box className={styles.employeeSearchField}>
             <TextField className="app-mui-text-field" id="employee-search-status" data-control-id="employee.master-list.search.status.select" inputProps={{ "data-control-id": "employee.master-list.search.status.select" }} select label={t("grid_status", "Status")} value={dicSearchDraft.status} onChange={(objEvent) => setDicSearchDraft((dicPrevious) => ({ ...dicPrevious, status: objEvent.target.value as SearchForm["status"] }))} disabled={blnSearchPanelFrozen} fullWidth size="small" SelectProps={{ displayEmpty: true }}>
-              <MenuItem data-control-id="employee.master-list.search.status.all.option" value="All">{t("select_status", "Select status")}</MenuItem>
+              <MenuItem data-control-id="employee.master-list.search.status.all.option" value="All">{t("all", "All")}</MenuItem>
               <MenuItem data-control-id="employee.master-list.search.status.active.option" value="Active">{dicConstant.common.statusActive}</MenuItem>
               <MenuItem data-control-id="employee.master-list.search.status.inactive.option" value="Inactive">{dicConstant.common.statusInactive}</MenuItem>
             </TextField>
@@ -496,9 +493,8 @@ export default function EmployeeMasterListPanel() {
           </Box>
           <Box className={styles.searchActions}>
             <Button controlId="employee.master-list.clear.button" data-control-id="employee.master-list.clear.button" className={styles.secondaryButton} onClick={() => {
-              setDicSearchDraft(dicEmptySearch);
-              setDicSearchApplied(dicEmptySearch);
-              setBlnHasSearched(false);
+              setDicSearchDraft(dicDefaultSearch);
+              setDicSearchApplied(dicDefaultSearch);
               setIntPinnedEmployeeID(null);
             }} disabled={blnSearchPanelFrozen}>
               {t("clear_button", dicConstant.common.clear)}
@@ -523,7 +519,7 @@ export default function EmployeeMasterListPanel() {
       </Box>
 
       <Box className={styles.tableCard} sx={{ p: "0 !important", borderRadius: "10px !important", boxShadow: "none" }}>
-        {(blnLoading || blnRightsLoading) ? (
+        {(blnLoading || blnReloadRows || blnRightsLoading || (objSavedEmployee && !lstEmployees.length)) ? (
           <EmployeeGridSkeleton />
         ) : !blnCanView ? (
           <Box className={styles.emptyState}>
@@ -533,7 +529,7 @@ export default function EmployeeMasterListPanel() {
             </Typography>
           </Box>
         ) : (
-          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult={blnHasSearched} strControlId="employee.master-list.filters-changed.notice" />}
+          <CommonTable toolbarNotice={<ListFiltersChangedNotice blnInline objDraft={dicSearchDraft} objApplied={dicSearchApplied} blnHasResult strControlId="employee.master-list.filters-changed.notice" />}
             columns={lstTableColumns}
             rows={lstTableRows}
             minTableWidth={0}
@@ -546,7 +542,7 @@ export default function EmployeeMasterListPanel() {
             testIdPrefix="employee.master-list"
             showPaginationSummary
             hideRowClickHint
-            emptyMessage={blnHasSearched ? t("empty_message", dicConstant.employeeMaster.emptyMessage) : t("employee_search_prompt", "Select Search to show employees.")}
+            emptyMessage={t("empty_message", dicConstant.employeeMaster.emptyMessage)}
             toolbarLeft={(
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
                 {blnCanAdd ? (
@@ -601,8 +597,8 @@ export default function EmployeeMasterListPanel() {
       </Drawer>
 
       {blnCanImport && blnImportOpen && <EmployeeImportDialog open={blnImportOpen} onClose={() => setBlnImportOpen(false)} onImported={async () => {
-        setBlnHasSearched(false);
         setIntPinnedEmployeeID(null);
+        setBlnReloadRows(true);
       }} canAdd={blnCanAdd} canEdit={blnCanEdit} />}
       <Snackbar open={Boolean(strSaveSuccess)} autoHideDuration={3500} onClose={() => setStrSaveSuccess("")} anchorOrigin={{ vertical: "top", horizontal: "right" }}>
         <Alert onClose={() => setStrSaveSuccess("")} severity="success" variant="filled">{strSaveSuccess}</Alert>

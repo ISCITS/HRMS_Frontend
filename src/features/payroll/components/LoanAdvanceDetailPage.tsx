@@ -693,7 +693,7 @@ export default function LoanAdvanceDetailPage({ strLoanAdvanceID, strMode = "pay
                 {!blnIsEssMode ? (
                   <Autocomplete
                     size="small"
-                    options={lstEmployees.filter((objEmployee) => !objEmployee.blnIsPartialSave)}
+                    options={lstEmployees.filter((objEmployee) => !objEmployee.blnIsPartialSave && (!objEmployee.blnIsSettledLeaver || objEmployee.intID === dicValues.intEmployeeID))}
                     value={lstEmployees.find((objEmployee) => objEmployee.intID === dicValues.intEmployeeID) ?? null}
                     getOptionLabel={(objEmployee) => getEmployeeLabel(objEmployee)}
                     isOptionEqualToValue={(objA, objB) => objA.intID === objB.intID}

@@ -406,17 +406,6 @@ export default function UserGroupMasterDialog({
             >
               <TextField
                 className="app-mui-text-field"
-                label={dicLabels.fieldGroupCode}
-                value={objForm.strGroupCode}
-                onChange={(objEvent) => updateField("strGroupCode", objEvent.target.value)}
-                disabled={blnReadOnly}
-                required
-                error={Boolean(dicFieldErrors.strGroupCode)}
-                helperText={dicFieldErrors.strGroupCode ?? ""}
-                inputProps={{ controlId: "security.user-group.dialog.group-code.input" }}
-              />
-              <TextField
-                className="app-mui-text-field"
                 label={dicLabels.fieldGroupName}
                 value={objForm.strGroupName}
                 onChange={(objEvent) => updateField("strGroupName", toNameCase(objEvent.target.value))}
@@ -425,6 +414,17 @@ export default function UserGroupMasterDialog({
                 error={Boolean(dicFieldErrors.strGroupName)}
                 helperText={dicFieldErrors.strGroupName ?? ""}
                 inputProps={{ controlId: "security.user-group.dialog.group-name.input" }}
+              />
+              <TextField
+                className="app-mui-text-field"
+                label={dicLabels.fieldGroupCode}
+                value={objForm.strGroupCode}
+                onChange={(objEvent) => updateField("strGroupCode", objEvent.target.value)}
+                disabled={blnReadOnly}
+                required
+                error={Boolean(dicFieldErrors.strGroupCode)}
+                helperText={dicFieldErrors.strGroupCode ?? ""}
+                inputProps={{ controlId: "security.user-group.dialog.group-code.input" }}
               />
             </Box>
 

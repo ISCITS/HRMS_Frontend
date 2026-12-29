@@ -152,6 +152,27 @@ export type SeparationPreview = {
   blnCanActivate: boolean;
 };
 
+export type SeparationImportRow = {
+  intExcelRowNumber: number;
+  strEmployeeCode: string;
+  strEmployeeName: string | null;
+  strSeparationType: string | null;
+  strSeparationTypeLabel: string | null;
+  dtResignationDate: string | null;
+  dtLastWorkingDate: string | null;
+  strSeparationReason: string | null;
+  strRemarks: string | null;
+  strExclusionFromMonthLabel: string | null;
+  lstErrors: string[];
+  lstWarnings: string[];
+};
+
+export type SeparationImportPreview = {
+  strFileName: string | null;
+  objSummary: { intTotalRows: number; intValidRows: number; intInvalidRows: number; intWarningRows: number };
+  lstRows: SeparationImportRow[];
+};
+
 export type SeparationCancelCheck = {
   blnCanCancel: boolean;
   lstErrors: SeparationIssue[];

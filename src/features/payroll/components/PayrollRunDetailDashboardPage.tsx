@@ -59,6 +59,7 @@ import {
   objRunLinkSx,
   objWorkspaceButtonSx,
   objWorkspaceCardSx,
+  ProcessRunDialog,
   ValidateRunDialog,
   RunHintStrip,
   RunInputsCard,
@@ -305,6 +306,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objTdsCarryForward, setObjTdsCarryForward] = useState<TdsCarryForwardReview | null>(null);
   // Validated -> Draft ("Back to Prepare Inputs"), confirmed in a small dialog.
   const [blnBackToDraftOpen, setBlnBackToDraftOpen] = useState(false);
+  const [blnProcessDialogOpen, setBlnProcessDialogOpen] = useState(false);
   // Set by a successful Reopen: the Draft shows "Payroll reopened successfully..." until validated.
   const [blnJustReopened, setBlnJustReopened] = useState(false);
   const [objActionsAnchor, setObjActionsAnchor] = useState<null | HTMLElement>(null);
@@ -866,10 +868,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       .catch(() => undefined);
   }, [strRunID, blnRightsLoading, blnCanView]);
 
-  async function processRun() {
+  // Process: "Are you sure?" first (ProcessRunDialog), like Validate.
+  function requestProcess() {
     if (!(objRun?.blnHasPayrollResults ? blnCanReprocess : blnCanProcess)) {
       return;
     }
+    setBlnProcessDialogOpen(true);
+  }
+
+  async function processRun() {
+    setBlnProcessDialogOpen(false);
     await runPayrollJob("process", () => payrollRunService.startProcessPayrollRun(strRunID));
   }
 
@@ -1159,7 +1167,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const lstHeaderActions = getRunHeaderActions(objRunState, dicPermissions);
   const dicHeaderActionHandlers: Record<RunActionKey, () => void> = {
     validate: () => void requestValidate(),
-    process: () => void processRun(),
+    process: requestProcess,
     reprocess: openReprocessDialog,
     lock: () => setBlnLockTarget(true),
     unlock: () => setBlnLockTarget(false),
@@ -2414,6 +2422,16 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         }}
         t={t}
       />
+      {objRun ? (
+        <ProcessRunDialog
+          objRun={objRun}
+          blnOpen={blnProcessDialogOpen}
+          blnBusy={blnSaving}
+          onCancel={() => setBlnProcessDialogOpen(false)}
+          onProcess={() => void processRun()}
+          t={t}
+        />
+      ) : null}
       {objRun ? (
         <ValidateRunDialog
           objRun={objRun}

@@ -436,7 +436,7 @@ function BackupResourceEditor({ objItem, lstEmployees, blnProcessing, strRule, f
 }) {
   const [intSelection, setIntSelection] = useState<number | "">(objItem.intBackupEmployeeID ?? "");
   useEffect(() => { setIntSelection(objItem.intBackupEmployeeID ?? ""); }, [objItem.intID, objItem.intBackupEmployeeID]);
-  const lstBackupCandidates = lstEmployees.filter((objEmp) => objEmp.intID !== objItem.intEmployeeID);
+  const lstBackupCandidates = lstEmployees.filter((objEmp) => objEmp.intID !== objItem.intEmployeeID && (!objEmp.blnIsSettledLeaver || objEmp.intID === objItem.intBackupEmployeeID));
   // Rule: a single colleague is pre-selected. Called after the sync effect above so its reset on mount does not undo it.
   useAutoSelectSingleOption(getSingleOptionKey(lstBackupCandidates, (objEmp) => objEmp.intID), intSelection === "", true, () => setIntSelection(lstBackupCandidates[0].intID));
   // Covering someone else's leave on these sessions makes a replacement backup mandatory, whatever
