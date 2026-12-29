@@ -253,7 +253,7 @@ export default function ProfileForm() {
           </Stack>
           <Typography sx={{ fontSize: 14, color: "#64748b" }}>{t("two_factor_status", dicConstant.profile.twoFactorStatus)}</Typography>
           <Typography sx={{ fontSize: 13, color: "#64748b" }}>{t("last_login", dicConstant.profile.lastLogin)}</Typography>
-          <Button component={Link} href="/profile/change-password?returnTo=%2Fprofile" variant="outlined" sx={{ alignSelf: "flex-start", borderRadius: "14px", height: 44 }} data-controlid="profile.form.change-password.button">
+          <Button component={Link} href="/profile/change-password?self=1&returnTo=%2Fprofile" variant="outlined" sx={{ alignSelf: "flex-start", borderRadius: "14px", height: 44 }} data-controlid="profile.form.change-password.button">
             {t("change_password", "Change Password")}
           </Button>
         </Stack>

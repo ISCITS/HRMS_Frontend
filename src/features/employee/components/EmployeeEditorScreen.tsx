@@ -1451,9 +1451,47 @@ export default function EmployeeEditorScreen({
     }
   }
 
+  async function saveLeaveApprovalDraft(intEmployeeIDToSave: number, objDraft: LeaveApprovalDraft) {
+    await masterApiService.saveEmployeeLeaveApprover(intEmployeeIDToSave, {
+      intApprovalLevels: objDraft.intLevels,
+      intLevel1ApproverEmployeeID: objDraft.objLevel1?.intEmployeeID ?? null,
+      intLevel2ApproverEmployeeID: objDraft.intLevels === 2 ? objDraft.objLevel2?.intEmployeeID ?? null : null,
+    });
+    refLeaveApprovalDraft.current = { ...objDraft, intEmployeeID: intEmployeeIDToSave, blnDirty: false };
+  }
+
   async function handleSaveAll() {
     if (blnViewOnly || blnAnySaving) {
       return;
+    }
+    // LEAVEAPPR01: the Leave Approval tab is validated first. For an existing employee it is saved on
+    // its own before the employee checks, so missing fields on other tabs (e.g. Reporting Manager)
+    // do not block saving the approvers. For a new employee it is saved right after the create.
+    let objLeaveApprovalDraft = refLeaveApprovalDraft.current;
+    let blnSaveLeaveApproval = Boolean(objLeaveApprovalDraft?.blnDirty);
+    if (objLeaveApprovalDraft && blnSaveLeaveApproval) {
+      const dicLeaveApprovalValidation = validateLeaveApprovalDraft(objLeaveApprovalDraft);
+      setDicLeaveApprovalErrors(dicLeaveApprovalValidation);
+      if (Object.keys(dicLeaveApprovalValidation).length > 0) {
+        setStrActiveTab("leaveApproval");
+        return;
+      }
+      if (intResolvedEmployeeID !== null) {
+        setBlnBasicSaving(true);
+        try {
+          await saveLeaveApprovalDraft(intResolvedEmployeeID, objLeaveApprovalDraft);
+        } catch (objError) {
+          openAlertDialog("error", objError instanceof Error && objError.message ? objError.message : "Unable to save leave approval.");
+          return;
+        } finally {
+          setBlnBasicSaving(false);
+        }
+        blnSaveLeaveApproval = false;
+        objLeaveApprovalDraft = null;
+        if (Object.keys(validateBasicFormForSave()).length > 0) {
+          openAlertDialog("success", "Leave approval saved. Fill the highlighted fields to save the other employee details.");
+        }
+      }
     }
     // EMPSET01 (3.8): mandatory bank / statutory sections are validated even when left empty.
     const blnSaveBank = blnCanViewBankDetails && (hasBankData() || isFieldMandatory("bankDetails"));
@@ -1538,17 +1576,6 @@ export default function EmployeeEditorScreen({
       }
     }
 
-    const objLeaveApprovalDraft = refLeaveApprovalDraft.current;
-    const blnSaveLeaveApproval = Boolean(objLeaveApprovalDraft?.blnDirty);
-    if (objLeaveApprovalDraft && blnSaveLeaveApproval) {
-      const dicValidationErrors = validateLeaveApprovalDraft(objLeaveApprovalDraft);
-      setDicLeaveApprovalErrors(dicValidationErrors);
-      if (Object.keys(dicValidationErrors).length > 0) {
-        setStrActiveTab("leaveApproval");
-        return;
-      }
-    }
-
     setBlnBasicSaving(true);
     setBlnAddressSaving(lstAddressFormsToSave.length > 0);
     setBlnBankSaving(blnSaveBank);
@@ -1624,12 +1651,7 @@ export default function EmployeeEditorScreen({
       }
 
       if (objLeaveApprovalDraft && blnSaveLeaveApproval) {
-        await masterApiService.saveEmployeeLeaveApprover(dicSavedEmployee.intID, {
-          intApprovalLevels: objLeaveApprovalDraft.intLevels,
-          intLevel1ApproverEmployeeID: objLeaveApprovalDraft.objLevel1?.intEmployeeID ?? null,
-          intLevel2ApproverEmployeeID: objLeaveApprovalDraft.intLevels === 2 ? objLeaveApprovalDraft.objLevel2?.intEmployeeID ?? null : null,
-        });
-        refLeaveApprovalDraft.current = { ...objLeaveApprovalDraft, intEmployeeID: dicSavedEmployee.intID, blnDirty: false };
+        await saveLeaveApprovalDraft(dicSavedEmployee.intID, objLeaveApprovalDraft);
       }
 
       const strSuccessMessage = strMode === "add"

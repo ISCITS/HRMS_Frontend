@@ -63,6 +63,7 @@ export type ChangePasswordRequest = {
   strNewPassword: string;
   strConfirmPassword: string;
   intEmployeeID?: number;
+  intTargetUserID?: number;
 };
 
 export type ChangePasswordResponse = {
@@ -82,9 +83,11 @@ export type ForgotPasswordResponse = {
 };
 
 export type PasswordResetEmployeeOption = {
-  intEmployeeID: number;
+  intUserID: number;
+  intEmployeeID: number | null;
   strEmployeeCode: string;
   strEmployeeName: string;
+  strEmailAddress?: string | null;
   blnIsCurrentUser?: boolean;
 };
 

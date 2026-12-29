@@ -4,31 +4,48 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import NavigateNextRoundedIcon from "@mui/icons-material/NavigateNextRounded";
 import { Box, Breadcrumbs, Paper, Stack, Typography } from "@mui/material";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import ChangePasswordForm from "@/features/change-password/components/ChangePasswordForm";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
+import { authHelpers } from "@/lib/auth";
+import { authApiService } from "@/services/auth/AuthApiService";
 
 export default function ChangePasswordPage() {
   const { blnLoading: blnRightsLoading, hasRight } = useActionRights();
-  const blnFirstLogin = useSearchParams().get("firstLogin") === "1";
+  const objSearchParams = useSearchParams();
+  const blnFirstLogin = objSearchParams.get("firstLogin") === "1";
+  // Avatar menu / profile page open this with ?self=1: own password only.
+  const blnSelfOnly = blnFirstLogin || objSearchParams.get("self") === "1";
+  // Active portal (HRMS / ESS). In ESS the user always changes only their own password, whatever
+  // rights their group has; the admin reset applies only to the HR side menu.
+  const [strActivePortal, setStrActivePortal] = useState<string | null>(blnSelfOnly ? "" : null);
+  useEffect(() => {
+    if (blnSelfOnly) return;
+    let blnMounted = true;
+    authApiService.getCurrentUser(authHelpers.getLanguageID())
+      .then((objResult) => { if (blnMounted) setStrActivePortal(String(objResult.Data?.strActiveContext ?? "").trim().toUpperCase()); })
+      .catch(() => { if (blnMounted) setStrActivePortal("ESS"); });
+    return () => { blnMounted = false; };
+  }, [blnSelfOnly]);
   const [blnEmployeeOptionsReady, setBlnEmployeeOptionsReady] = useState(false);
   const handleEmployeeOptionsLoaded = useCallback(() => {
     setBlnEmployeeOptionsReady(true);
   }, []);
 
-  if (blnRightsLoading) {
+  if (blnRightsLoading || strActivePortal === null) {
     return <BlockingLoader blnOpen strLabel="Loading..." />;
   }
 
-  // First login: the user changes their own password only.
-  const blnAdminResetMode = !blnFirstLogin && hasRight("ADMIN_CHANGE_PASSWORD", "RESET_EMPLOYEE_PASSWORD");
+  // Admin reset (pick an employee) only from the HR side menu with the right. First login, the
+  // avatar menu, the profile page and every ESS entry change the user's own password only.
+  const blnAdminResetMode = !blnSelfOnly && strActivePortal !== "ESS" && hasRight("ADMIN_CHANGE_PASSWORD", "RESET_EMPLOYEE_PASSWORD");
   const blnLoadingEmployeeOptions = blnAdminResetMode && !blnEmployeeOptionsReady;
 
   return (
     <Box sx={{ width: "100%", minHeight: "100%" }}>
-      <BlockingLoader blnOpen={blnLoadingEmployeeOptions} strLabel="Loading employees..." />
+      <BlockingLoader blnOpen={blnLoadingEmployeeOptions} strLabel="Loading users..." />
       <Stack
         sx={{
           width: "100%",

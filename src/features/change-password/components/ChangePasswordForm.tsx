@@ -163,22 +163,21 @@ export default function ChangePasswordForm({
 
     const strEmployeeCode = objEmployee.strEmployeeCode.trim().toUpperCase();
     return objEmployee.blnIsCurrentUser === true
-      || objCurrentEmployeeIdentity.lstEmployeeIDs.includes(objEmployee.intEmployeeID)
+      || (objEmployee.intEmployeeID !== null && objCurrentEmployeeIdentity.lstEmployeeIDs.includes(objEmployee.intEmployeeID))
       || (
         Boolean(strEmployeeCode)
         && strEmployeeCode === objCurrentEmployeeIdentity.strEmployeeCode.trim().toUpperCase()
       );
   }
   const objSelectedEmployee = lstEmployees.find(
-    (objEmployee) => objEmployee.intEmployeeID === Number(strEmployeeID)
+    (objEmployee) => objEmployee.intUserID === Number(strEmployeeID)
   );
   const lstEmployeeSelectOptions = useMemo(
     () => lstEmployees.map((objEmployee) => ({
-      intID: String(objEmployee.intEmployeeID),
+      intID: String(objEmployee.intUserID),
       strLabel: [
         objEmployee.strEmployeeName,
-        objEmployee.strEmployeeCode,
-        objEmployee.strEmailAddress
+        objEmployee.strEmployeeCode
       ].filter(Boolean).join(" - ") + (isCurrentEmployee(objEmployee) ? " (You)" : "")
     })),
     [lstEmployees, objCurrentEmployeeIdentity]
@@ -241,7 +240,7 @@ export default function ChangePasswordForm({
         if (blnMounted) {
           setStrServerError(objError instanceof Error && objError.message
             ? objError.message
-            : "Unable to load employees.");
+            : "Unable to load users.");
         }
       })
       .finally(() => {
@@ -273,7 +272,7 @@ export default function ChangePasswordForm({
     setStrSuccessMessage("");
     try {
       if (blnAdminResetMode && !strEmployeeID) {
-        setStrServerError("Please select an employee.");
+        setStrServerError("Please select a user.");
         return;
       }
       const objResult = await changePassword(
@@ -284,7 +283,7 @@ export default function ChangePasswordForm({
       );
       if (objResult) {
         setStrSuccessMessage(blnAdminResetMode && !blnSelectedEmployeeIsCurrentUser
-          ? "Employee password has been reset successfully."
+          ? "User password has been reset successfully."
           : "Your password has been changed successfully.");
         objForm.reset();
         if (blnAdminResetMode) {
@@ -335,8 +334,8 @@ export default function ChangePasswordForm({
             <Box sx={{ pt: 0.5 }}>
               <CommonSearchableSelect
                 className="app-mui-text-field"
-                label="Employee"
-                placeholder="Search employee"
+                label="User"
+                placeholder="Search user by name or login ID"
                 fullWidth
                 value={strEmployeeID}
                 options={lstEmployeeSelectOptions}
@@ -344,8 +343,8 @@ export default function ChangePasswordForm({
                 onChange={(strValue) => setStrEmployeeID(strValue ? String(strValue) : "")}
                 controlId="change-password.employee.select"
                 helperText={blnLoadingEmployees
-                  ? "Loading employees..."
-                  : (!lstEmployees.length ? "No employees are available for this company." : undefined)}
+                  ? "Loading users..."
+                  : (!lstEmployees.length ? "No active users are available." : undefined)}
               />
             </Box>
           ) : (

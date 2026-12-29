@@ -2,10 +2,10 @@ import type { ChangePasswordFormValues } from "@/features/change-password/types/
 import { authApiService } from "@/services";
 
 export const changePasswordService = {
-  changePassword(objPayload: ChangePasswordFormValues, intEmployeeID?: number) {
+  changePassword(objPayload: ChangePasswordFormValues, intTargetUserID?: number) {
     return authApiService.changePassword({
       ...objPayload,
-      ...(intEmployeeID ? { intEmployeeID, strCurrentPassword: undefined } : {})
+      ...(intTargetUserID ? { intTargetUserID, strCurrentPassword: undefined } : {})
     });
   },
 

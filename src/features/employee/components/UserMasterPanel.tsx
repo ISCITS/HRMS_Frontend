@@ -375,7 +375,7 @@ export default function UserMasterPanel() {
     validationLoginNameRequired: t("validation_login_name_required"),
     validationLoginNameMin: t("validation_login_name_min"),
     validationLoginIdRequired: t("validation_login_id_required", "Login ID is required."),
-    validationLoginIdAlphaNumeric: t("validation_login_id_alphanumeric", "Login ID must be alphanumeric."),
+    validationLoginIdAlphaNumeric: t("validation_login_id_alphanumeric_dot", "Login ID can have letters, numbers and dots (.) only, and cannot start or end with a dot."),
     validationEmailRequired: t("validation_email_required"),
     validationEmailInvalid: t("validation_email_invalid"),
     validationPasswordRequired: t("validation_password_required"),
@@ -731,7 +731,7 @@ export default function UserMasterPanel() {
 
     if (!strLoginId) {
       dicNextErrors.loginId = dicModuleLabels.validationLoginIdRequired;
-    } else if (!/^[A-Za-z0-9]+$/.test(strLoginId)) {
+    } else if (!/^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*$/.test(strLoginId)) {
       dicNextErrors.loginId = dicModuleLabels.validationLoginIdAlphaNumeric;
     }
 

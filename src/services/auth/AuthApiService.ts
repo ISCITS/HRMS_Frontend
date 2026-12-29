@@ -231,7 +231,8 @@ export const authApiService = {
         : {}),
       strNewPassword: encryptPassBase64(objPayload.strNewPassword),
       strConfirmPassword: encryptPassBase64(objPayload.strConfirmPassword),
-      ...(objPayload.intEmployeeID ? { intEmployeeID: objPayload.intEmployeeID } : {})
+      ...(objPayload.intEmployeeID ? { intEmployeeID: objPayload.intEmployeeID } : {}),
+      ...(objPayload.intTargetUserID ? { intTargetUserID: objPayload.intTargetUserID } : {})
     };
 
     // Match master/department calls: use the shared encrypted API client directly

@@ -1,6 +1,7 @@
 "use client";
 
 import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
+import LockResetRoundedIcon from "@mui/icons-material/LockResetRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
@@ -47,6 +48,8 @@ import { withBasePath } from "@/lib/basePath";
 
 // First login after user creation (PWDFIRST01): the given password must be changed before anything else.
 const FIRST_LOGIN_PASSWORD_ROUTE = "/profile/change-password?firstLogin=1";
+// Avatar menu: always the logged-in user's own password (never the admin reset screen).
+const SELF_CHANGE_PASSWORD_ROUTE = "/profile/change-password?self=1";
 import { appConfig } from "@/config/app";
 import { normalizeMenuResponse } from "@/lib/menu";
 import { getPostLoginRoute } from "@/lib/RouteGuard";
@@ -2135,6 +2138,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </Box>
         ) : null}
 
+        <MenuItem
+          onClick={() => {
+            closeProfileMenu();
+            objRouter.push(SELF_CHANGE_PASSWORD_ROUTE);
+          }}
+          disabled={blnLoggingOut || blnPortalSwitching}
+          sx={{ gap: 1.25, py: 1.25, justifyContent: "flex-start", textAlign: "left" }}
+          {...getAutomationProps("app-shell.change-password.menu-item")}
+        >
+          <LockResetRoundedIcon fontSize="small" />
+          <Typography sx={{ fontWeight: 600 }}>{tCommon("change_password", "Change Password")}</Typography>
+        </MenuItem>
         <MenuItem
           onClick={() => {
             closeProfileMenu();
