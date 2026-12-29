@@ -324,15 +324,9 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
   const strAttendanceDateLabel = formatShortDate(parseIsoDate(strShownAttendanceDate));
   // Daily Attendance link opens the same date (and unit) on the Daily Attendance screen.
   const strDailyAttendanceHref = `/attendance/daily${strShownAttendanceDate ? `?date=${strShownAttendanceDate}${strEntity !== strAllEntities ? `&entity=${strEntity}` : ""}` : ""}`;
-  // Missing Punch is deliberately not shown here: the punch file is imported during the day and the out punches
-  // arrive with the next import, so nearly everyone would show as missing. It stays on the Daily Attendance screen.
-  // Attendance % = (present + half of half days) / employees expected to work (total less weekly off and holiday).
-  const intExpectedCount = intAttendanceTotal - (objAttendance?.intWeeklyOffCount ?? 0);
-  const strAttendancePercent = intExpectedCount > 0
-    ? `${formatNumber((((objAttendance?.intPresentCount ?? 0) + (objAttendance?.intHalfDayCount ?? 0) * 0.5) / intExpectedCount) * 100)}%`
-    : "-";
-  const lstAttendanceStats: Array<{ strCode: string; strLabel: string; intValue: number; strValue?: string; strColor: string; objIcon: ReactNode }> = [
-    { strCode: "attendance_percent", strLabel: t("attendance_percent", "Attendance %"), intValue: 0, strValue: strAttendancePercent, strColor: HR_COLORS.primary, objIcon: <InsertChartOutlinedRoundedIcon sx={{ fontSize: 16 }} /> },
+  // Missing Punch stays 0 (server side) until the next punch file is imported for the shown date.
+  const lstAttendanceStats = [
+    { strCode: "missing_punch", strLabel: t("missing_punch", "Missing Punch"), intValue: objAttendance?.intMissingPunchCount ?? 0, strColor: "#B91C1C", objIcon: <WarningAmberRoundedIcon sx={{ fontSize: 16 }} /> },
     { strCode: "late", strLabel: t("late_coming", "Late Coming"), intValue: objAttendance?.intLateCount ?? 0, strColor: "#B45309", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
     { strCode: "early", strLabel: t("early_going", "Early Going"), intValue: objAttendance?.intEarlyCount ?? 0, strColor: "#0F766E", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
     { strCode: "ot", strLabel: t("ot_hours", "OT Hours"), intValue: objAttendance?.decOtHours ?? 0, strColor: "#0F766E", objIcon: <ScheduleRoundedIcon sx={{ fontSize: 16 }} /> },
@@ -547,7 +541,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
                         {objStat.objIcon}
                         <Typography sx={{ fontSize: "0.82rem", color: HR_COLORS.muted }} noWrap>{objStat.strLabel}</Typography>
                       </Stack>
-                      <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", lineHeight: 1.2, color: objStat.strColor }}>{objData ? (objStat.strValue ?? formatNumber(objStat.intValue)) : "-"}</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: "1.4rem", lineHeight: 1.2, color: objStat.strColor }}>{objData ? formatNumber(objStat.intValue) : "-"}</Typography>
                     </Box>
                   ))}
                 </Box>
