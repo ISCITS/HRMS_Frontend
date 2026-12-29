@@ -401,7 +401,7 @@ export default function ReportGridPage(objProps: ReportGridPageProps) {
           rows={lstRows}
           groups={lstColumnGroups}
           rowKey={(row) => String(row[objProps.strRowIdField])}
-          loading={blnPageLoading}
+          loading={blnLoading}
           hasSearched={blnHasLoaded}
           error={strError}
           exports={canDoAny("export") ? [{

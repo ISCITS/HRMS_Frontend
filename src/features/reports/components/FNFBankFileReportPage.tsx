@@ -212,7 +212,8 @@ export default function FNFBankFileReportPage() {
   const strSubtitle = dicAppliedSearch.strSettlementMonth ? `Settlement Month: ${formatMonth(dicAppliedSearch.strSettlementMonth)}` : undefined;
   const objViewerProps = {
     title: "F&F Bank Transfer File",
-    loading: blnPageLoading,
+    // Only a report run shows "Generating report..."; opening the screen shows the Generate prompt.
+    loading: blnLoading,
     hasSearched: blnHasSearched,
     error: strError,
     exports: can("export") ? [

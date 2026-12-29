@@ -305,7 +305,7 @@ export default function VariablePayRegisterReportPage() {
           rows={lstRows}
           rowKey={(row) => row.intID}
           groups={lstColumnGroups}
-          loading={blnPageLoading}
+          loading={blnLoading}
           hasSearched={blnHasSearched}
           error={strError}
           exports={canDoAny("export") ? [

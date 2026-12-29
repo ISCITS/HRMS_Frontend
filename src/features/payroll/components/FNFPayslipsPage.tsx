@@ -75,7 +75,9 @@ export default function FNFPayslipsPage() {
   const blnCanExport = can("export");
   const [lstEmployees, setLstEmployees] = useState<FNFPayslipEmployeeOption[]>([]);
   const [dicSearchDraft, setDicSearchDraft] = useState(dicEmptySearch);
-  const [dicSearchApplied, setDicSearchApplied] = useState(dicEmptySearch);
+  // Generate-first: null until the user clicks Generate, so nothing loads on open.
+  const [objSearchApplied, setDicSearchApplied] = useState<typeof dicEmptySearch | null>(null);
+  const dicSearchApplied = objSearchApplied ?? dicEmptySearch;
   const [strVersionDraft, setStrVersionDraft] = useState(dicEmptySearch.strVersion);
   const [lstPayslips, setLstPayslips] = useState<FNFPayslipRecord[]>([]);
   const [lstSelectedFNF, setLstSelectedFNF] = useState<string[]>([]);
@@ -103,17 +105,22 @@ export default function FNFPayslipsPage() {
 
   useEffect(() => {
     if (blnRightsLoading || !blnCanView) return;
+    if (!objSearchApplied) {
+      setLstPayslips([]);
+      setLstSelectedFNF([]);
+      return;
+    }
     setBlnLoading(true);
     setStrError("");
     setLstSelectedFNF([]);
     fnfSettlementService.listPayslips({
-      employee_id: dicSearchApplied.intEmployeeID || "", latest_only: dicSearchApplied.strVersion === "latest",
-      generated_from: dicSearchApplied.strGeneratedFrom, generated_to: dicSearchApplied.strGeneratedTo,
+      employee_id: objSearchApplied.intEmployeeID || "", latest_only: objSearchApplied.strVersion === "latest",
+      generated_from: objSearchApplied.strGeneratedFrom, generated_to: objSearchApplied.strGeneratedTo,
     })
       .then(setLstPayslips)
       .catch((objError) => setStrError(objError instanceof Error ? objError.message : "Unable to load F&F reports."))
       .finally(() => setBlnLoading(false));
-  }, [blnRightsLoading, blnCanView, dicSearchApplied]);
+  }, [blnRightsLoading, blnCanView, objSearchApplied]);
 
   // Period preset -> month range before resignation (or last working date).
   function getPresetRange(strPreset: PeriodPreset) {
@@ -359,7 +366,7 @@ export default function FNFPayslipsPage() {
           ),
         }}
         fnSearch={() => setDicSearchApplied(dicSearchDraft)}
-        fnClear={() => { setDicSearchDraft(dicEmptySearch); setDicSearchApplied(dicEmptySearch); }}
+        fnClear={() => { setDicSearchDraft(dicEmptySearch); setStrVersionDraft(dicEmptySearch.strVersion); setDicSearchApplied(null); }}
         lstNotices={[
           { strKey: "error", strSeverity: "error", objMessage: strError, fnDismiss: () => setStrError("") },
           { strKey: "info", strSeverity: "info", objMessage: strInfo },
@@ -378,7 +385,12 @@ export default function FNFPayslipsPage() {
       {/* The list stays mounted, only hidden, so Back to list returns to the same search and selection. */}
       <Box sx={objDocumentViewer ? { display: "none" } : { display: "contents" }}>
       <Box className="app-master-table-panel app-master-page-relative">
-        {blnLoading || blnRightsLoading ? <MasterGridSkeleton strControlId="payroll.fnf-payslips.list.skeleton" intColumns={9} /> : (
+        {blnLoading ? <MasterGridSkeleton strControlId="payroll.fnf-payslips.list.skeleton" intColumns={9} /> : !objSearchApplied ? (
+          <Box data-controlid="payroll.fnf-payslips.list.select-criteria" sx={{ py: 8, px: 2, textAlign: "center" }}>
+            <SearchRoundedIcon sx={{ fontSize: 40, color: "#94a3b8", mb: 1 }} />
+            <Typography sx={{ fontWeight: 600, color: "#334155" }}>Select filters and click Generate to view F&amp;F reports.</Typography>
+          </Box>
+        ) : (
           <CommonTable
             fitColumnsToContent
             columns={lstFNFColumns}

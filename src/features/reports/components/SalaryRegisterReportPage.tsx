@@ -522,7 +522,7 @@ export default function SalaryRegisterReportPage() {
       <SalaryRegisterViewer
         columns={lstRegisterColumns}
         rows={lstRows}
-        loading={blnPageLoading}
+        loading={blnLoadingReport}
         hasSearched={blnHasSearched}
         error={reportError}
         canExport={canDoAny("export")}

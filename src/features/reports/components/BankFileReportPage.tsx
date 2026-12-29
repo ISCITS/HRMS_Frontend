@@ -215,7 +215,8 @@ export default function BankFileReportPage() {
   ].filter(Boolean).join(" · ") || undefined;
   const objViewerProps = {
     title: "Bank File",
-    loading: blnPageLoading,
+    // Only a report run shows "Generating report..."; opening the screen shows the Generate prompt.
+    loading: blnLoading,
     hasSearched: blnHasSearched,
     error: strError,
     exports: canDoAny("export") ? [

@@ -323,7 +323,8 @@ export default function PayrollRegisterReportPage() {
 
   const objViewerProps = {
     title: dicLabels.strReportTitle,
-    loading: blnPageLoading,
+    // Only a report run shows "Generating report..."; opening the screen shows the Generate prompt.
+    loading: blnLoading,
     hasSearched: blnHasSearched,
     error: strError,
     // Excel / PDF follow the screen: visible columns, their order and the current sort.

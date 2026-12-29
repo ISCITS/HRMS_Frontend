@@ -121,16 +121,15 @@ export default function FNFRegisterPage() {
     }
   }
 
-  // Search-first: the register loads only when the user clicks Search.
+  // Generate-first: the register loads only when the user clicks Generate. The remembered filters
+  // stay filled in when the screen is reopened, but the old register is not reloaded by itself.
   useEffect(() => {
-    if (blnRestoreLoadDoneRef.current || blnRightsLoading) return;
+    if (blnRestoreLoadDoneRef.current) return;
     blnRestoreLoadDoneRef.current = true;
-    if (blnHasSearched && blnCanView) {
-      loadRegister().catch(() => undefined);
-    }
-    // Runs once after rights load; later loads come from the Search button.
+    if (blnHasSearched) setBlnHasSearched(false);
+    // Runs once on open; every load comes from the Generate button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blnRightsLoading]);
+  }, []);
 
   // Component columns (Basic, HRA, Leave Encashment, ...) come from the settlements' lines, so the
   // grid - and the Excel export, which writes the same columns - shows every component paid.

@@ -283,7 +283,7 @@ export default function EmployeeReportPage() {
       <RegisterViewer
         title="Employee Report" columns={columns} rows={currentGrid?.rows ?? []} rowKey={(row) => row.key}
         groups={groups} frozenKeys={frozenKeys}
-        loading={loading || gridLoading} hasSearched={applied !== null} error={loadError || gridError} filtersChanged={filtersChanged}
+        loading={gridLoading} hasSearched={applied !== null} error={loadError || gridError} filtersChanged={filtersChanged}
         onRetry={() => {
           if (gridError) {
             setGridAttempt((previous) => previous + 1);

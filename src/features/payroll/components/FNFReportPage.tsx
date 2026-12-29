@@ -212,8 +212,9 @@ export default function FNFReportPage() {
   useDropUnfilteredListState("fnf-report.searchApplied", dicEmptySearch, ["fnf-report.searchDraft"]);
   const [dicSearchDraft, setDicSearchDraft] = usePersistedListState("fnf-report.searchDraft", dicEmptySearch);
   const [dicMoreDraft, setDicMoreDraft] = useState({ strStatus: "All", strDepartment: "" });
-  // Search-first: null until the user clicks Search, so nothing loads on open.
-  const [dicSearchApplied, setDicSearchApplied] = usePersistedListState<typeof dicEmptySearch | null>("fnf-report.searchApplied", null);
+  // Generate-first: null until the user clicks Generate, so nothing loads on open (not even a
+  // remembered earlier search; the filters themselves stay filled in).
+  const [dicSearchApplied, setDicSearchApplied] = useState<typeof dicEmptySearch | null>(null);
   const [lstRows, setLstRows] = useState<FNFReportRow[]>([]);
   const [dicTotals, setDicTotals] = useState<Record<string, number>>({});
   const [objDetailRow, setObjDetailRow] = useState<FNFReportRow | null>(null);
@@ -328,7 +329,7 @@ export default function FNFReportPage() {
         rowKey={(objRow) => objRow.strRecordUUID}
         groups={lstColumnGroups}
         defaultHiddenKeys={lstOptionalColumns.map((objColumn) => objColumn.strKey)}
-        loading={blnLoading || blnRightsLoading}
+        loading={blnLoading}
         hasSearched={Boolean(dicSearchApplied)}
         error={strError}
         onRetry={() => setDicSearchApplied((dicPrevious) => dicPrevious && { ...dicPrevious })}

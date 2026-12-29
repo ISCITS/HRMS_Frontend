@@ -367,7 +367,7 @@ export default function TdsReportPage() {
           rows={lstTableRows}
           groups={lstColumnGroups}
           rowKey={(row) => row.intID}
-          loading={blnPageLoading}
+          loading={blnLoading}
           loadingIndicator={<DottedLoader intSize={32} sx={{ mx: "auto" }} />}
           hasSearched={blnHasSearched}
           error={strError}

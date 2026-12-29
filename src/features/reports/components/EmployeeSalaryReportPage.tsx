@@ -261,7 +261,7 @@ export default function EmployeeSalaryReportPage() {
         title="Employee Salary Report" columns={columns} rows={rows} rowKey={(row) => row.intEmployeeID}
         groups={groups} frozenKeys={employeeSalaryFrozenKeys} defaultHiddenKeys={employeeSalaryDefaultHiddenKeys}
         periodLabel={periodLabel}
-        loading={rightsLoading || optionsLoading || reportLoading} hasSearched={applied !== null} error={reportError}
+        loading={reportLoading} hasSearched={applied !== null} error={reportError}
         filtersChanged={filtersChanged}
         onRetry={() => { if (applied) void runSearch(applied); }}
         exports={canView && canExport && report ? [{

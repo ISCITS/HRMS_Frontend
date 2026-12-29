@@ -227,7 +227,7 @@ export default function AccountEntriesReportPage() {
     { strGroup: "Remark", strKey: "strRemark", strLabel: "Remark", intScreenWidth: 420, fnCell: (objCheck) => objCheck.strRemark },
   ];
   const dicViewer = {
-    frozenKeys: lstNoFrozenColumns, loading: blnPageLoading, hasSearched: Boolean(objReport), error: strError, pageSizes: lstRowsPerPageOptions,
+    frozenKeys: lstNoFrozenColumns, loading: blnLoading, hasSearched: Boolean(objReport), error: strError, pageSizes: lstRowsPerPageOptions,
     searchPrompt: strMonthRequiredMessage, onRetry: () => void loadReport(dicApplied), filtersChanged: blnFiltersChanged, totalLabel: "Total",
   };
 

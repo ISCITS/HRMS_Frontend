@@ -267,7 +267,8 @@ export default function PayrollResultListPage({
     useModuleActionAccess(lstAccessModuleHints);
   const [lstResults, setLstResults] = useState<PayrollResultListRecord[]>([]);
   const blnUseOpeningFilterDialog = false;
-  const [blnLoading, setBlnLoading] = useState(true);
+  // Reports > Payslips starts idle: rows load only on Generate, so it never opens on "Generating report...".
+  const [blnLoading, setBlnLoading] = useState(!blnReportsPayslips);
   const [blnPageInitializing, setBlnPageInitializing] = useState(true);
   const [blnHasLoadedRows, setBlnHasLoadedRows] = useState(false);
   const [strError, setStrError] = useState("");
@@ -463,7 +464,8 @@ export default function PayrollResultListPage({
           }
         }
 
-        if (blnResultsSearchFirst && !blnResultsDeepLink && !hasPayslipSearchCriteria(dicSearchApplied)) {
+        // Reports > Payslips never reloads a remembered search on open: only Generate loads the grid.
+        if (blnSearchFirst || (blnResultsSearchFirst && !blnResultsDeepLink && !hasPayslipSearchCriteria(dicSearchApplied))) {
           if (!blnCancelled) setBlnLoading(false);
         } else {
           await loadResults();
@@ -1195,7 +1197,8 @@ export default function PayrollResultListPage({
             rowKey={(row) => row.id}
             groups={["Employee Information", strPayGroup, strAmountsGroup]}
             frozenKeys={["rowSelect", "strEmployeeName", "strEmployeeCode"]}
-            loading={blnBusy}
+            // Opening the screen (rights and filter lists) is not a report run: show the Generate prompt then.
+            loading={blnLoading || objPayslipOpening !== null}
             hasSearched={blnHasLoadedRows}
             error={strError}
             onRetry={() => void loadResults()}

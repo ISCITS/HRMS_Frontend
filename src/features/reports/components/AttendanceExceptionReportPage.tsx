@@ -312,7 +312,7 @@ export default function AttendanceExceptionReportPage() {
           rows={lstTableRows}
           groups={[...new Set(lstColumns.map((column) => column.group))]}
           rowKey={(row) => row.intID}
-          loading={blnPageLoading}
+          loading={blnLoading}
           hasSearched={blnHasSearched}
           error={strError}
           exports={canDoAny("export") ? [{

@@ -418,7 +418,7 @@ export default function Form16ListPage({ blnAdminMode = false }: Form16ListPageP
             rowKey={(row) => row.id}
             onRowClick={(row) => handleView(row.strRecordUUID)}
             groups={lstReportGroups}
-            loading={blnBusy}
+            loading={blnLoading}
             hasSearched={blnHasSearched}
             error={strError}
             periodLabel={strAppliedFinancialYear || strSelectedFinancialYear}

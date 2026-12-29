@@ -148,7 +148,8 @@ function CtcReport({ canView, viewScope, canPrint, canPdf, canExcel }: {
     } finally { setDownloading(null); }
   }
 
-  const status = binding || generating ? { state: "loading" as const, detail: binding ? "Loading report filters." : undefined }
+  // Only Generate shows "Generating report..."; while the filters load the Generate prompt shows.
+  const status = generating ? { state: "loading" as const }
     : error?.source === "empty" ? { state: "empty" as const, detail: error.message }
     : error && error.source !== "export" ? {
         state: "error" as const,
