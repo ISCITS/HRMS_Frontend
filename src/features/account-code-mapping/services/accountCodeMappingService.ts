@@ -11,8 +11,13 @@ const menuAction = (strAction: string) => `ACCOUNT_CONFIGURATION_${strAction}`;
 export type GlAccountForm = { strAccountCode: string; strAccountDescription: string; strAccountType: string; blnIsActive: boolean };
 export type GlAccountRecord = GlAccountForm & { intID: number };
 
-export type PayCodeForm = { strPayCode: string; strDescription: string; lstComponentKeys: string[]; blnIsActive: boolean };
-export type PayCodeRecord = PayCodeForm & { intID: number };
+/**
+ * strPayCode is the Component Code of the salary component; strClientPayCode the client's own number (101).
+ * strPayCode empty = a client number no component uses; intID below 0 = nothing is mapped to it yet.
+ */
+export type PayCodeRecord = {
+  intID: number; strPayCode: string; strDescription: string; strClientPayCode: string; strClientDescription: string; lstComponentKeys: string[];
+};
 
 export type AccountMappingSaveRow = {
   intID: number | null;
@@ -56,7 +61,7 @@ export type AccountCodeOptions = {
   lstPaymentModes: string[];
   lstAccountTypes: string[];
   /** blnPosted false = never part of the entries (CTC provisions), so no pay code is needed. */
-  lstComponentKeys: Array<{ strKey: string; strLabel: string; strType: string; blnPosted: boolean }>;
+  lstComponentKeys: Array<{ strKey: string; strPayCode: string; strLabel: string; strType: string; blnPosted: boolean }>;
   /** Months with a processed run, newest first. */
   lstMonths: string[];
 };
@@ -98,7 +103,7 @@ export type AccountMappingImportPreview = {
     strDrAccountCode: string;
     strCrAccountCode: string;
   }>;
-  lstPayCodes: Array<{ strPayCode: string; strDescription: string; lstComponentKeys: string[]; strComponents: string; blnIsNew: boolean }>;
+  lstPayCodes: Array<{ strPayCode: string; strDescription: string; lstComponentKeys: string[]; strComponents: string; blnIsNew: boolean; blnClientCode: boolean }>;
   intRowCount: number;
   intNewCount: number;
   intUpdateCount: number;
@@ -106,8 +111,6 @@ export type AccountMappingImportPreview = {
   intErrorCount: number;
 };
 export type AccountMappingImportResult = { intCreatedCount: number; intUpdatedCount: number; intUnchangedCount: number; intSkippedCount: number };
-
-export type MasterPath = "gl-accounts" | "pay-codes";
 
 async function requestMaster<TData>(strPath: string, strMethod: ApiRequestMethod, strAction: string, objBody?: unknown): Promise<TData> {
   const objResult = await requestEncryptedApi<TData>({
@@ -145,14 +148,12 @@ export const accountCodeMappingService = {
     return { lstMappings: lstMappings ?? [], lstGlAccounts: lstGlAccounts ?? [], lstPayCodes: lstPayCodes ?? [] };
   },
 
-  async save(strPath: MasterPath, objForm: GlAccountForm | PayCodeForm, intID: number | null): Promise<void> {
-    await requestMaster(
-      intID ? `${strPath}/${intID}` : strPath, intID ? ApiRequestMethod.Put : ApiRequestMethod.Post, intID ? "EDIT" : "ADD", objForm,
-    );
+  async saveGlAccount(objForm: GlAccountForm, intID: number | null): Promise<void> {
+    await requestMaster(intID ? `gl-accounts/${intID}` : "gl-accounts", intID ? ApiRequestMethod.Put : ApiRequestMethod.Post, intID ? "EDIT" : "ADD", objForm);
   },
 
-  async remove(strPath: MasterPath, intID: number): Promise<void> {
-    await requestMaster(`${strPath}/${intID}`, ApiRequestMethod.Delete, "DELETE");
+  async removeGlAccount(intID: number): Promise<void> {
+    await requestMaster(`gl-accounts/${intID}`, ApiRequestMethod.Delete, "DELETE");
   },
 
   /** All changes of one site's grid, saved together or not at all. */

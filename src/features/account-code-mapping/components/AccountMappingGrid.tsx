@@ -38,7 +38,6 @@ type Props = {
   guard: (fnAction: () => void) => void;
   onDirtyChange: (blnDirty: boolean) => void;
   reload: () => Promise<void>;
-  openPayCodes: () => void;
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
   objHeaderActionsContainer: HTMLElement | null;
 };
@@ -47,11 +46,12 @@ const lstHeaders = ["Pay Code", "Description", "Payment Mode", "Employee Categor
 
 /** Account Configuration > Account Mapping: one site's Pay Code vs Account Code sheet, edited in place. */
 export default function AccountMappingGrid({
-  dicOptions, dicMasters, strEntityID, onEntityChange, blnCanEdit, blnCanImport, blnCanExport, guard, onDirtyChange, reload, openPayCodes, onMessage, objHeaderActionsContainer,
+  dicOptions, dicMasters, strEntityID, onEntityChange, blnCanEdit, blnCanImport, blnCanExport, guard, onDirtyChange, reload, onMessage, objHeaderActionsContainer,
 }: Props) {
   const intEntityID = Number(strEntityID);
   const lstEntities = useMemo(() => dicOptions.lstEntities.filter((objEntity) => objEntity.blnIsActive || dicMasters.lstMappings.some((objRow) => objRow.intAllocationEntityID === objEntity.intID)), [dicOptions.lstEntities, dicMasters.lstMappings]);
-  const lstSaved = useMemo(() => dicMasters.lstMappings.filter((objRow) => objRow.intAllocationEntityID === intEntityID), [dicMasters.lstMappings, intEntityID]);
+  // Rows of a client number that no salary component uses (115 ADVANCE) are kept, but there is nothing to post under them.
+  const lstSaved = useMemo(() => dicMasters.lstMappings.filter((objRow) => objRow.intAllocationEntityID === intEntityID && objRow.strPayCode), [dicMasters.lstMappings, intEntityID]);
   const [strMonth, setStrMonth] = useState(dicOptions.lstMonths[0] ?? "");
   const [lstMissing, setLstMissing] = useState<MissingAccountCode[]>([]);
   const [blnChecking, setBlnChecking] = useState(false);
@@ -103,7 +103,7 @@ export default function AccountMappingGrid({
       && (!strMode || objRow.strPaymentMode === strMode)
       && (!strNeedle || [objRow.strPayCode, objRow.strDescription, objRow.strEmployeeCategory, accountText(objRow.intDrAccountID), accountText(objRow.intCrAccountID)].some((strValue) => strValue.toLowerCase().includes(strNeedle))));
   }, [lstDrafts, strText, strMode, blnMissingOnly, mapAccounts]);
-  // Amounts without a pay code are fixed in the Pay Codes tab, not here.
+  // An amount without a pay code needs its salary component first.
   const lstTickable = lstVisible.filter((objRow) => objRow.intPayCodeID !== null);
   const lstTickedRows = lstDrafts.filter((objRow) => setTicked.has(objRow.strKey));
   const intMissing = lstDrafts.filter((objRow) => objRow.strIssue).length;
@@ -293,7 +293,7 @@ export default function AccountMappingGrid({
                           <Checkbox size="small" inputProps={{ "aria-label": `Select ${objRow.strPayCode} ${objRow.strPaymentMode} ${objRow.strEmployeeCategory}` }} disabled={objRow.intPayCodeID === null} checked={setTicked.has(objRow.strKey)} onChange={(objEvent) => tick([objRow.strKey], objEvent.target.checked)} />
                         </TableCell>
                       ) : null}
-                      <TableCell>{objRow.strPayCode || <Button size="small" onClick={openPayCodes} sx={{ p: 0, minWidth: 0, whiteSpace: "nowrap" }}>Link pay code</Button>}</TableCell>
+                      <TableCell>{objRow.strPayCode || "-"}</TableCell>
                       <TableCell>
                         {objRow.strDescription}
                         {objRow.strIssue ? (
@@ -326,7 +326,7 @@ export default function AccountMappingGrid({
 
       {strDialog === "add" ? (
         <AddMappingRowsDialog
-          lstPayCodes={dicMasters.lstPayCodes} lstPaymentModes={dicOptions.lstPaymentModes} lstCategories={dicOptions.lstCategories} lstAccounts={lstAccountOptions} onClose={() => setStrDialog(null)}
+          lstPayCodes={dicMasters.lstPayCodes.filter((objPayCode) => objPayCode.strPayCode)} lstPaymentModes={dicOptions.lstPaymentModes} lstCategories={dicOptions.lstCategories} lstAccounts={lstAccountOptions} onClose={() => setStrDialog(null)}
           onAdd={(objPayCode, lstModes, lstCategories, intDr, intCr) => {
             const objResult = addDrafts(lstDrafts, objPayCode, lstModes, lstCategories, intDr, intCr);
             setLstDrafts(objResult.lstDrafts);

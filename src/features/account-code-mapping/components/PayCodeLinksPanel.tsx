@@ -1,7 +1,7 @@
 "use client";
 
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Box, Button, Chip, FormControlLabel, InputAdornment, Paper, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { Box, Button, InputAdornment, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 
 import BlockingLoader from "@/components/shared/BlockingLoader";
@@ -9,7 +9,10 @@ import PickCell from "@/features/account-code-mapping/components/PickCell";
 import { accountCodeMappingService, type AccountCodeMasters, type AccountCodeOptions } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import SettingsHeaderActions from "@/features/settings/components/SettingsHeaderActions";
 
-/** Account Configuration > Pay Codes: which pay code each payroll amount is posted under. */
+/**
+ * Account Configuration > Pay Codes: the salary components, whose Component Code is the pay code, with the
+ * client's own number for each. The number only matters when their Pay Code vs Account Code sheet is imported.
+ */
 export default function PayCodeLinksPanel({ dicOptions, dicMasters, blnCanEdit, onDirtyChange, reload, onMessage, objHeaderActionsContainer }: {
   dicOptions: AccountCodeOptions;
   dicMasters: AccountCodeMasters;
@@ -21,22 +24,23 @@ export default function PayCodeLinksPanel({ dicOptions, dicMasters, blnCanEdit, 
 }) {
   const [dicChanged, setDicChanged] = useState<Record<string, number | null>>({});
   const [strText, setStrText] = useState("");
-  const [blnUnlinkedOnly, setBlnUnlinkedOnly] = useState(false);
   const [blnSaving, setBlnSaving] = useState(false);
 
-  const mapSaved = useMemo(() => new Map(dicMasters.lstPayCodes.flatMap((objItem) => objItem.lstComponentKeys.map((strKey) => [strKey, objItem.intID] as const))), [dicMasters.lstPayCodes]);
-  const mapPayCodes = useMemo(() => new Map(dicMasters.lstPayCodes.map((objItem) => [objItem.intID, `${objItem.strPayCode} - ${objItem.strDescription}`])), [dicMasters.lstPayCodes]);
-  const lstOptions = useMemo(() => dicMasters.lstPayCodes.map((objItem) => ({ intID: objItem.intID, strLabel: mapPayCodes.get(objItem.intID) ?? "", blnIsActive: objItem.blnIsActive })), [dicMasters.lstPayCodes, mapPayCodes]);
+  const lstClientCodes = useMemo(() => dicMasters.lstPayCodes.filter((objItem) => objItem.strClientPayCode), [dicMasters.lstPayCodes]);
+  const mapSaved = useMemo(() => new Map(lstClientCodes.flatMap((objItem) => objItem.lstComponentKeys.map((strKey) => [strKey, objItem.intID] as const))), [lstClientCodes]);
+  const mapPayCodes = useMemo(() => new Map(lstClientCodes.map((objItem) => [objItem.intID, `${objItem.strClientPayCode} - ${objItem.strClientDescription}`])), [lstClientCodes]);
+  const lstOptions = useMemo(() => lstClientCodes.map((objItem) => ({ intID: objItem.intID, strLabel: mapPayCodes.get(objItem.intID) ?? "", blnIsActive: true })), [lstClientCodes, mapPayCodes]);
   const payCodeOf = (strKey: string) => (strKey in dicChanged ? dicChanged[strKey] : mapSaved.get(strKey) ?? null);
   const lstLinks = Object.entries(dicChanged).filter(([strKey, intID]) => (mapSaved.get(strKey) ?? null) !== intID).map(([strComponentKey, intPayCodeID]) => ({ strComponentKey, intPayCodeID }));
   const blnDirty = lstLinks.length > 0;
 
   useEffect(() => { onDirtyChange(blnDirty); return () => onDirtyChange(false); }, [blnDirty, onDirtyChange]);
 
-  const lstUnlinked = dicOptions.lstComponentKeys.filter((objKey) => objKey.blnPosted && !payCodeOf(objKey.strKey));
   const strNeedle = strText.trim().toLowerCase();
-  const lstVisible = (blnUnlinkedOnly ? lstUnlinked : dicOptions.lstComponentKeys)
-    .filter((objKey) => !strNeedle || [objKey.strLabel, objKey.strType, mapPayCodes.get(payCodeOf(objKey.strKey) ?? 0) ?? ""].some((strValue) => strValue.toLowerCase().includes(strNeedle)));
+  // CTC provisions are never posted: listed only when they carry a client number.
+  const lstVisible = dicOptions.lstComponentKeys
+    .filter((objKey) => (objKey.blnPosted || mapSaved.has(objKey.strKey))
+      && (!strNeedle || [objKey.strPayCode, objKey.strLabel, objKey.strType, mapPayCodes.get(payCodeOf(objKey.strKey) ?? 0) ?? ""].some((strValue) => strValue.toLowerCase().includes(strNeedle))));
 
   async function save() {
     setBlnSaving(true);
@@ -62,35 +66,29 @@ export default function PayCodeLinksPanel({ dicOptions, dicMasters, blnCanEdit, 
       ) : null}
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center", mb: 1.5 }}>
         <TextField
-          className="app-mui-text-field" size="small" label="Component / Pay Code" value={strText} onChange={(objEvent) => setStrText(objEvent.target.value)} sx={{ width: 300 }}
+          className="app-mui-text-field" size="small" label="Pay Code / Component" value={strText} onChange={(objEvent) => setStrText(objEvent.target.value)} sx={{ width: 300 }}
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon className="app-search-adornment-icon" /></InputAdornment> }}
           inputProps={{ "data-controlid": "account-entries.pay-code-links.search.input" }}
         />
-        <FormControlLabel
-          sx={{ ml: 0 }}
-          control={<Switch size="small" checked={blnUnlinkedOnly} onChange={(objEvent) => setBlnUnlinkedOnly(objEvent.target.checked)} />}
-          label={<Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>Without pay code <Chip size="small" color={lstUnlinked.length ? "warning" : "success"} label={lstUnlinked.length} /></Box>}
-        />
       </Box>
-      <TableContainer sx={{ maxHeight: 420 }}>
+      <TableContainer sx={{ maxHeight: "calc(100vh - 270px)", minHeight: 220 }}>
         <Table size="small" stickyHeader>
-          <TableHead><TableRow>{["Payroll Component", "Type", "Pay Code"].map((strHeader) => <TableCell key={strHeader}>{strHeader}</TableCell>)}</TableRow></TableHead>
+          <TableHead><TableRow>{["Pay Code", "Salary Component", "Type", "Client Pay Code"].map((strHeader) => <TableCell key={strHeader}>{strHeader}</TableCell>)}</TableRow></TableHead>
           <TableBody>
             {lstVisible.map((objKey) => {
               const intPayCodeID = payCodeOf(objKey.strKey);
               return (
                 <TableRow key={objKey.strKey} hover>
+                  <TableCell>{objKey.strPayCode}</TableCell>
                   <TableCell>{objKey.strLabel}</TableCell>
                   <TableCell>{objKey.strType}</TableCell>
-                  <TableCell sx={{ width: "45%" }}>
-                    {!objKey.blnPosted && !intPayCodeID ? <Typography component="span" sx={{ font: "inherit", color: "text.secondary" }}>Not needed</Typography> : (
-                      <PickCell strLabel="Pay Code" strText={mapPayCodes.get(intPayCodeID ?? 0) ?? ""} intValue={intPayCodeID} lstOptions={lstOptions} blnReadOnly={!blnCanEdit} onChange={(intID) => setDicChanged((dicPrevious) => ({ ...dicPrevious, [objKey.strKey]: intID }))} strControlId="account-entries.pay-code-links.row.select" />
-                    )}
+                  <TableCell sx={{ width: "35%" }}>
+                    <PickCell strLabel="Client Pay Code" strText={mapPayCodes.get(intPayCodeID ?? 0) ?? ""} intValue={intPayCodeID} lstOptions={lstOptions} blnReadOnly={!blnCanEdit} onChange={(intID) => setDicChanged((dicPrevious) => ({ ...dicPrevious, [objKey.strKey]: intID }))} strControlId="account-entries.pay-code-links.row.select" />
                   </TableCell>
                 </TableRow>
               );
             })}
-            {!lstVisible.length ? <TableRow><TableCell colSpan={3} sx={{ textAlign: "center", py: 3 }}>No records found.</TableCell></TableRow> : null}
+            {!lstVisible.length ? <TableRow><TableCell colSpan={4} sx={{ textAlign: "center", py: 3 }}>No records found.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </TableContainer>

@@ -12,7 +12,7 @@ const missing = (intID: number, intPayCodeID: number | null, strEmployeeCategory
   intID, intPayCodeID, strPayCode: intPayCodeID ? String(intPayCodeID) : "", strDescription: "X", strComponentKey: "X", strPaymentMode: "Current Payment",
   strEmployeeCategory, strTransactionMode: "Payments", strIssue: "No account mapping", decAmount: 100,
 });
-const objPayCode: PayCodeRecord = { intID: 101, strPayCode: "101", strDescription: "BASIC", lstComponentKeys: [], blnIsActive: true };
+const objPayCode: PayCodeRecord = { intID: 101, strPayCode: "101", strDescription: "BASIC", strClientPayCode: "", strClientDescription: "", lstComponentKeys: [] };
 const lstSaved = [saved(1, "1802", "Staff"), saved(2, "101", "Staff"), saved(3, "101", "Worker (P)", false)];
 
 describe("account mapping grid", () => {

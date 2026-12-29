@@ -45,7 +45,7 @@ export function AddMappingRowsDialog({ lstPayCodes, lstPaymentModes, lstCategori
       onConfirm={() => { if (objPayCode && intDr && intCr) onAdd(objPayCode, strModes.split(","), strCategories.split(","), intDr, intCr); }}
       onClose={onClose}
     >
-      <PickField strLabel="Pay Code" intValue={intPayCodeID} lstOptions={lstPayCodes.map((objItem) => ({ ...objItem, strLabel: `${objItem.strPayCode} - ${objItem.strDescription}` }))} onChange={setIntPayCodeID} blnRequired strControlId="account-entries.add-rows.pay-code.select" />
+      <PickField strLabel="Pay Code" intValue={intPayCodeID} lstOptions={lstPayCodes.map((objItem) => ({ intID: objItem.intID, blnIsActive: true, strLabel: `${objItem.strPayCode} - ${objItem.strDescription}` }))} onChange={setIntPayCodeID} blnRequired strControlId="account-entries.add-rows.pay-code.select" />
       <CheckboxMultiSelectFilter strLabel="Payment Mode *" strPlaceholder="Select" strValue={strModes} fnOnChange={setStrModes} lstOptions={toOptions(lstPaymentModes)} strControlId="account-entries.add-rows.mode.select" />
       <CheckboxMultiSelectFilter strLabel="Employee Category *" strPlaceholder="Select" strValue={strCategories} fnOnChange={setStrCategories} lstOptions={toOptions(lstCategories)} strControlId="account-entries.add-rows.category.select" />
       <PickField strLabel="Dr. Account" intValue={intDr} lstOptions={lstAccounts} onChange={setIntDr} blnRequired strControlId="account-entries.add-rows.dr.select" />

@@ -82,15 +82,12 @@ export default function AccountConfigurationPage() {
       ) : strTab === "mapping" ? (
         <AccountMappingGrid
           {...dicShared} strEntityID={strEntityID} onEntityChange={setStrEntityID} blnCanImport={blnCanImport} blnCanExport={blnCanExport} guard={guard} onDirtyChange={onDirtyChange}
-          openPayCodes={() => guard(() => setStrTab("pay-codes"))} objHeaderActionsContainer={objHeaderActionsContainer}
+          objHeaderActionsContainer={objHeaderActionsContainer}
         />
       ) : strTab === "pay-codes" ? (
-        <>
-          <PayCodeLinksPanel {...dicShared} onDirtyChange={onDirtyChange} objHeaderActionsContainer={objHeaderActionsContainer} />
-          <AccountMastersPanel {...dicShared} strPath="pay-codes" blnCanExport={blnCanExport} />
-        </>
+        <PayCodeLinksPanel {...dicShared} onDirtyChange={onDirtyChange} objHeaderActionsContainer={objHeaderActionsContainer} />
       ) : strTab === "gl-accounts" ? (
-        <AccountMastersPanel {...dicShared} strPath="gl-accounts" blnCanExport={blnCanExport} />
+        <AccountMastersPanel {...dicShared} blnCanExport={blnCanExport} />
       ) : (
         <VoucherSettingsPanel blnCanEdit={blnCanEdit} reload={load} onMessage={onMessage} onDirtyChange={onDirtyChange} objHeaderActionsContainer={objHeaderActionsContainer} />
       )}

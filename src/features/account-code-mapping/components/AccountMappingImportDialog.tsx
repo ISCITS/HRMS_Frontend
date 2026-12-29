@@ -132,7 +132,7 @@ export default function AccountMappingImportDialog({ blnOpen, lstEntities, strDe
             </Box>
             {lstUnlinked.length ? (
               <Alert severity="warning" sx={{ mb: 1.5 }}>
-                No payroll component is linked to {lstUnlinked.map((objPayCode) => `${objPayCode.strPayCode} ${objPayCode.strDescription}`).join(", ")}. Link them in the Pay Codes tab if they are used.
+                No salary component uses {lstUnlinked.map((objPayCode) => `${objPayCode.strPayCode} ${objPayCode.strDescription}`).join(", ")}. If payroll has one, choose this client pay code for it in the Pay Codes tab.
               </Alert>
             ) : null}
             <Box sx={{ maxHeight: 420, overflow: "auto" }}>

@@ -46,16 +46,18 @@ export function buildDrafts(lstSaved: AccountMappingRecord[], lstMissing: Missin
   lstMissing.forEach((objMissing) => {
     const objExisting = objMissing.intPayCodeID === null ? undefined : dicByCombo.get(comboKey(objMissing));
     if (objExisting) {
-      // The row is there but switched off.
-      objExisting.strIssue = "This row is inactive.";
-      objExisting.decAmount = objMissing.decAmount;
+      // Saved but switched off, or listed already for another component with the same accounts.
+      if (objExisting.intID !== null) objExisting.strIssue = "This row is inactive.";
+      objExisting.decAmount = objMissing.decAmount === null ? null : (objExisting.decAmount ?? 0) + objMissing.decAmount;
       return;
     }
-    lstDrafts.push({
+    const objDraft: AccountMappingDraft = {
       strKey: `missing-${objMissing.intID}`, intID: null, intPayCodeID: objMissing.intPayCodeID, strPayCode: objMissing.strPayCode, strDescription: objMissing.strDescription,
       strPaymentMode: objMissing.strPaymentMode, strEmployeeCategory: objMissing.strEmployeeCategory, intDrAccountID: null, intCrAccountID: null,
       blnIsActive: true, strIssue: objMissing.strIssue, decAmount: objMissing.decAmount,
-    });
+    };
+    lstDrafts.push(objDraft);
+    if (objMissing.intPayCodeID !== null) dicByCombo.set(comboKey(objDraft), objDraft);
   });
   return sortDrafts(lstDrafts);
 }

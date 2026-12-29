@@ -7,9 +7,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import CommonConfirmDialog from "@/Common/components/CommonConfirmDialog";
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
 import BlockingLoader from "@/components/shared/BlockingLoader";
-import AccountCodeEditDialog, { type AccountCodeEdit } from "@/features/account-code-mapping/components/AccountCodeEditDialog";
+import AccountCodeEditDialog from "@/features/account-code-mapping/components/AccountCodeEditDialog";
 import {
-  accountCodeMappingService, type AccountCodeMasters, type AccountCodeOptions, type GlAccountForm, type MasterPath, type PayCodeForm,
+  accountCodeMappingService, type AccountCodeMasters, type AccountCodeOptions, type GlAccountForm, type GlAccountRecord,
 } from "@/features/account-code-mapping/services/accountCodeMappingService";
 
 type GridRow = Record<string, ReactNode> & { id: string };
@@ -18,9 +18,8 @@ const statusPill = (blnIsActive: boolean) => (
   <span className={`app-master-status-pill ${blnIsActive ? "app-master-status-active" : "app-master-status-inactive"}`}>{blnIsActive ? "Active" : "Inactive"}</span>
 );
 
-/** Account Configuration > GL Accounts, and the list of pay codes in the Pay Codes tab. */
-export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, blnCanEdit, blnCanExport, reload, onMessage }: {
-  strPath: MasterPath;
+/** Account Configuration > GL Accounts. */
+export default function AccountMastersPanel({ dicOptions, dicMasters, blnCanEdit, blnCanExport, reload, onMessage }: {
   dicOptions: AccountCodeOptions;
   dicMasters: AccountCodeMasters;
   blnCanEdit: boolean;
@@ -28,8 +27,7 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
   reload: () => Promise<void>;
   onMessage: (strMessage: string, strSeverity: "success" | "error") => void;
 }) {
-  const blnAccounts = strPath === "gl-accounts";
-  const [objEdit, setObjEdit] = useState<AccountCodeEdit | null>(null);
+  const [objEdit, setObjEdit] = useState<{ objRecord: GlAccountRecord | null } | null>(null);
   const [blnConfirmDelete, setBlnConfirmDelete] = useState(false);
   const [blnSaving, setBlnSaving] = useState(false);
 
@@ -49,12 +47,10 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
   }
 
   function openRecord(strID: string) {
-    if (blnAccounts) setObjEdit({ strTab: "gl-accounts", objRecord: dicMasters.lstGlAccounts.find((objItem) => String(objItem.intID) === strID) ?? null });
-    else setObjEdit({ strTab: "pay-codes", objRecord: dicMasters.lstPayCodes.find((objItem) => String(objItem.intID) === strID) ?? null });
+    setObjEdit({ objRecord: dicMasters.lstGlAccounts.find((objItem) => String(objItem.intID) === strID) ?? null });
   }
 
   const { lstRows, lstColumns } = useMemo(() => {
-    const mapLabels = new Map(dicOptions.lstComponentKeys.map((objKey) => [objKey.strKey, objKey.strLabel]));
     const base = (intID: number, strCode: string, blnIsActive: boolean) => ({
       id: String(intID),
       strCode,
@@ -65,34 +61,30 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
       objStatus: statusPill(blnIsActive),
     });
     const lstColumns: CommonTableColumn<GridRow>[] = [
-      { field: "objLink", headerName: blnAccounts ? "Account Code" : "Pay Code", width: 150, sortAccessor: (objRow) => String(objRow.strCode), exportAccessor: (objRow) => String(objRow.strCode) },
+      { field: "objLink", headerName: "Account Code", width: 150, sortAccessor: (objRow) => String(objRow.strCode), exportAccessor: (objRow) => String(objRow.strCode) },
       { field: "strDescription", headerName: "Description" },
-      { field: "strExtra", headerName: blnAccounts ? "Account Type" : "Payroll Components" },
+      { field: "strExtra", headerName: "Account Type" },
       { field: "objStatus", headerName: "Status", width: 110, filterable: false, sortAccessor: (objRow) => String(objRow.strStatus), exportAccessor: (objRow) => String(objRow.strStatus) },
     ];
-    const lstRows: GridRow[] = blnAccounts
-      ? dicMasters.lstGlAccounts.map((objItem) => ({ ...base(objItem.intID, objItem.strAccountCode, objItem.blnIsActive), strDescription: objItem.strAccountDescription, strExtra: objItem.strAccountType }))
-      : dicMasters.lstPayCodes.map((objItem) => ({
-        ...base(objItem.intID, objItem.strPayCode, objItem.blnIsActive), strDescription: objItem.strDescription,
-        strExtra: objItem.lstComponentKeys.map((strKey) => mapLabels.get(strKey) ?? strKey).join(", ") || "-",
-      }));
+    const lstRows: GridRow[] = dicMasters.lstGlAccounts.map((objItem) => ({
+      ...base(objItem.intID, objItem.strAccountCode, objItem.blnIsActive), strDescription: objItem.strAccountDescription, strExtra: objItem.strAccountType,
+    }));
     return { lstRows, lstColumns };
     // openRecord only reads the lists below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blnAccounts, dicMasters, dicOptions.lstComponentKeys]);
+  }, [dicMasters]);
 
   return (
     <Paper variant="outlined" sx={{ p: 1, borderRadius: "8px", borderColor: "#dfe9f5" }}>
       <CommonTable<GridRow>
-        key={strPath}
         columns={lstColumns}
         rows={lstRows}
         rowIdField="id"
-        exportFileName={blnAccounts ? "GL_Accounts" : "Pay_Codes"}
+        exportFileName="GL_Accounts"
         exportFormats={["excel"]}
         exportButtonClassName="app-btn app-btn-outline"
         showExportOptions={blnCanExport}
-        testIdPrefix={`account-entries.${strPath}.list`}
+        testIdPrefix="account-entries.gl-accounts.list"
         showPaginationSummary
         hideRowClickHint
         persistState={false}
@@ -100,8 +92,8 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
         emptyMessage="No records found."
         toolbarLeft={blnCanEdit ? (
           <Box>
-            <Button className="app-btn app-btn-primary" startIcon={<AddRoundedIcon />} onClick={() => setObjEdit(blnAccounts ? { strTab: "gl-accounts", objRecord: null } : { strTab: "pay-codes", objRecord: null })} data-controlid={`account-entries.${strPath}.add.button`}>
-              {blnAccounts ? "Add GL Account" : "Add Pay Code"}
+            <Button className="app-btn app-btn-primary" startIcon={<AddRoundedIcon />} onClick={() => setObjEdit({ objRecord: null })} data-controlid="account-entries.gl-accounts.add.button">
+              Add GL Account
             </Button>
           </Box>
         ) : undefined}
@@ -114,7 +106,7 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
         blnCanDelete={blnCanEdit}
         blnSaving={blnSaving}
         onClose={() => setObjEdit(null)}
-        onSave={(objForm: GlAccountForm | PayCodeForm) => void run(() => accountCodeMappingService.save(strPath, objForm, objEdit?.objRecord?.intID ?? null), "Saved successfully.")}
+        onSave={(objForm: GlAccountForm) => void run(() => accountCodeMappingService.saveGlAccount(objForm, objEdit?.objRecord?.intID ?? null), "Saved successfully.")}
         onDelete={() => setBlnConfirmDelete(true)}
       />
       <CommonConfirmDialog
@@ -125,7 +117,7 @@ export default function AccountMastersPanel({ strPath, dicOptions, dicMasters, b
         strConfirmLabel="Delete"
         blnConfirmDisabled={blnSaving}
         onClose={() => setBlnConfirmDelete(false)}
-        onConfirm={() => { const intID = objEdit?.objRecord?.intID; if (intID) void run(() => accountCodeMappingService.remove(strPath, intID), "Deleted successfully."); }}
+        onConfirm={() => { const intID = objEdit?.objRecord?.intID; if (intID) void run(() => accountCodeMappingService.removeGlAccount(intID), "Deleted successfully."); }}
       />
       <BlockingLoader blnOpen={blnSaving} strLabel="Processing..." intZIndex={1400} />
     </Paper>

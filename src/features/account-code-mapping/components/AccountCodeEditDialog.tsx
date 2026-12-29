@@ -7,38 +7,29 @@ import { useEffect, useState } from "react";
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
-import type {
-  AccountCodeOptions, GlAccountForm, GlAccountRecord, PayCodeForm, PayCodeRecord,
-} from "@/features/account-code-mapping/services/accountCodeMappingService";
+import type { AccountCodeOptions, GlAccountForm, GlAccountRecord } from "@/features/account-code-mapping/services/accountCodeMappingService";
 import { dicActiveSwitchSx } from "@/features/allocation-masters/components/allocationMasterUi";
-import CheckboxMultiSelectFilter from "@/features/reports/components/CheckboxMultiSelectFilter";
 import { selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 
-/** The record being added (objRecord null) or edited, by tab. */
-export type AccountCodeEdit =
-  | { strTab: "gl-accounts"; objRecord: GlAccountRecord | null }
-  | { strTab: "pay-codes"; objRecord: PayCodeRecord | null };
+type FormField = keyof GlAccountForm;
 
-type FormValues = GlAccountForm & PayCodeForm;
-
-const dicEmptyForm: FormValues = {
-  strAccountCode: "", strAccountDescription: "", strAccountType: "", strPayCode: "", strDescription: "", lstComponentKeys: [], blnIsActive: true,
-};
-const dicTitles = { "gl-accounts": "GL Account", "pay-codes": "Pay Code" };
+const dicEmptyForm: GlAccountForm = { strAccountCode: "", strAccountDescription: "", strAccountType: "", blnIsActive: true };
+const lstRequired: FormField[] = ["strAccountCode", "strAccountDescription"];
 
 type Props = {
-  objEdit: AccountCodeEdit | null;
+  /** The account being edited; objRecord null = a new one. */
+  objEdit: { objRecord: GlAccountRecord | null } | null;
   dicOptions: AccountCodeOptions;
   blnReadOnly: boolean;
   blnCanDelete: boolean;
   blnSaving: boolean;
   onClose: () => void;
-  onSave: (objForm: GlAccountForm | PayCodeForm) => void;
+  onSave: (objForm: GlAccountForm) => void;
   onDelete: () => void;
 };
 
 export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly, blnCanDelete, blnSaving, onClose, onSave, onDelete }: Props) {
-  const [dicForm, setDicForm] = useState<FormValues>(dicEmptyForm);
+  const [dicForm, setDicForm] = useState<GlAccountForm>(dicEmptyForm);
   const [blnShowErrors, setBlnShowErrors] = useState(false);
 
   useEffect(() => {
@@ -49,12 +40,9 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly
 
   if (!objEdit) return null;
 
-  const strTab = objEdit.strTab;
-  const set = <TKey extends keyof FormValues>(strKey: TKey, objValue: FormValues[TKey]) => setDicForm((dicPrevious) => ({ ...dicPrevious, [strKey]: objValue }));
-  const lstRequired: Array<keyof FormValues> =
-    strTab === "gl-accounts" ? ["strAccountCode", "strAccountDescription"] : ["strPayCode", "strDescription"];
-  const isMissing = (strKey: keyof FormValues) => lstRequired.includes(strKey) && !String(dicForm[strKey] ?? "").trim();
-  const errorProps = (strKey: keyof FormValues) => {
+  const set = <TKey extends FormField>(strKey: TKey, objValue: GlAccountForm[TKey]) => setDicForm((dicPrevious) => ({ ...dicPrevious, [strKey]: objValue }));
+  const isMissing = (strKey: FormField) => lstRequired.includes(strKey) && !String(dicForm[strKey] ?? "").trim();
+  const errorProps = (strKey: FormField) => {
     const blnError = blnShowErrors && isMissing(strKey);
     return { error: blnError, helperText: blnError ? "Required." : undefined };
   };
@@ -64,14 +52,10 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly
       setBlnShowErrors(true);
       return;
     }
-    if (strTab === "gl-accounts") {
-      onSave({ strAccountCode: dicForm.strAccountCode, strAccountDescription: dicForm.strAccountDescription, strAccountType: dicForm.strAccountType, blnIsActive: dicForm.blnIsActive });
-    } else {
-      onSave({ strPayCode: dicForm.strPayCode, strDescription: dicForm.strDescription, lstComponentKeys: dicForm.lstComponentKeys, blnIsActive: dicForm.blnIsActive });
-    }
+    onSave({ strAccountCode: dicForm.strAccountCode, strAccountDescription: dicForm.strAccountDescription, strAccountType: dicForm.strAccountType, blnIsActive: dicForm.blnIsActive });
   }
 
-  const textField = (strKey: "strAccountCode" | "strAccountDescription" | "strPayCode" | "strDescription", strLabel: string, intMaxLength: number) => (
+  const textField = (strKey: "strAccountCode" | "strAccountDescription", strLabel: string, intMaxLength: number) => (
     <TextField
       className="app-mui-text-field"
       size="small"
@@ -94,7 +78,7 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly
       rootTestId="account-code-mapping.dialog"
       cancelButtonTestId="account-code-mapping.dialog.cancel.button"
       primaryButtonTestId="account-code-mapping.dialog.save.button"
-      strTitle={`${blnReadOnly ? "View" : objEdit.objRecord ? "Edit" : "Add"} ${dicTitles[strTab]}`}
+      strTitle={`${blnReadOnly ? "View" : objEdit.objRecord ? "Edit" : "Add"} GL Account`}
       strSecondaryLabel={blnReadOnly ? "Close" : "Cancel"}
       strPrimaryLabel={blnSaving ? "Saving..." : "Save"}
       strSecondaryButtonClassName="app-btn app-btn-outline"
@@ -127,7 +111,6 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly
       )}
       nodeContent={(
         <Box sx={{ display: "grid", columnGap: 1.6, rowGap: "12px", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, alignItems: "start", pt: 0.5 }}>
-          {strTab === "gl-accounts" ? <>
             {textField("strAccountCode", "Account Code", 50)}
             {textField("strAccountDescription", "Description", 250)}
             <TextField
@@ -147,22 +130,6 @@ export default function AccountCodeEditDialog({ objEdit, dicOptions, blnReadOnly
               <MenuItem value="">From description</MenuItem>
               {dicOptions.lstAccountTypes.map((strType) => <MenuItem key={strType} value={strType}>{strType}</MenuItem>)}
             </TextField>
-          </> : null}
-          {strTab === "pay-codes" ? <>
-            {textField("strPayCode", "Pay Code", 50)}
-            {textField("strDescription", "Description", 250)}
-            <Box sx={{ gridColumn: "1 / -1" }}>
-              <CheckboxMultiSelectFilter
-                strLabel="Payroll Components"
-                strValue={dicForm.lstComponentKeys.join(",")}
-                fnOnChange={(strValue) => set("lstComponentKeys", strValue ? strValue.split(",") : [])}
-                lstOptions={dicOptions.lstComponentKeys.map((objKey) => ({ strValue: objKey.strKey, strLabel: objKey.strLabel }))}
-                strPlaceholder="Select the payroll amounts posted under this pay code"
-                strControlId="account-code-mapping.dialog.components.select"
-                blnDisabled={blnReadOnly}
-              />
-            </Box>
-          </> : null}
         </Box>
       )}
     />
