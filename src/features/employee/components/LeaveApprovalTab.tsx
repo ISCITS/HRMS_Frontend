@@ -2,7 +2,6 @@
 
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import {
-  Alert,
   Autocomplete,
   Box,
   Chip,
@@ -199,11 +198,6 @@ export default function LeaveApprovalTab({
 
   return (
     <Box sx={{ p: 2, border: "1px solid #e2e8f0", borderRadius: "12px", bgcolor: "#fff", maxWidth: 900 }} data-control-id="employee.editor.leave-approval.panel">
-      {strSource === "LEAVE_TYPE" ? (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          Settings &gt; Leave &quot;Leave Approval Runs From&quot; is set to Leave Type, so these approvers are saved but not used until it is set to Employee.
-        </Alert>
-      ) : null}
       {blnLoading ? (
         <Stack alignItems="center" sx={{ py: 4 }}><CircularProgress size={28} /></Stack>
       ) : (
