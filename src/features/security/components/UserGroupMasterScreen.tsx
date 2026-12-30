@@ -380,11 +380,12 @@ export default function UserGroupMasterScreen() {
       </Breadcrumbs>
 
       <Box className={styles.controlsCard} sx={{ p: "12px !important", borderRadius: "10px !important", boxShadow: "none" }}>
+        {/* mb keeps the search fields' floating labels from drawing over these messages. */}
         {strRightsError ? (
-          <Typography sx={{ mt: 1, color: "#b45309", fontSize: "0.85rem" }}>{strRightsError}</Typography>
+          <Typography sx={{ mb: 2, color: "#b45309", fontSize: "0.85rem" }}>{strRightsError}</Typography>
         ) : null}
         {!blnRightsLoading && blnCanView && blnReadOnly ? (
-          <Typography sx={{ mt: 1, color: "#1d4ed8", fontSize: "0.85rem", fontWeight: 700 }}>
+          <Typography data-control-id="security.user-group.list.read-only.banner" sx={{ mb: 2, color: "#1d4ed8", fontSize: "0.85rem", fontWeight: 700 }}>
             You have view-only access for User Group.
           </Typography>
         ) : null}
