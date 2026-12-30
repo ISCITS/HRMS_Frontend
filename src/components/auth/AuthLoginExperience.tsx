@@ -128,10 +128,10 @@ export default function AuthLoginExperience({ strMode, strTenantUUID }: AuthLogi
   const [dicLoginLabelsByLanguageID, setDicLoginLabelsByLanguageID] = useState<Record<number, Record<string, string>>>({});
   const [blnLanguageSwitching, setBlnLanguageSwitching] = useState(false);
   const strTenantAuthMode = normalizeTenantAuthMode(objTenantAuthDetails?.auth_mode);
-  const strResolvedLoginIdentity = blnTenantLookupFailed
+  const strResolvedLoginIdentity: NormalizedTenantLoginMethod = blnTenantLookupFailed
     ? "email_address"
     : strMode === "tenant"
-      ? "login_id"
+      ? (normalizeTenantLoginMethod(objTenantAuthDetails?.login_method) === "email_or_login_id" ? "email_or_login_id" : "login_id")
       : "email_address";
   const blnUseHindiLoginIdentityLabels = isHindiLoginLanguage(
     intSelectedLanguageID,
@@ -890,7 +890,7 @@ export default function AuthLoginExperience({ strMode, strTenantUUID }: AuthLogi
                     sx: loginInputRootSx,
                     startAdornment: (
                       <InputAdornment position="start">
-                        {strResolvedLoginIdentity === "login_id" ? <AlternateEmailRoundedIcon className="login-input-icon" /> : <MailOutlineRoundedIcon className="login-input-icon" />}
+                        {strResolvedLoginIdentity !== "email_address" ? <AlternateEmailRoundedIcon className="login-input-icon" /> : <MailOutlineRoundedIcon className="login-input-icon" />}
                       </InputAdornment>
                     )
                   }}
@@ -1045,6 +1045,16 @@ export default function AuthLoginExperience({ strMode, strTenantUUID }: AuthLogi
   );
  
   function getLoginLabel(strKey: LoginLabelKey): string {
+    // LOGINIDOREMAIL01: tenant accepts either identifier, so say so in the field.
+    if (!blnUseHindiLoginIdentityLabels && strResolvedLoginIdentity === "email_or_login_id") {
+      if (strKey === "loginIdLabel") {
+        return "Login ID or Email";
+      }
+      if (strKey === "loginIdPlaceholder") {
+        return "Enter your login ID or email";
+      }
+    }
+
     if (strKey === "loginIdLabel") {
       const blnUseLoginIDIdentityLabel = blnUseHindiLoginIdentityLabels || strResolvedLoginIdentity === "login_id";
       const strIdentityLabelKey = blnUseLoginIDIdentityLabel ? "loginIdLabel" : "workEmailLabel";
@@ -1209,6 +1219,10 @@ function normalizeTenantLoginMethod(strLoginMethod: string | null | undefined): 
   if (strNormalizedMethod === "login_id" || strNormalizedMethod === "loginid" || strNormalizedMethod === "login-id") {
     return "login_id";
   }
+
+  if (strNormalizedMethod === "email_or_login_id" || strNormalizedMethod === "login_id_or_email") {
+    return "email_or_login_id";
+  }
  
   return null;
 }
@@ -1310,6 +1324,10 @@ function validateLoginIdentifier(strLoginID: string, strLoginMethod: NormalizedT
     return null;
   }
  
+  if (strLoginMethod === "email_or_login_id") {
+    return null;
+  }
+
   if (strLoginMethod === "login_id") {
     return strCandidate.includes("@")
       ? "Use Login ID only. Email is not allowed for this tenant."

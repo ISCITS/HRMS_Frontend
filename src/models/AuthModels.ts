@@ -45,7 +45,8 @@ export type TenantAuthDetails = {
 };
 
 export type NormalizedTenantAuthMode = "local" | "sso" | "otp" | "otp_mandatory" | "unknown";
-export type NormalizedTenantLoginMethod = "email_address" | "login_id";
+// LOGINIDOREMAIL01: "email_or_login_id" = tenant accepts either the login ID or the email address.
+export type NormalizedTenantLoginMethod = "email_address" | "login_id" | "email_or_login_id";
 
 export type LoginRequest = {
   strTenantUUID: string;

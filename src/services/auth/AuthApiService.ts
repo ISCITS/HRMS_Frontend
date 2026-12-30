@@ -118,7 +118,11 @@ function deriveTenantAuthDetails(objTenant: TenantLookupData, objLabels?: Module
     ? objTenant.lstAuthModes.map((strMode) => String(strMode).trim().toLowerCase())
     : [];
   const blnSsoEnabled = objTenant.blnSsoEnabled || lstNormalizedAuthModes.includes("sso");
-  const strLoginMethod = lstNormalizedAuthModes.includes("login_id") ? "login_id" : "email_address";
+  const blnSupportsLoginID = lstNormalizedAuthModes.includes("login_id");
+  const blnSupportsEmail = lstNormalizedAuthModes.includes("email_address");
+  const strLoginMethod = blnSupportsLoginID && blnSupportsEmail
+    ? "email_or_login_id"
+    : blnSupportsLoginID ? "login_id" : "email_address";
 
   return {
     tenant_id: objTenant.intTenantID,
