@@ -314,8 +314,17 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [blnAttendanceBlockedFilterActive, setBlnAttendanceBlockedFilterActive] = useState(false);
   type RunDetailTab = "run" | "valid" | "arrears" | "review" | "payslips" | "variablePay" | "declaration";
   const [strStoredActiveTab, setStrActiveTab] = usePersistedListState<RunDetailTab>(`${strListStateKey}.tab`, "run");
-  // A tab saved before a tab was removed (e.g. the old "actions" tab) falls back to the Run tab.
-  const strActiveTab: RunDetailTab = (["run", "valid", "arrears", "review", "payslips", "variablePay", "declaration"] as const).includes(strStoredActiveTab) ? strStoredActiveTab : "run";
+  // Each run action has its own user right; the server sends the same answer it enforces. Kept
+  // apart from objRun, which the action responses (without these) replace.
+  const [dicPermissions, setDicPermissions] = useState<PayrollRunPermissions | null>(null);
+  const blnCanViewVariablePay = dicPermissions?.view_variable_pay ?? false;
+  // A tab saved before a tab was removed (e.g. the old "actions" tab), or a variable pay tab the user
+  // may no longer see, falls back to the Run tab.
+  const strActiveTab: RunDetailTab =
+    (["run", "valid", "arrears", "review", "payslips", "variablePay", "declaration"] as const).includes(strStoredActiveTab) &&
+    (blnCanViewVariablePay || !["variablePay", "declaration"].includes(strStoredActiveTab))
+      ? strStoredActiveTab
+      : "run";
   // A tab restored on return wins over the run type's default landing tab.
   const refTabRestored = useRef(readListState(`${strListStateKey}.tab`) !== undefined);
   const [dicArrearSummary, setDicArrearSummary] = useState<{ intEmployeeCount: number; blnReviewPending: boolean }>({ intEmployeeCount: 0, blnReviewPending: false });
@@ -333,9 +342,6 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   const [objResultLinesRecord, setObjResultLinesRecord] = useState<PayrollResultDetailRecord | null>(null);
   const [blnResultLinesLoading, setBlnResultLinesLoading] = useState(false);
   const blnCanView = canViewAny() || canDoAny("list");
-  // Each run action has its own user right; the server sends the same answer it enforces. Kept
-  // apart from objRun, which the action responses (without these) replace.
-  const [dicPermissions, setDicPermissions] = useState<PayrollRunPermissions | null>(null);
   const blnCanEdit = dicPermissions?.edit ?? false;
   const blnCanValidate = dicPermissions?.validate ?? false;
   const blnCanProcess = dicPermissions?.process ?? false;
@@ -635,7 +641,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
   }
 
   async function fetchVariablePayInPayroll() {
-    if (!blnCanEdit) {
+    if (!dicPermissions?.fetch_variable_pay) {
       return;
     }
     setBlnSaving(true);
@@ -1341,7 +1347,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
       : null;
     if (strEntity === "tblemployee_payroll_input") return objInputs;
     if (strEntity === "tblemployee_tax_ytd") return objMonthlyTax;
-    if (strEntity === "variable_pay_tab") return { strLabel: t("open_variable_pay", "Open Variable Pay"), fnOpen: () => setStrActiveTab("variablePay") };
+    if (strEntity === "variable_pay_tab") return !blnCanViewVariablePay ? null : { strLabel: t("open_variable_pay", "Open Variable Pay"), fnOpen: () => setStrActiveTab("variablePay") };
     if (strCode.startsWith("PAY_ATT_")) return objInputs;
     // "Attendance & Leave Inputs" is the old name of the Attendance area (kept for saved rows).
     if (["Payable Days", "Attendance", "Attendance & Leave Inputs", "Payroll Adjustments"].includes(strCategory ?? "")) return objInputs;
@@ -1674,10 +1680,10 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
         >
           <Tab value="run" label={t("summary_title", "Run Summary")} data-controlid="payroll.run-detail.tab.run.button" />
           <Tab value="valid" label={t("validation_summary", "Validation Summary")} data-controlid="payroll.run-detail.tab.valid.button" />
-          {objRun.strRunTypeCode === "VARIABLE_PAY" ? (
+          {objRun.strRunTypeCode === "VARIABLE_PAY" && blnCanViewVariablePay ? (
             <Tab value="declaration" label={t("declaration_tab", "Declaration")} data-controlid="payroll.run-detail.tab.declaration.button" />
           ) : null}
-          {objRun.strRunTypeCode === "VARIABLE_PAY" ? (
+          {objRun.strRunTypeCode === "VARIABLE_PAY" && blnCanViewVariablePay ? (
             <Tab value="variablePay" label={t("variable_pay_tab", "Variable Pay")} data-controlid="payroll.run-detail.tab.variable-pay.button" />
           ) : null}
           {blnShowArrearsTab ? (
@@ -2009,6 +2015,7 @@ export default function PayrollRunDetailDashboardPage({ strRunID }: PayrollRunDe
           <PayrollRunVariablePayTab
             intPayrollRunID={objRun.intID}
             strView={strActiveTab === "declaration" ? "declaration" : "grid"}
+            dicPermissions={dicPermissions}
             onRunRefreshNeeded={async () => { await loadRun(false); }}
             onValidationIssuesChanged={setLstVariablePayValidationIssues}
           />

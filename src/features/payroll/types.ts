@@ -218,7 +218,8 @@ export type PayrollRunListRecord = PayrollRunRecord;
 /** What the signed-in user may do on a payroll run, worked out by the server from the user rights. */
 export type PayrollRunPermissions = Record<
   | "edit" | "validate" | "process" | "reprocess" | "lock" | "unlock" | "finalize" | "reopen" | "cancel"
-  | "import_payable_days" | "import_tds" | "import_loans" | "import_arrears",
+  | "import_payable_days" | "import_tds" | "import_loans" | "import_arrears"
+  | "view_variable_pay" | "edit_variable_pay" | "import_variable_pay" | "approve_variable_pay" | "fetch_variable_pay",
   boolean
 >;
 

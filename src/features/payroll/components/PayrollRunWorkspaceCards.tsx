@@ -660,14 +660,16 @@ export function RunInputsCard({
 
       {blnVariablePay ? (
         <InputRow blnFirst strLabel={t("input_variable_pay", "Variable Pay")} objDetail={t("variable_pay_inputs_hint", "Approved Variable Pay transactions for this run.")}>
-          {blnCanEdit ? (
+          {dicPermissions?.fetch_variable_pay ? (
             <Button sx={objRowButtonSx} disabled={blnBusy} onClick={onFetchVariablePay} data-testid="payroll.run-detail.inputs.fetch-variable-pay.button">
               {t("fetch_variable_pay_button", "Fetch Variable Pay")}
             </Button>
           ) : null}
-          <Link component="button" type="button" underline="hover" onClick={onOpenVariablePay} sx={{ ...objRunLinkSx, px: 1 }}>
-            {t("variable_pay_inputs_arrow", "Variable Pay Inputs →")}
-          </Link>
+          {dicPermissions?.view_variable_pay ? (
+            <Link component="button" type="button" underline="hover" onClick={onOpenVariablePay} sx={{ ...objRunLinkSx, px: 1 }}>
+              {t("variable_pay_inputs_arrow", "Variable Pay Inputs →")}
+            </Link>
+          ) : null}
         </InputRow>
       ) : (
         <>
