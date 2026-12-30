@@ -34,8 +34,7 @@ import {
   type AllocationEntityApiRecord,
 } from "@/features/allocation-masters/services/allocationMasterService";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
-import type { PayrollValidationResultRecord } from "@/features/payroll/types";
-import { useModuleActionAccess } from "@/features/security/hooks/useModuleActionAccess";
+import type { PayrollRunPermissions, PayrollValidationResultRecord } from "@/features/payroll/types";
 import { formatPayrollMonth } from "@/lib/payrollMonth";
 import VariablePayImportPanel from "@/features/variable-pay/components/VariablePayImportPanel";
 import { variablePayService } from "@/features/variable-pay/services/variablePayService";
@@ -45,10 +44,6 @@ import type {
   VariablePayRunWorkspace,
 } from "@/features/variable-pay-calculation/types";
 import { AppToast } from "@/components/shared/AppToast";
-
-const lstCalculationModuleCodes = ["VARIABLE_PAY_CALCULATION", "PAYROLL_VARIABLE_PAY_CALCULATION"];
-const lstMonthlyValueModuleCodes = ["VARIABLE_PAY_MONTHLY_ENTITY_VALUES", "MONTHLY_ALLOCATION_ENTITY_VALUES"];
-const lstManualModuleCodes = ["PAYROLL_VARIABLE_PAY", "MONTHLY_VARIABLE_PAY", "VARIABLE_PAY"];
 
 const ENTITY_VALUE_LOCKED_STATUSES = new Set(["APPROVED", "LOCKED"]);
 const CALCULATION_LOCKED_STATUSES = new Set(["APPROVED", "POSTED"]);
@@ -81,6 +76,8 @@ type ComponentEmployeeRow = {
 type PayrollRunVariablePayTabProps = {
   intPayrollRunID: number;
   strView: "declaration" | "grid";
+  /** What this user may do on the run, as the server enforces it. */
+  dicPermissions: PayrollRunPermissions | null;
   onRunRefreshNeeded?: () => void;
   onValidationIssuesChanged?: (lstIssues: PayrollValidationResultRecord[]) => void;
 };
@@ -99,18 +96,14 @@ type PayrollRunVariablePayTabProps = {
 export default function PayrollRunVariablePayTab({
   intPayrollRunID,
   strView,
+  dicPermissions,
   onRunRefreshNeeded,
   onValidationIssuesChanged,
 }: PayrollRunVariablePayTabProps) {
   const { t } = useModuleLabels("variable-pay-calculation", "Unable to load Variable Pay labels.");
-  const objCalcAccess = useModuleActionAccess(lstCalculationModuleCodes);
-  const objEntityValueAccess = useModuleActionAccess(lstMonthlyValueModuleCodes);
-  const objManualAccess = useModuleActionAccess(lstManualModuleCodes);
-  const blnCanCalculate = objCalcAccess.canDoAny("edit") || objCalcAccess.canDoAny("add");
-  const blnCanApprove = objCalcAccess.canDoAny("approve");
-  const blnCanEditEntityValues = objEntityValueAccess.canDoAny("edit") || objEntityValueAccess.canDoAny("add");
-  const blnCanApproveEntityValues = objEntityValueAccess.canDoAny("approve");
-  const blnCanEditManual = objManualAccess.canDoAny("edit") || objManualAccess.canDoAny("add");
+  const blnCanEdit = dicPermissions?.edit_variable_pay ?? false;
+  const blnCanImport = dicPermissions?.import_variable_pay ?? false;
+  const blnCanApprove = dicPermissions?.approve_variable_pay ?? false;
 
   const [objWorkspace, setObjWorkspace] = useState<VariablePayRunWorkspace | null>(null);
   const [lstEntities, setLstEntities] = useState<AllocationEntityApiRecord[]>([]);
@@ -361,7 +354,7 @@ export default function PayrollRunVariablePayTab({
       intEmployeeSalaryComponentID: objRow.intEmployeeSalaryComponentID,
       lstValues,
     });
-    if (blnCanApproveEntityValues) {
+    if (blnCanApprove) {
       await variablePayCalculationService.setMonthlyEntityValueStatus({
         intCompanyID: objWorkspace.intCompanyID,
         dtPayrollMonth: objWorkspace.dtPayrollMonth,
@@ -683,7 +676,7 @@ export default function PayrollRunVariablePayTab({
                                   onChange={(objEvent) =>
                                     setDicBulkValueByEntityID((dicPrevious) => ({ ...dicPrevious, [objEntity.intID]: objEvent.target.value }))
                                   }
-                                  disabled={!blnCanEditEntityValues || blnBusy}
+                                  disabled={!blnCanEdit || blnBusy}
                                   inputProps={{
                                     controlId: `payroll.run-detail.variable-pay.declaration-bulk-${objEntity.intID}.input`,
                                     step: "0.0001",
@@ -693,7 +686,7 @@ export default function PayrollRunVariablePayTab({
                                 />
                                 <Button
                                   size="small"
-                                  disabled={!blnCanEditEntityValues || blnBusy || (dicBulkValueByEntityID[objEntity.intID] ?? "").trim() === ""}
+                                  disabled={!blnCanEdit || blnBusy || (dicBulkValueByEntityID[objEntity.intID] ?? "").trim() === ""}
                                   onClick={() =>
                                     applyBulkAdjustmentToEntity(
                                       objEntity.intID,
@@ -716,7 +709,7 @@ export default function PayrollRunVariablePayTab({
                                 onChange={(objEvent) =>
                                   updateAdjustmentPercent(objSingle.objRow.intEmployeeSalaryComponentID, objEntity.intID, objEvent.target.value)
                                 }
-                                disabled={!blnCanEditEntityValues || blnBusy || blnSingleLocked}
+                                disabled={!blnCanEdit || blnBusy || blnSingleLocked}
                                 inputProps={{
                                   controlId: `payroll.run-detail.variable-pay.declaration-${objEntity.intID}-employee-${objSingle.objRow.intEmployeeID}.input`,
                                   step: "0.0001",
@@ -726,7 +719,7 @@ export default function PayrollRunVariablePayTab({
                                 InputProps={
                                   blnSingleLocked
                                     ? {
-                                        endAdornment: blnCanApproveEntityValues ? (
+                                        endAdornment: blnCanApprove ? (
                                           <Tooltip title={t("unlock_tooltip", "Unlock to edit again")} arrow>
                                             <IconButton
                                               size="small"
@@ -781,7 +774,7 @@ export default function PayrollRunVariablePayTab({
                                                 onChange={(objEvent) =>
                                                   updateAdjustmentPercent(objRow.intEmployeeSalaryComponentID, objEntity.intID, objEvent.target.value)
                                                 }
-                                                disabled={!blnCanEditEntityValues || blnBusy || blnLocked}
+                                                disabled={!blnCanEdit || blnBusy || blnLocked}
                                                 inputProps={{
                                                   controlId: `payroll.run-detail.variable-pay.declaration-${objEntity.intID}-employee-${objRow.intEmployeeID}.input`,
                                                   step: "0.0001",
@@ -791,7 +784,7 @@ export default function PayrollRunVariablePayTab({
                                                 InputProps={
                                                   blnLocked
                                                     ? {
-                                                        endAdornment: blnCanApproveEntityValues ? (
+                                                        endAdornment: blnCanApprove ? (
                                                           <Tooltip title={t("unlock_tooltip", "Unlock to edit again")} arrow>
                                                             <IconButton
                                                               size="small"
@@ -846,7 +839,7 @@ export default function PayrollRunVariablePayTab({
               >
                 {t("refresh", "Refresh")}
               </Button>
-              {blnCanEditEntityValues && lstEntities.length > 0 ? (
+              {blnCanEdit && lstEntities.length > 0 ? (
                 <Button
                   size="small"
                   variant="outlined"
@@ -860,7 +853,7 @@ export default function PayrollRunVariablePayTab({
                     : t("save_declarations", "Save")}
                 </Button>
               ) : null}
-              {blnCanCalculate ? (
+              {blnCanEdit ? (
                 <Button
                   size="small"
                   variant="contained"
@@ -1050,7 +1043,7 @@ export default function PayrollRunVariablePayTab({
       {/* Manual / Import - unchanged from the standalone Monthly Variable Pay screen, just
           embedded here so nothing needs a separate page for the ad-hoc/import case. Only shown
           on the Variable Pay (grid) view - Declaration is entity-adjustment-only. */}
-      {strView === "grid" && blnCanEditManual ? (
+      {strView === "grid" && blnCanImport ? (
         <Paper sx={{ p: 1.5 }}>
           <Typography sx={{ fontWeight: 800, fontSize: "0.95rem", mb: 1 }}>
             {t("manual_import_title", "Manual Entry / Import")}
