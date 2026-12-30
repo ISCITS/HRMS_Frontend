@@ -15,7 +15,7 @@ import {
 
 import { authApiService } from "@/services";
 import { authHelpers } from "@/lib/auth";
-import { getLoginUrl } from "@/lib/urlHelpers";
+import { appRoutes } from "@/config/routes";
 
 const lstLinks = [
   { strHref: "/HRMS/Administrator/dashboard", strLabel: "Dashboard" },
@@ -27,21 +27,14 @@ export default function TenantAdminShell({ children }: PropsWithChildren) {
   const pathname = usePathname();
 
   async function handleLogout() {
+    // A tenant administrator always returns to the administrator login page, never the
+    // tenant/HRMS login the backend logout response points at.
     try {
-      const objLogoutResult = await authApiService.logout();
-      const strBackendRedirect =
-        objLogoutResult?.Data?.strRedirectUrl ||
-        objLogoutResult?.Data?.redirectUrl ||
-        "";
-      const strFallbackLoginUrl = getLoginUrl(
-        objLogoutResult?.Data?.strTenantUUID || undefined
-      );
-      // strBackendRedirect, when present, is a backend-issued URL and is used as-is.
-      window.location.replace(strBackendRedirect || strFallbackLoginUrl);
+      await authApiService.logout();
     } catch {
       authHelpers.clearSession(true);
-      window.location.replace(getLoginUrl());
     }
+    window.location.replace(appRoutes.tenantAdminLogin);
   }
 
   return (
