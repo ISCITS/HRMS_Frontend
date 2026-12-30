@@ -3,7 +3,7 @@
 import ListFiltersChangedNotice from "@/Common/components/ListFiltersChangedNotice";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import { Box, Button, Link, TextField, Typography } from "@mui/material";
+import { Box, Button, Link, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -37,6 +37,8 @@ export default function PayrollProcessLogPage() {
   // Filters of the last Search (null = not searched yet); used to reload the grid on return.
   const [dicApplied, setDicApplied] = usePersistedListState<PayrollRunLogFilters | null>("payroll-run-logs.searchApplied", null);
   const blnRestoreDoneRef = useRef(false);
+  // Every run, loaded once, feeds the Payroll Run dropdown (narrowed by the chosen month).
+  const [lstRunOptionsSource, setLstRunOptionsSource] = useState<PayrollRunLogRow[]>([]);
 
   const blnCanView = canViewAny();
   const blnCanExport = canDoAny("export");
@@ -59,6 +61,9 @@ export default function PayrollProcessLogPage() {
     if (blnRightsLoading || blnRestoreDoneRef.current) return;
     blnRestoreDoneRef.current = true;
     if (dicApplied) void loadRuns(dicApplied);
+    if (blnCanView) {
+      payrollProcessLogService.getRuns(dicEmptyFilters).then(setLstRunOptionsSource).catch(() => setLstRunOptionsSource([]));
+    }
     // Runs once after rights load; later loads come from the Search button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blnRightsLoading]);
@@ -90,8 +95,19 @@ export default function PayrollProcessLogPage() {
     { intID: "CANCELLED", strLabel: t("status_cancelled", "Cancelled") },
   ];
 
+  const lstRunOptions = useMemo(() => {
+    const setSeen = new Set<string>();
+    return lstRunOptionsSource
+      .filter((dicRun) => !dicDraft.strPayrollMonth || String(dicRun.dtPayrollMonth || "").slice(0, 7) === dicDraft.strPayrollMonth)
+      .filter((dicRun) => (setSeen.has(dicRun.strRunName) ? false : (setSeen.add(dicRun.strRunName), true)))
+      .map((dicRun) => ({ intID: dicRun.strRunName, strLabel: dicRun.strRunName }));
+  }, [dicDraft.strPayrollMonth, lstRunOptionsSource]);
+
   const lstRows = useMemo(
-    () => lstRuns.map((dicRun) => ({
+    () => lstRuns
+      // The run is picked from a dropdown, so match it exactly (the API filter is a contains match).
+      .filter((dicRun) => !dicApplied?.strSearchText || dicRun.strRunName === dicApplied.strSearchText)
+      .map((dicRun) => ({
       id: dicRun.strRecordUUID,
       strRunNameText: dicRun.strRunName,
       strRunName: (
@@ -120,7 +136,7 @@ export default function PayrollProcessLogPage() {
       strLastProcessedBy: dicRun.strLastProcessedBy || "-",
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lstRuns, t],
+    [lstRuns, dicApplied, t],
   );
 
   const lstColumns: CommonTableColumn<(typeof lstRows)[number]>[] = [
@@ -160,18 +176,23 @@ export default function PayrollProcessLogPage() {
           <ReportMonthField
             strLabel={t("payroll_month", "Payroll Month")}
             strValue={dicDraft.strPayrollMonth}
-            fnOnChange={(strValue) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strPayrollMonth: strValue }))}
+            // A run picked for another month no longer fits, so it is cleared.
+            fnOnChange={(strValue) => setDicDraft((dicPrevious) => ({
+              ...dicPrevious,
+              strPayrollMonth: strValue,
+              strSearchText: strValue && dicPrevious.strSearchText && !lstRunOptionsSource.some((dicRun) => dicRun.strRunName === dicPrevious.strSearchText && String(dicRun.dtPayrollMonth || "").slice(0, 7) === strValue) ? "" : dicPrevious.strSearchText,
+            }))}
             strControlId="payroll-process-logs.list.month.input"
             blnDisabled={blnBusy || !blnCanView}
           />
-          <TextField
+          <CommonSearchableSelect
             className="app-mui-text-field"
-            size="small"
+            controlId="payroll-process-logs.list.run.select"
             label={t("payroll_run", "Payroll Run")}
-            placeholder={t("search_run_placeholder", "Search by run name")}
             value={dicDraft.strSearchText}
-            onChange={(objEvent) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strSearchText: objEvent.target.value }))}
-            inputProps={{ "data-controlid": "payroll-process-logs.list.search-text.input" }}
+            options={lstRunOptions}
+            onChange={(strValue) => setDicDraft((dicPrevious) => ({ ...dicPrevious, strSearchText: String(strValue || "") }))}
+            size="small"
             disabled={blnBusy || !blnCanView}
             fullWidth
           />

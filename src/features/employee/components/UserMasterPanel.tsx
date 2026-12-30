@@ -380,6 +380,8 @@ export default function UserMasterPanel() {
     validationEmailInvalid: t("validation_email_invalid"),
     validationPasswordRequired: t("validation_password_required"),
     validationPasswordMin: t("validation_password_min"),
+    validationPasswordCase: t("validation_password_case", "Password must contain an uppercase letter, a lowercase letter and a number."),
+    validationPasswordSpecial: t("validation_password_special", "Password must contain at least one special character."),
     validationConfirmPasswordRequired: t("validation_confirm_password_required", "Confirm password is required."),
     validationConfirmPasswordMismatch: t("validation_confirm_password_mismatch", "Password and confirm password must match."),
     validationMobileRequired: t("validation_mobile_required", "Mobile number is required."),
@@ -468,7 +470,7 @@ export default function UserMasterPanel() {
   // Identity fields sourced from Employee Master are shown read-only in User Master.
   const blnEmployeeDerivedReadOnly = strMode === "view" || blnEmployeeLinked;
   const lstPasswordHints = useMemo(() => [
-    { strLabel: "12+ characters", blnMet: dicForm.password.length >= 12 },
+    { strLabel: "8+ characters", blnMet: dicForm.password.length >= 8 },
     { strLabel: "Uppercase, lowercase and number", blnMet: /[A-Z]/.test(dicForm.password) && /[a-z]/.test(dicForm.password) && /\d/.test(dicForm.password) },
     { strLabel: "Special character", blnMet: /[^A-Za-z0-9]/.test(dicForm.password) },
   ], [dicForm.password]);
@@ -746,6 +748,11 @@ export default function UserMasterPanel() {
         dicNextErrors.password = dicModuleLabels.validationPasswordRequired;
       } else if (strPassword.length < 8) {
         dicNextErrors.password = dicModuleLabels.validationPasswordMin;
+      } else if (!/[A-Z]/.test(strPassword) || !/[a-z]/.test(strPassword) || !/\d/.test(strPassword)) {
+        // USRPWD01: same policy as Change Password (the backend enforces it too).
+        dicNextErrors.password = dicModuleLabels.validationPasswordCase;
+      } else if (!/[^A-Za-z0-9]/.test(strPassword)) {
+        dicNextErrors.password = dicModuleLabels.validationPasswordSpecial;
       }
 
       if (!strConfirmPassword) {

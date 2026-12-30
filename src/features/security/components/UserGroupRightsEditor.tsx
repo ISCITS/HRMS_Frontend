@@ -491,10 +491,13 @@ export default function UserGroupRightsEditor({ lstNodes, blnReadOnly = false, o
                   )}
                 </Box>
               </Box>
-              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ px: 1.5, pb: 1.25, mt: "auto" }}>
-                <InfoRoundedIcon sx={{ color: "#64748b", fontSize: 18 }} />
-                <Typography sx={{ color: "#64748b", fontSize: 11, fontWeight: 700 }}>{dicLabels.saveNote}</Typography>
-              </Stack>
+              {/* Save hint only where saving is possible; kept out of the scroll area so it never overlaps the list. */}
+              {!blnReadOnly ? (
+                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexShrink: 0, px: 1.5, py: 1, borderTop: "1px solid #edf2f7" }}>
+                  <InfoRoundedIcon sx={{ color: "#64748b", fontSize: 18 }} />
+                  <Typography sx={{ color: "#64748b", fontSize: 11, fontWeight: 700 }}>{dicLabels.saveNote}</Typography>
+                </Stack>
+              ) : null}
             </>
           ) : null}
         </Box>

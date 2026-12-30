@@ -17,13 +17,14 @@ import { type HTMLAttributes, useEffect, useMemo, useState } from "react";
 import { DottedLoader } from "@/components/shared/BlockingLoader";
 
 import CommonMasterDialog from "@/Common/components/CommonMasterDialog";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
 import { toNameCase } from "@/Common/utils/textCase";
 import ActiveStatusSwitch from "@/components/master/ActiveStatusSwitch";
 import styles from "@/components/master/MasterScreen.module.css";
 import { useModuleLabels } from "@/features/labels/hooks/useModuleLabels";
 import UserGroupRightsEditor, { clearMenuTreeRights, serializeRights } from "@/features/security/components/UserGroupRightsEditor";
 import { authHelpers } from "@/lib/auth";
-import type { SecurityMenuNode, UserGroupAuthorizationMetadata, UserGroupFormPayload, UserGroupRightSaveItem } from "@/models/SecurityModels";
+import type { SecurityMenuNode, UserGroupAuthorizationMetadata, UserGroupFormPayload, UserGroupRecord, UserGroupRightSaveItem } from "@/models/SecurityModels";
 import { securityApiService } from "@/features/security/services/securityApiService";
 
 type FormMode = "add" | "edit" | "view";
@@ -163,6 +164,47 @@ export default function UserGroupMasterDialog({
   const [lstRightsNodes, setLstRightsNodes] = useState<SecurityMenuNode[]>([]);
   const [blnRightsLoading, setBlnRightsLoading] = useState(false);
   const [intTemplateGroupID, setIntTemplateGroupID] = useState<number | null>(null);
+  // Copy Rights From: other groups whose rights can be loaded into this editor (saved only on Save).
+  const [lstCopySourceGroups, setLstCopySourceGroups] = useState<UserGroupRecord[]>([]);
+  const [intCopySourceGroupID, setIntCopySourceGroupID] = useState<number | "">("");
+  const [strCopyMessage, setStrCopyMessage] = useState("");
+
+  useEffect(() => {
+    setIntCopySourceGroupID("");
+    setStrCopyMessage("");
+    if (!blnOpen || blnReadOnly) {
+      setLstCopySourceGroups([]);
+      return;
+    }
+    let blnMounted = true;
+    securityApiService.listUserGroups()
+      .then((objResult) => { if (blnMounted) setLstCopySourceGroups(objResult.Data ?? []); })
+      .catch(() => { if (blnMounted) setLstCopySourceGroups([]); });
+    return () => { blnMounted = false; };
+  }, [blnOpen, blnReadOnly, intUserGroupID]);
+
+  const lstCopySourceOptions = useMemo(() => {
+    const strTargetType = objForm.strGroupType === "ESS" ? "ESS" : "HR";
+    return lstCopySourceGroups
+      .filter((objGroup) => objGroup.intID !== intUserGroupID)
+      .filter((objGroup) => (objGroup.strGroupType === "ESS" ? "ESS" : "HR") === strTargetType)
+      .map((objGroup) => ({ intID: objGroup.intID, strLabel: objGroup.strGroupName, strCode: objGroup.strGroupCode }));
+  }, [intUserGroupID, lstCopySourceGroups, objForm.strGroupType]);
+
+  async function copyRightsFrom(intSourceGroupID: number) {
+    setBlnRightsLoading(true);
+    setStrCopyMessage("");
+    try {
+      const objRightsResult = await securityApiService.getUserGroupRights(intSourceGroupID, objForm.strGroupType);
+      setLstRightsNodes(objRightsResult.Data);
+      const strSourceName = lstCopySourceOptions.find((objOption) => objOption.intID === intSourceGroupID)?.strLabel ?? "";
+      setStrCopyMessage(t("copy_rights_done", "Rights copied from {name}. Click Save to apply them to this group.").replace("{name}", strSourceName));
+    } catch {
+      setStrCopyMessage(t("copy_rights_failed", "Unable to copy rights from the selected user group."));
+    } finally {
+      setBlnRightsLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!blnOpen) {
@@ -272,6 +314,11 @@ export default function UserGroupMasterDialog({
     };
   }, [blnOpen, intUserGroupID, intTemplateGroupID, objForm.strGroupType]);
 
+  useEffect(() => {
+    setIntCopySourceGroupID("");
+    setStrCopyMessage("");
+  }, [objForm.strGroupType]);
+
   function updateField<TKey extends keyof UserGroupFormPayload>(strKey: TKey, value: UserGroupFormPayload[TKey]) {
     onChange({
       ...objForm,
@@ -305,6 +352,7 @@ export default function UserGroupMasterDialog({
     summaryAssignedUsers: t("summary_assigned_users", "Assigned Users"),
     rightsMetadataEmpty: t("rights_metadata_empty", "Dynamic menu metadata is not available yet. Create at least one user group seed record or refresh the backend data."),
     rightsLoading: t("rights_loading", "Loading menus for the selected group type..."),
+    copyRightsFrom: t("copy_rights_from", "Copy Rights From"),
     closeButton: t("close_button", "Close"),
     cancelButton: t("cancel_button", "Cancel"),
     saveButton: t("save_button", "Save User Group"),
@@ -316,6 +364,17 @@ export default function UserGroupMasterDialog({
       dicLabels.ownGroupInactiveWarning,
     [dicLabels.ownGroupInactiveWarning, objMetadata?.strCurrentUserSelfLockoutMessage],
   );
+  const objSummary = useMemo(() => {
+    if (!objMetadata) return null;
+    if (strMode !== "add") return objMetadata.objSummary;
+    const lstAllowed = serializeRights(lstRightsNodes);
+    return {
+      ...objMetadata.objSummary,
+      intVisibleMenuCount: new Set(lstAllowed.map((objRight) => objRight.intMenuID)).size,
+      intAllowedActionCount: lstAllowed.length,
+      intAssignedUserCount: 0,
+    };
+  }, [lstRightsNodes, objMetadata, strMode]);
   const blnProtectCurrentUserGroup =
     strMode === "edit" &&
     objForm.blnIsActive &&
@@ -497,27 +556,51 @@ export default function UserGroupMasterDialog({
               </Alert>
             ) : null}
 
-            {objMetadata ? (
+            {objSummary ? (
               <Box
                 sx={dicUserGroupSummarySx}
               >
                 <Box sx={{ px: 2, py: 1.25, textAlign: "center", borderRight: { xs: 0, sm: "1px solid #bdd5ea" }, borderBottom: { xs: "1px solid #bdd5ea", sm: 0 } }}>
                   <Typography sx={{ color: "#17496f", fontSize: "0.95rem", fontWeight: 700 }}>{dicLabels.summaryVisibleMenus}</Typography>
-                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objMetadata.objSummary.intVisibleMenuCount}</Typography>
+                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objSummary.intVisibleMenuCount}</Typography>
                 </Box>
                 <Box sx={{ px: 2, py: 1.25, textAlign: "center", borderRight: { xs: 0, sm: "1px solid #bdd5ea" }, borderBottom: { xs: "1px solid #bdd5ea", sm: 0 } }}>
                   <Typography sx={{ color: "#17496f", fontSize: "0.95rem", fontWeight: 700 }}>{dicLabels.summaryAllowedActions}</Typography>
-                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objMetadata.objSummary.intAllowedActionCount}</Typography>
+                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objSummary.intAllowedActionCount}</Typography>
                 </Box>
                 <Box sx={{ px: 2, py: 1.25, textAlign: "center" }}>
                   <Typography sx={{ color: "#17496f", fontSize: "0.95rem", fontWeight: 700 }}>{dicLabels.summaryAssignedUsers}</Typography>
-                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objMetadata.objSummary.intAssignedUserCount}</Typography>
+                  <Typography sx={{ mt: 0.35, color: "#0f2f4d", fontWeight: 900, fontSize: "1rem", lineHeight: 1.1 }}>{objSummary.intAssignedUserCount}</Typography>
                 </Box>
               </Box>
             ) : null}
           </Stack>
         ) : (
-          <Box sx={{ flex: 1, minHeight: 0, pt: 1 }}>
+          <Box sx={{ flex: 1, minHeight: 0, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+            {!blnReadOnly ? (
+              <Box sx={{ flexShrink: 0, display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 320px) minmax(0, 1fr)" }, gap: 1, alignItems: "center" }}>
+                <CommonSearchableSelect
+                  className="app-mui-text-field"
+                  controlId="security.user-group.dialog.rights.copy-from.select"
+                  label={dicLabels.copyRightsFrom}
+                  value={intCopySourceGroupID}
+                  options={lstCopySourceOptions}
+                  onChange={(objValue) => {
+                    const intSourceGroupID = objValue === "" ? "" : Number(objValue);
+                    setIntCopySourceGroupID(intSourceGroupID);
+                    if (intSourceGroupID !== "") void copyRightsFrom(intSourceGroupID);
+                    else setStrCopyMessage("");
+                  }}
+                  size="small"
+                  disabled={blnRightsLoading || blnSaving}
+                  fullWidth
+                />
+                {strCopyMessage ? (
+                  <Typography data-control-id="security.user-group.dialog.rights.copy-from.message" sx={{ color: "#475569", fontSize: 12, fontWeight: 600 }}>{strCopyMessage}</Typography>
+                ) : null}
+              </Box>
+            ) : null}
+            <Box sx={{ flex: 1, minHeight: 0 }}>
             {blnRightsLoading ? (
               <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1.5, height: "100%", minHeight: 0 }}>
                 <DottedLoader />
@@ -535,6 +618,7 @@ export default function UserGroupMasterDialog({
                 {dicLabels.rightsMetadataEmpty}
               </Alert>
             )}
+            </Box>
           </Box>
           )}
         </>
