@@ -137,7 +137,6 @@ function sanitizeMobileNumberInput(strValue: string): string {
   return strValue.replace(/[^0-9+\- ]/g, "");
 }
 
-const lstAuditTrailModuleCodes = ["AUDIT_TRAIL"];
 const lstEmployeeModuleCodes = ["EMPLOYEE", "EMPLOYEES", "MASTER_EMPLOYEE"];
 
 type TabKey = "basicInfo" | "personalIdentification" | "serviceContract" | "additionalEmployment" | "address" | "bankDetails" | "statutory" | "experience" | "qualification" | "family" | "leaveApproval";
@@ -451,8 +450,7 @@ export default function EmployeeEditorScreen({
   const objRouter = useRouter();
   const objSearchParams = useSearchParams();
   const { blnLoading: blnRightsLoading, strError: strRightsError, canDoAny, canViewAny } = useModuleActionAccess(lstAccessModuleCodes);
-  // Audit Trail pilot: "View History" is shown to users holding the Audit Trail view right (HR screens only).
-  const { canViewAny: canViewAuditTrail } = useModuleActionAccess(lstAuditTrailModuleCodes);
+  // EMPHIST01: "View History" is its own right, User Groups > Employees > View History (HR screens only).
   const [blnHistoryOpen, setBlnHistoryOpen] = useState(false);
   const { strLabelError, t } = useEmployeeDetailsLabels();
   const [strActiveTab, setStrActiveTab] = useState<TabKey>(() => {
@@ -2379,7 +2377,7 @@ export default function EmployeeEditorScreen({
             >
               {t("back_button", "Back")}
             </Button>
-            {strMode !== "add" && strEmployeeID && !strMenuActionOverride && canViewAuditTrail() ? (
+            {strMode !== "add" && strEmployeeID && !strMenuActionOverride && !blnRightsLoading && canDoAny("view_history") ? (
               <>
                 <Button
                   data-controlid="employee.editor.view-history.button"
