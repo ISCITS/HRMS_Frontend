@@ -34,6 +34,8 @@ async function requestWorkHoliday<TData>(
 export const workHolidayService = {
   createDraft: (objPayload: WorkHolidayRequestPayload) =>
     requestWorkHoliday<WorkHolidayRequest>("/requests", ApiRequestMethod.Post, "WORK_ON_HOLIDAY_CREATE", objPayload),
+  listOnBehalfEmployees: () =>
+    requestWorkHoliday<{ intEmployeeID: number; strEmployeeCode: string | null; strEmployeeName: string | null }[]>("/employees", ApiRequestMethod.Get, "WORK_ON_HOLIDAY_CREATE_ON_BEHALF"),
   createOnBehalf: (objPayload: WorkHolidayRequestPayload & { intEmployeeID: number; strOnBehalfReason: string }) =>
     requestWorkHoliday<WorkHolidayRequest>("/requests/on-behalf", ApiRequestMethod.Post, "WORK_ON_HOLIDAY_CREATE_ON_BEHALF", objPayload),
   updateDraft: (intRequestID: number, objPayload: WorkHolidayRequestPayload) =>

@@ -13,6 +13,7 @@ type ChangePasswordRouteBody = {
   strNewPassword?: string;
   strConfirmPassword?: string;
   intEmployeeID?: number;
+  intTargetUserID?: number;
 };
 
 export async function POST(objRequest: Request) {
@@ -28,6 +29,7 @@ export async function POST(objRequest: Request) {
       strConfirmPassword: objBody.strConfirmPassword,
       // An employee ID distinguishes an authorized admin reset from a self-service change.
       intEmployeeID: objBody.intEmployeeID,
+      intTargetUserID: objBody.intTargetUserID,
     }, objRequest.headers);
     return NextResponse.json(objResult, { status: 200 });
   } catch (objError) {

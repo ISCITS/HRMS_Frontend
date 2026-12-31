@@ -7,6 +7,7 @@ import type {
   EmployeeLeavePlanOverview, EmployeePlanAssignRequest, EmployeePlanAssignmentUpdateRequest, LeavePlan, LeavePlanFilters, LeavePlanLanguages,
   LeavePlanSaveRequest, LeavePolicyOption, LeaveTypeOption, OpeningBalanceRequest,
   ReplacementImpact, ReplacementPreviewRequest,
+  LeaveEncashmentOptions, LeaveEncashmentRecord, LeaveEncashmentRequest,
 } from "@/features/leave-plan/types/LeavePlanTypes";
 
 const strLeaveViewAction = "LEAVE_VIEW";
@@ -103,5 +104,22 @@ export const leavePlanService = {
   async getLedger(intEmployeeID: string | number, intLeaveYear: number, intBalanceID?: number): Promise<EmployeeLeaveLedger[]> {
     const objResult = await requestApi<EmployeeLeaveLedger[]>({ strPath: `/leave/plan-assignments/${intEmployeeID}/ledger`, strMethod: ApiRequestMethod.Get, strMenuAction: strLeaveViewAction, objQueryParams: { leave_year: intLeaveYear, balance_id: intBalanceID } });
     return objResult.Data ?? [];
+  },
+  // LEAVEPOL02 - HR leave encashment during service.
+  async getEncashmentOptions(intEmployeeID: string | number, intLeaveYear: number): Promise<LeaveEncashmentOptions> {
+    const objResult = await requestApi<LeaveEncashmentOptions>({ strPath: `/leave/plan-assignments/${intEmployeeID}/encashment/options`, strMethod: ApiRequestMethod.Get, strMenuAction: strLeaveManageAction, objQueryParams: { leave_year: intLeaveYear } });
+    return objResult.Data;
+  },
+  async listEncashments(intEmployeeID: string | number, intLeaveYear: number): Promise<LeaveEncashmentRecord[]> {
+    const objResult = await requestApi<LeaveEncashmentRecord[]>({ strPath: `/leave/plan-assignments/${intEmployeeID}/encashments`, strMethod: ApiRequestMethod.Get, strMenuAction: strLeaveViewAction, objQueryParams: { leave_year: intLeaveYear } });
+    return objResult.Data ?? [];
+  },
+  async recordEncashment(intEmployeeID: string | number, objPayload: LeaveEncashmentRequest): Promise<LeaveEncashmentRecord> {
+    const objResult = await requestApi<LeaveEncashmentRecord>({ strPath: `/leave/plan-assignments/${intEmployeeID}/encashments`, strMethod: ApiRequestMethod.Post, strMenuAction: strLeaveManageAction, objBody: objPayload });
+    return objResult.Data;
+  },
+  async cancelEncashment(intEmployeeID: string | number, intEncashmentID: number, strReason: string): Promise<LeaveEncashmentRecord> {
+    const objResult = await requestApi<LeaveEncashmentRecord>({ strPath: `/leave/plan-assignments/${intEmployeeID}/encashments/${intEncashmentID}/cancel`, strMethod: ApiRequestMethod.Post, strMenuAction: strLeaveManageAction, objBody: { strReason } });
+    return objResult.Data;
   },
 };

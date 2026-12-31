@@ -18,15 +18,16 @@ import {
   Divider,
   InputAdornment,
   LinearProgress,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useState } from "react";
 
+import { usePersistedListState } from "@/Common/utils/listState";
 import BlockingLoader from "@/components/shared/BlockingLoader";
 import UserGroupEditorDialog from "@/features/security/components/UserGroupEditorDialog";
 import UserGroupRightsMatrix from "@/features/security/components/UserGroupRightsMatrix";
@@ -50,13 +51,13 @@ export default function UserGroupAdminPage() {
   const [lstRecords, setLstRecords] = useState<UserGroupRecord[]>([]);
   const [blnLoading, setBlnLoading] = useState(true);
   const [blnSaving, setBlnSaving] = useState(false);
-  const [strSearch, setStrSearch] = useState("");
-  const [intSelectedID, setIntSelectedID] = useState<number | null>(null);
+  const [strSearch, setStrSearch] = usePersistedListState("user-groups.search", "");
+  const [intSelectedID, setIntSelectedID] = usePersistedListState<number | null>("user-groups.selectedID", null);
   const [blnDialogOpen, setBlnDialogOpen] = useState(false);
   const [strMode, setStrMode] = useState<FormMode>("add");
   const [intEditingID, setIntEditingID] = useState<number | null>(null);
   const [objForm, setObjForm] = useState<UserGroupFormPayload>(objEmptyForm);
-  const [intActiveTab, setIntActiveTab] = useState(0);
+  const [intActiveTab, setIntActiveTab] = usePersistedListState("user-groups.activeTab", 0);
   const [objAuthorizationMetadata, setObjAuthorizationMetadata] = useState<UserGroupAuthorizationMetadata | null>(null);
   const [blnMetadataLoading, setBlnMetadataLoading] = useState(false);
   const [objToast, setObjToast] = useState<{ open: boolean; message: string; severity: "success" | "error" }>({
@@ -108,7 +109,7 @@ export default function UserGroupAdminPage() {
     if (!objSelectedRecord && lstFilteredRecords[0]) {
       setIntSelectedID(lstFilteredRecords[0].intID);
     }
-  }, [objSelectedRecord, lstFilteredRecords]);
+  }, [objSelectedRecord, lstFilteredRecords, setIntSelectedID]);
 
   useEffect(() => {
     let blnMounted = true;

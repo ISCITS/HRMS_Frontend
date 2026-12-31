@@ -5,19 +5,19 @@ import {
   Alert,
   Box,
   Chip,
-  CircularProgress,
   MenuItem,
-  Snackbar,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
+import Snackbar from "@/components/shared/AppSnackbar";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import CommonTable, { type CommonTableColumn } from "@/Common/components/CommonTable";
+import { usePersistedListState } from "@/Common/utils/listState";
 import CommonRowActions from "@/components/master/CommonRowActions";
 import styles from "@/components/master/MasterScreen.module.css";
-import BlockingLoader from "@/components/shared/BlockingLoader";
+import BlockingLoader, { DottedLoader } from "@/components/shared/BlockingLoader";
 import { useActionRights } from "@/features/security/hooks/useActionRights";
 import { approvalFlowService } from "@/features/approval-flows/services/approvalFlowService";
 import { lstApprovalFlowModules, type ApprovalFlowRecord } from "@/features/approval-flows/types";
@@ -43,8 +43,8 @@ export default function ApprovalFlowListPage() {
 
   const [blnLoading, setBlnLoading] = useState(true);
   const [lstFlows, setLstFlows] = useState<ApprovalFlowRecord[]>([]);
-  const [strSearch, setStrSearch] = useState("");
-  const [strStatus, setStrStatus] = useState("ALL");
+  const [strSearch, setStrSearch] = usePersistedListState("approval-flows.search", "");
+  const [strStatus, setStrStatus] = usePersistedListState("approval-flows.status", "ALL");
   const [objToast, setObjToast] = useState<ToastState>({ blnOpen: false, strMessage: "", strSeverity: "success" });
 
   function showToast(strMessage: string, strSeverity: "success" | "error") {
@@ -179,7 +179,7 @@ export default function ApprovalFlowListPage() {
 
         {blnBusy ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+            <DottedLoader />
           </Box>
         ) : (
           <CommonTable<RowRecord>

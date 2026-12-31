@@ -9,14 +9,14 @@ export function useChangePassword() {
   const [blnSubmitting, setBlnSubmitting] = useState(false);
   const objSubmissionRef = useRef(false);
 
-  async function changePassword(objValues: ChangePasswordFormValues, intEmployeeID?: number) {
+  async function changePassword(objValues: ChangePasswordFormValues, intTargetUserID?: number) {
     if (objSubmissionRef.current) {
       return null;
     }
     objSubmissionRef.current = true;
     setBlnSubmitting(true);
     try {
-      return await changePasswordService.changePassword(objValues, intEmployeeID);
+      return await changePasswordService.changePassword(objValues, intTargetUserID);
     } finally {
       objSubmissionRef.current = false;
       setBlnSubmitting(false);

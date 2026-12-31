@@ -67,7 +67,46 @@ export type Form16GenerateRequest = {
   strSignatoryDesignation?: string;
 };
 
+/** Certificate number layout (Payroll > Generate Form 16): prefix / FY / employee code / running number. */
+export type Form16NumberFormat = {
+  strPrefix: string;
+  strSeparator: string;
+  blnIncludeFinancialYear: boolean;
+  strFinancialYearStyle: "full" | "short" | "code";
+  blnIncludeEmployeeCode: boolean;
+  intSequenceDigits: number;
+  intStartNumber: number;
+};
+
+export type Form16NumberFormatConfig = {
+  objFormat: Form16NumberFormat;
+  strSampleNumber: string;
+  lstSeparators: string[];
+  lstFinancialYearStyles: string[];
+  intMaxPrefixLength: number;
+  intMaxDigits: number;
+};
+
 export const form16Service = {
+  async getNumberFormat(): Promise<Form16NumberFormatConfig> {
+    const objResult = await requestApi<Form16NumberFormatConfig>({
+      strPath: "/form16/number-format",
+      strMethod: "GET",
+      strMenuAction: "FORM16_GENERATE",
+    });
+    return objResult.Data;
+  },
+
+  async saveNumberFormat(objFormat: Form16NumberFormat): Promise<Form16NumberFormatConfig> {
+    const objResult = await requestApi<Form16NumberFormatConfig>({
+      strPath: "/form16/number-format",
+      strMethod: ApiRequestMethod.Put,
+      objBody: { objFormat },
+      strMenuAction: "FORM16_GENERATE",
+    });
+    return objResult.Data;
+  },
+
   async generate(objRequest: Form16GenerateRequest): Promise<Form16PreviewRecord | Form16GenerateCompanySummary> {
     const objResult = await requestApi<Form16PreviewRecord | Form16GenerateCompanySummary>({
       strPath: "/form16/generate",

@@ -1,0 +1,1709 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy import and_, bindparam, func, or_, select, text
+from sqlalchemy.orm import Session
+
+from app.models.DashboardModels import clsDashboardRoleWidgetModel, clsDashboardWidgetModel
+from app.models.RoleModel import clsRoleModel
+from app.models.SecurityModels import clsUserGroupModel, clsUserUserGroupModel
+from app.models.UserRoleModel import clsUserRoleModel
+from app.repositories.BaseRepository import clsBaseRepository
+
+
+@dataclass
+class clsDashboardAudienceContext:
+    lstRoleIDs: list[int]
+    lstRoleNames: list[str]
+    lstUserGroupIDs: list[int]
+    lstUserGroupCodes: list[str]
+
+
+class clsDashboardRepository(clsBaseRepository):
+    def __init__(self, objSession: Session) -> None:
+        super().__init__(objSession)
+
+    def getUserAudienceContext(
+        self, intUserID: int, intTenantID: int, intPortalGroupID: int | None = None
+    ) -> clsDashboardAudienceContext:
+        """Load active role and user-group context used for dashboard visibility decisions.
+
+        With an active portal the audience is narrowed to that portal's primary group, so a
+        dual-access user does not keep matching the ESS group while working in HRMS.
+        """
+        lstRoleRows = self.objSession.execute(
+            select(clsRoleModel.intID, clsRoleModel.strRoleName)
+            .join(clsUserRoleModel, clsUserRoleModel.intRoleID == clsRoleModel.intID)
+            .where(
+                clsUserRoleModel.intTenantID == intTenantID,
+                clsUserRoleModel.intUserID == intUserID,
+                clsUserRoleModel.IsActive.is_(True),
+                clsRoleModel.IsActive.is_(True),
+            )
+            .order_by(clsRoleModel.strRoleName)
+        ).all()
+        lstGroupRows = self.objSession.execute(
+            select(clsUserGroupModel.intID, clsUserGroupModel.strGroupCode)
+            .join(clsUserUserGroupModel, clsUserUserGroupModel.intUserGroupID == clsUserGroupModel.intID)
+            .where(
+                clsUserUserGroupModel.intTenantID == intTenantID,
+                clsUserUserGroupModel.intUserID == intUserID,
+                clsUserUserGroupModel.blnIsActive.is_(True),
+                clsUserGroupModel.blnIsActive.is_(True),
+                *(
+                    [clsUserUserGroupModel.intUserGroupID == intPortalGroupID]
+                    if intPortalGroupID is not None
+                    else []
+                ),
+            )
+            .order_by(clsUserGroupModel.strGroupCode)
+        ).all()
+        return clsDashboardAudienceContext(
+            lstRoleIDs=[int(objRow[0]) for objRow in lstRoleRows],
+            lstRoleNames=[str(objRow[1]) for objRow in lstRoleRows if objRow[1]],
+            lstUserGroupIDs=[int(objRow[0]) for objRow in lstGroupRows],
+            lstUserGroupCodes=[str(objRow[1]) for objRow in lstGroupRows if objRow[1]],
+        )
+
+    def listVisibleWidgets(
+        self,
+        intTenantID: int,
+        strDashboardType: str,
+        lstRoleIDs: list[int],
+        lstUserGroupIDs: list[int],
+    ) -> list[dict]:
+        """Return widget shells visible for the current dashboard audience and tenant scope."""
+        objJoinCondition = and_(
+            clsDashboardRoleWidgetModel.intTenantID == clsDashboardWidgetModel.intTenantID,
+            clsDashboardRoleWidgetModel.intDashboardWidgetID == clsDashboardWidgetModel.intID,
+        )
+        objStatement = (
+            select(
+                clsDashboardWidgetModel.strWidgetCode,
+                clsDashboardWidgetModel.strWidgetName,
+                clsDashboardWidgetModel.strWidgetType,
+                clsDashboardWidgetModel.strDashboardType,
+                clsDashboardWidgetModel.strIconName,
+                clsDashboardWidgetModel.strRoutePath,
+                clsDashboardWidgetModel.strApiKey,
+                func.coalesce(
+                    clsDashboardRoleWidgetModel.intDisplayOrder,
+                    clsDashboardWidgetModel.intDisplayOrder,
+                ).label("display_order"),
+                func.coalesce(clsDashboardRoleWidgetModel.blnIsVisible, True).label("is_visible"),
+            )
+            .select_from(clsDashboardWidgetModel)
+            .join(clsDashboardRoleWidgetModel, objJoinCondition, isouter=True)
+            .where(
+                clsDashboardWidgetModel.intTenantID == intTenantID,
+                clsDashboardWidgetModel.blnIsActive.is_(True),
+                func.upper(clsDashboardWidgetModel.strDashboardType) == strDashboardType.upper(),
+                or_(
+                    clsDashboardRoleWidgetModel.intID.is_(None),
+                    and_(
+                        clsDashboardRoleWidgetModel.blnIsVisible.is_(True),
+                        or_(
+                            and_(
+                                clsDashboardRoleWidgetModel.intRoleID.is_(None),
+                                clsDashboardRoleWidgetModel.intUserGroupID.is_(None),
+                            ),
+                            clsDashboardRoleWidgetModel.intRoleID.in_(lstRoleIDs or [-1]),
+                            clsDashboardRoleWidgetModel.intUserGroupID.in_(lstUserGroupIDs or [-1]),
+                        ),
+                    ),
+                ),
+            )
+            .order_by("display_order", clsDashboardWidgetModel.intID)
+        )
+        return [
+            {
+                "strWidgetCode": str(objRow.strWidgetCode),
+                "strWidgetName": str(objRow.strWidgetName),
+                "strWidgetType": str(objRow.strWidgetType),
+                "strDashboardType": str(objRow.strDashboardType).upper(),
+                "strIconName": objRow.strIconName,
+                "strRoutePath": objRow.strRoutePath,
+                "strApiKey": objRow.strApiKey,
+                "intDisplayOrder": int(objRow.display_order or 0),
+                "blnIsVisible": bool(objRow.is_visible),
+                "objPayload": None,
+            }
+            for objRow in self.objSession.execute(objStatement).all()
+        ]
+
+    def _getPrimaryRunIDsForMonth(self, intTenantID: int, intCompanyID: int, strPayrollMonth: str | None) -> list[int]:
+        """Return payroll run ids in the same month scope used by Payroll Results."""
+        lstRows = self.objSession.execute(
+            text(
+                """
+                SELECT id
+                FROM public.tblpayroll_run
+                WHERE tenant_id = :tenant_id
+                  AND company_id = :company_id
+                  AND (
+                    CAST(:payroll_month AS date) IS NULL
+                    OR DATE_TRUNC('month', payroll_month::timestamp) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                  )
+                ORDER BY payroll_month DESC, id DESC
+                """
+            ),
+            {"tenant_id": intTenantID, "company_id": intCompanyID, "payroll_month": strPayrollMonth},
+        ).mappings().all()
+        return [int(objRow["id"]) for objRow in lstRows]
+
+    def getPayrollDashboardMetrics(self, intTenantID: int, intCompanyID: int, strPayrollMonth: str | None = None) -> dict:
+        """Aggregate tenant/company payroll dashboard metrics using existing payroll, employee, reimbursement, and tax tables."""
+        dicContext = {"tenant_id": intTenantID, "company_id": intCompanyID, "payroll_month": strPayrollMonth}
+        lstPrimaryRunIDs = self._getPrimaryRunIDsForMonth(intTenantID, intCompanyID, strPayrollMonth)
+        objRunIDsParam = bindparam("run_ids", expanding=True)
+        dicSelectedRunSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH run_scope AS (
+                        SELECT pr.id, pr.employee_count, pr.processed_employee_count, pr.failed_employee_count,
+                               pr.net_pay_total, pr.gross_pay_total, pr.tax_total
+                        FROM public.tblpayroll_run pr
+                        WHERE pr.tenant_id = :tenant_id
+                          AND pr.company_id = :company_id
+                          AND pr.id IN :run_ids
+                    ),
+                    header_summary AS (
+                        SELECT
+                            COUNT(*) AS run_count,
+                            COALESCE(SUM(COALESCE(employee_count, 0)), 0) AS employee_count,
+                            COALESCE(SUM(COALESCE(processed_employee_count, 0)), 0) AS processed_employee_count,
+                            COALESCE(SUM(COALESCE(failed_employee_count, 0)), 0) AS failed_employee_count,
+                            COALESCE(SUM(GREATEST(COALESCE(employee_count, 0) - COALESCE(processed_employee_count, 0), 0)), 0) AS pending_employee_count,
+                            COALESCE(SUM(COALESCE(net_pay_total, 0)), 0) AS net_pay_total,
+                            COALESCE(SUM(COALESCE(gross_pay_total, 0)), 0) AS gross_pay_total,
+                            COALESCE(SUM(COALESCE(tax_total, 0)), 0) AS tax_total
+                        FROM run_scope
+                    ),
+                    run_result_summary AS (
+                        SELECT
+                            COUNT(DISTINCT r.employee_id) AS employee_count,
+                            COUNT(DISTINCT r.employee_id) AS processed_employee_count,
+                            COUNT(DISTINCT r.employee_id) FILTER (
+                                WHERE LOWER(COALESCE(r.result_status, '')) IN ('failed', 'error', 'validationfailed', 'validation_failed')
+                            ) AS failed_employee_count,
+                            COALESCE(SUM(COALESCE(r.net_pay_amount, r.net_pay, 0)), 0) AS net_pay_total,
+                            COALESCE(SUM(COALESCE(r.gross_amount, r.gross_earnings, 0)), 0) AS gross_pay_total,
+                            COALESCE(SUM(COALESCE(r.tax_amount, r.tax_deducted, r.tax_total, 0)), 0) AS tax_total
+                        FROM public.tblemployee_payroll_result r
+                        INNER JOIN run_scope rs
+                          ON rs.id = r.payroll_run_id
+                        WHERE r.tenant_id = :tenant_id
+                          AND r.company_id = :company_id
+                    ),
+                    result_summary AS (
+                        SELECT
+                            COALESCE(NULLIF((SELECT employee_count FROM run_result_summary), 0), (SELECT employee_count FROM header_summary), 0) AS employee_count,
+                            COALESCE(NULLIF((SELECT processed_employee_count FROM run_result_summary), 0), (SELECT processed_employee_count FROM header_summary), 0) AS processed_employee_count,
+                            COALESCE((SELECT failed_employee_count FROM run_result_summary), (SELECT failed_employee_count FROM header_summary), 0) AS failed_employee_count,
+                            COALESCE(NULLIF((SELECT net_pay_total FROM run_result_summary), 0), (SELECT net_pay_total FROM header_summary), 0) AS net_pay_total,
+                            COALESCE(NULLIF((SELECT gross_pay_total FROM run_result_summary), 0), (SELECT gross_pay_total FROM header_summary), 0) AS gross_pay_total,
+                            COALESCE(NULLIF((SELECT tax_total FROM run_result_summary), 0), (SELECT tax_total FROM header_summary), 0) AS tax_total
+                    )
+                    SELECT
+                        hs.run_count,
+                        COALESCE(NULLIF(rs.employee_count, 0), hs.employee_count, 0) AS employee_count,
+                        COALESCE(NULLIF(rs.processed_employee_count, 0), hs.processed_employee_count, 0) AS processed_employee_count,
+                        COALESCE(NULLIF(rs.failed_employee_count, 0), hs.failed_employee_count, 0) AS failed_employee_count,
+                        GREATEST(
+                            COALESCE(NULLIF(rs.employee_count, 0), hs.employee_count, 0)
+                            - COALESCE(NULLIF(rs.processed_employee_count, 0), hs.processed_employee_count, 0),
+                            0
+                        ) AS pending_employee_count,
+                        COALESCE(NULLIF(rs.net_pay_total, 0), hs.net_pay_total, 0) AS net_pay_total,
+                        COALESCE(NULLIF(rs.gross_pay_total, 0), hs.gross_pay_total, 0) AS gross_pay_total,
+                        COALESCE(NULLIF(rs.tax_total, 0), hs.tax_total, 0) AS tax_total
+                    FROM header_summary hs
+                    CROSS JOIN result_summary rs
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        dicLatestRun = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        pr.id,
+                        pr.run_name,
+                        pr.run_code,
+                        pr.run_status,
+                        pr.payroll_month,
+                        pr.employee_count,
+                        pr.processed_employee_count,
+                        pr.failed_employee_count,
+                        pr.net_pay_total,
+                        pr.gross_pay_total,
+                        pr.tax_total,
+                        pr.validation_status,
+                        pr.closed_on,
+                        pr.approved_on,
+                        pc.cycle_name
+                    FROM public.tblpayroll_run pr
+                    LEFT JOIN public.tblpayroll_cycle pc
+                      ON pc.id = pr.payroll_cycle_id
+                     AND pc.tenant_id = pr.tenant_id
+                     AND pc.company_id = pr.company_id
+                    WHERE pr.tenant_id = :tenant_id
+                      AND pr.company_id = :company_id
+                      AND pr.id IN :run_ids
+                    ORDER BY (pr.run_type = 'regular') DESC, pr.payroll_month DESC, pr.id DESC
+                    LIMIT 1
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        dicPreviousRun = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH previous_month AS (
+                        SELECT DATE_TRUNC('month', payroll_month::timestamp)::date AS payroll_month
+                        FROM public.tblpayroll_run
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND CAST(:payroll_month AS date) IS NOT NULL
+                          AND payroll_month < DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                        ORDER BY payroll_month DESC
+                        LIMIT 1
+                    )
+                    SELECT
+                        MIN(pr.id) AS id,
+                        pm.payroll_month,
+                        COALESCE(SUM(COALESCE(pr.employee_count, 0)), 0) AS employee_count,
+                        COALESCE(SUM(COALESCE(pr.net_pay_total, 0)), 0) AS net_pay_total,
+                        COALESCE(SUM(COALESCE(pr.gross_pay_total, 0)), 0) AS gross_pay_total,
+                        COALESCE(SUM(COALESCE(pr.tax_total, 0)), 0) AS tax_total
+                    FROM previous_month pm
+                    LEFT JOIN public.tblpayroll_run pr
+                      ON pr.tenant_id = :tenant_id
+                     AND pr.company_id = :company_id
+                     AND DATE_TRUNC('month', pr.payroll_month::timestamp)::date = pm.payroll_month
+                     AND pr.id IN (
+                        SELECT DISTINCT ON (pr2.payroll_cycle_id) pr2.id
+                        FROM public.tblpayroll_run pr2
+                        WHERE pr2.tenant_id = :tenant_id
+                          AND pr2.company_id = :company_id
+                          AND DATE_TRUNC('month', pr2.payroll_month::timestamp)::date = pm.payroll_month
+                        ORDER BY pr2.payroll_cycle_id, pr2.run_number DESC, pr2.id DESC
+                     )
+                    GROUP BY pm.payroll_month
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicEmployeeCounts = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (
+                            WHERE COALESCE(is_partial_save, false) = false
+                              AND LOWER(COALESCE(employment_status, 'active')) = 'active'
+                        ) AS active_employee_count,
+                        COUNT(*) FILTER (
+                            WHERE COALESCE(is_partial_save, false) = false
+                              AND LOWER(COALESCE(employment_status, 'active')) <> 'active'
+                        ) AS inactive_employee_count
+                    FROM public.tblemployee
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicPendingApprovals = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH tax AS (
+                        SELECT COUNT(*) AS pending_count
+                        FROM public.tblemployee_tax_declaration h
+                        WHERE h.tenant_id = :tenant_id
+                          AND h.company_id = :company_id
+                          AND LOWER(COALESCE(h.declaration_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')
+                    ),
+                    reimb AS (
+                        SELECT COUNT(*) AS pending_count
+                        FROM public.tblemployee_reimbursement_claim c
+                        WHERE c.tenant_id = :tenant_id
+                          AND c.company_id = :company_id
+                          AND c.is_active IS TRUE
+                          AND LOWER(COALESCE(c.claim_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')
+                          AND (
+                            CAST(:payroll_month AS date) IS NULL
+                            OR DATE_TRUNC('month', COALESCE(c.claim_month, c.claim_date)::timestamp) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                          )
+                    )
+                    SELECT
+                        COALESCE((SELECT pending_count FROM tax), 0) AS tax_pending_count,
+                        COALESCE((SELECT pending_count FROM reimb), 0) AS reimbursement_pending_count
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicRunSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH scoped_runs AS (
+                        SELECT id
+                        FROM public.tblpayroll_run
+                        WHERE id IN :run_ids
+                    ),
+                    generated_payslips AS (
+                        SELECT
+                            COUNT(*) AS payslip_employee_count,
+                            COALESCE(SUM(COALESCE(r.net_pay, r.net_pay_amount, 0)), 0) AS generated_net_pay_total
+                        FROM public.tblpayslip p
+                        INNER JOIN public.tblemployee_payroll_result r
+                          ON r.id = p.employee_payroll_result_id
+                         AND r.tenant_id = p.tenant_id
+                         AND r.company_id = p.company_id
+                        INNER JOIN scoped_runs sr
+                          ON sr.id = p.payroll_run_id
+                        WHERE p.tenant_id = :tenant_id
+                          AND p.company_id = :company_id
+                          AND p.superseded_by_payslip_id IS NULL
+                    ),
+                    validation_scope AS (
+                        SELECT
+                            COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false) AS unresolved_count,
+                            COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false AND COALESCE(is_blocking, false) = true) AS blocking_count,
+                            COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false AND COALESCE(is_blocking, false) = false) AS warning_count,
+                            COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false AND employee_id IS NOT NULL) AS validation_employee_count
+                        FROM public.tblpayroll_validation_result
+                        INNER JOIN scoped_runs sr
+                          ON sr.id = payroll_run_id
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                    )
+                    SELECT
+                        COALESCE((SELECT payslip_employee_count FROM generated_payslips), 0) AS payslip_employee_count,
+                        COALESCE((SELECT generated_net_pay_total FROM generated_payslips), 0) AS generated_net_pay_total,
+                        COALESCE((SELECT unresolved_count FROM validation_scope), 0) AS unresolved_count,
+                        COALESCE((SELECT blocking_count FROM validation_scope), 0) AS blocking_count,
+                        COALESCE((SELECT warning_count FROM validation_scope), 0) AS warning_count,
+                        COALESCE((SELECT validation_employee_count FROM validation_scope), 0) AS validation_employee_count
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        dicValidation = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false) AS unresolved_count,
+                        COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false AND COALESCE(is_blocking, false) = true) AS blocking_count,
+                        COUNT(*) FILTER (WHERE COALESCE(is_resolved, false) = false AND COALESCE(is_blocking, false) = false) AS warning_count,
+                        COUNT(*) FILTER (
+                            WHERE COALESCE(is_resolved, false) = false
+                              AND COALESCE(is_blocking, false) = true
+                              AND validation_code IN ('PAY_ATT_MISSING_DAY', 'PAY_ATT_NO_POLICY', 'PAY_ATT_BLOCKING_EXCEPTION')
+                        ) AS attendance_blocking_count
+                    FROM public.tblpayroll_validation_result
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND payroll_run_id IN :run_ids
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        intRunEmployeeCount = int(dicSelectedRunSummary.get("employee_count") or dicLatestRun.get("employee_count") or 0)
+        intPayslipEmployeeCount = int(dicRunSummary.get("payslip_employee_count") or 0)
+        intValidationEmployeeCount = int(dicRunSummary.get("validation_employee_count") or 0)
+        intPendingEmployeeCount = max(intRunEmployeeCount - intPayslipEmployeeCount, 0)
+        lstRecentRuns = [
+            dict(objRow)
+            for objRow in self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        pr.id,
+                        pr.run_name,
+                        pr.payroll_month,
+                        pr.employee_count,
+                        pr.net_pay_total,
+                        pr.run_status,
+                        pr.validation_status,
+                        COALESCE(pr.closed_on, pr.approved_on, pr.last_modified_on) AS processed_on
+                    FROM public.tblpayroll_run pr
+                    WHERE pr.tenant_id = :tenant_id
+                      AND pr.company_id = :company_id
+                      AND (
+                        CAST(:payroll_month AS date) IS NULL
+                        OR DATE_TRUNC('month', pr.payroll_month::timestamp) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                      )
+                    ORDER BY pr.payroll_month DESC, pr.id DESC
+                    LIMIT 5
+                    """
+                ),
+                dicContext,
+            ).mappings().all()
+        ]
+        lstAvailablePayrollMonths = [
+            dict(objRow)
+            for objRow in self.objSession.execute(
+                text(
+                    """
+                    SELECT DISTINCT DATE_TRUNC('month', pr.payroll_month::timestamp)::date AS payroll_month
+                    FROM public.tblpayroll_run pr
+                    WHERE pr.tenant_id = :tenant_id
+                      AND pr.company_id = :company_id
+                    ORDER BY payroll_month DESC
+                    """
+                ),
+                dicContext,
+            ).mappings().all()
+        ]
+        lstWorkflowStages = self._buildWorkflowTracker(dicLatestRun)
+        dicAlerts = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH active_employees AS (
+                        SELECT id
+                        FROM public.tblemployee
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND COALESCE(is_partial_save, false) = false
+                          AND LOWER(COALESCE(employment_status, 'active')) = 'active'
+                    ),
+                    current_salary AS (
+                        SELECT DISTINCT employee_id
+                        FROM public.tblemployee_salary_structure
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND is_current IS TRUE
+                          AND is_active IS TRUE
+                    ),
+                    bank_primary AS (
+                        SELECT DISTINCT employee_id
+                        FROM public.tblemployeebankaccount
+                        WHERE tenant_id = :tenant_id
+                          AND is_active IS TRUE
+                          AND is_primary IS TRUE
+                    ),
+                    address_present AS (
+                        SELECT DISTINCT employee_id
+                        FROM public.tblemployeeaddress
+                        WHERE tenant_id = :tenant_id
+                    ),
+                    nominee_present AS (
+                        SELECT DISTINCT employee_id
+                        FROM public.employee_family_details
+                        WHERE tenant_id = :tenant_id
+                          AND COALESCE(is_nominee, false) = true
+                    )
+                    SELECT
+                        COUNT(*) FILTER (WHERE css.employee_id IS NULL) AS missing_salary_structure_count,
+                        COUNT(*) FILTER (
+                            WHERE stat.employee_id IS NULL OR NULLIF(BTRIM(COALESCE(stat.pan_number, '')), '') IS NULL
+                        ) AS missing_pan_count,
+                        COUNT(*) FILTER (
+                            WHERE bank.employee_id IS NULL OR NULLIF(BTRIM(COALESCE(bank_full.ifsc_code, '')), '') IS NULL
+                        ) AS missing_bank_count,
+                        COUNT(*) FILTER (
+                            WHERE stat.employee_id IS NULL OR NULLIF(BTRIM(COALESCE(stat.uan_number, '')), '') IS NULL
+                        ) AS missing_pf_uan_count,
+                        COUNT(*) FILTER (
+                            WHERE stat.employee_id IS NULL OR NULLIF(BTRIM(COALESCE(stat.tax_regime_code, '')), '') IS NULL
+                        ) AS missing_tax_regime_count,
+                        COUNT(*) FILTER (WHERE addr.employee_id IS NULL) AS missing_address_count,
+                        COUNT(*) FILTER (WHERE nom.employee_id IS NULL) AS missing_nominee_count
+                    FROM active_employees e
+                    LEFT JOIN current_salary css ON css.employee_id = e.id
+                    LEFT JOIN public.tblemployeestatutory stat
+                      ON stat.tenant_id = :tenant_id
+                     AND stat.employee_id = e.id
+                    LEFT JOIN bank_primary bank ON bank.employee_id = e.id
+                    LEFT JOIN public.tblemployeebankaccount bank_full
+                      ON bank_full.tenant_id = :tenant_id
+                     AND bank_full.employee_id = e.id
+                     AND bank_full.is_active IS TRUE
+                     AND bank_full.is_primary IS TRUE
+                    LEFT JOIN address_present addr ON addr.employee_id = e.id
+                    LEFT JOIN nominee_present nom ON nom.employee_id = e.id
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicDeclarationSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(declaration_status, 'draft')) IN ('approved', 'partially_approved', 'locked')) AS filed_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(declaration_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')) AS pending_count,
+                        COUNT(*) FILTER (WHERE COALESCE(proof_pending_count, 0) > 0) AS proof_pending_count
+                    FROM public.tblemployee_tax_declaration
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicReimbursementSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) AS total_claim_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('approved', 'partially_approved', 'locked', 'pushed_to_payroll', 'paid')) AS approved_claim_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')) AS pending_claim_count
+                    FROM public.tblemployee_reimbursement_claim
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND is_active IS TRUE
+                      AND (
+                        CAST(:payroll_month AS date) IS NULL
+                        OR DATE_TRUNC('month', COALESCE(claim_month, claim_date)::timestamp) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                      )
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicStatutorySummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(DISTINCT employee_id) FILTER (WHERE LOWER(COALESCE(statutory_code, '')) = 'pf') AS pf_employee_count,
+                        COUNT(DISTINCT employee_id) FILTER (WHERE LOWER(COALESCE(statutory_code, '')) = 'esi') AS esi_employee_count,
+                        COALESCE(SUM(employee_amount + employer_amount) FILTER (WHERE LOWER(COALESCE(statutory_code, '')) = 'pf'), 0) AS pf_liability_amount,
+                        COALESCE(SUM(employee_amount + employer_amount) FILTER (WHERE LOWER(COALESCE(statutory_code, '')) = 'esi'), 0) AS esi_liability_amount
+                    FROM public.tblpayroll_statutory_result
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND payroll_run_id IN :run_ids
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        dicTaxSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH run_scope AS (
+                        SELECT id, tax_total
+                        FROM public.tblpayroll_run
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND id IN :run_ids
+                    ),
+                    run_tax_summary AS (
+                        SELECT
+                            payroll_run_id,
+                            COALESCE(SUM(COALESCE(current_month_tds, 0)), 0) AS current_month_tds
+                        FROM public.tblpayroll_tax_result
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND payroll_run_id IN :run_ids
+                        GROUP BY payroll_run_id
+                    )
+                    SELECT COALESCE(SUM(COALESCE(NULLIF(rts.current_month_tds, 0), rs.tax_total, 0)), 0) AS current_month_tds
+                    FROM run_scope rs
+                    LEFT JOIN run_tax_summary rts
+                      ON rts.payroll_run_id = rs.id
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().first()
+            or {}
+        )
+        lstPayrollCostTrend = [
+            dict(objRow)
+            for objRow in self.objSession.execute(
+                text(
+                    """
+                    WITH run_scope AS (
+                        SELECT
+                            id,
+                            DATE_TRUNC('month', payroll_month::timestamp)::date AS payroll_month,
+                            net_pay_total,
+                            gross_pay_total,
+                            tax_total
+                        FROM public.tblpayroll_run
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                    ),
+                    run_result_summary AS (
+                        SELECT
+                            r.payroll_run_id,
+                            COALESCE(SUM(COALESCE(r.net_pay_amount, r.net_pay, 0)), 0) AS net_pay_total,
+                            COALESCE(SUM(COALESCE(r.gross_amount, r.gross_earnings, 0)), 0) AS gross_pay_total,
+                            COALESCE(SUM(COALESCE(r.tax_amount, r.tax_deducted, r.tax_total, 0)), 0) AS tax_total
+                        FROM public.tblemployee_payroll_result r
+                        INNER JOIN run_scope rs
+                          ON rs.id = r.payroll_run_id
+                        WHERE r.tenant_id = :tenant_id
+                          AND r.company_id = :company_id
+                        GROUP BY r.payroll_run_id
+                    )
+                    SELECT
+                        rs.payroll_month,
+                        COALESCE(SUM(COALESCE(NULLIF(rrs.net_pay_total, 0), rs.net_pay_total, 0)), 0) AS net_pay_total,
+                        COALESCE(SUM(COALESCE(NULLIF(rrs.gross_pay_total, 0), rs.gross_pay_total, 0)), 0) AS gross_pay_total,
+                        COALESCE(SUM(COALESCE(NULLIF(rrs.tax_total, 0), rs.tax_total, 0)), 0) AS tax_total
+                    FROM run_scope rs
+                    LEFT JOIN run_result_summary rrs
+                      ON rrs.payroll_run_id = rs.id
+                    GROUP BY rs.payroll_month
+                    ORDER BY payroll_month DESC
+                    LIMIT 6
+                    """
+                ),
+                dicContext,
+            ).mappings().all()
+        ]
+        lstPayrollCostTrend.reverse()
+        dicLatestMonthMovement = {}
+        if len(lstPayrollCostTrend) >= 2:
+            dicPreviousTrendMonth = lstPayrollCostTrend[-2]
+            dicLatestTrendMonth = lstPayrollCostTrend[-1]
+            dicLatestMonthMovement = {
+                "current_month": dicLatestTrendMonth.get("payroll_month"),
+                "previous_month": dicPreviousTrendMonth.get("payroll_month"),
+                "net_pay_total": dicLatestTrendMonth.get("net_pay_total"),
+                "previous_net_pay_total": dicPreviousTrendMonth.get("net_pay_total"),
+            }
+        lstDepartmentPayrollCost = [
+            dict(objRow)
+            for objRow in self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COALESCE(NULLIF(BTRIM(d.department_name), ''), 'Unassigned') AS department_name,
+                        COALESCE(SUM(COALESCE(r.gross_earnings, r.net_pay, 0)), 0) AS payroll_cost
+                    FROM public.tblemployee_payroll_result r
+                    INNER JOIN public.tblemployee e
+                      ON e.id = r.employee_id
+                     AND e.tenant_id = r.tenant_id
+                     AND e.company_id = r.company_id
+                    LEFT JOIN public.tbldepartment d
+                      ON d.id = e.department_id
+                     AND d.tenant_id = e.tenant_id
+                     AND d.company_id = e.company_id
+                    WHERE r.tenant_id = :tenant_id
+                      AND r.company_id = :company_id
+                      AND r.payroll_run_id IN :run_ids
+                    GROUP BY COALESCE(NULLIF(BTRIM(d.department_name), ''), 'Unassigned')
+                    ORDER BY payroll_cost DESC, department_name
+                    LIMIT 6
+                    """
+                ).bindparams(objRunIDsParam),
+                {**dicContext, "run_ids": lstPrimaryRunIDs},
+            ).mappings().all()
+        ]
+        dicDeclarationStatusChart = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(declaration_status, 'draft')) IN ('approved', 'partially_approved', 'locked')) AS approved_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(declaration_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')) AS pending_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(declaration_status, 'draft')) IN ('draft', 'saved')) AS draft_count
+                    FROM public.tblemployee_tax_declaration
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicReimbursementStatusChart = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('approved', 'partially_approved', 'locked', 'pushed_to_payroll', 'paid')) AS approved_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')) AS pending_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('draft', 'saved')) AS draft_count
+                    FROM public.tblemployee_reimbursement_claim
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND is_active IS TRUE
+                      AND (
+                        CAST(:payroll_month AS date) IS NULL
+                        OR DATE_TRUNC('month', COALESCE(claim_month, claim_date)::timestamp) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                      )
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicAttendanceToday = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH target_date AS (
+                        SELECT COALESCE(
+                            (
+                                SELECT MAX(ad2.work_date)
+                                FROM public.tblattendance_day ad2
+                                WHERE ad2.tenant_id = :tenant_id
+                                  AND ad2.company_id = :company_id
+                                  AND CAST(:payroll_month AS date) IS NOT NULL
+                                  AND DATE_TRUNC('month', ad2.work_date) = DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                                  AND ad2.work_date <= CURRENT_DATE
+                            ),
+                            CASE WHEN CAST(:payroll_month AS date) IS NULL THEN CURRENT_DATE END
+                        ) AS work_date
+                    )
+                    SELECT
+                        COUNT(*) FILTER (WHERE ad.status = 'present') AS present_count,
+                        COUNT(*) FILTER (WHERE ad.status = 'half_day') AS half_day_count,
+                        COUNT(*) FILTER (WHERE ad.status IN ('on_leave', 'lwp')) AS on_leave_count,
+                        COUNT(*) FILTER (WHERE ad.status = 'absent') AS absent_count,
+                        COUNT(*) FILTER (WHERE ad.id IS NULL) AS not_marked_count
+                    FROM public.tblemployee e
+                    CROSS JOIN target_date td
+                    LEFT JOIN public.tblattendance_day ad
+                      ON ad.tenant_id = e.tenant_id
+                     AND ad.company_id = e.company_id
+                     AND ad.employee_id = e.id
+                     AND ad.work_date = td.work_date
+                    WHERE e.tenant_id = :tenant_id
+                      AND e.company_id = :company_id
+                      AND LOWER(COALESCE(e.employment_status, 'active')) = 'active'
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicLeaveImpact = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(la.status, '')) = 'approved') AS approved_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(la.status, '')) = 'pending') AS pending_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(la.status, '')) IN ('approved', 'pending')) AS impact_count
+                    FROM public.tblleave_application la
+                    WHERE la.tenant_id = :tenant_id
+                      AND la.company_id = :company_id
+                      AND LOWER(COALESCE(la.status, '')) IN ('approved', 'pending')
+                      AND la.is_active IS TRUE
+                      AND (
+                        CAST(:payroll_month AS date) IS NULL
+                        OR (
+                            la.from_date <= (DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp) + INTERVAL '1 month' - INTERVAL '1 day')
+                          AND la.to_date >= DATE_TRUNC('month', CAST(:payroll_month AS date)::timestamp)
+                        )
+                      )
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        lstApprovalAging = [
+            {
+                "strLabel": "Payroll approvals",
+                "intPendingCount": int(dicSelectedRunSummary.get("pending_employee_count") or intPendingEmployeeCount or 0),
+                "intOverdueCount": int(dicValidation.get("blocking_count") or 0),
+                "decAverageDays": 0,
+                "strRoutePath": "/payroll/runs",
+            },
+            {
+                "strLabel": "IT declarations",
+                "intPendingCount": int(dicPendingApprovals.get("tax_pending_count") or 0),
+                "intOverdueCount": int(dicDeclarationSummary.get("proof_pending_count") or 0),
+                "decAverageDays": 0,
+                "strRoutePath": "/payroll/it-declaration-review",
+            },
+            {
+                "strLabel": "Reimbursements",
+                "intPendingCount": int(dicPendingApprovals.get("reimbursement_pending_count") or 0),
+                "intOverdueCount": 0,
+                "decAverageDays": 0,
+                "strRoutePath": "/payroll/reimbursements",
+            },
+            {
+                "strLabel": "Proof verification",
+                "intPendingCount": int(dicDeclarationSummary.get("proof_pending_count") or 0),
+                "intOverdueCount": 0,
+                "decAverageDays": 0,
+                "strRoutePath": "/payroll/it-declaration-review",
+            },
+        ]
+        lstHighRiskEmployees = [
+            {
+                "strEmployeeName": "Employees missing bank details",
+                "strRiskType": "Bank",
+                "strSeverity": "Blocking",
+                "strDetail": "Primary bank account or IFSC is missing.",
+                "strRoutePath": "/employees",
+                "intCount": int(dicAlerts.get("missing_bank_count") or 0),
+            },
+            {
+                "strEmployeeName": "Employees missing salary structure",
+                "strRiskType": "Salary",
+                "strSeverity": "Blocking",
+                "strDetail": "Current salary structure is not configured.",
+                "strRoutePath": "/employee-salary",
+                "intCount": int(dicAlerts.get("missing_salary_structure_count") or 0),
+            },
+            {
+                "strEmployeeName": "Employees missing tax regime",
+                "strRiskType": "Tax",
+                "strSeverity": "Warning",
+                "strDetail": "Tax regime or payroll tax profile is incomplete.",
+                "strRoutePath": "/payroll/it-declaration-review",
+                "intCount": int(dicAlerts.get("missing_tax_regime_count") or 0),
+            },
+            {
+                "strEmployeeName": "Failed payroll processing employees",
+                "strRiskType": "Payroll",
+                "strSeverity": "Blocking",
+                "strDetail": "Payroll results include failed processing records.",
+                "strRoutePath": "/payroll/results",
+                "intCount": int(dicSelectedRunSummary.get("failed_employee_count") or 0),
+            },
+            {
+                "strEmployeeName": "Approved reimbursements pending payroll push",
+                "strRiskType": "Reimbursement",
+                "strSeverity": "Info",
+                "strDetail": "Approved reimbursement claims are still pending payroll posting.",
+                "strRoutePath": "/payroll/reimbursements",
+                "intCount": int(dicReimbursementSummary.get("approved_claim_count") or 0),
+            },
+        ]
+        lstHighRiskEmployees = [dicRow for dicRow in lstHighRiskEmployees if int(dicRow.get("intCount") or 0) > 0]
+        lstExceptionGroups = [
+            {
+                "strSeverity": "Blocking",
+                "lstItems": [
+                    {
+                        "strCode": "validation_blockers",
+                        "strLabel": "Validation Blockers",
+                        "intCount": int(dicValidation.get("blocking_count") or 0),
+                        "strRoutePath": "/payroll/runs",
+                        "strReason": "Validation blockers can stop payroll processing.",
+                        "strCategory": "Payroll",
+                    },
+                    {
+                        "strCode": "failed_processing",
+                        "strLabel": "Failed Processing",
+                        "intCount": int(dicSelectedRunSummary.get("failed_employee_count") or 0),
+                        "strRoutePath": "/payroll/results",
+                        "strReason": "Some employees did not process successfully.",
+                        "strCategory": "Payroll",
+                    },
+                    {
+                        "strCode": "attendance_blockers",
+                        "strLabel": "Attendance Blockers",
+                        "intCount": int(dicValidation.get("attendance_blocking_count") or 0),
+                        "strRoutePath": "/attendance/exceptions",
+                        "strReason": "Missing or unresolved attendance is blocking payroll processing.",
+                        "strCategory": "Attendance",
+                    },
+                ],
+            },
+            {
+                "strSeverity": "Warning",
+                "lstItems": [
+                    {
+                        "strCode": "approval_queue",
+                        "strLabel": "Approval Queue",
+                        "intCount": int(dicPendingApprovals.get("tax_pending_count") or 0) + int(dicPendingApprovals.get("reimbursement_pending_count") or 0),
+                        "strRoutePath": "/payroll/runs",
+                        "strReason": "Pending approval workloads still require review.",
+                        "strCategory": "Approvals",
+                    },
+                    {
+                        "strCode": "missing_tax_regime",
+                        "strLabel": "Missing Tax Regime",
+                        "intCount": int(dicAlerts.get("missing_tax_regime_count") or 0),
+                        "strRoutePath": "/payroll/it-declaration-review",
+                        "strReason": "Employees missing tax regime can affect TDS accuracy.",
+                        "strCategory": "Tax",
+                    },
+                ],
+            },
+            {
+                "strSeverity": "Info",
+                "lstItems": [
+                    {
+                        "strCode": "missing_pan",
+                        "strLabel": "Missing PAN",
+                        "intCount": int(dicAlerts.get("missing_pan_count") or 0),
+                        "strRoutePath": "/employees",
+                        "strReason": "Keep statutory identifiers complete before payout.",
+                        "strCategory": "Employee",
+                    },
+                    {
+                        "strCode": "missing_pf_uan",
+                        "strLabel": "Missing PF / UAN",
+                        "intCount": int(dicAlerts.get("missing_pf_uan_count") or 0),
+                        "strRoutePath": "/employees",
+                        "strReason": "Update PF/UAN details for statutory readiness.",
+                        "strCategory": "Statutory",
+                    },
+                    {
+                        "strCode": "missing_master_data",
+                        "strLabel": "Missing Master Data",
+                        "intCount": (
+                            int(dicAlerts.get("missing_bank_count") or 0)
+                            + int(dicAlerts.get("missing_pan_count") or 0)
+                            + int(dicAlerts.get("missing_pf_uan_count") or 0)
+                        ),
+                        "strRoutePath": "/employees",
+                        "strReason": "Bank, PAN, or PF/UAN details are missing for active employees.",
+                        "strCategory": "Employee",
+                    },
+                ],
+            },
+        ]
+        dicOutputReadiness = {
+            "intBankReady": max(int(dicSelectedRunSummary.get("employee_count") or 0) - int(dicAlerts.get("missing_bank_count") or 0), 0),
+            "intMissingBank": int(dicAlerts.get("missing_bank_count") or 0),
+            "strBankFileStatus": "Ready" if int(dicAlerts.get("missing_bank_count") or 0) == 0 else "Pending Bank Fixes",
+            "strPayrollRegisterStatus": "Ready" if int(dicSelectedRunSummary.get("processed_employee_count") or 0) > 0 else "Pending Processing",
+        }
+        dicAudit = {
+            "strLastValidatedBy": dicLatestRun.get("processed_by"),
+            "dtLastValidatedOn": dicLatestRun.get("approved_on"),
+            "strLastProcessedBy": dicLatestRun.get("processed_by"),
+            "dtLastProcessedOn": dicLatestRun.get("closed_on") or dicLatestRun.get("approved_on"),
+            "intReprocessCount": 0,
+            "strLastReprocessReason": None,
+            "strClosedBy": dicLatestRun.get("processed_by"),
+            "dtClosedOn": dicLatestRun.get("closed_on"),
+        }
+        lstItDeclarationStats = [
+            {"strLabel": "Draft", "intValue": int(dicDeclarationStatusChart.get("draft_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+            {"strLabel": "Submitted / Review", "intValue": int(dicDeclarationSummary.get("pending_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+            {"strLabel": "Approved / Locked", "intValue": int(dicDeclarationSummary.get("filed_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+            {"strLabel": "Proof Pending", "intValue": int(dicDeclarationSummary.get("proof_pending_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+        ]
+        lstReimbursementStats = [
+            {"strLabel": "Submitted / Review", "intValue": int(dicReimbursementSummary.get("pending_claim_count") or 0), "strRoutePath": "/payroll/reimbursements"},
+            {"strLabel": "Approved", "intValue": int(dicReimbursementSummary.get("approved_claim_count") or 0), "strRoutePath": "/payroll/reimbursements"},
+            {"strLabel": "Total Claims", "intValue": int(dicReimbursementSummary.get("total_claim_count") or 0), "strRoutePath": "/payroll/reimbursements"},
+            {"strLabel": "Pending Push Amount", "decValue": 0, "strRoutePath": "/payroll/reimbursements"},
+        ]
+        lstStatutoryStats = [
+            {"strLabel": "PF Employees", "intValue": int(dicStatutorySummary.get("pf_employee_count") or 0), "strRoutePath": "/reports/statutory"},
+            {"strLabel": "ESI Employees", "intValue": int(dicStatutorySummary.get("esi_employee_count") or 0), "strRoutePath": "/reports/statutory"},
+            {"strLabel": "Missing PF / UAN", "intValue": int(dicAlerts.get("missing_pf_uan_count") or 0), "strRoutePath": "/employees"},
+            {"strLabel": "PT / LWF / Gratuity", "decValue": 0, "strRoutePath": "/reports/statutory"},
+        ]
+        lstTaxStats = [
+            {"strLabel": "Current TDS", "decValue": float(dicTaxSummary.get("current_month_tds") or 0), "strRoutePath": "/reports"},
+            {"strLabel": "Taxable Payroll", "decValue": float(dicSelectedRunSummary.get("gross_pay_total") or 0), "strRoutePath": "/reports"},
+            {"strLabel": "YTD TDS", "decValue": float(dicTaxSummary.get("current_month_tds") or 0), "strRoutePath": "/reports"},
+            {"strLabel": "Missing Tax Regime", "intValue": int(dicAlerts.get("missing_tax_regime_count") or 0), "strRoutePath": "/payroll/it-declaration-review"},
+        ]
+        return {
+            "objLatestRun": dicLatestRun,
+            "objSelectedRunSummary": dicSelectedRunSummary,
+            "objPreviousRun": dicPreviousRun,
+            "objEmployeeCounts": dicEmployeeCounts,
+            "objPendingApprovals": {
+                **dicPendingApprovals,
+                "run_pending_count": int(dicSelectedRunSummary.get("pending_employee_count") or intPendingEmployeeCount or 0),
+                "payslip_employee_count": intPayslipEmployeeCount,
+            },
+            "objValidation": {
+                **dicValidation,
+                "run_unresolved_count": int(dicRunSummary.get("unresolved_count") or 0),
+                "run_blocking_count": int(dicRunSummary.get("blocking_count") or 0),
+                "run_warning_count": int(dicRunSummary.get("warning_count") or 0),
+                "validation_employee_count": intValidationEmployeeCount,
+            },
+            "objRunSummary": dicRunSummary,
+            "lstRecentRuns": lstRecentRuns,
+            "lstAvailablePayrollMonths": lstAvailablePayrollMonths,
+            "lstWorkflowStages": lstWorkflowStages,
+            "objAlerts": dicAlerts,
+            "objDeclarationSummary": dicDeclarationSummary,
+            "objReimbursementSummary": dicReimbursementSummary,
+            "objStatutorySummary": dicStatutorySummary,
+            "objTaxSummary": dicTaxSummary,
+            "lstPayrollCostTrend": lstPayrollCostTrend,
+            "objLatestMonthMovement": dicLatestMonthMovement,
+            "lstDepartmentPayrollCost": lstDepartmentPayrollCost,
+            "objDeclarationStatusChart": dicDeclarationStatusChart,
+            "objReimbursementStatusChart": dicReimbursementStatusChart,
+            "lstApprovalAging": [dicRow for dicRow in lstApprovalAging if int(dicRow.get("intPendingCount") or 0) > 0],
+            "lstHighRiskEmployees": lstHighRiskEmployees,
+            "lstExceptionGroups": [
+                {
+                    "strSeverity": dicGroup["strSeverity"],
+                    "lstItems": [dicItem for dicItem in dicGroup["lstItems"] if int(dicItem.get("intCount") or 0) > 0],
+                }
+                for dicGroup in lstExceptionGroups
+            ],
+            "lstItDeclarationStats": lstItDeclarationStats,
+            "lstReimbursementStats": lstReimbursementStats,
+            "lstStatutoryStats": lstStatutoryStats,
+            "lstTaxStats": lstTaxStats,
+            "objOutputReadiness": dicOutputReadiness,
+            "objAudit": dicAudit,
+            "objAttendanceToday": {
+                "intPresentCount": int(dicAttendanceToday.get("present_count") or 0),
+                "intHalfDayCount": int(dicAttendanceToday.get("half_day_count") or 0),
+                "intOnLeaveCount": int(dicAttendanceToday.get("on_leave_count") or 0),
+                "intAbsentCount": int(dicAttendanceToday.get("absent_count") or 0),
+                "intNotMarkedCount": int(dicAttendanceToday.get("not_marked_count") or 0),
+                "intActiveEmployeeCount": int(dicEmployeeCounts.get("active_employee_count") or 0),
+            },
+            "objLeaveOverview": {
+                "intPayrollImpactCount": int(dicLeaveImpact.get("impact_count") or 0),
+                "intApprovedLeaveCount": int(dicLeaveImpact.get("approved_count") or 0),
+                "intPendingLeaveCount": int(dicLeaveImpact.get("pending_count") or 0),
+                "intPendingApprovals": int(dicLeaveImpact.get("pending_count") or 0),
+            },
+        }
+
+    def getEssDashboardMetrics(self, intTenantID: int, intCompanyID: int, intEmployeeID: int) -> dict:
+        """Aggregate employee-scoped ESS dashboard metrics without exposing any other employee data."""
+        dicContext = {"tenant_id": intTenantID, "company_id": intCompanyID, "employee_id": intEmployeeID}
+        dicEmployee = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        e.id,
+                        e.employee_code,
+                        e.full_name,
+                        e.work_email,
+                        e.mobile_number,
+                        e.date_of_joining,
+                        e.employment_status,
+                        e.department_id,
+                        e.designation_id,
+                        e.location_id,
+                        e.employment_type_id,
+                        e.manager_employee_id,
+                        d.department_name,
+                        g.designation_name,
+                        l.location_name,
+                        et.employment_type_name,
+                        mgr.full_name AS reporting_manager_name,
+                        mgr.work_email AS reporting_manager_email
+                    FROM public.tblemployee e
+                    LEFT JOIN public.tbldepartment d
+                      ON d.id = e.department_id
+                     AND d.tenant_id = e.tenant_id
+                     AND (d.company_id = e.company_id OR d.company_id IS NULL)
+                    LEFT JOIN public.tbldesignation g
+                      ON g.id = e.designation_id
+                     AND g.tenant_id = e.tenant_id
+                    LEFT JOIN public.tbllocation l
+                      ON l.id = e.location_id
+                     AND l.tenant_id = e.tenant_id
+                     AND (l.company_id = e.company_id OR l.company_id IS NULL)
+                    LEFT JOIN public.tblemploymenttype et
+                      ON et.id = e.employment_type_id
+                    LEFT JOIN public.tblemployee mgr
+                      ON mgr.id = e.manager_employee_id
+                     AND mgr.tenant_id = e.tenant_id
+                     AND (mgr.company_id = e.company_id OR mgr.company_id IS NULL)
+                    WHERE e.tenant_id = :tenant_id
+                      AND e.id = :employee_id
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicCurrentSalary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        ess.id,
+                        ess.effective_from,
+                        ess.gross_monthly,
+                        ess.ctc_annual,
+                        ss.structure_name,
+                        ss.structure_code
+                    FROM public.tblemployee_salary_structure ess
+                    LEFT JOIN public.tblsalary_structure ss
+                      ON ss.id = ess.salary_structure_id
+                     AND ss.tenant_id = ess.tenant_id
+                     AND (ss.company_id = ess.company_id OR ss.company_id IS NULL)
+                    WHERE ess.tenant_id = :tenant_id
+                      AND ess.company_id = :company_id
+                      AND ess.employee_id = :employee_id
+                      AND ess.is_current IS TRUE
+                      AND ess.is_active IS TRUE
+                    ORDER BY ess.effective_from DESC, ess.id DESC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        # Salary payment on hold: no payslip for that month until released.
+        from app.repositories.PayrollPaymentHoldRepository import isPaymentHoldTableAvailable
+
+        strNotPaymentHeldSql = (
+            """
+                      AND NOT EXISTS (
+                          SELECT 1 FROM public.tblpayroll_payment_hold hold
+                          WHERE hold.tenant_id = pr.tenant_id
+                            AND hold.payroll_run_id = pr.payroll_run_id
+                            AND hold.employee_id = pr.employee_id
+                            AND hold.hold_status = 'HELD'
+                      )"""
+            if isPaymentHoldTableAvailable(self.objSession)
+            else ""
+        )
+        dicLatestPayroll = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        pr.id,
+                        run.payroll_month,
+                        COALESCE(pr.gross_earnings, pr.gross_amount, 0) AS gross_earnings,
+                        COALESCE(pr.total_deductions, pr.deduction_amount, 0) AS total_deductions,
+                        pr.net_pay,
+                        p.id AS payslip_id,
+                        p.payslip_number,
+                        p.generated_on AS payslip_generated_on
+                    FROM public.tblemployee_payroll_result pr
+                    INNER JOIN public.tblpayroll_run run
+                      ON run.id = pr.payroll_run_id
+                     AND run.tenant_id = pr.tenant_id
+                     AND run.company_id = pr.company_id
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            ps.id,
+                            ps.payslip_number,
+                            ps.generated_on
+                        FROM public.tblpayslip ps
+                        WHERE ps.employee_payroll_result_id = pr.id
+                          AND ps.tenant_id = pr.tenant_id
+                          AND ps.company_id = pr.company_id
+                          AND ps.employee_id = pr.employee_id
+                          AND COALESCE(ps.payslip_status, '') <> 'Superseded'
+                          AND ps.superseded_by_payslip_id IS NULL
+                        ORDER BY ps.result_version DESC NULLS LAST, ps.generated_on DESC NULLS LAST, ps.id DESC
+                        LIMIT 1
+                    ) p ON TRUE
+                    WHERE pr.tenant_id = :tenant_id
+                      AND pr.company_id = :company_id
+                      AND pr.employee_id = :employee_id"""
+                    + strNotPaymentHeldSql
+                    + """
+                    ORDER BY run.payroll_month DESC, pr.id DESC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        lstRecentPayslips = [
+            dict(objRow)
+            for objRow in self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        pr.id AS result_id,
+                        run.payroll_month,
+                        pr.net_pay,
+                        p.id AS payslip_id,
+                        p.payslip_number,
+                        p.generated_on AS payslip_generated_on
+                    FROM public.tblemployee_payroll_result pr
+                    INNER JOIN public.tblpayroll_run run
+                      ON run.id = pr.payroll_run_id
+                     AND run.tenant_id = pr.tenant_id
+                     AND run.company_id = pr.company_id
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            ps.id,
+                            ps.payslip_number,
+                            ps.generated_on
+                        FROM public.tblpayslip ps
+                        WHERE ps.employee_payroll_result_id = pr.id
+                          AND ps.tenant_id = pr.tenant_id
+                          AND ps.company_id = pr.company_id
+                          AND ps.employee_id = pr.employee_id
+                          AND COALESCE(ps.payslip_status, '') <> 'Superseded'
+                          AND ps.superseded_by_payslip_id IS NULL
+                        ORDER BY ps.result_version DESC NULLS LAST, ps.generated_on DESC NULLS LAST, ps.id DESC
+                        LIMIT 1
+                    ) p ON TRUE
+                    WHERE pr.tenant_id = :tenant_id
+                      AND pr.company_id = :company_id
+                      AND pr.employee_id = :employee_id"""
+                    + strNotPaymentHeldSql
+                    + """
+                    ORDER BY run.payroll_month DESC, pr.id DESC
+                    LIMIT 3
+                    """
+                ),
+                dicContext,
+            ).mappings().all()
+        ]
+        intLatestPayslipID = int(dicLatestPayroll.get("payslip_id") or 0)
+        intLatestPayrollResultID = int(dicLatestPayroll.get("id") or 0)
+        strLatestPayslipRoute = (
+            f"/ess/my-payslips/document/{intLatestPayslipID}"
+            if intLatestPayslipID > 0
+            else (f"/ess/my-payslips/{intLatestPayrollResultID}" if intLatestPayrollResultID > 0 else "/ess/my-payslips")
+        )
+        objRecentPayslipDocument = next((dicRow for dicRow in lstRecentPayslips if int(dicRow.get("payslip_id") or 0) > 0), None)
+        strDocumentCenterPayslipRoute = (
+            f"/ess/my-payslips/document/{int(objRecentPayslipDocument.get('payslip_id') or 0)}"
+            if objRecentPayslipDocument
+            else "/ess/my-payslips"
+        )
+        dicDeclarationDashboard = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH current_fy AS (
+                        SELECT financial_year_code, end_date
+                        FROM public.tblfinancial_year
+                        WHERE tenant_id = :tenant_id
+                          AND (company_id = :company_id OR company_id IS NULL)
+                          AND is_active = true
+                          AND start_date <= CURRENT_DATE
+                          AND end_date >= CURRENT_DATE
+                        ORDER BY company_id DESC NULLS LAST, start_date DESC
+                        LIMIT 1
+                    )
+                    SELECT
+                        h.id,
+                        h.financial_year_code,
+                        h.declaration_status,
+                        h.submitted_on,
+                        h.tax_regime_id,
+                        h.declared_total_amount,
+                        h.approved_total_amount,
+                        h.proof_pending_count,
+                        fy.end_date AS submission_due_date,
+                        COALESCE(r.regime_name, r.regime_code) AS regime_name
+                    FROM public.tblemployee_tax_declaration h
+                    LEFT JOIN current_fy fy
+                      ON fy.financial_year_code = h.financial_year_code
+                    LEFT JOIN public.tbltax_regime r
+                      ON r.id = h.tax_regime_id
+                     AND r.tenant_id = h.tenant_id
+                    WHERE h.tenant_id = :tenant_id
+                      AND h.company_id = :company_id
+                      AND h.employee_id = :employee_id
+                      AND (
+                        h.financial_year_code = (SELECT financial_year_code FROM current_fy)
+                        OR NOT EXISTS (
+                            SELECT 1
+                            FROM public.tblemployee_tax_declaration hx
+                            WHERE hx.tenant_id = :tenant_id
+                              AND hx.company_id = :company_id
+                              AND hx.employee_id = :employee_id
+                              AND hx.financial_year_code = (SELECT financial_year_code FROM current_fy)
+                        )
+                      )
+                    ORDER BY h.last_modified_on DESC, h.id DESC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicLatestReimbursement = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        claim_number,
+                        claim_status,
+                        claimed_amount,
+                        approved_amount,
+                        submitted_on
+                    FROM public.tblemployee_reimbursement_claim
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND employee_id = :employee_id
+                      AND is_active IS TRUE
+                    ORDER BY COALESCE(submitted_on, last_modified_on, added_on) DESC, id DESC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicReimbursementSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) AS total_claim_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('approved', 'partially_approved', 'locked', 'pushed_to_payroll', 'paid')) AS approved_claim_count,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('submitted', 'resubmitted', 'under_review', 'released')) AS pending_claim_count,
+                        COALESCE(SUM(claimed_amount), 0) AS claimed_amount_total,
+                        COALESCE(SUM(COALESCE(approved_amount, 0)), 0) AS approved_amount_total,
+                        COALESCE(SUM(COALESCE(approved_amount, 0)) FILTER (WHERE LOWER(COALESCE(claim_status, 'draft')) IN ('paid', 'pushed_to_payroll', 'locked')), 0) AS paid_amount_total
+                    FROM public.tblemployee_reimbursement_claim
+                    WHERE tenant_id = :tenant_id
+                      AND company_id = :company_id
+                      AND employee_id = :employee_id
+                      AND is_active IS TRUE
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicProfile = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    WITH emp AS (
+                        SELECT id
+                        FROM public.tblemployee
+                        WHERE tenant_id = :tenant_id
+                          AND company_id = :company_id
+                          AND id = :employee_id
+                    ),
+                    stat AS (
+                        SELECT *
+                        FROM public.tblemployeestatutory
+                        WHERE tenant_id = :tenant_id
+                          AND employee_id = :employee_id
+                        LIMIT 1
+                    ),
+                    bank AS (
+                        SELECT *
+                        FROM public.tblemployeebankaccount
+                        WHERE tenant_id = :tenant_id
+                          AND employee_id = :employee_id
+                          AND is_active IS TRUE
+                          AND is_primary IS TRUE
+                        LIMIT 1
+                    ),
+                    addr AS (
+                        SELECT *
+                        FROM public.tblemployeeaddress
+                        WHERE tenant_id = :tenant_id
+                          AND employee_id = :employee_id
+                        LIMIT 1
+                    ),
+                    nom AS (
+                        SELECT COUNT(*) FILTER (WHERE COALESCE(is_nominee, false) = true) AS nominee_count
+                             , COUNT(*) FILTER (WHERE COALESCE(contact_number, '') <> '') AS emergency_contact_count
+                        FROM public.employee_family_details
+                        WHERE tenant_id = :tenant_id
+                          AND employee_id = :employee_id
+                    )
+                    SELECT
+                        CASE WHEN stat.pan_number IS NOT NULL AND BTRIM(stat.pan_number) <> '' THEN TRUE ELSE FALSE END AS has_pan,
+                        CASE WHEN bank.account_holder_name IS NOT NULL AND BTRIM(bank.account_holder_name) <> '' AND bank.ifsc_code IS NOT NULL AND BTRIM(bank.ifsc_code) <> '' THEN TRUE ELSE FALSE END AS has_bank,
+                        CASE WHEN stat.uan_number IS NOT NULL AND BTRIM(stat.uan_number) <> '' THEN TRUE ELSE FALSE END AS has_uan,
+                        CASE WHEN stat.esi_number IS NOT NULL AND BTRIM(stat.esi_number) <> '' THEN TRUE ELSE FALSE END AS has_esi,
+                        CASE WHEN addr.address_line1 IS NOT NULL AND BTRIM(addr.address_line1) <> '' THEN TRUE ELSE FALSE END AS has_address,
+                        CASE WHEN COALESCE(nom.nominee_count, 0) > 0 THEN TRUE ELSE FALSE END AS has_nominee,
+                        CASE WHEN COALESCE(nom.emergency_contact_count, 0) > 0 THEN TRUE ELSE FALSE END AS has_emergency_contact
+                    FROM emp
+                    LEFT JOIN stat ON TRUE
+                    LEFT JOIN bank ON TRUE
+                    LEFT JOIN addr ON TRUE
+                    LEFT JOIN nom ON TRUE
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicAttendanceToday = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT ad.status, ad.first_in, ad.last_out, ad.worked_hours
+                    FROM public.tblattendance_day ad
+                    WHERE ad.tenant_id = :tenant_id
+                      AND ad.company_id = :company_id
+                      AND ad.employee_id = :employee_id
+                      AND ad.work_date = CURRENT_DATE
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicLeaveBalanceSummary = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT COALESCE(SUM(elb.available_balance), 0) AS available_balance
+                    FROM public.tblemployee_leave_balance elb
+                    WHERE elb.tenant_id = :tenant_id
+                      AND elb.company_id = :company_id
+                      AND elb.employee_id = :employee_id
+                      AND elb.leave_year = EXTRACT(YEAR FROM CURRENT_DATE)::int
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        intPendingLeaveRequests = int(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT COUNT(*) AS pending_count
+                    FROM public.tblleave_application la
+                    WHERE la.tenant_id = :tenant_id
+                      AND la.company_id = :company_id
+                      AND la.employee_id = :employee_id
+                      AND la.status = 'pending'
+                      AND la.is_active IS TRUE
+                    """
+                ),
+                dicContext,
+            ).scalar()
+            or 0
+        )
+        dicUpcomingLeave = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT la.from_date, lt.type_name
+                    FROM public.tblleave_application la
+                    INNER JOIN public.tblleave_type lt
+                      ON lt.id = la.leave_type_id
+                     AND lt.tenant_id = la.tenant_id
+                    WHERE la.tenant_id = :tenant_id
+                      AND la.company_id = :company_id
+                      AND la.employee_id = :employee_id
+                      AND la.status = 'approved'
+                      AND la.is_active IS TRUE
+                      AND la.to_date >= CURRENT_DATE
+                    ORDER BY la.from_date ASC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        dicNextHoliday = dict(
+            self.objSession.execute(
+                text(
+                    """
+                    SELECT h.holiday_date, h.holiday_name
+                    FROM public.tblholiday h
+                    WHERE h.tenant_id = :tenant_id
+                      AND h.company_id = :company_id
+                      AND h.is_active IS TRUE
+                      AND h.holiday_date >= CURRENT_DATE
+                    ORDER BY h.holiday_date ASC
+                    LIMIT 1
+                    """
+                ),
+                dicContext,
+            ).mappings().first()
+            or {}
+        )
+        lstPendingActions = []
+        strDeclarationStatus = str(dicDeclarationDashboard.get("declaration_status") or "").lower()
+        if not dicDeclarationDashboard:
+            lstPendingActions.append({"strCode": "it_not_started", "strLabel": "IT declaration pending", "strRoutePath": "/salary/it-declaration", "strPriority": "high", "strDueDate": None, "strActionLabel": "Start"})
+        elif strDeclarationStatus in {"draft", "released", "resubmitted"}:
+            lstPendingActions.append({"strCode": "it_continue", "strLabel": "IT declaration pending", "strRoutePath": "/salary/it-declaration", "strPriority": "high", "strDueDate": dicDeclarationDashboard.get("submission_due_date"), "strActionLabel": "Continue"})
+        if int(dicDeclarationDashboard.get("proof_pending_count") or 0) > 0:
+            lstPendingActions.append({"strCode": "it_proof_pending", "strLabel": "Proof submission pending", "strRoutePath": "/salary/it-declaration", "strPriority": "high", "strDueDate": dicDeclarationDashboard.get("submission_due_date"), "strActionLabel": "Upload"})
+        if int(dicReimbursementSummary.get("pending_claim_count") or 0) > 0:
+            lstPendingActions.append({"strCode": "reimbursement_pending", "strLabel": "Reimbursement proof pending", "strRoutePath": "/ess/reimbursements", "strPriority": "medium", "strDueDate": None, "strActionLabel": "Review"})
+        if not bool(dicProfile.get("has_nominee")):
+            lstPendingActions.append({"strCode": "nominee_missing", "strLabel": "Nominee missing", "strRoutePath": "/ess/my-profile", "strPriority": "high", "strDueDate": None, "strActionLabel": "Update"})
+        if not bool(dicProfile.get("has_pan")):
+            lstPendingActions.append({"strCode": "pan_missing", "strLabel": "PAN missing", "strRoutePath": "/ess/my-profile", "strPriority": "high", "strDueDate": None, "strActionLabel": "Update"})
+        if not bool(dicProfile.get("has_bank")):
+            lstPendingActions.append({"strCode": "bank_verification_pending", "strLabel": "Bank verification pending", "strRoutePath": "/ess/my-profile", "strPriority": "high", "strDueDate": None, "strActionLabel": "Verify"})
+        lstPendingActions.sort(
+            key=lambda dicAction: (
+                {"high": 0, "medium": 1, "low": 2}.get(str(dicAction.get("strPriority") or "").lower(), 3),
+                str(dicAction.get("strLabel") or ""),
+            )
+        )
+        lstProfileChecks = [
+            {"strCode": "pan", "strLabel": "PAN", "blnComplete": bool(dicProfile.get("has_pan"))},
+            {"strCode": "bank", "strLabel": "Bank Account", "blnComplete": bool(dicProfile.get("has_bank"))},
+            {"strCode": "uan", "strLabel": "PF / UAN", "blnComplete": bool(dicProfile.get("has_uan"))},
+            {"strCode": "esi", "strLabel": "ESI", "blnComplete": bool(dicProfile.get("has_esi"))},
+            {"strCode": "address", "strLabel": "Address", "blnComplete": bool(dicProfile.get("has_address"))},
+            {"strCode": "nominee", "strLabel": "Nominee", "blnComplete": bool(dicProfile.get("has_nominee"))},
+            {"strCode": "emergency_contact", "strLabel": "Emergency Contact", "blnComplete": bool(dicProfile.get("has_emergency_contact"))},
+        ]
+        intCompletedChecks = sum(1 for objCheck in lstProfileChecks if objCheck["blnComplete"])
+        decCompletionPercent = round((intCompletedChecks / len(lstProfileChecks)) * 100) if lstProfileChecks else 0
+        lstRequestTracker = []
+        if dicLatestReimbursement:
+            lstRequestTracker.append(
+                {
+                    "strRequestType": "Reimbursement",
+                    "strRequestName": str(dicLatestReimbursement.get("claim_number") or "").strip(),
+                    "strStatus": str(dicLatestReimbursement.get("claim_status") or "").strip(),
+                    "strSubmittedOn": dicLatestReimbursement.get("submitted_on"),
+                    "strApprovalStatus": str(dicLatestReimbursement.get("claim_status") or "").strip(),
+                    "strRoutePath": "/ess/reimbursements",
+                }
+            )
+        if dicDeclarationDashboard:
+            lstRequestTracker.append(
+                {
+                    "strRequestType": "IT Declaration",
+                    "strRequestName": str(dicDeclarationDashboard.get("financial_year_code") or "").strip(),
+                    "strStatus": str(dicDeclarationDashboard.get("declaration_status") or "").strip(),
+                    "strSubmittedOn": dicDeclarationDashboard.get("submitted_on"),
+                    "strApprovalStatus": "Proof Pending" if int(dicDeclarationDashboard.get("proof_pending_count") or 0) > 0 else str(dicDeclarationDashboard.get("declaration_status") or "").strip(),
+                    "strRoutePath": "/salary/it-declaration",
+                }
+            )
+        lstRecentActivity = []
+        if dicLatestPayroll:
+            lstRecentActivity.append(
+                {
+                    "strTitle": "Payslip generated",
+                    "strSubtitle": str(dicLatestPayroll.get("payslip_number") or "").strip(),
+                    "strMeta": str(dicLatestPayroll.get("payroll_month") or ""),
+                    "strRoutePath": strLatestPayslipRoute,
+                }
+            )
+        if dicLatestReimbursement:
+            lstRecentActivity.append(
+                {
+                    "strTitle": "Claim updated",
+                    "strSubtitle": str(dicLatestReimbursement.get("claim_status") or "").strip(),
+                    "strMeta": str(dicLatestReimbursement.get("claim_number") or "").strip(),
+                    "strRoutePath": "/ess/reimbursements",
+                }
+            )
+        if dicDeclarationDashboard:
+            lstRecentActivity.append(
+                {
+                    "strTitle": "IT declaration updated",
+                    "strSubtitle": str(dicDeclarationDashboard.get("declaration_status") or "").strip(),
+                    "strMeta": str(dicDeclarationDashboard.get("financial_year_code") or "").strip(),
+                    "strRoutePath": "/salary/it-declaration",
+                }
+            )
+        return {
+            "objEmployee": dicEmployee,
+            "objCurrentSalary": dicCurrentSalary,
+            "objLatestPayroll": dicLatestPayroll,
+            "lstRecentPayslips": lstRecentPayslips,
+            "objDeclarationDashboard": dicDeclarationDashboard,
+            "objReimbursementSummary": dicReimbursementSummary,
+            "objLatestReimbursement": dicLatestReimbursement,
+            "lstProfileChecks": lstProfileChecks,
+            "intProfileCompletionPercent": decCompletionPercent,
+            "lstPendingActions": lstPendingActions,
+            "objAttendanceSnapshot": {
+                "strTodayStatus": str(dicAttendanceToday.get("status") or "not_marked").replace("_", " ").title(),
+                "strPunchIn": dicAttendanceToday.get("first_in").isoformat() if getattr(dicAttendanceToday.get("first_in"), "isoformat", None) else dicAttendanceToday.get("first_in"),
+                "strPunchOut": dicAttendanceToday.get("last_out").isoformat() if getattr(dicAttendanceToday.get("last_out"), "isoformat", None) else dicAttendanceToday.get("last_out"),
+                "strWorkingHours": f"{float(dicAttendanceToday.get('worked_hours') or 0):.2f}" if dicAttendanceToday.get("worked_hours") is not None else None,
+                "blnRegularizationRequired": str(dicAttendanceToday.get("status") or "") in {"absent", "half_day"},
+                "blnEnabled": True,
+            },
+            "objLeaveSummary": {
+                "blnEnabled": True,
+                "decLeaveBalance": float(dicLeaveBalanceSummary.get("available_balance") or 0),
+                "intPendingLeaveRequests": intPendingLeaveRequests,
+                "strUpcomingLeave": (
+                    f"{dicUpcomingLeave.get('type_name')} - {dicUpcomingLeave['from_date'].isoformat()}"
+                    if dicUpcomingLeave.get("from_date") else None
+                ),
+                "strNextHoliday": (
+                    f"{dicNextHoliday.get('holiday_name')} - {dicNextHoliday['holiday_date'].isoformat()}"
+                    if dicNextHoliday.get("holiday_date") else None
+                ),
+            },
+            "lstRequestTracker": [
+                dicRow
+                for dicRow in lstRequestTracker
+                if dicRow.get("strRequestName") or dicRow.get("strStatus") or dicRow.get("strSubmittedOn")
+            ],
+            "lstDocumentCenter": [
+                {"strDocumentCode": "PAYSLIPS", "strDocumentName": "Payslips", "strRoutePath": strDocumentCenterPayslipRoute, "blnAvailable": bool(lstRecentPayslips)},
+            ],
+            "objSupportContacts": {
+                "strReportingManager": str(dicEmployee.get("reporting_manager_name") or ""),
+                "strReportingManagerEmail": str(dicEmployee.get("reporting_manager_email") or ""),
+                "strHrContact": "",
+                "strHrContactEmail": "",
+                "strPayrollContact": "",
+                "strPayrollContactEmail": "",
+            },
+            "lstRecentActivity": [
+                dicRow
+                for dicRow in lstRecentActivity
+                if dicRow.get("strSubtitle") or dicRow.get("strMeta")
+            ],
+            "lstAnnouncements": [],
+            "lstPolicies": [],
+        }
+
+    def _buildWorkflowTracker(self, dicLatestRun: dict) -> list[dict]:
+        """Map payroll run status fields into the UI workflow tracker stages."""
+        strRunStatus = str(dicLatestRun.get("run_status") or "").strip().lower()
+        strValidationStatus = str(dicLatestRun.get("validation_status") or "").strip().lower()
+        return [
+            {"strCode": "data_collection", "strLabel": "Data Collection", "strStatus": "completed" if dicLatestRun else "pending"},
+            {
+                "strCode": "validation",
+                "strLabel": "Validation",
+                "strStatus": "completed" if strValidationStatus in {"success", "validated", "completed"} or strRunStatus in {"validated", "processed", "finalized"} else ("in_progress" if dicLatestRun else "pending"),
+            },
+            {
+                "strCode": "processing",
+                "strLabel": "Processing",
+                "strStatus": "completed" if strRunStatus in {"processed", "finalized"} else ("in_progress" if strRunStatus == "validated" else "pending"),
+            },
+            {
+                "strCode": "approval",
+                "strLabel": "Approval",
+                "strStatus": "completed" if strRunStatus in {"validated", "processed", "finalized"} else ("in_progress" if strRunStatus == "draft" else "pending"),
+            },
+            {
+                "strCode": "paid",
+                "strLabel": "Paid",
+                "strStatus": "completed" if strRunStatus == "finalized" or dicLatestRun.get("closed_on") else "pending",
+            },
+        ]

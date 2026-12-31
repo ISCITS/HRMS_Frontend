@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       strTenantUUID: objBody.strTenantUUID ?? objBody.tenantUuid ?? objBody.TenantUUID,
       strLoginID: objBody.strLoginID ?? objBody.loginId,
       strPassword: objBody.strPassword ?? objBody.password,
-    });
+    }, request.headers);
     const objResponse = NextResponse.json(objResult, { status: 200 });
 
     if (isAuthSuccessData(objResult.Data)) {

@@ -19,7 +19,7 @@ export function useEmployeeOptions() {
   useEffect(() => {
     let blnMounted = true;
     employeeService.getEmployees()
-      .then((lstResult) => { if (blnMounted) setLstEmployees(lstResult); })
+      .then((lstResult) => { if (blnMounted) setLstEmployees(lstResult.filter((objEmployee) => !objEmployee.blnIsSettledLeaver)); })
       .catch(async (objError) => { if (blnMounted) setStrError((await createApiRequestError(objError)).message); })
       .finally(() => { if (blnMounted) setBlnLoading(false); });
     return () => { blnMounted = false; };

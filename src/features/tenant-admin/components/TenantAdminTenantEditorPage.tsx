@@ -5,24 +5,23 @@ import {
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   FormControlLabel,
-  InputLabel,
-  ListItemText,
   MenuItem,
-  OutlinedInput,
   Paper,
-  Select,
-  Snackbar,
   Stack,
   Step,
   StepLabel,
   Stepper,
   TextField,
-  Typography,
+  Typography
 } from "@mui/material";
-import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
+import Snackbar from "@/components/shared/AppSnackbar";
+import { useEffect, useMemo, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
+import { DottedLoader } from "@/components/shared/BlockingLoader";
 
+import CommonSearchableMultiSelect from "@/Common/components/CommonSearchableMultiSelect";
+import CommonSearchableSelect from "@/Common/components/CommonSearchableSelect";
+import { AutoSelectSingleOption, selectClearAdornment } from "@/Common/components/SelectSingleOptionHelpers";
 import type { TenantOnboardingFormOptions } from "@/models/TenantOnboardingModels";
 import type {
   TenantEditPayload,
@@ -30,6 +29,7 @@ import type {
   TenantInformationSummary,
 } from "@/models/TenantAdministrationModels";
 import { tenantAdministrationService, tenantOnboardingService } from "@/services";
+import { getReadableTextColor } from "@/lib/tenantHeaderTheme";
 
 type WizardStep = 0 | 1 | 2 | 3;
 
@@ -44,6 +44,8 @@ type TenantEditorFormState = {
     strContactPersonName: string;
     strContactEmailAddress: string;
     strContactMobileNumber: string;
+    strHeaderColor: string;
+    strHeaderLabel: string;
     intDefaultLanguageID: number | "";
     intSecondaryLanguageID: number | "";
     intDefaultCountryID: number | "";
@@ -112,6 +114,8 @@ const dicEmptyForm: TenantEditorFormState = {
     strContactPersonName: "",
     strContactEmailAddress: "",
     strContactMobileNumber: "",
+    strHeaderColor: "",
+    strHeaderLabel: "",
     intDefaultLanguageID: "",
     intSecondaryLanguageID: "",
     intDefaultCountryID: "",
@@ -224,6 +228,8 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
         strContactPersonName: objPayload.objForm.strContactPersonName ?? "",
         strContactEmailAddress: objPayload.objForm.strContactEmailAddress ?? "",
         strContactMobileNumber: objPayload.objForm.strContactMobileNumber ?? "",
+        strHeaderColor: objPayload.objForm.strHeaderColor ?? "",
+        strHeaderLabel: objPayload.objForm.strHeaderLabel ?? "",
         intDefaultLanguageID: objPayload.objForm.intDefaultLanguageID,
         intSecondaryLanguageID: objPayload.objForm.intSecondaryLanguageID ?? "",
         intDefaultCountryID: objPayload.objForm.intDefaultCountryID ?? "",
@@ -358,7 +364,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
     return (
       <Paper sx={{ p: 4, display: "grid", placeItems: "center", minHeight: 320 }}>
         <Stack spacing={2} alignItems="center">
-          <CircularProgress />
+          <DottedLoader />
           <Typography>Loading tenant editor...</Typography>
         </Stack>
       </Paper>
@@ -395,13 +401,13 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
           {intActiveStep < 3 ? (
             <Button controlId="tenant-admin.editor.next.button" variant="contained" onClick={handleNext} disabled={blnSubmitting}>Next</Button>
           ) : (
-            <Button controlId="tenant-admin.editor.save.button" variant="contained" onClick={handleSubmit} disabled={blnSubmitting} startIcon={blnSubmitting ? <CircularProgress color="inherit" size={16} /> : undefined}>Save Changes</Button>
+            <Button controlId="tenant-admin.editor.save.button" variant="contained" onClick={handleSubmit} disabled={blnSubmitting} startIcon={blnSubmitting ? <DottedLoader color="inherit" intSize={16} /> : undefined}>Save Changes</Button>
           )}
         </Box>
       </Paper>
 
       <Snackbar open={objToast.blnOpen} autoHideDuration={4000} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
-        <Alert severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
+        <Alert variant="filled" severity={objToast.strSeverity} onClose={() => setObjToast((objPrevious) => ({ ...objPrevious, blnOpen: false }))}>
           {objToast.strMessage}
         </Alert>
       </Snackbar>
@@ -418,19 +424,104 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
           <TextField label="Contact Person Name" inputProps={{ "controlId": "tenant-admin.editor.contact-person.input" }} value={objForm.basic.strContactPersonName} onChange={(e) => setField("basic.strContactPersonName", e.target.value)} error={Boolean(dicErrors["basic.strContactPersonName"])} helperText={dicErrors["basic.strContactPersonName"]} fullWidth />
           <TextField label="Contact Email Address" inputProps={{ "controlId": "tenant-admin.editor.contact-email.input" }} value={objForm.basic.strContactEmailAddress} onChange={(e) => setField("basic.strContactEmailAddress", e.target.value)} error={Boolean(dicErrors["basic.strContactEmailAddress"])} helperText={dicErrors["basic.strContactEmailAddress"]} fullWidth />
           <TextField label="Contact Mobile Number" inputProps={{ "controlId": "tenant-admin.editor.contact-mobile.input" }} value={objForm.basic.strContactMobileNumber} onChange={(e) => setField("basic.strContactMobileNumber", e.target.value)} error={Boolean(dicErrors["basic.strContactMobileNumber"])} helperText={dicErrors["basic.strContactMobileNumber"]} fullWidth />
-          <TextField select label="Default Language *" inputProps={{ "controlId": "tenant-admin.editor.default-language.select" }} value={objForm.basic.intDefaultLanguageID === "" ? "" : String(objForm.basic.intDefaultLanguageID)} onChange={(e) => setField("basic.intDefaultLanguageID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["basic.intDefaultLanguageID"])} helperText={dicErrors["basic.intDefaultLanguageID"]} fullWidth>
-            <MenuItem value="">Select language</MenuItem>
-            {(objFormOptions?.lstLanguages ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
-          </TextField>
-          <TextField select label="Secondary Language" inputProps={{ "controlId": "tenant-admin.editor.secondary-language.select" }} value={objForm.basic.intSecondaryLanguageID === "" ? "" : String(objForm.basic.intSecondaryLanguageID)} onChange={(e) => setField("basic.intSecondaryLanguageID", e.target.value ? Number(e.target.value) : "")} fullWidth>
-            <MenuItem value="">None</MenuItem>
-            {(objFormOptions?.lstLanguages ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
-          </TextField>
-          <TextField select label="Default Country" inputProps={{ "controlId": "tenant-admin.editor.default-country.select" }} value={objForm.basic.intDefaultCountryID === "" ? "" : String(objForm.basic.intDefaultCountryID)} onChange={(e) => setField("basic.intDefaultCountryID", e.target.value ? Number(e.target.value) : "")} fullWidth>
-            <MenuItem value="">None</MenuItem>
-            {(objFormOptions?.lstCountries ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
-          </TextField>
+          <CommonSearchableSelect
+            controlId="tenant-admin.editor.default-language.select"
+            label="Default Language *"
+            placeholder="Select language"
+            value={objForm.basic.intDefaultLanguageID}
+            options={objFormOptions?.lstLanguages ?? []}
+            onChange={(intValue) => setField("basic.intDefaultLanguageID", intValue)}
+            error={Boolean(dicErrors["basic.intDefaultLanguageID"])}
+            helperText={dicErrors["basic.intDefaultLanguageID"]}
+            fullWidth
+          />
+          <CommonSearchableSelect
+            controlId="tenant-admin.editor.secondary-language.select"
+            label="Secondary Language"
+            placeholder="None"
+            value={objForm.basic.intSecondaryLanguageID}
+            options={objFormOptions?.lstLanguages ?? []}
+            onChange={(intValue) => setField("basic.intSecondaryLanguageID", intValue)}
+            fullWidth
+          />
+          <CommonSearchableSelect
+            controlId="tenant-admin.editor.default-country.select"
+            label="Default Country"
+            placeholder="None"
+            value={objForm.basic.intDefaultCountryID}
+            options={objFormOptions?.lstCountries ?? []}
+            onChange={(intValue) => setField("basic.intDefaultCountryID", intValue)}
+            fullWidth
+          />
         </Box>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, pt: 1 }}>Application Header</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: "-8px !important" }}>
+          Use a colour and label to mark non-production tenants (e.g. a test copy of a client). Leave both blank for the default white header.
+        </Typography>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2, alignItems: "start" }}>
+          <Stack direction="row" spacing={1.5} alignItems="flex-start">
+            <Box
+              component="input"
+              type="color"
+              aria-label="Pick header colour"
+              value={isValidHeaderColor(objForm.basic.strHeaderColor) ? normalizeHeaderColor(objForm.basic.strHeaderColor) : "#FFFFFF"}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setField("basic.strHeaderColor", e.target.value.toUpperCase())}
+              sx={{ width: 56, height: 56, p: 0.5, border: "1px solid", borderColor: "divider", borderRadius: 1, cursor: "pointer", backgroundColor: "transparent", flexShrink: 0 }}
+              {...({ "data-control-id": "tenant-admin.editor.header-color.picker" } as Record<string, string>)}
+            />
+            <TextField
+              label="Header Colour"
+              placeholder="#FFE0B2"
+              inputProps={{ "controlId": "tenant-admin.editor.header-color.input", maxLength: 7 }}
+              value={objForm.basic.strHeaderColor}
+              onChange={(e) => setField("basic.strHeaderColor", e.target.value.trim().toUpperCase())}
+              error={Boolean(dicErrors["basic.strHeaderColor"])}
+              helperText={dicErrors["basic.strHeaderColor"] ?? "Hex colour, e.g. #FFE0B2. Blank = default white."}
+              fullWidth
+            />
+            <Button
+              variant="outlined"
+              onClick={() => setField("basic.strHeaderColor", "")}
+              disabled={!objForm.basic.strHeaderColor}
+              sx={{ mt: 1, whiteSpace: "nowrap", flexShrink: 0 }}
+            >
+              Reset
+            </Button>
+          </Stack>
+          <TextField
+            label="Header Label"
+            placeholder="TEST ENVIRONMENT"
+            inputProps={{ "controlId": "tenant-admin.editor.header-label.input", maxLength: 40 }}
+            value={objForm.basic.strHeaderLabel}
+            onChange={(e) => setField("basic.strHeaderLabel", e.target.value)}
+            error={Boolean(dicErrors["basic.strHeaderLabel"])}
+            helperText={dicErrors["basic.strHeaderLabel"] ?? "Optional badge shown in the header. Max 40 characters."}
+            fullWidth
+          />
+        </Box>
+        {objForm.basic.strHeaderColor || objForm.basic.strHeaderLabel.trim() ? (
+          <Box
+            sx={{
+              px: 2,
+              py: 1.25,
+              borderRadius: 1,
+              border: "1px solid",
+              borderColor: "divider",
+              display: "flex",
+              alignItems: "center",
+              gap: 1.5,
+              backgroundColor: isValidHeaderColor(objForm.basic.strHeaderColor) ? normalizeHeaderColor(objForm.basic.strHeaderColor) : "#FFFFFF",
+              color: getReadableTextColor(isValidHeaderColor(objForm.basic.strHeaderColor) ? normalizeHeaderColor(objForm.basic.strHeaderColor) : "#FFFFFF")
+            }}
+          >
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>Header preview</Typography>
+            {objForm.basic.strHeaderLabel.trim() ? (
+              <Box component="span" sx={{ px: 1, py: 0.25, borderRadius: 1, fontSize: 12, fontWeight: 700, letterSpacing: 0.5, border: "1px solid currentColor" }}>
+                {objForm.basic.strHeaderLabel.trim()}
+              </Box>
+            ) : null}
+          </Box>
+        ) : null}
       </Stack>
     );
   }
@@ -440,19 +531,24 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
       <Stack spacing={2.5}>
         <Typography variant="h6">Authentication & MFA</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
-          <TextField select label="Authentication Mode *" inputProps={{ "controlId": "tenant-admin.editor.auth-mode.select" }} value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intAuthModeTypeID} onSelect={(v) => setField("auth.intAuthModeTypeID", Number(v))} />
+          <TextField select label="Authentication Mode *" inputProps={{ "controlId": "tenant-admin.editor.auth-mode.select" }} value={objForm.auth.intAuthModeTypeID === "" ? "" : String(objForm.auth.intAuthModeTypeID)} onChange={(e) => setField("auth.intAuthModeTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intAuthModeTypeID"])} helperText={dicErrors["auth.intAuthModeTypeID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intAuthModeTypeID, () => setField("auth.intAuthModeTypeID", ""), false, "Authentication Mode") }} fullWidth>
             <MenuItem value="">Select authentication mode</MenuItem>
             {(objFormOptions?.lstAuthModeTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
-          <TextField select label="MFA Flag *" inputProps={{ "controlId": "tenant-admin.editor.mfa-flag.select" }} value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} fullWidth>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaFlagID} onSelect={(v) => setField("auth.intMfaFlagID", Number(v))} />
+          <TextField select label="MFA Flag *" inputProps={{ "controlId": "tenant-admin.editor.mfa-flag.select" }} value={objForm.auth.intMfaFlagID === "" ? "" : String(objForm.auth.intMfaFlagID)} onChange={(e) => setField("auth.intMfaFlagID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaFlagID"])} helperText={dicErrors["auth.intMfaFlagID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaFlagID, () => setField("auth.intMfaFlagID", ""), false, "MFA Flag") }} fullWidth>
             <MenuItem value="">Select MFA flag</MenuItem>
             {(objFormOptions?.lstMfaFlags ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
           {blnShowMfaType ? (
-            <TextField select label="MFA Type *" inputProps={{ "controlId": "tenant-admin.editor.mfa-type.select" }} value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} fullWidth>
+            <>
+            <AutoSelectSingleOption lstValues={(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => dicOption.intID)} value={objForm.auth.intMfaTypeID} onSelect={(v) => setField("auth.intMfaTypeID", Number(v))} />
+            <TextField select label="MFA Type *" inputProps={{ "controlId": "tenant-admin.editor.mfa-type.select" }} value={objForm.auth.intMfaTypeID === "" ? "" : String(objForm.auth.intMfaTypeID)} onChange={(e) => setField("auth.intMfaTypeID", e.target.value ? Number(e.target.value) : "")} error={Boolean(dicErrors["auth.intMfaTypeID"])} helperText={dicErrors["auth.intMfaTypeID"]} InputProps={{ endAdornment: selectClearAdornment(objForm.auth.intMfaTypeID, () => setField("auth.intMfaTypeID", ""), false, "MFA Type") }} fullWidth>
               <MenuItem value="">Select MFA type</MenuItem>
               {(objFormOptions?.lstMfaTypes ?? []).map((dicOption) => <MenuItem key={dicOption.intID} value={String(dicOption.intID)}>{dicOption.strLabel}</MenuItem>)}
             </TextField>
+            </>
           ) : null}
         </Box>
         {blnShowSsoSection ? (
@@ -460,6 +556,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
             <Stack spacing={2}>
               <Typography variant="subtitle1" fontWeight={700}>SSO Identity Provider Details</Typography>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+                <AutoSelectSingleOption lstValues={(objFormOptions?.lstSsoProviderTypes ?? []).map((dicOption) => dicOption.strCode)} value={objForm.auth.sso.strProviderType} onSelect={(v) => setField("auth.sso.strProviderType", v)} />
                 <TextField select label="Provider Type *" value={objForm.auth.sso.strProviderType} onChange={(e) => setField("auth.sso.strProviderType", e.target.value)} fullWidth>
                   {(objFormOptions?.lstSsoProviderTypes ?? []).map((dicOption) => <MenuItem key={dicOption.strCode} value={dicOption.strCode}>{dicOption.strLabel}</MenuItem>)}
                 </TextField>
@@ -501,6 +598,7 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
       <Stack spacing={2.25}>
         <Typography variant="h6">Datastore Configuration</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+          <AutoSelectSingleOption lstValues={(objFormOptions?.lstDatastoreTypes ?? []).map((dicOption) => dicOption.strCode)} value={objForm.datastore.strStoreType} onSelect={(v) => setField("datastore.strStoreType", v)} />
           <TextField select label="Datastore Type *" inputProps={{ "controlId": "tenant-admin.editor.datastore-type.select" }} value={objForm.datastore.strStoreType} onChange={(e) => setField("datastore.strStoreType", e.target.value)} fullWidth>
             {(objFormOptions?.lstDatastoreTypes ?? []).map((dicOption) => <MenuItem key={dicOption.strCode} value={dicOption.strCode}>{dicOption.strLabel}</MenuItem>)}
           </TextField>
@@ -512,36 +610,15 @@ export default function TenantAdminTenantEditorPage({ intTenantID }: TenantEdito
           <TextField type="password" label="DB Password *" value={objForm.datastore.strDbPassword} onChange={(e) => setField("datastore.strDbPassword", e.target.value)} error={Boolean(dicErrors["datastore.strDbPassword"])} helperText={dicErrors["datastore.strDbPassword"] ?? (objSecrets.blnDbPasswordConfigured ? "Leave blank to keep the current DB password." : "")} fullWidth />
         </Box>
         <Box>
-          <InputLabel id="tenant-editor-modules-label" sx={{ mb: 1 }}>Modules</InputLabel>
-          <Select
+          <CommonSearchableMultiSelect
             controlId="tenant-admin.editor.modules.select"
-            labelId="tenant-editor-modules-label"
-            multiple
-            value={objForm.datastore.lstModuleIDs.map(String)}
-            onChange={(objEvent) => {
-              const lstSelectedValues = objEvent.target.value as string[];
-              setField("datastore.lstModuleIDs", lstSelectedValues.map((strValue) => Number(strValue)));
-            }}
-            input={<OutlinedInput />}
-            renderValue={(lstSelectedValues) => {
-              const lstResolvedValues = lstSelectedValues as string[];
-              const lstLabels = lstResolvedValues
-                .map((strValue) => objFormOptions?.lstModules.find((dicOption) => String(dicOption.intID) === strValue)?.strLabel)
-                .filter(Boolean);
-              return lstLabels.length > 0 ? lstLabels.join(", ") : "Select modules";
-            }}
+            label="Modules"
+            placeholder="Select modules"
+            value={objForm.datastore.lstModuleIDs}
+            options={objFormOptions?.lstModules ?? []}
+            onChange={(lstValues) => setField("datastore.lstModuleIDs", lstValues as number[])}
             fullWidth
-          >
-            {(objFormOptions?.lstModules ?? []).map((dicOption) => {
-              const blnChecked = objForm.datastore.lstModuleIDs.includes(dicOption.intID);
-              return (
-                <MenuItem key={dicOption.intID} value={String(dicOption.intID)} controlId="tenant-admin.tenant-editor.datastore.module.option" data-option-key={dicOption.intID}>
-                  <Checkbox controlId="tenant-admin.tenant-editor.datastore.module.checkbox" checked={blnChecked} inputProps={{ "controlId": "tenant-admin.tenant-editor.datastore.module.checkbox", "data-option-key": dicOption.intID } as InputHTMLAttributes<HTMLInputElement>} />
-                  <ListItemText primary={dicOption.strLabel} secondary={dicOption.strCode ?? undefined} />
-                </MenuItem>
-              );
-            })}
-          </Select>
+          />
         </Box>
         <FormControlLabel control={<Checkbox controlId="tenant-admin.tenant-editor.datastore.active.checkbox" checked={objForm.datastore.blnIsActive} onChange={(_, blnChecked) => setField("datastore.blnIsActive", blnChecked)} inputProps={{ "controlId": "tenant-admin.tenant-editor.datastore.active.checkbox" } as InputHTMLAttributes<HTMLInputElement>} />} label="Datastore active" />
       </Stack>
@@ -632,6 +709,15 @@ function toNullableText(strValue: string) {
   return strTrimmed ? strTrimmed : null;
 }
 
+function normalizeHeaderColor(strValue: string) {
+  const strTrimmed = strValue.trim().toUpperCase();
+  return strTrimmed.startsWith("#") ? strTrimmed : `#${strTrimmed}`;
+}
+
+function isValidHeaderColor(strValue: string) {
+  return /^#[0-9A-F]{6}$/.test(normalizeHeaderColor(strValue));
+}
+
 function isValidEmail(strValue: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(strValue.trim());
 }
@@ -646,6 +732,8 @@ function buildUpdatePayload(
     strContactPersonName: toNullableText(objForm.basic.strContactPersonName),
     strContactEmailAddress: toNullableText(objForm.basic.strContactEmailAddress),
     strContactMobileNumber: toNullableText(objForm.basic.strContactMobileNumber),
+    strHeaderColor: objForm.basic.strHeaderColor.trim() ? normalizeHeaderColor(objForm.basic.strHeaderColor) : null,
+    strHeaderLabel: toNullableText(objForm.basic.strHeaderLabel),
     intDefaultLanguageID: Number(objForm.basic.intDefaultLanguageID),
     intSecondaryLanguageID: objForm.basic.intSecondaryLanguageID === "" ? null : Number(objForm.basic.intSecondaryLanguageID),
     intDefaultCountryID: objForm.basic.intDefaultCountryID === "" ? null : Number(objForm.basic.intDefaultCountryID),
@@ -710,6 +798,8 @@ function validateStep(
     else if (!/^[A-Z0-9_-]+$/.test(objForm.basic.strTenantCode.trim().toUpperCase())) dicErrors["basic.strTenantCode"] = "Use uppercase letters, numbers, hyphen, or underscore only.";
     if (objForm.basic.strContactEmailAddress.trim() && !isValidEmail(objForm.basic.strContactEmailAddress)) dicErrors["basic.strContactEmailAddress"] = "Enter a valid contact email.";
     if (objForm.basic.intDefaultLanguageID === "") dicErrors["basic.intDefaultLanguageID"] = "Default language is required.";
+    if (objForm.basic.strHeaderColor.trim() && !isValidHeaderColor(objForm.basic.strHeaderColor)) dicErrors["basic.strHeaderColor"] = "Enter a hex colour like #FFE0B2, or leave blank.";
+    if (objForm.basic.strHeaderLabel.trim().length > 40) dicErrors["basic.strHeaderLabel"] = "Header label must be 40 characters or fewer.";
   }
   if (intStep === 2) {
     if (objForm.auth.intAuthModeTypeID === "") dicErrors["auth.intAuthModeTypeID"] = "Authentication mode is required.";

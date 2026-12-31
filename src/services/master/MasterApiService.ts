@@ -1,5 +1,6 @@
 "use client";
 
+import type { PayrollRunLog, PayrollRunLogFilters, PayrollRunLogRow } from "@/features/payroll-process-logs/types";
 import {
   ApiFieldKey,
   ApiRequestMethod,
@@ -11,6 +12,7 @@ import {
 import { requestEncryptedApi, type ApiEnvelope } from "@/Common/utils/apiErrorHandler";
 import { authHelpers } from "@/lib/auth";
 import { encryptPassBase64 } from "@/lib/passwordEncryption";
+import { notifyMasterChanged } from "@/Common/utils/masterChangeBus";
 
 export type DepartmentApiRecord = {
   intID: number;
@@ -45,6 +47,42 @@ export type DesignationApiRecord = {
     strLanguageName: string;
     strDesignationName: string;
   }>;
+};
+
+export type EmployeeCategoryApiRecord = {
+  intID: number;
+  strEmployeeCategoryCode: string;
+  strEmployeeCategoryName: string;
+  blnIsActive: boolean;
+  intTenantID: number;
+  lstTexts?: Array<{
+    intLanguageID: number;
+    strLanguageName: string;
+    strEmployeeCategoryName: string;
+  }>;
+};
+
+export type EmployeeFunctionApiRecord = {
+  intID: number;
+  strEmployeeFunctionCode: string;
+  strEmployeeFunctionName: string;
+  blnIsActive: boolean;
+  intTenantID: number;
+  lstTexts?: Array<{ intLanguageID: number; strLanguageName: string; strEmployeeFunctionName: string }>;
+};
+
+// LEAVEAPPLY02: who applies leave for the type (OWN = employee in ESS, ON_BEHALF = HR only).
+export type EmploymentTypeLeaveApplyMode = "OWN" | "ON_BEHALF";
+
+export type EmploymentTypeApiRecord = {
+  intID: number;
+  strEmploymentTypeCode: string;
+  strEmploymentTypeName: string;
+  blnIsActive: boolean;
+  blnCanAvailLeave?: boolean;
+  strLeaveApplyMode?: EmploymentTypeLeaveApplyMode;
+  blnLeaveAutoApprove?: boolean;
+  intTenantID: number;
 };
 
 export type SimpleMasterFormOptionsApiRecord = {
@@ -121,6 +159,7 @@ export type UserFormOptionApiRecord = {
 export type UserFormOptionsApiRecord = {
   lstLanguages: UserFormOptionApiRecord[];
   lstUserGroups: UserFormOptionApiRecord[];
+  lstStatuses?: Array<"Active" | "Inactive">;
   lstEmployees?: UserFormOptionApiRecord[];
   objMfaPolicy?: {
     strTenantMfaFlag?: string | null;
@@ -466,28 +505,6 @@ export type TaxRuleSetApiRecord<TRecord> = {
   lstSlabs?: TRecord[];
 };
 
-export type PayrollProcessLogApiRecord = {
-  intID: number;
-  strRecordUUID: string;
-  intPayrollRunID: number;
-  strPayrollRunRecordUUID: string;
-  intEmployeeID: number | null;
-  strEmployeeCode: string | null;
-  strEmployeeName: string | null;
-  strProcessStage: string;
-  strProcessStatus: string;
-  strMessageText: string;
-  strEntityName: string | null;
-  intEntityID: number | null;
-  dtAddedOn: string;
-};
-
-export type PayrollProcessLogFormOptionsApiRecord = {
-  lstEmployees: EmployeeLookupOptionApiRecord[];
-  lstProcessStages: string[];
-  lstProcessStatuses: string[];
-};
-
 export type VersionLogApiRecord = {
   intID: number;
   strVersionCode: string;
@@ -517,6 +534,14 @@ export type EmployeeApiRecord = {
   blnIsPartialSave: boolean;
   strLocationName: string | null;
   strManagerName: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
+  /** Left, separated and F&F made: kept out of screens that assign something to current staff. */
+  blnIsSettledLeaver?: boolean;
+  /** Latest add / edit of the employee, any tab. */
+  dtLastModifiedOn?: string;
 };
 
 export type EmployeeDetailApiRecord = {
@@ -541,6 +566,12 @@ export type EmployeeDetailApiRecord = {
   intPayrollGroupID: number | null;
   intManagerEmployeeID: number | null;
   intLineManagerEmployeeID?: number | null;
+  intAllocationEntityID?: number | null;
+  intAllocationEntityId?: number | null;
+  allocation_entity_id?: number | null;
+  strAllocationEntityCode?: string | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
   strWorkEmail: string | null;
   strPersonalEmail: string | null;
   strMobileNumber: string | null;
@@ -608,6 +639,7 @@ export type EmployeeDetailApiRecord = {
   strEmergencyEmail: string | null;
   strEmployeeRemark: string | null;
   strInitialPostingLocation: string | null;
+  intInitialPostingLocationID?: number | null;
   dtProbationStartDate: string | null;
   dtProbationEndDate: string | null;
   strEmployeeWorkgroup: string | null;
@@ -616,6 +648,16 @@ export type EmployeeDetailApiRecord = {
   dtFromDate: string | null;
   dtToDate: string | null;
   strPrefixLogic: string | null;
+};
+
+export type EmployeeReportDetailsApiRecord = {
+  detail: EmployeeDetailApiRecord;
+  address?: EmployeeAddressApiRecord;
+  bank?: EmployeeBankApiRecord;
+  statutory?: EmployeeStatutoryApiRecord;
+  experience: EmployeeExperienceApiRecord[];
+  qualification: EmployeeQualificationApiRecord[];
+  family: EmployeeFamilyDetailApiRecord[];
 };
 
 export type EmployeeLookupOptionApiRecord = {
@@ -646,6 +688,7 @@ export type EmployeeFormOptionsApiRecord = {
   lstStates: EmployeeLookupOptionApiRecord[];
   lstBanks: EmployeeLookupOptionApiRecord[];
   lstManagers: EmployeeLookupOptionApiRecord[];
+  lstAllocationEntities: EmployeeLookupOptionApiRecord[];
   lstTitles: string[];
   lstGenders: Array<"Male" | "Female" | "Other">;
   lstEmploymentStatuses: Array<"Active" | "Inactive">;
@@ -675,6 +718,8 @@ export type EmployeeAddressApiRecord = {
   intStateID: number | null;
   strPostalCode: string | null;
   intCountryID: number | null;
+  // EMPSET01 (3.6): every saved address (Current and Permanent).
+  lstAddresses?: EmployeeAddressApiRecord[];
 };
 
 export type EmployeeBankApiRecord = {
@@ -702,6 +747,7 @@ export type EmployeeStatutoryApiRecord = {
   intID: number | null;
   strPanNumber: string | null;
   strUanNumber: string | null;
+  strAadhaarNumber?: string | null;
   strEsiNumber: string | null;
   strPfNumber: string | null;
   strTaxRegimeCode: string | null;
@@ -709,9 +755,11 @@ export type EmployeeStatutoryApiRecord = {
   strEsiCode: string | null;
   strSsnNumber: string | null;
   strPranNumber: string | null;
+  strPtRegistrationNumber: string | null;
   blnPfApplicable: boolean;
   blnEsiApplicable: boolean;
   blnPtApplicable: boolean;
+  blnEpsEligible?: boolean | null;
 };
 
 export type EmployeeExperienceApiRecord = {
@@ -806,6 +854,7 @@ export type SalaryComponentApiRecord = {
   blnIncludeInPayslip: boolean;
   intPayslipSectionID?: number | null;
   strPayslipSection: string | null;
+  strPayslipDisplayName?: string | null;
   intDisplayOrder: number;
   intLwpTreatmentID?: number | null;
   strLwpTreatmentCode?: string | null;
@@ -849,6 +898,19 @@ export type SalaryComponentApiRecord = {
   intUsedInSalaryStructures?: number;
   intAssignedEmployees?: number;
   intFormulaReferences?: number;
+  blnVariablePayCalculationEnabled?: boolean;
+  strVariablePayCalculationMethodCode?: string;
+  intAllocationEntityTypeID?: number | null;
+  strVariablePayBaseSourceCode?: string;
+  blnMonthlyAdjustmentApplicable?: boolean;
+  decMonthlyAdjustmentMinPercent?: number | null;
+  decMonthlyAdjustmentMaxPercent?: number | null;
+  blnAttendanceEligibilityApplicable?: boolean;
+  decAttendanceEligibilityPercent?: number | null;
+  blnAttendanceProrationApplicable?: boolean;
+  blnEligibilityOverrideAllowed?: boolean;
+  strTdsRecoveryModeCode?: string;
+  strTaxProjectionBehavior?: string | null;
   lstDependencyComponentIDs: number[];
   lstFlexiEligibilityIDs?: number[];
   lstFlexiEligibilityRules?: Array<{
@@ -1087,6 +1149,7 @@ export type SalaryStructureComponentApiRecord = {
   strWageType?: string | null;
   strRoundingRule?: string | null;
   strPayslipSection?: string | null;
+  strPayslipDisplayName?: string | null;
   intLwpTreatmentID?: number | null;
   strLwpTreatmentCode?: string | null;
   strLwpTreatment?: string | null;
@@ -1276,6 +1339,24 @@ export type EmployeeSalaryListApiRecord = {
   decGrossMonthly: number | null;
   decCtcAnnual: number | null;
   strRevisionReason: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
+};
+
+/** Entity filter option for the Employee / Employee Salary lists. */
+export type AllocationEntityFilterOptionApiRecord = {
+  intID: number;
+  strLabel: string;
+  strTypeName: string | null;
+  blnIsActive: boolean;
+};
+
+/** Employee Salary list filter options: Entity dropdown + Employee Name type-ahead. */
+export type EmployeeSalaryListFilterOptionsApiRecord = {
+  lstEntities: AllocationEntityFilterOptionApiRecord[];
+  lstEmployees: Array<{ strEmployeeCode: string; strEmployeeName: string; strEmploymentStatus: string }>;
 };
 
 export type EmployeeSalaryFormOptionApiRecord = {
@@ -1325,6 +1406,9 @@ export type EmployeeSalaryStructureComponentOptionApiRecord = {
 };
 
 export type EmployeeSalaryFormOptionsApiRecord = {
+  lstDesignations?: EmployeeSalaryFormOptionApiRecord[];
+  lstDepartments?: EmployeeSalaryFormOptionApiRecord[];
+  lstGrades?: EmployeeSalaryFormOptionApiRecord[];
   lstEmployees: EmployeeSalaryFormOptionApiRecord[];
   lstSalaryStructures: EmployeeSalaryFormOptionApiRecord[];
 };
@@ -1496,7 +1580,7 @@ async function requestApi<TData>(objOptions: {
   strMenuAction: MasterMenuAction | string;
 }): Promise<ApiEnvelope<TData>> {
   // Master screens share one encrypted request path with common auth and error translation.
-  return requestEncryptedApi<TData>({
+  const objResult = await requestEncryptedApi<TData>({
     strPath: `${ApiRoutePrefix.ApiV1}${objOptions.strPath}`,
     strMethod: objOptions.strMethod,
     objBody: objOptions.objBody,
@@ -1504,6 +1588,11 @@ async function requestApi<TData>(objOptions: {
     strMenuAction: objOptions.strMenuAction,
     blnUseAuthHeader: true
   });
+  if (objOptions.strMethod !== ApiRequestMethod.Get) {
+    // 2.1: open dropdowns (this tab and other tabs) reload their master options.
+    notifyMasterChanged(objOptions.strPath);
+  }
+  return objResult;
 }
 
 const buildTaxRegimeLookupBody = (strRecordUUID: string, dicExtra: Record<string, unknown> = {}) => {
@@ -1511,6 +1600,24 @@ const buildTaxRegimeLookupBody = (strRecordUUID: string, dicExtra: Record<string
   return Number.isInteger(intLegacyID) && intLegacyID > 0
     ? { intID: intLegacyID, ...dicExtra }
     : { strRecordUUID, ...dicExtra };
+};
+
+export type EmployeeLeaveApproverOptionApiRecord = {
+  intEmployeeID: number;
+  strFullName: string | null;
+  strEmployeeCode: string | null;
+  intUserID?: number | null;
+  blnIsActive?: boolean;
+  blnHasActiveUser?: boolean;
+};
+
+export type EmployeeLeaveApproverApiRecord = {
+  intEmployeeID: number;
+  blnConfigured: boolean;
+  intApprovalLevels: number;
+  objLevel1Approver: EmployeeLeaveApproverOptionApiRecord | null;
+  objLevel2Approver: EmployeeLeaveApproverOptionApiRecord | null;
+  strLeaveApprovalSource: "LEAVE_TYPE" | "EMPLOYEE";
 };
 
 export const masterApiService = {
@@ -1812,6 +1919,139 @@ export const masterApiService = {
       objBody: { lstIDs },
       strMenuAction: MasterMenuAction.DesignationBulkDelete
     });
+  },
+
+  getEmployeeCategories() {
+    // Fetches the employeeCategory list scoped by the logged-in tenant.
+    return requestApi<EmployeeCategoryApiRecord[]>({
+      strPath: MasterApiResource.EmployeeCategories,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeCategoryList
+    });
+  },
+
+  getEmployeeCategory(intID: number, intLanguageID?: number | null) {
+    return requestApi<EmployeeCategoryApiRecord>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, intID),
+      strMethod: ApiRequestMethod.Get,
+      objQueryParams: intLanguageID ? { language_id: intLanguageID } : undefined,
+      strMenuAction: MasterMenuAction.EmployeeCategoryList
+    });
+  },
+
+  getEmployeeCategoryFormOptions() {
+    return requestApi<SimpleMasterFormOptionsApiRecord>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, MasterApiRouteSegment.FormOptions),
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeCategoryList
+    });
+  },
+
+  translateEmployeeCategoryText(objBody: {
+    strText: string;
+    intSourceLanguageID?: number | null;
+    intTargetLanguageID: number;
+  }) {
+    return requestApi<{
+      strTranslatedText: string;
+      intSourceLanguageID: number;
+      intTargetLanguageID: number;
+    }>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, MasterApiRouteSegment.Translate),
+      strMethod: ApiRequestMethod.Post,
+      objBody,
+      strMenuAction: MasterMenuAction.EmployeeCategoryList
+    });
+  },
+
+  createEmployeeCategory(objBody: {
+    strEmployeeCategoryCode: string;
+    strEmployeeCategoryName: string;
+    blnIsActive: boolean;
+    intLanguageID: number;
+    lstTexts: Array<{ intLanguageID: number; strEmployeeCategoryName: string }>;
+  }) {
+    // Creates a new employeeCategory record.
+    return requestApi<EmployeeCategoryApiRecord>({
+      strPath: MasterApiResource.EmployeeCategories,
+      strMethod: ApiRequestMethod.Post,
+      objBody,
+      strMenuAction: MasterMenuAction.EmployeeCategoryCreate
+    });
+  },
+
+  updateEmployeeCategory(intID: number, objBody: {
+    strEmployeeCategoryCode: string;
+    strEmployeeCategoryName: string;
+    blnIsActive: boolean;
+    intLanguageID: number;
+    lstTexts: Array<{ intLanguageID: number; strEmployeeCategoryName: string }>;
+  }) {
+    // Updates an existing employeeCategory by primary key.
+    return requestApi<EmployeeCategoryApiRecord>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, intID),
+      strMethod: ApiRequestMethod.Put,
+      objBody,
+      strMenuAction: MasterMenuAction.EmployeeCategoryUpdate
+    });
+  },
+
+  bulkEmployeeCategoryStatus(lstIDs: number[], blnIsActive: boolean) {
+    // Applies one status change to all selected employeeCategories.
+    return requestApi<{ blnSuccess: boolean }>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, MasterApiRouteSegment.BulkStatus),
+      strMethod: ApiRequestMethod.Post,
+      objBody: { lstIDs, blnIsActive },
+      strMenuAction: MasterMenuAction.EmployeeCategoryBulkStatus
+    });
+  },
+
+  bulkEmployeeCategoryDelete(lstIDs: number[]) {
+    // Deletes multiple employeeCategory records in one backend request.
+    return requestApi<{ blnSuccess: boolean }>({
+      strPath: buildApiPath(MasterApiResource.EmployeeCategories, MasterApiRouteSegment.BulkDelete),
+      strMethod: ApiRequestMethod.Post,
+      objBody: { lstIDs },
+      strMenuAction: MasterMenuAction.EmployeeCategoryBulkDelete
+    });
+  },
+
+  getEmployeeFunctions() {
+    return requestApi<EmployeeFunctionApiRecord[]>({ strPath: MasterApiResource.EmployeeFunctions, strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmployeeFunctionList });
+  },
+  getEmployeeFunction(intID: number) {
+    return requestApi<EmployeeFunctionApiRecord>({ strPath: buildApiPath(MasterApiResource.EmployeeFunctions, intID), strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmployeeFunctionList });
+  },
+  createEmployeeFunction(objBody: { strEmployeeFunctionCode: string; strEmployeeFunctionName: string; blnIsActive: boolean; intLanguageID: number; lstTexts: Array<{ intLanguageID: number; strEmployeeFunctionName: string }> }) {
+    return requestApi<EmployeeFunctionApiRecord>({ strPath: MasterApiResource.EmployeeFunctions, strMethod: ApiRequestMethod.Post, objBody, strMenuAction: MasterMenuAction.EmployeeFunctionCreate });
+  },
+  updateEmployeeFunction(intID: number, objBody: { strEmployeeFunctionCode: string; strEmployeeFunctionName: string; blnIsActive: boolean; intLanguageID: number; lstTexts: Array<{ intLanguageID: number; strEmployeeFunctionName: string }> }) {
+    return requestApi<EmployeeFunctionApiRecord>({ strPath: buildApiPath(MasterApiResource.EmployeeFunctions, intID), strMethod: ApiRequestMethod.Put, objBody, strMenuAction: MasterMenuAction.EmployeeFunctionUpdate });
+  },
+  bulkEmployeeFunctionStatus(lstIDs: number[], blnIsActive: boolean) {
+    return requestApi<{ blnSuccess: boolean }>({ strPath: buildApiPath(MasterApiResource.EmployeeFunctions, MasterApiRouteSegment.BulkStatus), strMethod: ApiRequestMethod.Post, objBody: { lstIDs, blnIsActive }, strMenuAction: MasterMenuAction.EmployeeFunctionBulkStatus });
+  },
+  bulkEmployeeFunctionDelete(lstIDs: number[]) {
+    return requestApi<{ blnSuccess: boolean }>({ strPath: buildApiPath(MasterApiResource.EmployeeFunctions, MasterApiRouteSegment.BulkDelete), strMethod: ApiRequestMethod.Post, objBody: { lstIDs }, strMenuAction: MasterMenuAction.EmployeeFunctionBulkDelete });
+  },
+
+  getEmploymentTypes() {
+    return requestApi<EmploymentTypeApiRecord[]>({ strPath: MasterApiResource.EmploymentTypes, strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmploymentTypeList });
+  },
+  getEmploymentType(intID: number) {
+    return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Get, strMenuAction: MasterMenuAction.EmploymentTypeList });
+  },
+  createEmploymentType(objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean; strLeaveApplyMode?: EmploymentTypeLeaveApplyMode; blnLeaveAutoApprove?: boolean }) {
+    return requestApi<EmploymentTypeApiRecord>({ strPath: MasterApiResource.EmploymentTypes, strMethod: ApiRequestMethod.Post, objBody, strMenuAction: MasterMenuAction.EmploymentTypeCreate });
+  },
+  updateEmploymentType(intID: number, objBody: { strEmploymentTypeCode: string; strEmploymentTypeName: string; blnIsActive: boolean; blnCanAvailLeave?: boolean; strLeaveApplyMode?: EmploymentTypeLeaveApplyMode; blnLeaveAutoApprove?: boolean }) {
+    return requestApi<EmploymentTypeApiRecord>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, intID), strMethod: ApiRequestMethod.Put, objBody, strMenuAction: MasterMenuAction.EmploymentTypeUpdate });
+  },
+  bulkEmploymentTypeStatus(lstIDs: number[], blnIsActive: boolean) {
+    return requestApi<{ blnSuccess: boolean }>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, MasterApiRouteSegment.BulkStatus), strMethod: ApiRequestMethod.Post, objBody: { lstIDs, blnIsActive }, strMenuAction: MasterMenuAction.EmploymentTypeBulkStatus });
+  },
+  bulkEmploymentTypeDelete(lstIDs: number[]) {
+    return requestApi<{ blnSuccess: boolean }>({ strPath: buildApiPath(MasterApiResource.EmploymentTypes, MasterApiRouteSegment.BulkDelete), strMethod: ApiRequestMethod.Post, objBody: { lstIDs }, strMenuAction: MasterMenuAction.EmploymentTypeBulkDelete });
   },
 
   // Bank CRUD and bulk actions.
@@ -2640,6 +2880,14 @@ export const masterApiService = {
     });
   },
 
+  getEmployeeAllocationEntityOptions() {
+    return requestApi<AllocationEntityFilterOptionApiRecord[]>({
+      strPath: buildApiPath(MasterApiResource.Employee, "allocation-entity-options"),
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeList
+    });
+  },
+
   getEmployeeFormOptions(intLanguageID?: number | null, strMenuAction: MasterMenuAction | string = MasterMenuAction.EmployeeFormOptions) {
     const intResolvedLanguageID = intLanguageID ?? authHelpers.getLanguageID();
     return requestApi<EmployeeFormOptionsApiRecord>({
@@ -2658,6 +2906,15 @@ export const masterApiService = {
       strMethod: ApiRequestMethod.Post,
       objBody: buildRecordLookupBody(objID),
       strMenuAction
+    });
+  },
+
+  getEmployeeReportDetails(lstEmployeeIDs: number[], blnIncludeBank: boolean, blnIncludeStatutory: boolean) {
+    return requestApi<Record<number, EmployeeReportDetailsApiRecord>>({
+      strPath: `${MasterApiResource.Employee}/report-details`,
+      strMethod: ApiRequestMethod.Post,
+      objBody: { lstEmployeeIDs, blnIncludeBank, blnIncludeStatutory },
+      strMenuAction: MasterMenuAction.EmployeeView,
     });
   },
 
@@ -2729,6 +2986,33 @@ export const masterApiService = {
       strMethod: ApiRequestMethod.Post,
       objBody: { intID },
       strMenuAction
+    });
+  },
+
+  // LEAVEAPPR01: Employee Master > Leave Approval tab.
+  getEmployeeLeaveApprover(intID: number) {
+    return requestApi<EmployeeLeaveApproverApiRecord>({
+      strPath: `/masters/employee/${intID}/leave-approver`,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_VIEW"
+    });
+  },
+
+  saveEmployeeLeaveApprover(intID: number, objBody: { intApprovalLevels: number; intLevel1ApproverEmployeeID: number | null; intLevel2ApproverEmployeeID: number | null }) {
+    return requestApi<EmployeeLeaveApproverApiRecord>({
+      strPath: `/masters/employee/${intID}/leave-approver`,
+      strMethod: ApiRequestMethod.Put,
+      objBody,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_SAVE"
+    });
+  },
+
+  searchEmployeeLeaveApproverOptions(strSearch: string) {
+    return requestApi<EmployeeLeaveApproverOptionApiRecord[]>({
+      strPath: "/masters/employee/leave-approver/approver-options",
+      strMethod: ApiRequestMethod.Get,
+      objQueryParams: strSearch ? { q: strSearch } : undefined,
+      strMenuAction: "MASTER_EMPLOYEE_LEAVE_APPROVER_VIEW"
     });
   },
 
@@ -3092,41 +3376,23 @@ export const masterApiService = {
     });
   },
 
-  getPayrollProcessLogs(objFilters?: {
-    strPayrollRunRecordUUID?: string | null;
-    intEmployeeID?: number | null;
-    strProcessStage?: string | null;
-    strProcessStatus?: string | null;
-    strSearchText?: string | null;
-  }) {
+  getPayrollRunLogs(objFilters: PayrollRunLogFilters) {
     const objParams = new URLSearchParams();
-    if (objFilters?.strPayrollRunRecordUUID) {
-      objParams.set("strPayrollRunRecordUUID", objFilters.strPayrollRunRecordUUID);
-    }
-    if (objFilters?.intEmployeeID) {
-      objParams.set("intEmployeeID", String(objFilters.intEmployeeID));
-    }
-    if (objFilters?.strProcessStage) {
-      objParams.set("strProcessStage", objFilters.strProcessStage);
-    }
-    if (objFilters?.strProcessStatus) {
-      objParams.set("strProcessStatus", objFilters.strProcessStatus);
-    }
-    if (objFilters?.strSearchText) {
-      objParams.set("strSearchText", objFilters.strSearchText);
-    }
-    return requestApi<PayrollProcessLogApiRecord[]>({
-      strPath: buildApiQueryPath(MasterApiResource.PayrollProcessLogs, objParams),
+    if (objFilters.strPayrollMonth) objParams.set("strPayrollMonth", objFilters.strPayrollMonth);
+    if (objFilters.strRunStatus) objParams.set("strRunStatus", objFilters.strRunStatus);
+    if (objFilters.strSearchText.trim()) objParams.set("strSearchText", objFilters.strSearchText.trim());
+    return requestApi<PayrollRunLogRow[]>({
+      strPath: buildApiQueryPath(buildApiPath(MasterApiResource.PayrollProcessLogs, "runs"), objParams),
       strMethod: ApiRequestMethod.Get,
       strMenuAction: MasterMenuAction.PayrollProcessLogList
     });
   },
 
-  getPayrollProcessLogFormOptions() {
-    return requestApi<PayrollProcessLogFormOptionsApiRecord>({
-      strPath: buildApiPath(MasterApiResource.PayrollProcessLogs, MasterApiRouteSegment.FormOptions),
+  getPayrollRunLog(strPayrollRunRecordUUID: string) {
+    return requestApi<PayrollRunLog>({
+      strPath: buildApiPath(MasterApiResource.PayrollProcessLogs, "runs", strPayrollRunRecordUUID),
       strMethod: ApiRequestMethod.Get,
-      strMenuAction: MasterMenuAction.PayrollProcessLogFormOptions
+      strMenuAction: MasterMenuAction.PayrollProcessLogList
     });
   },
 
@@ -3442,6 +3708,14 @@ export const masterApiService = {
   getEmployeeSalaries() {
     return requestApi<EmployeeSalaryListApiRecord[]>({
       strPath: MasterApiResource.EmployeeSalary,
+      strMethod: ApiRequestMethod.Get,
+      strMenuAction: MasterMenuAction.EmployeeSalaryList
+    });
+  },
+
+  getEmployeeSalaryListFilterOptions() {
+    return requestApi<EmployeeSalaryListFilterOptionsApiRecord>({
+      strPath: buildApiPath(MasterApiResource.EmployeeSalary, "filter-options"),
       strMethod: ApiRequestMethod.Get,
       strMenuAction: MasterMenuAction.EmployeeSalaryList
     });

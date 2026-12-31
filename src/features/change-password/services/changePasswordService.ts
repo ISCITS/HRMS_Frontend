@@ -2,10 +2,10 @@ import type { ChangePasswordFormValues } from "@/features/change-password/types/
 import { authApiService } from "@/services";
 
 export const changePasswordService = {
-  changePassword(objPayload: ChangePasswordFormValues, intEmployeeID?: number) {
+  changePassword(objPayload: ChangePasswordFormValues, intTargetUserID?: number) {
     return authApiService.changePassword({
       ...objPayload,
-      ...(intEmployeeID ? { intEmployeeID, strCurrentPassword: undefined } : {})
+      ...(intTargetUserID ? { intTargetUserID, strCurrentPassword: undefined } : {})
     });
   },
 
@@ -25,7 +25,9 @@ export const changePasswordService = {
 
     return {
       lstEmployeeIDs: Array.from(new Set(lstEmployeeIDs)),
-      strEmployeeCode: (objResult.Data.objEmployee?.strEmployeeCode ?? "").trim()
+      strEmployeeCode: (objResult.Data.objEmployee?.strEmployeeCode ?? "").trim(),
+      strEmployeeName: (objResult.Data.objEmployee?.strFullName ?? objResult.Data.objUser.strLoginName ?? "").trim(),
+      strEmailAddress: (objResult.Data.objUser.strEmailAddress ?? "").trim()
     };
   }
 };

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const objResult = await proxyGenericLogin({
       strEmailAddress: objBody.strEmailAddress ?? objBody.emailAddress ?? objBody.email,
       strPassword: objBody.strPassword ?? objBody.password,
-    });
+    }, request.headers);
     const objResponse = NextResponse.json(objResult, { status: 200 });
 
     if (isAuthSuccessData(objResult.Data)) {

@@ -101,6 +101,7 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
   const dicPreset = dicPresetMap[preset];
   const strPrimary = mode === "light" ? dicPreset.lightPrimary : dicPreset.darkPrimary;
   const strSecondary = mode === "light" ? dicPreset.lightSecondary : dicPreset.darkSecondary;
+  const strFieldLabel = mode === "light" ? "#334155" : "#cbd5e1";
 
   return createTheme({
     palette: {
@@ -132,12 +133,18 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
         paper: mode === "light" ? "#ffffff" : "#111827"
       }
     },
+    // Toasts sit above everything (header 1100, app menus / side panel 1700-1702, dialogs 1300,
+    // tooltips 1500) so a notification is never hidden. Snackbars are portalled to <body> via
+    // AppSnackbar, so no parent stacking context can trap them under the header.
+    zIndex: {
+      snackbar: 2000
+    },
     shape: {
       borderRadius: 22
     },
     spacing: 8,
     typography: {
-      fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif",
+      fontFamily: "'Segoe UI Variable', 'Segoe UI', Arial, sans-serif",
       h4: {
         fontWeight: 700
       },
@@ -149,6 +156,40 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
       }
     },
     components: {
+      // App-wide notification standard: every toast (save / update / delete / error)
+      // shows in the top header line, right side next to the avatar. The header is
+      // 56px tall (48px on the compact ESS dashboard), so the toast is kept compact
+      // (about 40px) and placed 8px from the top to sit inside that line.
+      MuiSnackbar: {
+        defaultProps: {
+          anchorOrigin: { vertical: "top", horizontal: "right" }
+        },
+        styleOverrides: {
+          anchorOriginTopRight: {
+            top: 8,
+            right: 8,
+            left: "auto",
+            "@media (min-width: 600px)": {
+              top: 8,
+              right: 64
+            }
+          },
+          root: {
+            "& .MuiAlert-root": {
+              paddingTop: 2,
+              paddingBottom: 2,
+              alignItems: "center",
+              minHeight: 40,
+              boxSizing: "border-box"
+            },
+            "& .MuiSnackbarContent-root": {
+              paddingTop: 2,
+              paddingBottom: 2,
+              minHeight: 40
+            }
+          }
+        }
+      },
       MuiCssBaseline: {
         styleOverrides: {
           body: {
@@ -248,6 +289,16 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
           variant: "outlined"
         }
       },
+      MuiInputLabel: {
+        styleOverrides: {
+          root: {
+            color: strFieldLabel,
+            "&.Mui-focused:not(.Mui-error)": {
+              color: strFieldLabel
+            }
+          }
+        }
+      },
       MuiFormLabel: {
         styleOverrides: {
           asterisk: {
@@ -267,10 +318,136 @@ export const getTheme = (mode: PaletteMode, preset: ThemePreset = "ocean") => {
           }
         }
       },
+      // Plain MUI tables (import previews, detail grids, dialogs) look like the standard list grid
+      // (CommonDataGrid): pale-blue 12px bold header, 13px slate body, light row lines. CommonDataGrid
+      // and screens that style their own cells keep their sx, which wins over these defaults.
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            borderBottom: `1px solid ${mode === "light" ? "#edf1f6" : "#334155"}`,
+            verticalAlign: "middle"
+          },
+          head: {
+            backgroundColor: mode === "light" ? "#edf3f9" : "#1e293b",
+            color: mode === "light" ? "#334155" : "#cbd5e1",
+            fontSize: 12,
+            fontWeight: 700,
+            lineHeight: 1.4
+          },
+          stickyHeader: {
+            backgroundColor: mode === "light" ? "#edf3f9" : "#1e293b"
+          },
+          body: {
+            color: mode === "light" ? "#334155" : "#e2e8f0",
+            fontSize: 13
+          },
+          sizeSmall: {
+            paddingTop: 6,
+            paddingBottom: 6
+          }
+        }
+      },
+      // Dialogs built by hand (imports, previews, confirmations) match CommonMasterDialog: same title,
+      // footer spacing, plain Cancel / Close shown as the secondary button, tables in a framed grid.
+      MuiDialogTitle: {
+        styleOverrides: {
+          root: {
+            color: mode === "light" ? "#0f172a" : "#e2e8f0",
+            fontSize: "1.25rem",
+            fontWeight: 700,
+            lineHeight: 1.35,
+            padding: "12px 24px"
+          }
+        }
+      },
+      MuiDialogActions: {
+        styleOverrides: {
+          root: {
+            padding: "16px 24px",
+            "& .MuiButton-text.MuiButton-colorPrimary": {
+              backgroundColor: "var(--app-button-secondary-background)",
+              border: "1px solid var(--app-button-secondary-border)",
+              color: "var(--app-button-secondary-text)",
+              "&:hover": {
+                backgroundColor: "var(--app-grid-row-hover-background)"
+              },
+              "&.Mui-disabled": {
+                opacity: 0.6
+              }
+            }
+          }
+        }
+      },
+      MuiDialogContent: {
+        styleOverrides: {
+          root: {
+            "& .MuiTableContainer-root:not(.MuiPaper-root)": {
+              border: `1px solid ${mode === "light" ? "#e8eef5" : "#334155"}`,
+              borderRadius: 8
+            }
+          }
+        }
+      },
+      // Coloured status chips use the soft tones of the list status pills, not solid fills.
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            "&.MuiChip-filled:is(.MuiChip-colorSuccess, .MuiChip-colorError, .MuiChip-colorWarning, .MuiChip-colorInfo)": {
+              fontWeight: 700
+            },
+            "&.MuiChip-filled.MuiChip-colorSuccess": {
+              backgroundColor: mode === "light" ? "#dcfce7" : "rgba(34,197,94,0.18)",
+              color: mode === "light" ? "#15803d" : "#86efac"
+            },
+            "&.MuiChip-filled.MuiChip-colorError": {
+              backgroundColor: mode === "light" ? "#fee2e2" : "rgba(239,68,68,0.18)",
+              color: mode === "light" ? "#dc2626" : "#fca5a5"
+            },
+            "&.MuiChip-filled.MuiChip-colorWarning": {
+              backgroundColor: mode === "light" ? "#fef3c7" : "rgba(245,158,11,0.18)",
+              color: mode === "light" ? "#b45309" : "#fcd34d"
+            },
+            "&.MuiChip-filled.MuiChip-colorInfo": {
+              backgroundColor: mode === "light" ? "#e0f2fe" : "rgba(14,165,233,0.18)",
+              color: mode === "light" ? "#0369a1" : "#7dd3fc"
+            },
+            "&.MuiChip-filled.MuiChip-colorDefault": {
+              backgroundColor: mode === "light" ? "#f1f5f9" : "rgba(148,163,184,0.16)",
+              color: mode === "light" ? "#334155" : "#e2e8f0"
+            },
+            "&.MuiChip-filled .MuiChip-icon": {
+              color: "inherit"
+            },
+            // Clickable chips (filter toggles) keep a visible hover on the soft colours.
+            "&.MuiChip-filled.MuiChip-clickable:hover": {
+              filter: "brightness(0.95)"
+            }
+          },
+          sizeSmall: {
+            "&:is(.MuiChip-colorSuccess, .MuiChip-colorError, .MuiChip-colorWarning, .MuiChip-colorInfo)": {
+              fontSize: "0.76rem"
+            }
+          }
+        }
+      },
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
-            borderRadius: 12
+            borderRadius: 12,
+            "&.Mui-focused:not(.Mui-error)": {
+              boxShadow: "none"
+            },
+            "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
+              borderColor: strPrimary,
+              borderWidth: 1
+            },
+            "&.Mui-error, &.Mui-error.Mui-focused": {
+              boxShadow: "none"
+            },
+            "&.Mui-error .MuiOutlinedInput-notchedOutline, &.Mui-error.Mui-focused .MuiOutlinedInput-notchedOutline": {
+              borderColor: "#ef4444",
+              borderWidth: 1
+            }
           }
         }
       }

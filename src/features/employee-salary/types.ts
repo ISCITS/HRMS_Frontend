@@ -15,6 +15,10 @@ export type EmployeeSalaryListRecord = {
   decGrossMonthly: number | null;
   decCtcAnnual: number | null;
   strRevisionReason: string | null;
+  /** Employee's allocation entity (Entity column / filter). */
+  intAllocationEntityID?: number | null;
+  strAllocationEntityName?: string | null;
+  strAllocationEntityLabel?: string | null;
 };
 
 export type EmployeeSalaryOption = {
@@ -85,6 +89,10 @@ export type EmployeeSalaryStructureComponentOption = {
 };
 
 export type EmployeeSalaryFormOptions = {
+  lstDesignations?: EmployeeSalaryOption[];
+  lstDepartments?: EmployeeSalaryOption[];
+  lstGrades?: EmployeeSalaryOption[];
+
   lstEmployees: EmployeeSalaryOption[];
   lstSalaryStructures: EmployeeSalaryOption[];
 };
@@ -134,9 +142,15 @@ export type EmployeeSalaryComponentLine = {
   strFormulaExpression: string | null;
   blnIsOverride: boolean;
   strRemarks: string | null;
+  strSourceType?: "structure" | "override" | "direct";
+  strVariablePayCalculationMethodCode?: string | null;
 };
 
 export type EmployeeSalaryHistoryRecord = {
+  intDesignationID?: number | null;
+  intDepartmentID?: number | null;
+  intGradeID?: number | null;
+
   intEmployeeSalaryStructureID: number;
   strStructureName: string | null;
   strStructureCode: string | null;
@@ -144,6 +158,8 @@ export type EmployeeSalaryHistoryRecord = {
   dtEffectiveTo: string | null;
   decCtcAnnual: number | null;
   decGrossMonthly: number | null;
+  decDisplayGrossMonthly?: number | null;
+  lstGrossMonthlyCalculationRows?: Array<{ strName: string; decAmount: number }> | null;
   decFlexiBasketAnnualAmount?: number | null;
   decFlexiAllocatedAnnualAmount?: number | null;
   decFlexiBalanceAnnualAmount?: number | null;
@@ -233,15 +249,23 @@ export type EmployeeFlexiDeclarationRecord = {
 };
 
 export type EmployeeSalaryDetailRecord = {
+  /** Only on the response of saving a revision: info when it is backdated into finalized payroll months (arrears). */
+  strArrearNotice?: string | null;
   objEmployeeSummary: {
+    intDesignationID?: number | null;
+    intDepartmentID?: number | null;
+    intGradeID?: number | null;
+
     intEmployeeID: number;
     strEmployeeRecordUUID: string;
     strEmployeeCode: string;
     strEmployeeName: string;
     strWorkEmail: string | null;
     strEmploymentStatus: "Active" | "Inactive";
+    dtDateOfJoining?: string | null;
   };
   objCurrentSalarySnapshot: {
+    intEmployeeSalaryStructureID?: number;
     decCtcAnnual: number | null;
     decGrossMonthly: number | null;
     decFlexiBasketAnnualAmount?: number | null;
@@ -250,6 +274,7 @@ export type EmployeeSalaryDetailRecord = {
     intFlexiBalanceComponentID?: number | null;
     strRevisionReason: string | null;
     dtEffectiveFrom: string;
+    dtEffectiveTo?: string | null;
   } | null;
   objAssignedStructure: {
     intSalaryStructureID: number;
@@ -332,6 +357,10 @@ export type EmployeeSalaryFlexiAllocationFormValue = {
 };
 
 export type EmployeeSalaryRevisionFormValues = {
+  intDesignationID?: number | "";
+  intDepartmentID?: number | "";
+  intGradeID?: number | "";
+
   intSalaryStructureID: number | "";
   dtEffectiveFrom: string;
   dtEffectiveTo?: string;
