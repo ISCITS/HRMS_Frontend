@@ -61,6 +61,7 @@ import {
   normalizeTenantHeaderLabel,
   objEmptyTenantHeaderTheme,
   readCachedTenantHeaderTheme,
+  isMastersListRoute,
   writeCachedTenantHeaderTheme,
   type TenantHeaderTheme
 } from "@/lib/tenantHeaderTheme";
@@ -729,6 +730,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     setObjTenantHeaderTheme(readCachedTenantHeaderTheme(authHelpers.getTenantUUID()));
   }, []);
   const strTenantHeaderColor = objTenantHeaderTheme.strHeaderColor;
+  const blnMastersPageBanner = objTenantHeaderTheme.blnMastersPageBanner && isMastersListRoute(strPathname);
   const strHeaderBackground = strTenantHeaderColor ?? "#ffffff";
   const strHeaderTextColor = strTenantHeaderColor ? getReadableTextColor(strTenantHeaderColor) : "#172b4d";
   const blnHeaderOnDark = strHeaderTextColor === "#FFFFFF";
@@ -871,7 +873,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       // so a test tenant never briefly looks like production.
       const objNextHeaderTheme: TenantHeaderTheme = {
         strHeaderColor: normalizeTenantHeaderColor(objTenantDetails.header_color),
-        strHeaderLabel: normalizeTenantHeaderLabel(objTenantDetails.header_label)
+        strHeaderLabel: normalizeTenantHeaderLabel(objTenantDetails.header_label),
+        blnMastersPageBanner: objTenantDetails.masters_page_banner_enabled === true
       };
       setObjTenantHeaderTheme(objNextHeaderTheme);
       writeCachedTenantHeaderTheme(strTenantUUID, objNextHeaderTheme);
@@ -1980,6 +1983,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Box
             component="main"
             ref={objMainContentRef}
+            className={blnMastersPageBanner ? "app-masters-banner" : undefined}
             onClickCapture={handleMainContentClick}
             sx={{
               position: "relative",

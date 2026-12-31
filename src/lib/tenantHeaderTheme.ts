@@ -8,9 +8,37 @@ const STR_STORAGE_KEY = "hrms.tenantHeaderTheme";
 export type TenantHeaderTheme = {
   strHeaderColor: string | null;
   strHeaderLabel: string | null;
+  /** MASTERSBANNER01: blue page banner on the Masters list screens. */
+  blnMastersPageBanner: boolean;
 };
 
-export const objEmptyTenantHeaderTheme: TenantHeaderTheme = { strHeaderColor: null, strHeaderLabel: null };
+export const objEmptyTenantHeaderTheme: TenantHeaderTheme = { strHeaderColor: null, strHeaderLabel: null, blnMastersPageBanner: false };
+
+// Masters list screens (Masters menu targets). Add/Edit/View sub-pages are not included.
+const SET_MASTERS_LIST_ROUTES = new Set([
+  "/employees",
+  "/departments",
+  "/designations",
+  "/grades",
+  "/masters/payroll-groups",
+  "/holidays",
+  "/leave/holidays",
+  "/cost-centers",
+  "/locations",
+  "/states",
+  "/countries",
+  "/banks",
+  "/employee-categories",
+  "/employee-function",
+  "/employment-type",
+  "/allocation-entity-types",
+  "/allocation-entities",
+]);
+
+export function isMastersListRoute(strPathname: string | null | undefined): boolean {
+  const strPath = String(strPathname ?? "").split("?")[0].replace(/\/+$/, "").toLowerCase();
+  return SET_MASTERS_LIST_ROUTES.has(strPath);
+}
 
 export function normalizeTenantHeaderColor(strValue: string | null | undefined): string | null {
   const strTrimmed = String(strValue ?? "").trim().toUpperCase();
@@ -61,6 +89,7 @@ export function readCachedTenantHeaderTheme(strTenantUUID: string | null | undef
     return {
       strHeaderColor: normalizeTenantHeaderColor(dicCached.strHeaderColor),
       strHeaderLabel: normalizeTenantHeaderLabel(dicCached.strHeaderLabel),
+      blnMastersPageBanner: dicCached.blnMastersPageBanner === true,
     };
   } catch {
     return objEmptyTenantHeaderTheme;

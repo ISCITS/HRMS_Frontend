@@ -42,6 +42,8 @@ export type TenantAuthDetails = {
   header_color?: string | null;
   /** Optional header badge text, e.g. "TEST ENVIRONMENT". */
   header_label?: string | null;
+  /** MASTERSBANNER01: tblcontrol UI_MASTERS_PAGE_BANNER_ENABLED for this tenant. */
+  masters_page_banner_enabled?: boolean | null;
 };
 
 export type NormalizedTenantAuthMode = "local" | "sso" | "otp" | "otp_mandatory" | "unknown";
