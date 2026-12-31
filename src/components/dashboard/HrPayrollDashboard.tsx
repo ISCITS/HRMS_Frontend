@@ -430,7 +430,7 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
         </Alert>
       ) : null}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" }, gap: 1.25 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 1.25 }}>
         <KpiCard
           strTitle={t("active_employees", "Active Employees")}
           intValue={getCount(objHeadcount?.intActiveCount)}
@@ -468,6 +468,19 @@ export default function HrPayrollDashboard({ t, strReloadToken }: HrPayrollDashb
           strIconColor="#6D28D9"
           strIconBg="#EDE6FB"
           strAccent="#7A4FD0"
+          blnLoading={blnInitialLoading}
+          strLoadingText={strLoadingText}
+        />
+        <KpiCard
+          strTitle={t("pending_leave_approvals", "Pending Leave Approvals")}
+          intValue={getCount(objAttention?.intPendingLeaveApprovalCount)}
+          strFooter={t("awaiting_approver_action", "Awaiting approver action")}
+          strLinkHref={objRights?.blnLeaveApprovals ? "/leave/approvals" : undefined}
+          strLinkLabel={t("view_approvals", "View approvals")}
+          objIcon={<EventAvailableRoundedIcon />}
+          strIconColor="#B45309"
+          strIconBg="#FDEFD6"
+          strAccent="#D97706"
           blnLoading={blnInitialLoading}
           strLoadingText={strLoadingText}
         />

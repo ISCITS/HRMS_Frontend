@@ -312,7 +312,7 @@ export type HrDashboardResponse = {
   };
   objHeadcount: { intActiveCount: number; intMasterCount: number; intJoinerCount: number; intSeparationCount: number };
   objAttendance: HrDashboardAttendance;
-  objAttention: { intDataGapCount: number; intPendingLeaveCount: number; intValidationIssueCount: number };
+  objAttention: { intDataGapCount: number; intPendingLeaveCount: number; intPendingLeaveApprovalCount?: number; intValidationIssueCount: number };
   lstRuns: HrDashboardRun[];
 };
 
