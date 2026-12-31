@@ -1108,9 +1108,12 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 auto;
+  /* Full width, never taller: grow would stretch it vertically on an empty list. */
+  flex: 0 1 auto;
+  width: 100%;
   box-sizing: border-box;
   min-height: 40px;
+  max-height: 40px;
   margin: 0 0 2px 0 !important;
   padding: 0 16px !important;
   border-radius: 10px;
